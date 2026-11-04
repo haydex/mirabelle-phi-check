@@ -12,6 +12,8 @@ import { utilities as toolsUtilities } from "@cornerstonejs/tools";
 
 import MaterialIcon from "@/components/MaterialIcon";
 import { setOption } from "@/features/optionSlice";
+import { usePhiSnapshot } from "@/features/phi";
+import { messages } from "@/lib/messages";
 import { renderImageToCanvas } from "@/lib/renderImageToCanvas";
 
 import "./SliceBrowser.css";
@@ -43,6 +45,7 @@ export default function SliceBrowser({ viewport, frames }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [framesPerSecond, setFramesPerSecond] = useState(DEFAULT_CINE_SPEED);
+  const { sliceFlags, sliceOfImage, marksVisible } = usePhiSnapshot();
 
   // Follow the slice on screen, whatever changed it.
   useEffect(() => {
@@ -170,6 +173,11 @@ export default function SliceBrowser({ viewport, frames }) {
               listRef={listRef}
               columnWidth={width}
               onSelect={showSlice}
+              phiFlag={
+                marksVisible
+                  ? sliceFlags.get(sliceOfImage.get(imageId))
+                  : undefined
+              }
             />
           ))}
       </div>
@@ -186,6 +194,7 @@ const SliceThumbnail = memo(function SliceThumbnail({
   listRef,
   columnWidth,
   onSelect,
+  phiFlag,
 }) {
   const buttonRef = useRef(null);
   const canvasRef = useRef(null);
@@ -212,15 +221,28 @@ const SliceThumbnail = memo(function SliceThumbnail({
     <button
       ref={buttonRef}
       type="button"
-      className={`slice-thumbnail ${active ? "is-active" : ""}`}
+      className={`slice-thumbnail ${active ? "is-active" : ""}${phiFlag ? ` has-phi phi-tone-${phiFlag}` : ""}`}
       onClick={() => onSelect(index)}
-      title={`Slice ${index + 1}`}
-      aria-label={`Slice ${index + 1}`}
+      title={
+        phiFlag
+          ? `Slice ${index + 1}. ${messages.phi.thumbnail.flagged}`
+          : `Slice ${index + 1}`
+      }
+      aria-label={
+        phiFlag
+          ? `Slice ${index + 1}. ${messages.phi.thumbnail.flagged}`
+          : `Slice ${index + 1}`
+      }
       aria-current={active}
     >
       {/* Empty until drawn: drawThumbnail compares against these. */}
       <canvas ref={canvasRef} width={0} height={0} />
       <span className="slice-thumbnail-number">{index + 1}</span>
+      {phiFlag && (
+        <span className="slice-thumbnail-phi" aria-hidden="true">
+          <MaterialIcon icon="priority_high" />
+        </span>
+      )}
     </button>
   );
 });

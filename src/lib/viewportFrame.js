@@ -102,7 +102,7 @@ function positionFrame(frame, rect) {
  * Shared by the selection box and the previous mask's box, which differ only
  * in what they let you do with the div, not in where it goes.
  */
-function placeBoxFrame(viewport, frame, coords, gateBySlice) {
+export function placeBoxFrame(viewport, frame, coords, gateBySlice) {
   const imageData = viewport.getImageData()?.imageData;
   if (!imageData) {
     frame.style.display = "none";

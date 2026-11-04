@@ -146,6 +146,35 @@ features/
 │   ├── niftiTruncation.js           # NIfTI files that only partly decoded
 │   └── niftiViewWindow.js           # The window a NIfTI shows in each view mode
 │
+├── phi/                             # The PHI check; see docs/phi-check.md
+│   ├── PhiActionHint.jsx            # Open flags, beside the review buttons
+│   ├── PhiCrop.jsx                  # The flagged part of a slice
+│   ├── PhiPaneNote.jsx              # "A face could be visible", over the 3D pane
+│   ├── PhiPanel.css
+│   ├── PhiPanel.jsx                 # The list of flags to check
+│   ├── PhiStatusChip.css
+│   ├── PhiStatusChip.jsx            # The exam's state, in the header
+│   ├── PhiValue.jsx                 # A value with its suspicious parts marked
+│   ├── burnedInText.js              # Finds text-like regions in an image's pixels
+│   ├── burnedInText.worker.js       # Runs that off the main thread
+│   ├── dicomHeaderRules.js          # What to flag in a DICOM header
+│   ├── dumpMarks.js                 # Marks PHI in the DICOM dump's text
+│   ├── headZone.js                  # Where a face could be in a volume
+│   ├── index.js                     # Module exports
+│   ├── nameFieldRules.js            # What to flag in details rows and NIfTI headers
+│   ├── phiDecisions.js              # Saves the curator's decisions in this browser
+│   ├── phiMarks.css                 # What's drawn over images, and small shared bits
+│   ├── phi3dMarks.js                # Boxes on the 3D pane; checks what's on screen
+│   ├── phiMarkGeometry.js           # What the 2D and 3D marks share
+│   ├── phiScanner.js                # Scans an exam's slices as they arrive
+│   ├── phiStatus.js                 # The one-line state, for the chip and the panel
+│   ├── phiStore.js                  # What's been found on the exam on screen
+│   ├── phiViewportMarks.js          # Brackets on panes, ticks on the scrollbar
+│   ├── textPatterns.js              # Patterns for dates, names, numbers and so on
+│   ├── textRegions.js               # Merges slices' text boxes into regions
+│   ├── usePhiCheck.js               # A route's connection to the check
+│   └── volumeProjections.js         # Flattens a volume into views from three sides
+│
 ├── seg/
 │   ├── SegPanel.css
 │   ├── SegPanel.jsx                 # Segmentation panel

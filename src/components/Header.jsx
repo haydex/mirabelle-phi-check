@@ -7,6 +7,7 @@ import logoDark from "@/assets/mirabelle-logo-dark.svg";
 import { getUsername } from "@/utilities";
 import MaterialIcon from "@/components/MaterialIcon";
 import CacheStatus from "./CacheStatus";
+import { PhiStatusChip } from "@/features/phi";
 
 import "./Header.css";
 
@@ -71,6 +72,7 @@ function Header() {
           <span className="header-title-detail">{titleDetail}</span>
         )}
       </div>
+      <PhiStatusChip />
       <CacheStatus />
       <div id="username" className="text-right">
         {username}

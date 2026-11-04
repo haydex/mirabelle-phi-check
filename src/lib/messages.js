@@ -69,6 +69,115 @@ export const messages = {
     offNoExam: "Every slice will be loaded.",
   },
 
+  // The PHI check: automatic flags for the curator to look at. It never says an
+  // exam is free of PHI, only that nothing was found in what it could scan.
+  phi: {
+    panelTitle: "PHI Check",
+    groups: {
+      image: "On the image",
+      view3d: "In the 3D view",
+      header: "In the header",
+      name: "In names and details",
+    },
+    chip: {
+      waiting: "PHI check",
+      scanning: (percent) => `Scanning for PHI · ${percent}%`,
+      toCheck: (n) => `${count(n)} PHI ${n === 1 ? "flag" : "flags"} to check`,
+      allChecked: (n) => `${n === 1 ? "1 flag" : `All ${count(n)} flags`} checked`,
+      confirmed: (n) => `${count(n)} PHI confirmed`,
+      nothing: "No PHI signs found",
+      failed: "PHI scan incomplete",
+    },
+    status: {
+      scanning: (scanned, total) =>
+        `Scanning slice ${count(scanned)} of ${count(total)}`,
+      waiting: "Waiting for the images",
+      checking3d: "Checking the 3D view",
+      toCheck: (n) => `${count(n)} to check`,
+      checked: "All checked",
+      nothing: "No signs found",
+      coverage: (scanned, total) =>
+        total === 1
+          ? "The slice was scanned."
+          : `${count(scanned)} of ${count(total)} slices scanned.`,
+      hidden: (n) =>
+        `${count(n)} more ${n === 1 ? "slice is" : "slices are"} hidden by Decimate and can't be checked.`,
+      failed: "The pixel scan stopped, so burned-in text may not be flagged.",
+      failedSlices: (n) =>
+        `${count(n)} ${n === 1 ? "slice" : "slices"} failed to load and can't be checked.`,
+      caveat: "Automatic checks can miss PHI, so keep looking.",
+    },
+    actions: {
+      notPhi: "Not PHI",
+      phi: "PHI",
+      undo: "Undo",
+      ignoreEverywhere: "Ignore everywhere",
+      ignoreEverywhereTitle:
+        "Stop flagging this exact value on every exam, in this browser",
+      marksOn: "Hide marks on the image",
+      marksOff: "Show marks on the image",
+    },
+    decided: {
+      notPhi: "Not PHI",
+      phi: "PHI confirmed",
+      ignored: "Ignored everywhere",
+    },
+    keys: { next: "next", notPhi: "not PHI", phi: "PHI", marks: "marks" },
+    marks: {
+      text: "Text?",
+      textConfirmed: "PHI",
+      face: "Face?",
+    },
+    view3d: {
+      heading: "3D view",
+      views: { front: "Front", side: "Side", top: "Top" },
+      thisView: "This view",
+      turnTo: { front: "Turn the 3D view to the front", side: "Turn the 3D view to the side", top: "Turn the 3D view to the top" },
+      viewState: {
+        pending: "Not checked yet.",
+        clear: "No text seen from here.",
+        flagged: "Text seen from here.",
+      },
+      textTitle: "Text in the 3D view",
+      seenFrom: {
+        front: "Seen from the front. On the slices it's only a thin line.",
+        side: "Seen from the side. On the slices it's only a thin line.",
+        top: "Seen from above, through the slices.",
+      },
+      screenTitle: "Text-like marks on screen",
+      seenOnScreen: {
+        front: "Seen in the 3D view, from the front.",
+        back: "Seen in the 3D view, from the back.",
+        left: "Seen in the 3D view, from the patient's left.",
+        right: "Seen in the 3D view, from the patient's right.",
+        top: "Seen in the 3D view, from above.",
+        bottom: "Seen in the 3D view, from below.",
+      },
+      pane: {
+        checking: "Checking this view",
+        clear: "This view checked",
+        flagged: "Text seen in this view",
+      },
+    },
+    face: {
+      title: "A face could be visible",
+      detail: "This looks like a head scan. Check the 3D view from the front.",
+      bodyPartOnly:
+        "The header says this is a head scan. Check the 3D view from the front.",
+    },
+    hint: {
+      toCheck: (n) => `${count(n)} PHI ${n === 1 ? "flag" : "flags"} open`,
+      confirmed: (n) => `${count(n)} PHI confirmed`,
+    },
+    details: { flagged: (detail) => `Possible PHI. ${detail}` },
+    dump: {
+      summary: (n) =>
+        `${count(n)} possible PHI ${n === 1 ? "mark" : "marks"} below`,
+      none: "No PHI patterns found in this dump.",
+    },
+    thumbnail: { flagged: "Possible PHI on this slice" },
+  },
+
   // Neutral viewport empty states (never styled as errors).
   viewport: {
     noImage: "No image to display",

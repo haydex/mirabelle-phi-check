@@ -2,6 +2,7 @@ import React from "react";
 
 import { useState, useContext } from "react";
 import { useSelector } from "react-redux";
+import { PhiActionHint } from "@/features/phi";
 
 import "./OperationsPanel.css";
 
@@ -10,6 +11,7 @@ function OperationsPanel({ onAction }) {
 
   return (
     <div id="operations-panel">
+      <PhiActionHint />
       {buttonConfig.masker.visibility.clear && (
         <button id="clear-selection" onClick={() => onAction("clear")}>
           Clear Selection

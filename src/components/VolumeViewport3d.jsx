@@ -12,6 +12,7 @@ import { toggleViewportExpanded } from "@/lib/viewportView";
 import { thresholdedOpacityCurve } from "@/lib/volumePresets";
 import ViewportLabel from "@/components/ViewportLabel";
 import ViewportExpandButton from "@/components/ViewportExpandButton";
+import { attachPhi3dMarks, PhiPaneNote } from "@/features/phi";
 
 import "./VolumeViewport3d.css";
 
@@ -72,6 +73,7 @@ function VolumeViewport3d({
   const dispatch = useDispatch();
   const elementRef = useRef(null);
   const [expanded, setExpanded] = useState(false);
+  const phiMarksDetachRef = useRef(null);
 
   const opacity = useSelector((state) => state.options.opacity);
   const threshold = useSelector((state) => state.options.volumeThreshold);
@@ -320,6 +322,9 @@ function VolumeViewport3d({
 
       // Render the image
       viewport.render();
+
+      phiMarksDetachRef.current?.();
+      phiMarksDetachRef.current = attachPhi3dMarks(viewport, elementRef.current);
     };
 
     setup().catch((error) => {
@@ -352,6 +357,8 @@ function VolumeViewport3d({
   // keeps the viewport and its active segmentation intact.
   useEffect(() => {
     return () => {
+      phiMarksDetachRef.current?.();
+      phiMarksDetachRef.current = null;
       try {
         renderingEngine?.disableElement(viewportId);
       } catch (error) {
@@ -397,6 +404,7 @@ function VolumeViewport3d({
       }`}
     >
       <ViewportLabel text="3D" />
+      <PhiPaneNote />
       <ViewportExpandButton expanded={expanded} onToggle={handleToggleExpand} />
     </div>
   );

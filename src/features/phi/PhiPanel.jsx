@@ -1,0 +1,411 @@
+import React, { useEffect, useRef } from "react";
+
+import MaterialIcon from "@/components/MaterialIcon";
+import { messages } from "@/lib/messages";
+
+import { PhiPictureCrop, PhiSliceCrop } from "./PhiCrop";
+import PhiValue from "./PhiValue";
+import { DECISION } from "./phiDecisions";
+import { phiStatus } from "./phiStatus";
+import {
+  decideFinding,
+  ignoreEverywhere,
+  requestView3d,
+  selectFinding,
+  setMarksVisible,
+  usePhiSnapshot,
+} from "./phiStore";
+
+import "./PhiPanel.css";
+import "./phiMarks.css";
+
+const SEVERITY_LABELS = {
+  likely: "Likely",
+  possible: "Possible",
+  note: "Note",
+};
+const RING_RADIUS = 19;
+const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
+
+// What the ring fills with: flags dealt with, or slices scanned until there are
+// flags to deal with.
+function ringShare(snapshot) {
+  if (snapshot.checkableCount > 0) {
+    return snapshot.decidedCount / snapshot.checkableCount;
+  }
+  return snapshot.total > 0 ? snapshot.scanned / snapshot.total : 0;
+}
+
+function ringText(snapshot) {
+  if (snapshot.checkableCount > 0) {
+    return `${snapshot.decidedCount}/${snapshot.checkableCount}`;
+  }
+  return `${Math.floor(ringShare(snapshot) * 100)}%`;
+}
+
+function ProgressRing({ snapshot, tone }) {
+  const share = ringShare(snapshot);
+  return (
+    <div className={`phi-ring phi-ring--${tone}`} aria-hidden="true">
+      <svg viewBox="0 0 44 44" width="44" height="44">
+        <circle className="phi-ring-track" cx="22" cy="22" r={RING_RADIUS} />
+        <circle
+          className="phi-ring-fill"
+          cx="22"
+          cy="22"
+          r={RING_RADIUS}
+          strokeDasharray={RING_LENGTH}
+          strokeDashoffset={RING_LENGTH * (1 - share)}
+        />
+      </svg>
+      <span className="phi-ring-text">
+        {tone === "clear" ? <MaterialIcon icon="shield" /> : ringText(snapshot)}
+      </span>
+    </div>
+  );
+}
+
+function Summary({ snapshot }) {
+  const { status } = messages.phi;
+  const { tone, title } = phiStatus(snapshot);
+  const isScanning = snapshot.phase === "scanning";
+  // Flags can come in while the scan is still going, and the title then counts
+  // them, so the progress moves down a line.
+  const showsProgress = isScanning && snapshot.openCount > 0;
+  const showsCoverage = snapshot.total > 0 && !isScanning;
+  return (
+    <div className="phi-summary">
+      <ProgressRing snapshot={snapshot} tone={tone} />
+      <div className="phi-summary-text" aria-live="polite">
+        <p className="phi-summary-title">{title}</p>
+        {showsProgress && (
+          <p className="phi-summary-detail">
+            {status.scanning(snapshot.scanned, snapshot.total)}
+          </p>
+        )}
+        {showsCoverage && (
+          <p className="phi-summary-detail">
+            {status.coverage(snapshot.scanned, snapshot.total)}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// What the scan couldn't look at. It stays visible, however the flags are
+// resolved, because nothing else says these slices weren't seen.
+function CoverageWarnings({ snapshot }) {
+  const { status } = messages.phi;
+  const warnings = [];
+  if (snapshot.hidden > 0) warnings.push(status.hidden(snapshot.hidden));
+  if (snapshot.failedCount > 0) {
+    warnings.push(status.failedSlices(snapshot.failedCount));
+  }
+  if (snapshot.scanFailed) warnings.push(status.failed);
+  if (warnings.length === 0) return null;
+  return (
+    <div className="phi-warnings">
+      {warnings.map((warning) => (
+        <p className="phi-warning" key={warning}>
+          <MaterialIcon icon="visibility_off" />
+          <span>{warning}</span>
+        </p>
+      ))}
+    </div>
+  );
+}
+
+const VIEW_STATE_ICONS = {
+  pending: "more_horiz",
+  checking: "progress_activity",
+  clear: "check",
+  flagged: "priority_high",
+  idle: "more_horiz",
+};
+
+// What the check has made of the 3D view: from the front, the side and the top,
+// which it looks at for itself, and what's on the pane right now.
+function View3dCheck({ view3d }) {
+  const { heading, views, thisView, turnTo, viewState } = messages.phi.view3d;
+  return (
+    <section className="phi-3d-check" aria-label={heading}>
+      <h3>{heading}</h3>
+      <div className="phi-3d-chips">
+        {view3d.views.map(({ key, state }) => (
+          <button
+            key={key}
+            type="button"
+            className={`phi-3d-chip is-${state}`}
+            title={`${viewState[state]} ${turnTo[key]}.`}
+            onClick={() => requestView3d(key)}
+          >
+            <MaterialIcon icon={VIEW_STATE_ICONS[state]} />
+            {views[key]}
+          </button>
+        ))}
+        <span
+          className={`phi-3d-chip phi-3d-chip--screen is-${view3d.screen}`}
+          title={messages.phi.view3d.pane[view3d.screen]}
+        >
+          <MaterialIcon icon={VIEW_STATE_ICONS[view3d.screen]} />
+          {thisView}
+        </span>
+      </div>
+    </section>
+  );
+}
+
+function DecisionBadge({ finding }) {
+  const { decided, actions } = messages.phi;
+  const isPhi = finding.decision === DECISION.PHI;
+  const label = finding.ignored
+    ? decided.ignored
+    : isPhi
+      ? decided.phi
+      : decided.notPhi;
+  return (
+    <div className={`phi-decided${isPhi ? " is-phi" : ""}`}>
+      <MaterialIcon icon={isPhi ? "gpp_bad" : "check_circle"} />
+      <span>{label}</span>
+      <button
+        type="button"
+        className="phi-link"
+        onClick={(event) => {
+          event.stopPropagation();
+          decideFinding(finding.id, finding.decision);
+        }}
+      >
+        {actions.undo}
+      </button>
+    </div>
+  );
+}
+
+// What a flag shows. A decided one folds down to its title unless it's selected,
+// so what's left to do stands out. An identifier's explanation is the same on
+// every row, so it waits for the selection too.
+function CardBody({ finding, selected }) {
+  const isFolded = Boolean(finding.decision) && !selected;
+  const showsDetail =
+    finding.detail && !isFolded && (selected || !finding.detailOnSelect);
+  return (
+    <>
+      {finding.bestImageId && !isFolded && (
+        <span className="phi-card-sensitive">
+          <PhiSliceCrop imageId={finding.bestImageId} box={finding.bestBox} />
+        </span>
+      )}
+      {finding.crop && !isFolded && (
+        <span className="phi-card-sensitive">
+          <PhiPictureCrop crop={finding.crop} />
+        </span>
+      )}
+      <span className="phi-card-heading">
+        <span className="phi-dot" aria-hidden="true" />
+        <span className="phi-card-title">{finding.title}</span>
+        <span className="phi-card-severity">
+          {SEVERITY_LABELS[finding.severity]}
+        </span>
+      </span>
+      {showsDetail && <span className="phi-card-detail">{finding.detail}</span>}
+      {finding.value && !isFolded && (
+        <span className="phi-card-value-row">
+          <span className="phi-card-value phi-card-sensitive">
+            <PhiValue value={finding.value} matches={finding.matches} />
+          </span>
+          {finding.code && (
+            <span className="phi-card-code">{finding.code}</span>
+          )}
+        </span>
+      )}
+    </>
+  );
+}
+
+function DecisionButtons({ finding }) {
+  const { actions } = messages.phi;
+  const decide = (event, decision) => {
+    event.stopPropagation();
+    decideFinding(finding.id, decision);
+  };
+  return (
+    <div className="phi-actions">
+      <div className="phi-action-row">
+        <button
+          type="button"
+          className="phi-action phi-action--clear"
+          onClick={(event) => decide(event, DECISION.NOT_PHI)}
+        >
+          {actions.notPhi}
+        </button>
+        <button
+          type="button"
+          className="phi-action phi-action--phi"
+          onClick={(event) => decide(event, DECISION.PHI)}
+        >
+          {actions.phi}
+        </button>
+      </div>
+      {finding.ignorable && (
+        <button
+          type="button"
+          className="phi-link"
+          title={actions.ignoreEverywhereTitle}
+          onClick={(event) => {
+            event.stopPropagation();
+            ignoreEverywhere(finding.id);
+          }}
+        >
+          {actions.ignoreEverywhere}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function FindingCard({ finding, selected, cardRef }) {
+  const isNote = finding.severity === "note";
+  const isDecided = Boolean(finding.decision);
+  const classes = [
+    "phi-card",
+    `phi-tone-${finding.severity}`,
+    selected ? "is-selected" : "",
+    isDecided ? "is-decided" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <article ref={cardRef} className={classes}>
+      <button
+        type="button"
+        className="phi-card-main"
+        onClick={() => selectFinding(finding.id)}
+        aria-current={selected}
+      >
+        <CardBody finding={finding} selected={selected} />
+      </button>
+      {!isNote &&
+        (isDecided ? (
+          <DecisionBadge finding={finding} />
+        ) : (
+          selected && <DecisionButtons finding={finding} />
+        ))}
+    </article>
+  );
+}
+
+function KeyHint({ keyName, label }) {
+  return (
+    <span className="phi-key">
+      <kbd>{keyName}</kbd>
+      {label}
+    </span>
+  );
+}
+
+function KeyHints() {
+  const { keys } = messages.phi;
+  return (
+    <div className="phi-keys" aria-hidden="true">
+      <KeyHint keyName="J" label={keys.next} />
+      <KeyHint keyName="X" label={keys.notPhi} />
+      <KeyHint keyName="P" label={keys.phi} />
+      <KeyHint keyName="M" label={keys.marks} />
+    </div>
+  );
+}
+
+function FindingGroups({ snapshot }) {
+  const selectedRef = useRef(null);
+  const listRef = useRef(null);
+
+  // Just enough to show the selected card. scrollIntoView would also scroll the
+  // overflow-hidden layout around the panel.
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const card = selectedRef.current;
+    if (!snapshot.selectedId || !card) {
+      // Nothing selected: everything's done, or it's a new exam. Back to the top.
+      if (!snapshot.selectedId) list.scrollTop = 0;
+      return;
+    }
+    const top = card.offsetTop;
+    const bottom = top + card.offsetHeight;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (bottom > list.scrollTop + list.clientHeight) {
+      list.scrollTop = bottom - list.clientHeight;
+    }
+  }, [snapshot.selectedId, snapshot.selectionNonce]);
+
+  return (
+    <div className="wrapper phi-list" ref={listRef}>
+      {snapshot.groups.map((group) => (
+        <section className="phi-group" key={group.source}>
+          <h3>
+            {group.title}
+            <span className="phi-group-count">{group.items.length}</span>
+          </h3>
+          {group.items.map((finding) => {
+            const selected = finding.id === snapshot.selectedId;
+            return (
+              <FindingCard
+                key={finding.id}
+                finding={finding}
+                selected={selected}
+                cardRef={selected ? selectedRef : undefined}
+              />
+            );
+          })}
+        </section>
+      ))}
+      {snapshot.findings.length === 0 && snapshot.phase === "done" && (
+        <p className="phi-caveat">{messages.phi.status.caveat}</p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The curator's list of what to look at on this exam. Selecting a flag moves the
+ * view to it; values and crops that may be PHI stay blurred until selected or
+ * hovered, so the list is calm to scan and safe on a shared screen.
+ */
+export default function PhiPanel() {
+  const snapshot = usePhiSnapshot();
+  if (!snapshot.active) return null;
+
+  const { panelTitle, actions, status } = messages.phi;
+  const { marksVisible, findings } = snapshot;
+
+  return (
+    <div id="phi-panel" className="side-panel">
+      <h2 id="title">
+        <MaterialIcon icon="shield" />
+        {panelTitle}
+        <button
+          type="button"
+          className="phi-marks-toggle"
+          title={marksVisible ? actions.marksOn : actions.marksOff}
+          aria-label={marksVisible ? actions.marksOn : actions.marksOff}
+          aria-pressed={marksVisible}
+          onClick={() => setMarksVisible(!marksVisible)}
+        >
+          <MaterialIcon icon={marksVisible ? "visibility" : "visibility_off"} />
+        </button>
+      </h2>
+      <Summary snapshot={snapshot} />
+      <CoverageWarnings snapshot={snapshot} />
+      {snapshot.view3d && <View3dCheck view3d={snapshot.view3d} />}
+      <FindingGroups snapshot={snapshot} />
+      {findings.length > 0 && (
+        <>
+          <p className="phi-caveat">{status.caveat}</p>
+          <KeyHints />
+        </>
+      )}
+    </div>
+  );
+}

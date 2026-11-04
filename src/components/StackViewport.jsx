@@ -12,6 +12,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import { attachDataFrame } from "@/lib/viewportFrame";
 import { attachFramePreview } from "@/lib/stackFramePreview";
 import { attachSliceScrollbar, attachSliceCounter } from "@/lib/sliceScrollbar";
+import { attachPhiMarks } from "@/features/phi";
 import { setOption } from "@/features/optionSlice";
 import ViewportLabel from "@/components/ViewportLabel";
 
@@ -59,6 +60,7 @@ function StackViewport({
   const previewDetachRef = useRef(null);
   const scrollbarDetachRef = useRef(null);
   const counterDetachRef = useRef(null);
+  const phiMarksDetachRef = useRef(null);
   const segReadyListenerRef = useRef(null);
   // The viewport once its stack is set, for the slice keys.
   const viewportRef = useRef(null);
@@ -249,6 +251,9 @@ function StackViewport({
         viewport,
         elementRef.current,
       );
+      // After the scrollbar: its ticks go on the scrollbar's track.
+      phiMarksDetachRef.current?.();
+      phiMarksDetachRef.current = attachPhiMarks(viewport, elementRef.current);
 
       viewportRef.current = viewport;
       onViewportReady?.(viewport);
@@ -284,6 +289,8 @@ function StackViewport({
       scrollbarDetachRef.current = null;
       counterDetachRef.current?.();
       counterDetachRef.current = null;
+      phiMarksDetachRef.current?.();
+      phiMarksDetachRef.current = null;
       viewportRef.current = null;
       cornerstone.eventTarget.removeEventListener(
         "StackSegmentationReady",

@@ -52,6 +52,7 @@ import OperationsPanel from "@/components/OperationsPanel";
 import NavigationPanel from "@/components/NavigationPanel";
 import FilterPanel from "@/components/FilterPanel";
 import { DetailsPanel } from "@/features/details";
+import { scanExamForPhi, usePhiCheck } from "@/features/phi";
 
 import RouteLayout from "@/components/RouteLayout";
 import ViewportPlaceholder from "@/components/ViewportPlaceholder";
@@ -263,6 +264,14 @@ export default function MaskReviewIEC({
       }
       setImageIds(frames);
       setFrameCounts(frameCounts);
+      if (frames.length > 0) {
+        scanExamForPhi(`iec-masked:${iec}`, {
+          imageIds: frames,
+          volumeId: volumetric ? volumeId : undefined,
+          frameCounts,
+          bodyPart: details.body_part_examined,
+        });
+      }
 
       setVolumeId(volumeId);
       setVolumetric(volumetric); // still update state
@@ -406,6 +415,13 @@ export default function MaskReviewIEC({
       `/mask/review/vr/${vr}/*/${newMaskingStatus || "All"}/${newDicomType || "All"}`,
     );
   }
+
+  // Not the same pixels as the original exam: what was masked should be gone, so
+  // this has its own flags, and anything flagged here survived the mask.
+  usePhiCheck(
+    iec ? `iec-masked:${iec}` : null,
+    details && maskingDetails ? transformDetails(details, maskingDetails) : null,
+  );
 
   useHotkeys("a", () => handleOperationAction("accept mask"));
   useHotkeys("r", () => handleOperationAction("reject mask"));

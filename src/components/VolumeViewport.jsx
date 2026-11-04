@@ -7,6 +7,7 @@ import { useSelector, useDispatch } from "react-redux";
 import { setOption } from "@/features/optionSlice";
 import { attachDataFrame, removeMaskBox2D } from "@/lib/viewportFrame";
 import { attachSliceScrollbar } from "@/lib/sliceScrollbar";
+import { attachPhiMarks } from "@/features/phi";
 import {
   acquisitionPaneOrientation,
   toggleViewportExpanded,
@@ -77,6 +78,7 @@ function VolumeViewport({
   const elementRef = useRef(null);
   const frameDetachRef = useRef(null);
   const scrollbarDetachRef = useRef(null);
+  const phiMarksDetachRef = useRef(null);
   const volumeLoadedListenerRef = useRef(null);
 
   window.re = renderingEngine;
@@ -310,6 +312,9 @@ function VolumeViewport({
         viewport,
         elementRef.current,
       );
+      // After the scrollbar: its ticks go on the scrollbar's track.
+      phiMarksDetachRef.current?.();
+      phiMarksDetachRef.current = attachPhiMarks(viewport, elementRef.current);
       removeMaskBox2D(viewport);
 
       // On a cached revisit the volume is already loaded, so VolumeReallyLoaded
@@ -348,6 +353,8 @@ function VolumeViewport({
       frameDetachRef.current = null;
       scrollbarDetachRef.current?.();
       scrollbarDetachRef.current = null;
+      phiMarksDetachRef.current?.();
+      phiMarksDetachRef.current = null;
       eventTarget.removeEventListener(
         "VolumeReallyLoaded",
         volumeLoadedListenerRef.current,

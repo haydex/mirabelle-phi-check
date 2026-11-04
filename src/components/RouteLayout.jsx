@@ -2,6 +2,7 @@ import React from "react";
 import { useSelector } from "react-redux";
 import ErrorBoundary from "./ErrorBoundary";
 import { ViewerLoadingIndicator } from "./LoadingOverlay";
+import { PhiPanel } from "@/features/phi";
 
 import "./RouteLayout.css";
 import TestError from "./TestError";
@@ -48,6 +49,7 @@ function RouteLayout({
       </ErrorBoundary>
       {rightPanelVisibility && (
         <div id="right-panel" className={showRightPanel ? "" : "collapsed"}>
+          <PhiPanel />
           {rightPanel}
         </div>
       )}

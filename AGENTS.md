@@ -81,7 +81,8 @@ add/move files. High level (`src/`):
 - `features/` — the real feature UI and the Redux **slices** (`counterSlice`,
   `presentationSlice`, `maskingSlice`, `optionSlice`). Subfolders: `mask/`, `mask-review/`,
   `dicom-review/`, `nifti-review/`, `seg/`, `tools/`, `stack-view/`, `volume-view/`,
-  `details/`. Most expose an `index.js` barrel.
+  `details/`, `phi/` (the PHI check: see `docs/phi-check.md`). Most expose an
+  `index.js` barrel.
 - `components/` — shared UI (viewports, panels, layout, Cornerstone bootstrap). Each
   component is a `.jsx` + sibling `.css` pair.
 - `config/config.js` — declarative per-task UI configuration (`TASK_CONFIGS`): which panels

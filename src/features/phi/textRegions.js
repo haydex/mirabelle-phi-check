@@ -1,0 +1,263 @@
+/**
+ * Turns the text boxes found on each slice into a few regions for the curator.
+ *
+ * A label stays in one place through a series, so the same box on 57 slices is
+ * one thing to look at, not 57. Text that stays put is also far more likely to
+ * be real than a chance arrangement on one slice.
+ */
+
+// Boxes this much alike belong to one region.
+const MIN_OVERLAP = 0.5;
+// Seen on this many slices, a region counts as much more likely.
+const STEADY_SLICES = 3;
+const STEADY_BONUS = 0.1;
+const LIKELY_SCORE = 0.85;
+// More regions than this and the rest are noise: they share one row in the list.
+const MAX_LISTED_REGIONS = 12;
+const ID_CELL = 32;
+// Regions closer than this many text heights are read as one block.
+const NEIGHBOUR_MARGIN_HEIGHTS = 1.5;
+
+const THIRDS = [
+  ["top", "middle", "bottom"],
+  ["left", "center", "right"],
+];
+
+// How alike two boxes are. Measured against the smaller, so a slice where only
+// part of a label was picked up still joins the label's region.
+function overlapRatio(a, b) {
+  const width = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const height = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  if (width <= 0 || height <= 0) return 0;
+  const smaller = Math.min(a.width * a.height, b.width * b.height);
+  return (width * height) / smaller;
+}
+
+function unionBox(a, b) {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return {
+    x,
+    y,
+    width: Math.max(a.x + a.width, b.x + b.width) - x,
+    height: Math.max(a.y + a.height, b.y + b.height) - y,
+  };
+}
+
+function bestRegionFor(box, regions) {
+  let best = null;
+  let bestOverlap = MIN_OVERLAP;
+  for (const region of regions) {
+    const overlap = overlapRatio(box, region.box);
+    if (overlap >= bestOverlap) {
+      best = region;
+      bestOverlap = overlap;
+    }
+  }
+  return best;
+}
+
+function addToRegion(region, sliceIndex, imageId, box) {
+  region.box = unionBox(region.box, box);
+  region.sliceBoxes.set(sliceIndex, box);
+  region.imageIdBySlice.set(sliceIndex, imageId);
+  if (box.score > region.topScore) {
+    region.topScore = box.score;
+    region.bestSlice = sliceIndex;
+  }
+}
+
+function newRegion(sliceIndex, imageId, box) {
+  return {
+    box: { x: box.x, y: box.y, width: box.width, height: box.height },
+    sliceBoxes: new Map([[sliceIndex, box]]),
+    imageIdBySlice: new Map([[sliceIndex, imageId]]),
+    topScore: box.score,
+    bestSlice: sliceIndex,
+  };
+}
+
+function regionsAdjoin(a, b) {
+  const margin =
+    NEIGHBOUR_MARGIN_HEIGHTS * Math.min(a.box.height, b.box.height);
+  return (
+    a.box.x - margin <= b.box.x + b.box.width &&
+    b.box.x - margin <= a.box.x + a.box.width &&
+    a.box.y - margin <= b.box.y + b.box.height &&
+    b.box.y - margin <= a.box.y + a.box.height
+  );
+}
+
+function absorbRegion(region, other) {
+  region.box = unionBox(region.box, other.box);
+  other.sliceBoxes.forEach((box, slice) => {
+    const current = region.sliceBoxes.get(slice);
+    region.sliceBoxes.set(
+      slice,
+      current ? unionBoxWithScore(current, box) : box,
+    );
+    region.imageIdBySlice.set(slice, other.imageIdBySlice.get(slice));
+  });
+  if (other.topScore > region.topScore) {
+    region.topScore = other.topScore;
+    region.bestSlice = other.bestSlice;
+  }
+}
+
+function unionBoxWithScore(a, b) {
+  return { ...unionBox(a, b), score: Math.max(a.score, b.score) };
+}
+
+// One slice can catch the first word of a label and the next its second, which
+// leaves two regions for the one thing the curator has to look at.
+function mergeAdjoining(regions) {
+  const merged = [];
+  for (const region of regions) {
+    const neighbour = merged.find((other) => regionsAdjoin(other, region));
+    if (neighbour) absorbRegion(neighbour, region);
+    else merged.push(region);
+  }
+  return merged.length < regions.length ? mergeAdjoining(merged) : merged;
+}
+
+function regionScore(region) {
+  const steady = region.sliceBoxes.size >= STEADY_SLICES;
+  return Math.min(region.topScore + (steady ? STEADY_BONUS : 0), 1);
+}
+
+/**
+ * Where a box sits, in words: "top left".
+ *
+ * @param {{x: number, y: number, width: number, height: number}} box
+ * @param {{width: number, height: number}} size the image's size
+ * @returns {string}
+ */
+export function describeLocation(box, size) {
+  const third = (center, length) =>
+    Math.min(Math.floor((center / length) * 3), 2);
+  const row = THIRDS[0][third(box.y + box.height / 2, size.height)];
+  const column = THIRDS[1][third(box.x + box.width / 2, size.width)];
+  if (row === "middle" && column === "center") return "center";
+  if (row === "middle") return column;
+  if (column === "center") return row;
+  return `${row} ${column}`;
+}
+
+// "1–3, 7, 9–12", from slice indices counted from 0.
+function describeSliceRuns(sliceIndices) {
+  const runs = [];
+  for (const index of sliceIndices) {
+    const number = index + 1;
+    const run = runs[runs.length - 1];
+    if (run && run[1] === number - 1) run[1] = number;
+    else runs.push([number, number]);
+  }
+  const shown = runs
+    .slice(0, 4)
+    .map(([from, to]) => (from === to ? `${from}` : `${from}–${to}`));
+  return runs.length > 4 ? `${shown.join(", ")}…` : shown.join(", ");
+}
+
+/**
+ * Words for a set of slices: "Slices 1–57" or "All 57 slices".
+ *
+ * @param {number[]} sliceIndices sorted, counted from 0
+ * @param {number} sliceTotal
+ * @returns {string}
+ */
+export function describeSlices(sliceIndices, sliceTotal) {
+  if (sliceIndices.length === sliceTotal && sliceTotal > 1) {
+    return `All ${sliceTotal.toLocaleString()} slices`;
+  }
+  const noun = sliceIndices.length === 1 ? "Slice" : "Slices";
+  return `${noun} ${describeSliceRuns(sliceIndices)}`;
+}
+
+// From where the region is, coarsely, so it keeps its id as more slices are
+// scanned and its box grows a little. Saved decisions match on the box instead:
+// see phiDecisions.
+function regionId({ box }, usedIds) {
+  const column = Math.round((box.x + box.width / 2) / ID_CELL);
+  const row = Math.round((box.y + box.height / 2) / ID_CELL);
+  const base = `text:${column}:${row}`;
+  const count = usedIds.get(base) ?? 0;
+  usedIds.set(base, count + 1);
+  return count === 0 ? base : `${base}:${count}`;
+}
+
+function regionFinding(region, imageSize, sliceTotal, usedIds) {
+  const sliceIndices = [...region.sliceBoxes.keys()].sort((a, b) => a - b);
+  const score = regionScore(region);
+  const location = imageSize ? describeLocation(region.box, imageSize) : "";
+  const slices = describeSlices(sliceIndices, sliceTotal);
+  return {
+    id: regionId(region, usedIds),
+    source: "image",
+    kind: "burned-in-text",
+    severity: score >= LIKELY_SCORE ? "likely" : "possible",
+    title: "Burned-in text",
+    detail: location ? `${slices} · ${location}` : slices,
+    score,
+    box: region.box,
+    sliceIndices,
+    sliceBoxes: region.sliceBoxes,
+    bestSlice: region.bestSlice,
+    bestImageId: region.imageIdBySlice.get(region.bestSlice),
+    bestBox: region.sliceBoxes.get(region.bestSlice),
+  };
+}
+
+// Regions past the listed ones are lumped into one row, which still jumps to and
+// marks each of them.
+function restFinding(regions, sliceTotal) {
+  const sliceIndices = [
+    ...new Set(regions.flatMap((r) => [...r.sliceIndices])),
+  ].sort((a, b) => a - b);
+  const sliceBoxes = new Map();
+  regions.forEach((region) => {
+    region.sliceBoxes.forEach((box, slice) => {
+      if (!sliceBoxes.has(slice)) sliceBoxes.set(slice, box);
+    });
+  });
+  const best = regions[0];
+  return {
+    ...best,
+    id: "text:rest",
+    severity: "possible",
+    title: `${regions.length} more possible text spots`,
+    detail: describeSlices(sliceIndices, sliceTotal),
+    sliceIndices,
+    sliceBoxes,
+  };
+}
+
+/**
+ * Regions of burned-in text across an exam.
+ *
+ * @param {Iterable<{imageId: string, sliceIndex: number, boxes: object[]}>} slices
+ *   in any order
+ * @param {{width: number, height: number} | null} imageSize
+ * @param {number} sliceTotal
+ * @returns {object[]} findings, the likeliest first
+ */
+export function textFindings(slices, imageSize, sliceTotal) {
+  const ordered = [...slices].sort((a, b) => a.sliceIndex - b.sliceIndex);
+  const regions = [];
+  for (const { imageId, sliceIndex, boxes } of ordered) {
+    for (const box of boxes) {
+      const region = bestRegionFor(box, regions);
+      if (region) addToRegion(region, sliceIndex, imageId, box);
+      else regions.push(newRegion(sliceIndex, imageId, box));
+    }
+  }
+  const usedIds = new Map();
+  const findings = mergeAdjoining(regions)
+    .sort((a, b) => regionScore(b) - regionScore(a))
+    .map((region) => regionFinding(region, imageSize, sliceTotal, usedIds));
+  if (findings.length <= MAX_LISTED_REGIONS) return findings;
+  const listed = findings.slice(0, MAX_LISTED_REGIONS - 1);
+  return [
+    ...listed,
+    restFinding(findings.slice(MAX_LISTED_REGIONS - 1), sliceTotal),
+  ];
+}

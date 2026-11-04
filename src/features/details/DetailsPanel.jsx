@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useContext } from "react";
 import { useSelector } from "react-redux";
 import quinceLogo from "@/assets/quince-small-logo.svg";
+import MaterialIcon from "@/components/MaterialIcon";
+import { DECISION, PhiValue, usePhiSnapshot } from "@/features/phi";
 
 import { notify } from "@/lib/notify";
 import { messages } from "@/lib/messages";
@@ -44,8 +46,15 @@ function download(details) {
   document.body.removeChild(link);
 }
 
+// What the PHI check flagged on this row, unless the curator has ruled it out.
+function rowFlag(findings, key) {
+  const finding = findings.find(({ fieldKey }) => fieldKey === key);
+  return finding && finding.decision !== DECISION.NOT_PHI ? finding : null;
+}
+
 export default function DetailsPanel({ details, onReload }) {
   const title = useSelector((state) => state.options.title);
+  const { findings } = usePhiSnapshot();
 
   const ignoredKeys = ["download_path", "download_name"];
 
@@ -64,9 +73,19 @@ export default function DetailsPanel({ details, onReload }) {
           .filter(([key]) => !ignoredKeys.includes(key))
           .map(([key, value]) => {
             const isIEC = String(key).toLowerCase() === "iec";
+            const flag = rowFlag(findings, key);
             return (
-              <div key={key} className="detail-item">
-                <p id="key">{key}:</p>
+              <div
+                key={key}
+                className={`detail-item${flag ? ` has-phi is-${flag.severity}` : ""}`}
+                title={
+                  flag ? messages.phi.details.flagged(flag.detail) : undefined
+                }
+              >
+                <p id="key">
+                  {flag && <MaterialIcon icon="gpp_maybe" />}
+                  {key}:
+                </p>
                 {isIEC ? (
                   <p id="value" className="detail-value-with-action">
                     <span className="detail-iec-value">{value}</span>
@@ -80,7 +99,13 @@ export default function DetailsPanel({ details, onReload }) {
                     </button>
                   </p>
                 ) : (
-                  <p id="value">{value}</p>
+                  <p id="value">
+                    {flag ? (
+                      <PhiValue value={String(value)} matches={flag.matches} />
+                    ) : (
+                      value
+                    )}
+                  </p>
                 )}
               </div>
             );

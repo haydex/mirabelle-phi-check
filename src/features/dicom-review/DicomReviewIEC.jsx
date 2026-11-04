@@ -65,6 +65,7 @@ import OperationsPanel from "@/components/OperationsPanel";
 import NavigationPanel from "@/components/NavigationPanel";
 import FilterPanel from "@/components/FilterPanel";
 import { DetailsPanel } from "@/features/details";
+import { scanExamForPhi, usePhiCheck } from "@/features/phi";
 import { SegPanel } from "@/features/seg";
 import ViewportPlaceholder from "@/components/ViewportPlaceholder";
 
@@ -340,6 +341,12 @@ export default function DicomReviewIEC({
       let imageIds = frames;
       setImageIds(imageIds);
       setFrameCounts(frameCounts);
+      scanExamForPhi(`iec:${iec}`, {
+        imageIds,
+        volumeId: renderAsVolume ? volumeId : undefined,
+        frameCounts,
+        bodyPart: details.body_part_examined,
+      });
 
       setVolumeId(volumeId);
       setVolumetric(renderAsVolume); // still update state
@@ -487,6 +494,11 @@ export default function DicomReviewIEC({
     }
     setReloadToken((token) => token + 1);
   }
+
+  usePhiCheck(
+    iec ? `iec:${iec}` : null,
+    details ? transformDetails(details, maskingDetails) : null,
+  );
 
   useHotkeys("g", () => handleOperationsAction("good"));
   useHotkeys("b", () => handleOperationsAction("bad"));

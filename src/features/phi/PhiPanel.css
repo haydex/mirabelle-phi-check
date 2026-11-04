@@ -1,0 +1,562 @@
+/* The PHI Check panel. Built on the app's panel tokens, so it follows the
+   appearance settings. It takes the room its flags need and shares the rest of
+   the column with Details. */
+#phi-panel {
+  flex: 0 1 auto;
+  max-height: 62%;
+  gap: 10px;
+}
+
+#phi-panel h2#title {
+  padding-bottom: 10px;
+}
+
+.phi-marks-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin: -3px -2px -3px auto;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-muted);
+}
+
+.phi-marks-toggle:hover {
+  border-color: var(--ui-border);
+  color: var(--ui-text);
+}
+
+.side-panel h2#title .phi-marks-toggle .material-symbols-rounded {
+  color: inherit;
+  font-size: 17px;
+}
+
+/* --- Summary --------------------------------------------------------- */
+
+.phi-summary {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 11px;
+}
+
+.phi-ring {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  --phi-ring: var(--ui-accent);
+}
+
+.phi-ring--flagged {
+  --phi-ring: var(--ui-danger);
+}
+
+.phi-ring--confirmed {
+  --phi-ring: var(--ui-danger);
+}
+
+.phi-ring--checked {
+  --phi-ring: var(--ui-success);
+}
+
+.phi-ring--clear {
+  --phi-ring: var(--ui-muted);
+}
+
+.phi-ring svg {
+  display: block;
+  transform: rotate(-90deg);
+}
+
+.phi-ring circle {
+  fill: none;
+  stroke-width: 3.5;
+}
+
+.phi-ring-track {
+  stroke: var(--ui-border);
+}
+
+.phi-ring-fill {
+  stroke: var(--phi-ring);
+  stroke-linecap: round;
+  transition:
+    stroke-dashoffset 0.35s ease,
+    stroke 0.25s ease;
+}
+
+.phi-ring-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-text);
+  font-size: 10.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.phi-ring-text .material-symbols-rounded {
+  color: var(--ui-muted);
+  font-size: 19px;
+}
+
+.phi-summary-text {
+  min-width: 0;
+}
+
+.phi-summary-title {
+  color: var(--ui-text);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.phi-summary-detail {
+  margin-top: 1px;
+  color: var(--ui-muted);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+/* --- What couldn't be scanned ----------------------------------------- */
+
+.phi-warnings {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.phi-warning {
+  display: flex;
+  gap: 6px;
+  padding: 7px 8px;
+  border: 1px solid color-mix(in srgb, var(--ui-warning) 35%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--ui-warning) 10%, transparent);
+  color: var(--ui-warning);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.phi-warning .material-symbols-rounded {
+  flex: none;
+  font-size: 15px;
+  line-height: 1.1;
+}
+
+/* --- The list --------------------------------------------------------- */
+
+#phi-panel .phi-list {
+  flex: 0 1 auto;
+  gap: 14px;
+  position: relative;
+}
+
+.phi-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.phi-group h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  line-height: 1.6;
+  text-transform: uppercase;
+}
+
+.phi-group-count {
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+.phi-card {
+  overflow: hidden;
+  flex: none;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: var(--ui-panel-raised);
+  transition:
+    border-color 0.15s ease,
+    opacity 0.2s ease;
+}
+
+.phi-card:hover {
+  border-color: var(--ui-border-strong);
+}
+
+.phi-card.is-selected {
+  border-color: var(--phi-tone-ui);
+  box-shadow: 0 0 0 1px var(--phi-tone-ui);
+}
+
+.phi-card.is-decided {
+  background: transparent;
+}
+
+.phi-card.is-decided .phi-card-main {
+  opacity: 0.62;
+}
+
+/* The severities in the panel, from the palette so they hold up on both themes. */
+.phi-card.phi-tone-likely {
+  --phi-tone-ui: var(--ui-danger);
+}
+
+.phi-card.phi-tone-possible {
+  --phi-tone-ui: var(--ui-warning);
+}
+
+.phi-card.phi-tone-note {
+  --phi-tone-ui: var(--ui-accent);
+}
+
+#phi-panel button.phi-card-main {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 3px;
+  width: 100%;
+  padding: 8px 9px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+}
+
+#phi-panel button.phi-card-main:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: -2px;
+}
+
+.phi-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.phi-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--phi-tone-ui);
+}
+
+.phi-card-title {
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+  color: var(--ui-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+}
+
+.phi-card-severity {
+  flex: none;
+  color: var(--phi-tone-ui);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.phi-card-detail {
+  color: var(--ui-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.phi-card-value-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 3px;
+}
+
+.phi-card-value {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: var(--ui-input);
+  color: var(--ui-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.phi-card-code {
+  flex: none;
+  padding-top: 4px;
+  color: var(--ui-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9.5px;
+  letter-spacing: -0.02em;
+}
+
+.phi-crop {
+  display: block;
+  width: 100%;
+  max-height: 72px;
+  margin-bottom: 4px;
+  border-radius: 5px;
+  background: #000;
+  object-fit: contain;
+}
+
+.phi-crop.is-empty {
+  height: 34px;
+}
+
+/* What may be PHI stays blurred until the curator turns to it, so the list is
+   calm to scan and safe on a shared screen. It's never hidden from them: a hover
+   or a selection shows it. */
+.phi-card-sensitive {
+  display: block;
+  filter: blur(5px);
+  transition: filter 0.12s ease;
+}
+
+.phi-card:hover .phi-card-sensitive,
+.phi-card.is-selected .phi-card-sensitive,
+.phi-card-main:focus-visible .phi-card-sensitive {
+  filter: none;
+}
+
+/* --- Deciding --------------------------------------------------------- */
+
+.phi-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 0 9px 9px;
+}
+
+.phi-action-row {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+
+#phi-panel button.phi-action {
+  flex: 1;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+#phi-panel button.phi-action--clear {
+  border-color: var(--ui-border-strong);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+}
+
+#phi-panel button.phi-action--clear:hover {
+  border-color: var(--ui-accent);
+}
+
+#phi-panel button.phi-action--phi {
+  border-color: var(--ui-danger);
+  background: color-mix(in srgb, var(--ui-danger) 14%, transparent);
+  color: var(--ui-danger);
+}
+
+#phi-panel button.phi-action--phi:hover {
+  background: color-mix(in srgb, var(--ui-danger) 24%, transparent);
+}
+
+#phi-panel button.phi-link {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-muted);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+#phi-panel button.phi-link:hover {
+  color: var(--ui-text);
+}
+
+.phi-decided {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: -3px;
+  padding: 0 9px 7px;
+  color: var(--ui-success);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.phi-decided.is-phi {
+  color: var(--ui-danger);
+}
+
+.phi-decided .material-symbols-rounded {
+  font-size: 14px;
+}
+
+.phi-decided .phi-link {
+  margin-left: auto;
+}
+
+/* --- Footer ----------------------------------------------------------- */
+
+.phi-caveat {
+  flex-shrink: 0;
+  color: var(--ui-muted);
+  font-size: 10.5px;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.phi-keys {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 4px 9px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ui-border);
+  color: var(--ui-muted);
+  font-size: 10px;
+}
+
+.phi-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.phi-key kbd {
+  display: inline-block;
+  min-width: 15px;
+  padding: 0 3px;
+  border: 1px solid var(--ui-border-strong);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  background: var(--ui-panel-raised);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 13px;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phi-card,
+  .phi-card-sensitive,
+  .phi-ring-fill {
+    transition: none;
+  }
+}
+
+/* --- The 3D check ----------------------------------------------------- */
+
+.phi-3d-check {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.phi-3d-check h3 {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  line-height: 1.6;
+  text-transform: uppercase;
+}
+
+.phi-3d-chips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.5fr);
+  gap: 4px;
+}
+
+#phi-panel button.phi-3d-chip,
+.phi-3d-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 24px;
+  padding: 0 3px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: var(--ui-panel-raised);
+  color: var(--ui-muted);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+#phi-panel button.phi-3d-chip:hover {
+  border-color: var(--ui-accent);
+  color: var(--ui-text);
+}
+
+.phi-3d-chip .material-symbols-rounded {
+  flex: none;
+  font-size: 13px;
+}
+
+.phi-3d-chip.is-clear .material-symbols-rounded {
+  color: var(--ui-success);
+}
+
+#phi-panel button.phi-3d-chip.is-flagged,
+.phi-3d-chip.is-flagged {
+  border-color: color-mix(in srgb, var(--ui-danger) 45%, transparent);
+  background: color-mix(in srgb, var(--ui-danger) 12%, transparent);
+  color: var(--ui-danger);
+}
+
+.phi-3d-chip.is-checking .material-symbols-rounded {
+  animation: phi-spin 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phi-3d-chip.is-checking .material-symbols-rounded {
+    animation: none;
+  }
+}

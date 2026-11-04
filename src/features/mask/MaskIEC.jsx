@@ -80,6 +80,7 @@ import OperationsPanel from "@/components/OperationsPanel";
 import NavigationPanel from "@/components/NavigationPanel";
 import FilterPanel from "@/components/FilterPanel";
 import { DetailsPanel } from "@/features/details";
+import { scanExamForPhi, usePhiCheck } from "@/features/phi";
 
 import RouteLayout from "@/components/RouteLayout";
 import ViewportPlaceholder from "@/components/ViewportPlaceholder";
@@ -508,6 +509,12 @@ export default function MaskIEC({
       setImageIds(imageIds);
       setFrameCounts(iecInfo.frameCounts);
       sourceIndicesRef.current = iecInfo.sourceIndices;
+      scanExamForPhi(`iec:${iec}`, {
+        imageIds,
+        volumeId: volumetric ? volumeId : undefined,
+        frameCounts: iecInfo.frameCounts,
+        bodyPart: details.body_part_examined,
+      });
 
       setVolumeId(volumeId);
       setVolumetric(volumetric); // still update state
@@ -728,6 +735,11 @@ export default function MaskIEC({
       `/mask/vr/${vr}/*/${newMaskingStatus || "All"}/${newDicomType || "All"}`,
     );
   }
+
+  usePhiCheck(
+    iec ? `iec:${iec}` : null,
+    details && maskingDetails ? transformDetails(details, maskingDetails) : null,
+  );
 
   useHotkeys("c", () => handleOperationAction("clear"));
   useHotkeys("a", () => handleOperationAction("accept"));

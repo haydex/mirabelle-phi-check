@@ -49,6 +49,7 @@ import OperationsPanel from "@/components/OperationsPanel";
 import NavigationPanel from "@/components/NavigationPanel";
 import FilterPanel from "@/components/FilterPanel";
 import { DetailsPanel } from "@/features/details";
+import { scanExamForPhi, usePhiCheck } from "@/features/phi";
 import ViewportPlaceholder from "@/components/ViewportPlaceholder";
 
 import { Context } from "@/components/Context.js";
@@ -298,6 +299,7 @@ export default function NiftiReviewFile({
           (await createNiftiImageIdsAndCacheMetadata({ url }));
         if (isStale()) return;
         setImageIds(imageIds);
+        scanExamForPhi(`nifti:${file}`, { imageIds, volumeId });
         // Before the viewer mounts: otherwise Cornerstone draws nothing until
         // the middle slice is in, half of the first volume.
         stopLoadingWindow = windowNiftiWhileLoading(imageIds, volumeId);
@@ -373,6 +375,11 @@ export default function NiftiReviewFile({
     isReloadingRef.current = true;
     setReloadToken((token) => token + 1);
   }
+
+  usePhiCheck(
+    file ? `nifti:${file}` : null,
+    details ? transformDetails(details) : null,
+  );
 
   useHotkeys("g", () => handleOperationsAction("good"));
   useHotkeys("b", () => handleOperationsAction("bad"));

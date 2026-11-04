@@ -1,0 +1,392 @@
+/* What the PHI check draws over images. These colours are fixed rather than taken
+   from the appearance palette: they sit on medical images, and have to read the
+   same on black, on anatomy and on a white film label whichever theme is on. */
+.phi-marks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.phi-tone-likely {
+  --phi-tone: #fb7185;
+}
+
+.phi-tone-possible {
+  --phi-tone: #fdba74;
+}
+
+.phi-tone-note {
+  --phi-tone: #7dd3fc;
+}
+
+/* Corner brackets, drawn with gradients so the box's middle stays clear. */
+.phi-mark {
+  --phi-arm: min(14px, 34%);
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--phi-tone), var(--phi-tone)) 0 0 / var(--phi-arm) 2px,
+    linear-gradient(var(--phi-tone), var(--phi-tone)) 0 0 / 2px var(--phi-arm),
+    linear-gradient(var(--phi-tone), var(--phi-tone)) 100% 0 / var(--phi-arm)
+      2px,
+    linear-gradient(var(--phi-tone), var(--phi-tone)) 100% 0 / 2px
+      var(--phi-arm),
+    linear-gradient(var(--phi-tone), var(--phi-tone)) 0 100% / var(--phi-arm)
+      2px,
+    linear-gradient(var(--phi-tone), var(--phi-tone)) 0 100% / 2px
+      var(--phi-arm),
+    linear-gradient(var(--phi-tone), var(--phi-tone)) 100% 100% / var(--phi-arm)
+      2px,
+    linear-gradient(var(--phi-tone), var(--phi-tone)) 100% 100% / 2px
+      var(--phi-arm);
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.85));
+}
+
+/* The curator said this is PHI: hatched, so it reads as settled. */
+.phi-mark.is-confirmed {
+  background:
+    repeating-linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--phi-tone) 30%, transparent) 0 2px,
+      transparent 2px 7px
+    ),
+    linear-gradient(var(--phi-tone), var(--phi-tone)) 0 0 / 100% 2px no-repeat,
+    linear-gradient(var(--phi-tone), var(--phi-tone)) 0 100% / 100% 2px
+      no-repeat,
+    linear-gradient(var(--phi-tone), var(--phi-tone)) 0 0 / 2px 100% no-repeat,
+    linear-gradient(var(--phi-tone), var(--phi-tone)) 100% 0 / 2px 100%
+      no-repeat;
+}
+
+.phi-mark.is-selected {
+  outline: 1px solid color-mix(in srgb, var(--phi-tone) 55%, transparent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.phi-mark.is-flashing::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--phi-tone) 80%, transparent);
+  animation: phi-mark-pulse 0.7s ease-out 2;
+}
+
+@keyframes phi-mark-pulse {
+  to {
+    box-shadow: 0 0 0 14px transparent;
+  }
+}
+
+/* Above its box, or just inside when the box is at the pane's top edge. */
+.phi-mark-label {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  display: block;
+  height: 18px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--phi-tone);
+  color: #1a0f12;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+.phi-mark-label:hover {
+  filter: brightness(1.08);
+  border-color: transparent;
+}
+
+.phi-mark.label-inside .phi-mark-label {
+  top: 4px;
+  bottom: auto;
+  left: 4px;
+}
+
+/* Where to go, on the slice scrollbar: under the thumb, and click-through, so the
+   track still takes the clicks. The thumb's narrowed while it's over one (below),
+   so the tick shows through on either side. */
+.phi-scrollbar-ticks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.phi-scrollbar-tick {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  min-height: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--phi-tone) 88%, transparent);
+}
+
+/* Over the 3D pane, where a face would show. */
+.phi-pane-note {
+  position: absolute;
+  top: 30px;
+  left: 8px;
+  z-index: 14;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 9px 0 6px;
+  border: 1px solid color-mix(in srgb, var(--phi-tone) 60%, transparent);
+  border-radius: 11px;
+  background: rgba(15, 19, 26, 0.92);
+  color: var(--phi-tone);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.phi-pane-note .material-symbols-rounded {
+  font-size: 15px;
+}
+
+.phi-pane-note:hover {
+  border-color: var(--phi-tone);
+}
+
+/* A thumbnail with something flagged on its slice. */
+.slice-thumbnail.has-phi {
+  border-color: color-mix(in srgb, var(--phi-tone) 70%, transparent);
+}
+
+.slice-thumbnail.has-phi.is-active {
+  border-color: var(--phi-tone);
+}
+
+.slice-thumbnail-phi {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--phi-tone);
+  color: #1a0f12;
+  pointer-events: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.slice-thumbnail-phi .material-symbols-rounded {
+  font-size: 12px;
+  font-variation-settings:
+    "FILL" 1,
+    "wght" 500,
+    "GRAD" 0,
+    "opsz" 20;
+}
+
+/* In the review bar, beside the decision. */
+#operations-panel button.phi-action-hint {
+  min-height: 30px;
+  padding: 0 10px 0 7px;
+  border-color: color-mix(in srgb, var(--ui-danger) 40%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-danger) 10%, transparent);
+  color: var(--ui-danger);
+  font-weight: 600;
+}
+
+#operations-panel button.phi-action-hint:hover {
+  border-color: var(--ui-danger);
+}
+
+/* A details row with something flagged in it. */
+#details-panel .detail-item.has-phi dt,
+#details-panel .detail-item.has-phi p#key {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ui-danger);
+  font-weight: 600;
+}
+
+#details-panel .detail-item.has-phi dt .material-symbols-rounded,
+#details-panel .detail-item.has-phi p#key .material-symbols-rounded {
+  font-size: 13px;
+}
+
+#details-panel .detail-item.has-phi.is-possible dt,
+#details-panel .detail-item.has-phi.is-possible p#key {
+  color: var(--ui-warning);
+}
+
+.phi-value-mark {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ui-danger) 22%, transparent);
+  color: inherit;
+  box-shadow: inset 0 -1px 0 var(--ui-danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phi-mark.is-flashing::after {
+    animation: none;
+  }
+}
+
+/* The DICOM dump's line saying how much was marked. */
+.phi-dump-summary {
+  display: inline-block;
+  margin: 6px 0;
+  padding: 3px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+
+.phi-dump-summary.has-marks {
+  border-color: color-mix(in srgb, var(--ui-danger) 45%, transparent);
+  background: color-mix(in srgb, var(--ui-danger) 10%, transparent);
+  color: var(--ui-danger);
+  font-weight: 600;
+}
+
+/* The 3D pane: a box that turns with the view, drawn over the canvas. Solid edges
+   face the camera; dashed ones are behind the box. */
+.phi-3d-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.phi-box3d {
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
+}
+
+.phi-box3d-fill {
+  fill: color-mix(in srgb, var(--phi-tone) 9%, transparent);
+  stroke: none;
+}
+
+.phi-box3d-front,
+.phi-box3d-back {
+  fill: none;
+  stroke: var(--phi-tone);
+  stroke-linejoin: round;
+}
+
+.phi-box3d-front {
+  stroke-width: 1.75;
+}
+
+.phi-box3d-back {
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  opacity: 0.55;
+}
+
+.phi-box3d.is-selected .phi-box3d-fill {
+  fill: color-mix(in srgb, var(--phi-tone) 16%, transparent);
+}
+
+.phi-box3d.is-selected .phi-box3d-front {
+  stroke-width: 2.5;
+}
+
+.phi-box3d.is-confirmed .phi-box3d-fill {
+  fill: color-mix(in srgb, var(--phi-tone) 28%, transparent);
+}
+
+.phi-box3d.is-flashing .phi-box3d-front {
+  animation: phi-box3d-pulse 0.7s ease-out 2;
+}
+
+@keyframes phi-box3d-pulse {
+  50% {
+    stroke-width: 5;
+    opacity: 0.6;
+  }
+}
+
+.phi-mark-label.phi-3d-label {
+  bottom: auto;
+}
+
+/* Notes over the 3D pane, in the corner a mark's label is least likely to use. */
+.phi-pane-notes {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  z-index: 14;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.phi-pane-notes .phi-pane-note {
+  position: static;
+  pointer-events: auto;
+}
+
+.phi-pane-check {
+  --phi-tone: #cbd5e1;
+  border-color: rgba(203, 213, 225, 0.25);
+  font-weight: 500;
+}
+
+.phi-pane-check:disabled {
+  cursor: default;
+}
+
+.phi-pane-check.is-clear {
+  --phi-tone: #86efac;
+}
+
+.phi-pane-check.is-flagged .material-symbols-rounded,
+.phi-pane-check.is-flagged {
+  color: var(--phi-tone);
+}
+
+.phi-pane-check.is-flagged.phi-tone-likely {
+  --phi-tone: #fb7185;
+}
+
+.phi-pane-check.is-flagged.phi-tone-possible {
+  --phi-tone: #fdba74;
+}
+
+.phi-pane-check.is-checking .material-symbols-rounded {
+  animation: phi-spin 1s linear infinite;
+}
+
+@keyframes phi-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phi-box3d.is-flashing .phi-box3d-front,
+  .phi-pane-check.is-checking .material-symbols-rounded {
+    animation: none;
+  }
+}

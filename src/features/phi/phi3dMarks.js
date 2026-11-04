@@ -1,0 +1,622 @@
+/**
+ * The 3D pane's part of the PHI check. It marks flagged places in the volume with
+ * a box that turns with the view, and checks what's actually on screen: once the
+ * view has settled, its pixels go past the same text detector as the slices.
+ *
+ * The box is an SVG over the canvas rather than part of the rendering, so it can't
+ * disturb the volume or the mask box, and stays visible whatever the preset hides.
+ * Only the labels take the mouse, so rotating works through the rest.
+ */
+
+import { Enums } from "@cornerstonejs/core";
+
+import { messages } from "@/lib/messages";
+
+import { DECISION } from "./phiDecisions";
+import {
+  dot,
+  labelFor,
+  shownFindings,
+  volumeCoordsOf,
+} from "./phiMarkGeometry";
+import { detectTextInWorker } from "./phiScanner";
+import {
+  addViewFinding,
+  getPhiSnapshot,
+  selectFinding,
+  setViewCheck,
+  subscribe,
+} from "./phiStore";
+
+import "./phiMarks.css";
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const LAYER_CLASS = "phi-marks";
+const FLASH_MS = 1400;
+const LABEL_WIDTH_PX = 60;
+const LABEL_HEIGHT_PX = 22;
+
+// How long the view has to hold still before what's on it is checked.
+const VIEW_SETTLE_MS = 700;
+// A rendered surface is busier than a slice, so a hit needs to be surer. Stacked
+// slices leave ridges along a shoulder, which read as one very long "line" of
+// marks, or as a short one of simple dashes, and a stepped dome as one comb-shaped
+// mark. Real lettering on a pane this size is far shorter than the first, has more
+// strokes to it than the second, and comes in separate shapes unlike the third.
+const MIN_VIEW_SCORE = 0.82;
+const MAX_VIEW_CHARACTERS = 60;
+const MIN_VIEW_COMPLEXITY = 5.5;
+const MIN_VIEW_SHAPES = 2;
+// A hit this far inside a box already marked is that box again.
+const MIN_SAME_PLACE_OVERLAP = 0.5;
+// Sampled for a change of picture: every so many bytes of the canvas.
+const HASH_STEP_BYTES = 64;
+// How much of the volume's height shows around a zone it turns to.
+const FIT_MARGIN = 1.25;
+
+// A camera on each side of the patient, upright. Patient space is LPS: +x left,
+// +y posterior, +z superior; the normal points from the volume to the camera.
+const VIEW_CAMERAS = {
+  front: { viewPlaneNormal: [0, -1, 0], viewUp: [0, 0, 1] },
+  side: { viewPlaneNormal: [1, 0, 0], viewUp: [0, 0, 1] },
+  top: { viewPlaneNormal: [0, 0, 1], viewUp: [0, -1, 0] },
+};
+
+const CORNER_COUNT = 8;
+const bitOf = (corner, axis) => (corner >> axis) & 1;
+
+// Corner n's bit `axis` says whether it's on the box's low or high side there.
+const EDGES = [];
+for (let corner = 0; corner < CORNER_COUNT; corner += 1) {
+  for (let axis = 0; axis < 3; axis += 1) {
+    if (!bitOf(corner, axis)) EDGES.push([corner, corner | (1 << axis), axis]);
+  }
+}
+
+function subtract(a, b) {
+  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+}
+
+function boxWorldCorners(imageData, { i, j, k }) {
+  const low = [i.min - 0.5, j.min - 0.5, k.min - 0.5];
+  const high = [i.max + 0.5, j.max + 0.5, k.max + 0.5];
+  const corners = [];
+  for (let corner = 0; corner < CORNER_COUNT; corner += 1) {
+    corners.push(
+      imageData.indexToWorld(
+        [0, 1, 2].map((axis) => (bitOf(corner, axis) ? high : low)[axis]),
+        [0, 0, 0],
+      ),
+    );
+  }
+  return corners;
+}
+
+function pathThrough(points) {
+  const [first, ...rest] = points;
+  const line = rest
+    .map(([x, y]) => `L${x.toFixed(1)} ${y.toFixed(1)}`)
+    .join("");
+  return `M${first[0].toFixed(1)} ${first[1].toFixed(1)}${line}`;
+}
+
+// The box as seen now: faces toward the camera, with edges split by whether any
+// face they border can be seen.
+function boxDrawing(viewport, imageData, coords) {
+  const worlds = boxWorldCorners(imageData, coords);
+  const points = worlds.map((world) => viewport.worldToCanvas(world));
+  const { viewPlaneNormal } = viewport.getCamera();
+  const axes = [0, 1, 2].map((axis) => subtract(worlds[1 << axis], worlds[0]));
+  const facesCamera = (axis, side) =>
+    (side ? 1 : -1) * dot(axes[axis], viewPlaneNormal) > 0;
+
+  let front = "";
+  let back = "";
+  for (const [from, to, along] of EDGES) {
+    const [first, second] = [0, 1, 2].filter((axis) => axis !== along);
+    const isSeen =
+      facesCamera(first, bitOf(from, first)) ||
+      facesCamera(second, bitOf(from, second));
+    const segment = pathThrough([points[from], points[to]]);
+    if (isSeen) front += segment;
+    else back += segment;
+  }
+
+  let fill = "";
+  for (let axis = 0; axis < 3; axis += 1) {
+    const [u, v] = [0, 1, 2].filter((other) => other !== axis);
+    for (const side of [0, 1]) {
+      if (!facesCamera(axis, side)) continue;
+      const base = side << axis;
+      fill += `${pathThrough(
+        [
+          base,
+          base | (1 << u),
+          base | (1 << u) | (1 << v),
+          base | (1 << v),
+        ].map((corner) => points[corner]),
+      )}Z`;
+    }
+  }
+  return { front, back, fill, points };
+}
+
+function svgElement(name, className, parent) {
+  const element = document.createElementNS(SVG_NS, name);
+  element.setAttribute("class", className);
+  parent.appendChild(element);
+  return element;
+}
+
+function createLabel(findingId, layer) {
+  const label = document.createElement("button");
+  label.type = "button";
+  label.className = "phi-mark-label phi-3d-label";
+  label.addEventListener("mousedown", (event) => event.stopPropagation());
+  label.addEventListener("click", (event) => {
+    event.stopPropagation();
+    selectFinding(findingId);
+  });
+  layer.appendChild(label);
+  return label;
+}
+
+function createBox(findingId, svg, layer) {
+  const group = svgElement("g", "phi-box3d", svg);
+  return {
+    group,
+    fill: svgElement("path", "phi-box3d-fill", group),
+    back: svgElement("path", "phi-box3d-back", group),
+    front: svgElement("path", "phi-box3d-front", group),
+    label: createLabel(findingId, layer),
+  };
+}
+
+function removeBox(entry) {
+  entry.group.remove();
+  entry.label.remove();
+}
+
+function boxClassName(finding, selected, flashing) {
+  return [
+    "phi-box3d",
+    `phi-tone-${finding.severity}`,
+    finding.decision === DECISION.PHI ? "is-confirmed" : "",
+    selected ? "is-selected" : "",
+    flashing ? "is-flashing" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+// The label goes at the box's top corner, kept inside the pane.
+function placeLabel(label, points, element) {
+  const top = points.reduce((best, point) =>
+    point[1] < best[1] ? point : best,
+  );
+  const x = Math.min(
+    Math.max(top[0] - LABEL_WIDTH_PX / 2, 2),
+    Math.max(element.clientWidth - LABEL_WIDTH_PX, 2),
+  );
+  const y = Math.max(top[1] - LABEL_HEIGHT_PX, 2);
+  label.style.left = `${x}px`;
+  label.style.top = `${y}px`;
+}
+
+// Where the view is looking from, in words for the panel. The normal points from
+// the volume to the camera.
+function sideOfCamera([x, y, z]) {
+  const [sizeX, sizeY, sizeZ] = [Math.abs(x), Math.abs(y), Math.abs(z)];
+  if (sizeZ >= sizeX && sizeZ >= sizeY) return z > 0 ? "top" : "bottom";
+  if (sizeY >= sizeX) return y > 0 ? "back" : "front";
+  return x > 0 ? "left" : "right";
+}
+
+function cameraSignature(viewport) {
+  const { position, viewUp, parallelScale } = viewport.getCamera();
+  const { clientWidth, clientHeight } = viewport.canvas;
+  return [...position, ...viewUp, parallelScale, clientWidth, clientHeight]
+    .map((value) => Math.round(value * 100))
+    .join(",");
+}
+
+function pictureHash(data) {
+  let hash = 0;
+  for (let i = 0; i < data.length; i += HASH_STEP_BYTES) {
+    hash = (Math.imul(hash, 31) + data[i]) | 0;
+  }
+  return hash;
+}
+
+function cropOfCanvas(data, canvasWidth, box) {
+  const pixels = new Uint8ClampedArray(box.width * box.height * 4);
+  for (let row = 0; row < box.height; row += 1) {
+    const start = ((box.y + row) * canvasWidth + box.x) * 4;
+    pixels.set(
+      data.subarray(start, start + box.width * 4),
+      row * box.width * 4,
+    );
+  }
+  return { pixels, columns: box.width, rows: box.height };
+}
+
+function rectOverlapShare(a, b) {
+  const width = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+  const height = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+  if (width <= 0 || height <= 0) return 0;
+  const area = (r) => (r.right - r.left) * (r.bottom - r.top);
+  return (width * height) / Math.min(area(a), area(b));
+}
+
+function boundsOfPoints(points) {
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  return {
+    left: Math.min(...xs),
+    right: Math.max(...xs),
+    top: Math.min(...ys),
+    bottom: Math.max(...ys),
+  };
+}
+
+/**
+ * Show PHI marks on the 3D pane, and check what it shows.
+ *
+ * @param {object} viewport a VolumeViewport3D
+ * @param {HTMLElement} element its element
+ * @returns {() => void} removes them
+ */
+export function attachPhi3dMarks(viewport, element) {
+  const layer = document.createElement("div");
+  layer.className = LAYER_CLASS;
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", "phi-3d-svg");
+  layer.appendChild(svg);
+  element.appendChild(layer);
+
+  const boxes = new Map();
+  const screenMarks = new Map();
+  let lastSelectionNonce = getPhiSnapshot().selectionNonce;
+  let lastViewRequestNonce = getPhiSnapshot().view3dRequest.nonce;
+  let flashingId = null;
+  let flashTimer = null;
+  let settleTimer = null;
+  let lastPictureHash = null;
+  let detached = false;
+
+  const imageDataOf = () => viewport.getImageData()?.imageData;
+
+  function drawBoxes(snapshot) {
+    const imageData = imageDataOf();
+    const shown =
+      snapshot.active && snapshot.marksVisible && imageData?.indexToWorld
+        ? shownFindings(snapshot)
+        : [];
+    const seen = new Set();
+    for (const finding of shown) {
+      seen.add(finding.id);
+      let entry = boxes.get(finding.id);
+      if (!entry) {
+        entry = createBox(finding.id, svg, layer);
+        boxes.set(finding.id, entry);
+      }
+      const drawing = boxDrawing(viewport, imageData, volumeCoordsOf(finding));
+      entry.group.setAttribute(
+        "class",
+        boxClassName(
+          finding,
+          finding.id === snapshot.selectedId,
+          finding.id === flashingId,
+        ),
+      );
+      entry.isTextMark = finding.kind !== "face";
+      entry.bounds = boundsOfPoints(drawing.points);
+      entry.fill.setAttribute("d", drawing.fill);
+      entry.back.setAttribute("d", drawing.back);
+      entry.front.setAttribute("d", drawing.front);
+      entry.label.className = `phi-mark-label phi-3d-label phi-tone-${finding.severity}`;
+      entry.label.textContent = labelFor(finding);
+      placeLabel(entry.label, drawing.points, element);
+    }
+    boxes.forEach((entry, id) => {
+      if (seen.has(id)) return;
+      removeBox(entry);
+      boxes.delete(id);
+    });
+  }
+
+  // Hits from checking the screen belong to the exact view they were seen in.
+  function drawScreenMarks(snapshot) {
+    const signature = cameraSignature(viewport);
+    const shown =
+      snapshot.active && snapshot.marksVisible
+        ? snapshot.findings.filter(
+            (finding) =>
+              finding.kind === "screen-text" &&
+              finding.decision !== DECISION.NOT_PHI &&
+              finding.cameraSignature === signature,
+          )
+        : [];
+    const seen = new Set();
+    for (const finding of shown) {
+      seen.add(finding.id);
+      let mark = screenMarks.get(finding.id);
+      if (!mark) {
+        mark = document.createElement("div");
+        const label = document.createElement("button");
+        label.type = "button";
+        label.className = "phi-mark-label";
+        label.textContent = messages.phi.marks.text;
+        label.addEventListener("mousedown", (e) => e.stopPropagation());
+        label.addEventListener("click", (e) => {
+          e.stopPropagation();
+          selectFinding(finding.id);
+        });
+        mark.appendChild(label);
+        layer.appendChild(mark);
+        screenMarks.set(finding.id, mark);
+      }
+      mark.className = `phi-mark phi-tone-${finding.severity}${
+        finding.id === snapshot.selectedId ? " is-selected" : ""
+      }`;
+      const { left, top, width, height } = finding.screenBox;
+      mark.style.left = `${left}px`;
+      mark.style.top = `${top}px`;
+      mark.style.width = `${width}px`;
+      mark.style.height = `${height}px`;
+    }
+    screenMarks.forEach((mark, id) => {
+      if (seen.has(id)) return;
+      mark.remove();
+      screenMarks.delete(id);
+    });
+  }
+
+  function draw() {
+    const snapshot = getPhiSnapshot();
+    drawBoxes(snapshot);
+    drawScreenMarks(snapshot);
+  }
+
+  function volumeCenter(imageData) {
+    const [x, y, z] = imageData.getDimensions();
+    return imageData.indexToWorld(
+      [(x - 1) / 2, (y - 1) / 2, (z - 1) / 2],
+      [0, 0, 0],
+    );
+  }
+
+  function pointCamera(view, focalPoint, parallelScale) {
+    const { viewPlaneNormal, viewUp } = VIEW_CAMERAS[view];
+    const camera = viewport.getCamera();
+    const distance = Math.hypot(
+      ...subtract(camera.position, camera.focalPoint),
+    );
+    viewport.setCamera({
+      viewPlaneNormal,
+      viewUp,
+      focalPoint,
+      position: focalPoint.map(
+        (value, axis) => value + distance * viewPlaneNormal[axis],
+      ),
+      parallelScale,
+    });
+    viewport.render();
+  }
+
+  // Facing the place and framing it, so there's nothing to rotate or zoom.
+  function turnToBox(view, coords) {
+    const imageData = imageDataOf();
+    if (!imageData?.indexToWorld) return;
+    const worlds = boxWorldCorners(imageData, coords);
+    const center = [0, 1, 2].map(
+      (axis) =>
+        worlds.reduce((sum, world) => sum + world[axis], 0) / worlds.length,
+    );
+    const { viewUp, viewPlaneNormal } = VIEW_CAMERAS[view];
+    const right = [
+      viewUp[1] * viewPlaneNormal[2] - viewUp[2] * viewPlaneNormal[1],
+      viewUp[2] * viewPlaneNormal[0] - viewUp[0] * viewPlaneNormal[2],
+      viewUp[0] * viewPlaneNormal[1] - viewUp[1] * viewPlaneNormal[0],
+    ];
+    const extentAlong = (direction) => {
+      const values = worlds.map((world) => dot(world, direction));
+      return Math.max(...values) - Math.min(...values);
+    };
+    const { clientWidth, clientHeight } = viewport.canvas;
+    const aspect = clientWidth / Math.max(clientHeight, 1);
+    const halfHeight = Math.max(
+      extentAlong(viewUp) / 2,
+      extentAlong(right) / 2 / aspect,
+    );
+    pointCamera(view, center, halfHeight * FIT_MARGIN);
+  }
+
+  function turnToWholeVolume(view) {
+    const imageData = imageDataOf();
+    if (!imageData?.indexToWorld) return;
+    pointCamera(
+      view,
+      volumeCenter(imageData),
+      viewport.getCamera().parallelScale,
+    );
+    viewport.resetCamera({
+      resetPan: true,
+      resetZoom: true,
+      resetToCenter: true,
+    });
+    viewport.render();
+  }
+
+  function goToFinding(finding) {
+    if (finding.camera) {
+      viewport.setCamera(finding.camera);
+      viewport.render();
+    } else if (finding.view) {
+      turnToBox(finding.view, finding.voxelBox);
+    } else if (finding.kind === "face") {
+      turnToBox("front", finding.voxelBox);
+    }
+  }
+
+  // A hit on screen that's only text already marked isn't a new flag. A face zone
+  // doesn't count: it covers most of the head, and text on the head is news.
+  function isAlreadyMarked(rect) {
+    for (const entry of boxes.values()) {
+      if (
+        entry.isTextMark &&
+        rectOverlapShare(rect, entry.bounds) >= MIN_SAME_PLACE_OVERLAP
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function screenFinding(box, data, width, scale, camera, signature, side) {
+    const screenBox = {
+      left: box.x / scale,
+      top: box.y / scale,
+      width: box.width / scale,
+      height: box.height / scale,
+    };
+    return {
+      id: `view3d:screen:${side}`,
+      source: "view3d",
+      kind: "screen-text",
+      severity: "possible",
+      title: messages.phi.view3d.screenTitle,
+      detail: messages.phi.view3d.seenOnScreen[side],
+      score: box.score,
+      screenBox,
+      camera,
+      cameraSignature: signature,
+      crop: cropOfCanvas(data, width, box),
+    };
+  }
+
+  function checkThisView() {
+    settleTimer = null;
+    const snapshot = getPhiSnapshot();
+    const { canvas } = viewport;
+    if (!snapshot.active || snapshot.phase !== "done" || !canvas?.width) return;
+    const { examKey } = snapshot;
+    const { data, width, height } = canvas
+      .getContext("2d")
+      .getImageData(0, 0, canvas.width, canvas.height);
+    const hash = pictureHash(data);
+    if (hash === lastPictureHash) return;
+    lastPictureHash = hash;
+
+    const camera = viewport.getCamera();
+    const signature = cameraSignature(viewport);
+    const side = sideOfCamera(camera.viewPlaneNormal);
+    const scale = canvas.width / Math.max(canvas.clientWidth, 1);
+    setViewCheck(examKey, "checking");
+    detectTextInWorker(
+      { pixels: data.slice(), width, height, samplesPerPixel: 4 },
+      {
+        onBoxes: (found) => {
+          if (detached) return;
+          const hits = found.filter(
+            (box) =>
+              box.score >= MIN_VIEW_SCORE &&
+              box.characters <= MAX_VIEW_CHARACTERS &&
+              box.complexity >= MIN_VIEW_COMPLEXITY &&
+              box.shapeCount >= MIN_VIEW_SHAPES &&
+              !isAlreadyMarked({
+                left: box.x / scale,
+                top: box.y / scale,
+                right: (box.x + box.width) / scale,
+                bottom: (box.y + box.height) / scale,
+              }),
+          );
+          setViewCheck(examKey, hits.length > 0 ? "flagged" : "clear");
+          if (hits.length > 0) {
+            addViewFinding(
+              examKey,
+              screenFinding(
+                hits[0],
+                data,
+                width,
+                scale,
+                camera,
+                signature,
+                side,
+              ),
+            );
+          }
+        },
+        onFailed: () => setViewCheck(examKey, "idle"),
+      },
+    );
+  }
+
+  function scheduleViewCheck() {
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(() => {
+      try {
+        checkThisView();
+      } catch (error) {
+        console.warn("[phi3dMarks] couldn't check the 3D view", error);
+      }
+    }, VIEW_SETTLE_MS);
+  }
+
+  function flash(id) {
+    flashingId = id;
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => {
+      flashingId = null;
+      draw();
+    }, FLASH_MS);
+  }
+
+  function onStoreChange() {
+    const snapshot = getPhiSnapshot();
+    if (snapshot.selectionNonce !== lastSelectionNonce) {
+      lastSelectionNonce = snapshot.selectionNonce;
+      const selected = snapshot.findings.find(
+        (finding) => finding.id === snapshot.selectedId,
+      );
+      if (selected) {
+        goToFinding(selected);
+        flash(selected.id);
+      }
+    }
+    if (snapshot.view3dRequest.nonce !== lastViewRequestNonce) {
+      lastViewRequestNonce = snapshot.view3dRequest.nonce;
+      turnToWholeVolume(snapshot.view3dRequest.key);
+    }
+    draw();
+    if (snapshot.phase === "done") scheduleViewCheck();
+  }
+
+  // While an exam changes, the viewport can be between volumes when the store
+  // emits. The marks are redrawn once it's ready, so that's no reason to break the
+  // store's other listeners.
+  const safely = (update) => () => {
+    try {
+      update();
+    } catch (error) {
+      console.warn("[phi3dMarks] couldn't update the marks", error);
+    }
+  };
+  const onRendered = safely(() => {
+    draw();
+    scheduleViewCheck();
+  });
+  const onStore = safely(onStoreChange);
+  element.addEventListener(Enums.Events.IMAGE_RENDERED, onRendered);
+  const unsubscribe = subscribe(onStore);
+  onStore();
+
+  return () => {
+    detached = true;
+    unsubscribe();
+    clearTimeout(flashTimer);
+    clearTimeout(settleTimer);
+    element.removeEventListener(Enums.Events.IMAGE_RENDERED, onRendered);
+    layer.remove();
+  };
+}

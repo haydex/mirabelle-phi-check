@@ -85,7 +85,8 @@ export function attachFramePreview(
 // Draw `imageId` over the viewport as its file arrives, until the viewport
 // has drawn the real frame.
 function previewFrame(viewport, previewCanvas, imageId, initialZoom) {
-  const { url, frame: frameIndex = 0 } = wadouri.parseImageId(imageId);
+  const { url, pixelDataFrame: frameIndex = 0 } =
+    wadouri.parseImageId(imageId);
   let download = null;
   let layout = null;
   let headerError = null;

@@ -191,7 +191,8 @@ export async function getIECInfo(
     for (let file of fileInfo.frames) {
       for (let i = 0; i < file.num_of_frames; i++) {
         if (file.num_of_frames > 1) {
-          frames.push(`wadouri:/files/${file.path}?frame=${i}`);
+          // The DICOM loader numbers frames from 1 (see its parseImageId).
+          frames.push(`wadouri:/files/${file.path}?frame=${i + 1}`);
         } else {
           frames.push(`wadouri:/files/${file.path}`);
         }

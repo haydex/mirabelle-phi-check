@@ -1,0 +1,12 @@
+diff --git a/node_modules/@cornerstonejs/dicom-image-loader/dist/esm/imageLoader/wadouri/loadImage.js b/node_modules/@cornerstonejs/dicom-image-loader/dist/esm/imageLoader/wadouri/loadImage.js
+index 8200a1d..7a0f8e9 100644
+--- a/node_modules/@cornerstonejs/dicom-image-loader/dist/esm/imageLoader/wadouri/loadImage.js
++++ b/node_modules/@cornerstonejs/dicom-image-loader/dist/esm/imageLoader/wadouri/loadImage.js
+@@ -102,6 +102,6 @@ function loadImage(imageId, options = {}) {
+         return loadImageFromDataSet(dataSet, imageId, parsedImageId.pixelDataFrame, parsedImageId.url, options);
+     }
+     const dataSetPromise = dataSetCacheManager.load(parsedImageId.url, schemeLoader, imageId);
+-    return loadImageFromPromise(dataSetPromise, imageId, parsedImageId.frame, parsedImageId.url, options);
++    return loadImageFromPromise(dataSetPromise, imageId, parsedImageId.pixelDataFrame, parsedImageId.url, options);
+ }
+ export { loadImageFromPromise, getLoaderForScheme, loadImage };

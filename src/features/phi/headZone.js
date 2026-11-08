@@ -1240,6 +1240,24 @@ function bareShareRound(level, mark, { x0, x1, y0, y1 }) {
   return tally.cells > 0 ? tally.air / tally.cells : 0;
 }
 
+// One stretch the bone closes in, as the skull check reads it.
+function readInside(inside, mark, plan, walls) {
+  const areaMm2 = inside.area * plan.cellWidthMm * plan.cellDepthMm;
+  return {
+    x0: inside.x0,
+    x1: inside.x1,
+    y0: inside.y0,
+    y1: inside.y1,
+    areaMm2,
+    widthMm: (inside.x1 - inside.x0 + 1) * plan.cellWidthMm,
+    depthMm: (inside.y1 - inside.y0 + 1) * plan.cellDepthMm,
+    brainShare: inside.brain / inside.area,
+    // Read only round what's as large as a skull's inside.
+    bareShare:
+      areaMm2 >= MIN_SKULL_INSIDE_MM2 ? bareShareRound(walls, mark, inside) : 1,
+  };
+}
+
 // What the bone closes in at one level: the largest stretch, its area, width
 // and depth, and the share of it with the values of brain. Gaps in the bone up
 // to about SKULL_GAP_MM don't let the outside in: the outside is flooded with
@@ -1249,6 +1267,9 @@ function bareShareRound(level, mark, { x0, x1, y0, y1 }) {
 // cell thick running on a slant, as a young child's vault is at reads 2 mm
 // apart; the barrier does. Also the share of air just outside the bone round
 // the largest stretch, read when it's as large as a skull's inside (else 1).
+// With `plan.testEveryStretch` the largest is the largest that reads as a skull's
+// inside: over a whole cross-section, a closed table or rib cage can be larger
+// than the skull lying beside it.
 function closedInAt(values, plan, scratch) {
   const width = plan.xs.length;
   const height = plan.ys.length;
@@ -1301,7 +1322,11 @@ function closedInAt(values, plan, scratch) {
   for (let at = 0; at < cells; at += 1) {
     if (seen[at] || region[at]) continue;
     const found = fillRegion(walls, pushIfOpen(walls, at, mark, 0), mark);
-    if (found.area > inside.area) {
+    const counts =
+      found.area > inside.area &&
+      (!plan.testEveryStretch ||
+        isSkullLevel(readInside(found, mark, plan, walls)));
+    if (counts) {
       inside = found;
       insideMark = mark;
     }
@@ -1310,22 +1335,7 @@ function closedInAt(values, plan, scratch) {
   if (inside.area === 0) {
     return { areaMm2: 0, widthMm: 0, depthMm: 0, brainShare: 0, bareShare: 1 };
   }
-  const areaMm2 = inside.area * plan.cellWidthMm * plan.cellDepthMm;
-  return {
-    x0: inside.x0,
-    x1: inside.x1,
-    y0: inside.y0,
-    y1: inside.y1,
-    areaMm2,
-    widthMm: (inside.x1 - inside.x0 + 1) * plan.cellWidthMm,
-    depthMm: (inside.y1 - inside.y0 + 1) * plan.cellDepthMm,
-    brainShare: inside.brain / inside.area,
-    // Read only round what's as large as a skull's inside.
-    bareShare:
-      areaMm2 >= MIN_SKULL_INSIDE_MM2
-        ? bareShareRound(walls, insideMark, inside)
-        : 1,
-  };
+  return readInside(inside, insideMark, plan, walls);
 }
 
 // Whether the bone at one level spans enough for a skull's inside to fit within
@@ -2133,7 +2143,10 @@ function findBentHead(volume, grid, axes, threshold) {
   const { spacing, dimensions, valueAt } = volume;
   const span = bentHeadSpan(grid, axes, threshold, spacing);
   if (!span) return null;
-  const plan = voxelSkullPlan(span, grid, axes, spacing, dimensions, valueAt);
+  const plan = {
+    ...voxelSkullPlan(span, grid, axes, spacing, dimensions, valueAt),
+    testEveryStretch: true,
+  };
   const stretch = skullStretch(plan, axes);
   if (!stretch) return null;
   return {

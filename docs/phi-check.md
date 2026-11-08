@@ -213,7 +213,9 @@ further, as an elderly or kyphotic patient's head can lie, it's cut with the
 shoulders or the chest and no head-sized stretch is found at all. So when a CT shows
 no head (no stretch, or one with neither skull nor face), the same skull check is run
 across everything within 300 mm of the top of the body; a skull found there gives a
-"likely" card, with a box 60 mm round the brain each way and down 240 mm. When
+"likely" card, with a box 60 mm round the brain each way and down 240 mm. That search
+tests every stretch the bone closes in on a level, not only the largest, because a
+closed table or rib cage can be larger than the skull beside it. When
 the header says head but no head-sized stretch is found, a note says a face could be
 visible, with no box. A NIfTI has no body part: a head-sized top with no dome, skull
 or face of its own gets that note too, with no box, since it could be anything.

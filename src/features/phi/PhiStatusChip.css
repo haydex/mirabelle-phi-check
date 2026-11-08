@@ -5,15 +5,15 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 12px 0 9px;
+  gap: calc(6px * var(--ui-scale, 1));
+  min-height: calc(30px * var(--ui-scale, 1));
+  padding: 0 calc(12px * var(--ui-scale, 1)) 0 calc(9px * var(--ui-scale, 1));
   overflow: hidden;
   border: 1px solid var(--phi-chip-edge);
   border-radius: 999px;
   background: var(--phi-chip-fill);
   color: var(--phi-chip-text);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-scale, 1));
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -33,7 +33,7 @@
 }
 
 #header .phi-chip .material-symbols-rounded {
-  font-size: 17px;
+  font-size: calc(17px * var(--ui-scale, 1));
   font-variation-settings:
     "FILL" 1,
     "wght" 400,
@@ -41,8 +41,14 @@
     "opsz" 20;
 }
 
+/* Where the header can't give the words one line, they wrap rather than being
+   cut: a cut "No PHI signs found" can read as "No PHI". */
 .phi-chip-label {
   font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
 }
 
 .phi-chip--scanning {
@@ -52,7 +58,7 @@
 }
 
 .phi-chip--flagged {
-  --phi-chip-text: var(--ui-danger);
+  --phi-chip-text: var(--ui-danger-ink);
   --phi-chip-edge: color-mix(in srgb, var(--ui-danger) 45%, transparent);
   --phi-chip-fill: color-mix(in srgb, var(--ui-danger) 12%, transparent);
 }
@@ -64,7 +70,7 @@
 }
 
 .phi-chip--checked {
-  --phi-chip-text: var(--ui-success);
+  --phi-chip-text: var(--ui-success-ink);
   --phi-chip-edge: color-mix(in srgb, var(--ui-success) 40%, transparent);
   --phi-chip-fill: color-mix(in srgb, var(--ui-success) 10%, transparent);
 }
@@ -93,6 +99,27 @@
   transition: transform 0.2s linear;
 }
 
-:root[data-theme="dark"] .phi-chip--confirmed {
-  --phi-chip-text: #1b0d10;
+/* Before there's a percentage to show, it sweeps: the check has begun, and an
+   empty line would look like nothing is happening. */
+.phi-chip-progress.is-sweeping .phi-chip-progress-bar {
+  width: 30%;
+  animation: phi-chip-sweep 1.4s ease-in-out infinite;
+  transition: none;
+}
+
+@keyframes phi-chip-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phi-chip-progress.is-sweeping .phi-chip-progress-bar {
+    width: 100%;
+    opacity: 0.4;
+    animation: none;
+  }
 }

@@ -25,7 +25,8 @@ import {
 import { volumeCoordsOf } from "./phiMarkGeometry";
 import { textFindings } from "./textRegions";
 
-// Exams kept for a quick return, oldest dropped. They hold no pixels.
+// Exams kept for a quick return, oldest dropped. The only pixels they hold are
+// the crops of the 3D check's hits, from the flattened views and the 3D pane.
 const MAX_EXAMS_KEPT = 30;
 // How often a scan in progress redraws everything.
 const EMIT_INTERVAL_MS = 200;
@@ -45,7 +46,11 @@ let selectedId = null;
 // Bumped by every selection, so choosing the same flag again moves the view back.
 let selectionNonce = 0;
 let marksVisible = readMarksVisible();
+// While a safe screenshot is open the marks black out what's under them, so they
+// stay on, and what's been ruled out counts too. See features/safe-screenshot.
+let blackingOut = false;
 let emitTimer = null;
+let lastEmitAt = -Infinity;
 let view3dRequest = { key: null, nonce: 0 };
 
 const EMPTY_SNAPSHOT = Object.freeze({
@@ -101,9 +106,19 @@ function createExam(key) {
     sliceOfImage: new Map(),
     hidden: 0,
     isVolume: false,
+    volumeId: null,
     imageSize: null,
+    // How far this visit's load has got, which is what the check says it's doing.
+    framesKnown: false,
+    rowsRead: false,
+    loadFailed: false,
     // Per slice image: the boxes the detector found. Present once it's scanned.
     boxesByImage: new Map(),
+    // What the detector turned down, for black-outs only.
+    weakerBoxesByImage: new Map(),
+    // What reading each text region said it is, by the region's id: "everyday"
+    // or "other". Never the text itself.
+    textKinds: new Map(),
     headerFindings: new Map(),
     scannedFiles: new Set(),
     rowFindings: [],
@@ -186,12 +201,26 @@ function headerFindingsNotInRows(exam) {
   );
 }
 
+// Text that reads as a marker or caption is shown as such, not as a flag: it
+// names nobody, so it isn't one to check.
+function withTextKind(finding, kind) {
+  if (kind !== "everyday") return finding;
+  const { everydayText } = messages.phi;
+  return {
+    ...finding,
+    severity: "note",
+    isEverydayText: true,
+    title: everydayText.title,
+    detail: `${everydayText.detail} · ${finding.detail}`,
+  };
+}
+
 function allFindings(exam) {
   const textRegions = textFindings(
     scannedSlices(exam),
     exam.imageSize,
     exam.imageIds.length,
-  );
+  ).map((finding) => withTextKind(finding, exam.textKinds.get(finding.id)));
   const findings = [
     ...textRegions,
     ...projectionsNotInSlices(exam, textRegions),
@@ -237,15 +266,23 @@ function flagsBySlice(findings) {
 // A slice that failed to load won't arrive, so nothing waits for it. The panel
 // says how many there were.
 function examPhase(exam) {
-  if (exam.imageIds.length === 0) return "waiting";
+  if (exam.loadFailed) return "failed";
+  // Once the details are in, what's left to come is the images, or their list.
+  if (!exam.framesKnown) return exam.rowsRead ? "waiting" : "reading";
+  if (exam.imageIds.length === 0) return exam.rowsRead ? "empty" : "reading";
   const settled = exam.imageIds.filter(
     (id) => exam.boxesByImage.has(id) || exam.failedImages.has(id),
   );
-  if (settled.length < exam.imageIds.length) return "scanning";
+  if (settled.length < exam.imageIds.length) {
+    const anyScanned = exam.imageIds.some((id) => exam.boxesByImage.has(id));
+    return anyScanned ? "scanning" : "waiting";
+  }
   if (exam.isVolume && !(exam.faceChecked && exam.projectionsChecked)) {
     return "scanning";
   }
-  return "done";
+  // The slices of a return visit can be done before its details are in, and those
+  // can still hold a flag.
+  return exam.rowsRead ? "done" : "reading";
 }
 
 function view3dState(exam, findings) {
@@ -257,20 +294,37 @@ function view3dState(exam, findings) {
         finding.view === key &&
         finding.decision !== DECISION.NOT_PHI,
     );
+  // Until this load says which volume it shows, a Decimate change may be about to
+  // replace the one these views were checked on.
   const stateOf = (key) => {
-    if (!exam.projectionsChecked) return "pending";
+    if (!exam.framesKnown || !exam.projectionsChecked) return "pending";
     return openOnView(key) ? "flagged" : "clear";
   };
   return {
     views: VIEW3D_KEYS.map((key) => ({ key, state: stateOf(key) })),
-    screen: exam.viewCheck,
+    screen: exam.framesKnown ? exam.viewCheck : "idle",
   };
+}
+
+// Everything the detector found or weighed, slice by slice, including what the
+// series rules dropped from the flags or left out of a shared row. A needless black
+// box costs little; a missed name can't be taken back.
+function allBoxesBySlice(exam) {
+  const bySlice = new Map();
+  exam.boxesByImage.forEach((boxes, imageId) => {
+    const slice = exam.sliceOfImage.get(imageId);
+    const weaker = exam.weakerBoxesByImage.get(imageId) ?? [];
+    if (slice !== undefined && boxes.length + weaker.length > 0) {
+      bySlice.set(slice, [...boxes, ...weaker]);
+    }
+  });
+  return bySlice;
 }
 
 function buildSnapshot() {
   const exam = activeKey ? exams.get(activeKey) : null;
   if (!exam) {
-    return { ...EMPTY_SNAPSHOT, marksVisible };
+    return { ...EMPTY_SNAPSHOT, marksVisible: marksVisible || blackingOut };
   }
   const findings = allFindings(exam).sort(bySeverityThenTitle);
   const checkable = findings.filter((finding) => finding.severity !== "note");
@@ -296,7 +350,9 @@ function buildSnapshot() {
     sliceFlags: flagsBySlice(findings),
     selectedId,
     selectionNonce,
-    marksVisible,
+    marksVisible: marksVisible || blackingOut,
+    blackingOut,
+    allBoxes: blackingOut ? allBoxesBySlice(exam) : null,
     sliceOfImage: exam.sliceOfImage,
     imageIds: exam.imageIds,
     imageSize: exam.imageSize,
@@ -306,14 +362,20 @@ function buildSnapshot() {
 function emitNow() {
   clearTimeout(emitTimer);
   emitTimer = null;
+  lastEmitAt = performance.now();
   snapshot = buildSnapshot();
   listeners.forEach((listener) => listener());
 }
 
 // Scan results come in fast; everything downstream redraws a few times a second
-// at most.
+// at most. After a quiet spell, a change shows straight away.
 function emitSoon() {
-  if (emitTimer === null) emitTimer = setTimeout(emitNow, EMIT_INTERVAL_MS);
+  if (emitTimer !== null) return;
+  const sinceLastEmit = performance.now() - lastEmitAt;
+  emitTimer = setTimeout(
+    emitNow,
+    Math.max(EMIT_INTERVAL_MS - sinceLastEmit, 0),
+  );
 }
 
 /** @param {() => void} listener @returns {() => void} unsubscribes */
@@ -334,6 +396,27 @@ export function usePhiSnapshot() {
 /** Make sure `key` has a record, for a scan that starts before the exam opens. */
 export function ensureExam(key) {
   if (!exams.has(key)) examFor(key);
+}
+
+/**
+ * A route has started loading `key`. What an earlier visit found stays, but until
+ * this load says which frames it shows, the check can't call itself finished.
+ */
+export function startExamLoad(key) {
+  ensureExam(key);
+  const exam = exams.get(key);
+  exam.framesKnown = false;
+  exam.rowsRead = false;
+  exam.loadFailed = false;
+  emitSoon();
+}
+
+/** Say whether the load failed, so the check doesn't go on waiting for it. */
+export function setExamLoadFailed(key, failed) {
+  const exam = exams.get(key);
+  if (!exam || exam.loadFailed === failed) return;
+  exam.loadFailed = failed;
+  emitSoon();
 }
 
 /** Make `key` the exam on screen. A return visit keeps what was found. */
@@ -358,9 +441,24 @@ export function closeExam(key) {
  * @param {string} key
  * @param {{imageIds: string[], hidden?: number, isVolume?: boolean}} frames
  */
-export function setExamFrames(key, { imageIds, hidden = 0, isVolume = false }) {
+export function setExamFrames(
+  key,
+  { imageIds, hidden = 0, isVolume = false, volumeId = null },
+) {
   const exam = exams.get(key);
   if (!exam) return;
+  // Decimate makes a new volume, and what was found in the old one sits at voxels
+  // that don't mean the same place in this one.
+  if (exam.volumeId !== volumeId) {
+    exam.volumeId = volumeId;
+    exam.faceFinding = null;
+    exam.faceChecked = false;
+    exam.projectionFindings = [];
+    exam.projectionsChecked = false;
+    exam.viewFindings = new Map();
+    exam.viewCheck = "idle";
+  }
+  exam.framesKnown = true;
   exam.imageIds = imageIds;
   exam.sliceOfImage = new Map(imageIds.map((id, index) => [id, index]));
   exam.hidden = hidden;
@@ -377,9 +475,10 @@ export function markSliceFailed(key, imageId) {
 }
 
 /** A new load gets to try the failed slices again. */
-export function clearFailedSlices(key) {
+/** A slice that failed has arrived after all, and can be scanned. */
+export function unmarkSliceFailed(key, imageId) {
   const exam = exams.get(key);
-  if (exam) exam.failedImages.clear();
+  if (exam?.failedImages.delete(imageId)) emitSoon();
 }
 
 export function isSliceFailed(key, imageId) {
@@ -387,9 +486,10 @@ export function isSliceFailed(key, imageId) {
 }
 
 /** Record what the flattened views showed, and that they've been checked. */
-export function setProjectionFindings(key, findings) {
+export function setProjectionFindings(key, findings, volumeId) {
   const exam = exams.get(key);
-  if (!exam) return;
+  // Decimate may have replaced the volume while this one's check was under way.
+  if (!exam || exam.volumeId !== volumeId) return;
   exam.projectionFindings = findings;
   exam.projectionsChecked = true;
   emitSoon();
@@ -429,10 +529,28 @@ export function requestView3d(viewKey) {
 }
 
 /** Record one slice's detector result. */
-export function addTextResult(key, imageId, boxes) {
+export function addTextResult(key, imageId, boxes, weakerBoxes = []) {
   const exam = exams.get(key);
   if (!exam) return;
   exam.boxesByImage.set(imageId, boxes);
+  exam.weakerBoxesByImage.set(imageId, weakerBoxes);
+  // The first slice read is what says the pixel scan has begun, so it doesn't
+  // wait for the next redraw.
+  if (snapshot.examKey === key && snapshot.phase === "waiting") emitNow();
+  else emitSoon();
+}
+
+/**
+ * Say what reading a text region found it to be.
+ *
+ * @param {string} key
+ * @param {string} findingId the region's finding id
+ * @param {"everyday" | "other"} kind
+ */
+export function setTextKind(key, findingId, kind) {
+  const exam = exams.get(key);
+  if (!exam || exam.textKinds.get(findingId) === kind) return;
+  exam.textKinds.set(findingId, kind);
   emitSoon();
 }
 
@@ -468,13 +586,22 @@ export function addHeaderFindings(key, url, findings) {
   if (changed) emitSoon();
 }
 
-/** Replace the findings from the details rows. */
-export function setRowFindings(key, findings) {
+/**
+ * Replace the findings from the details rows.
+ *
+ * @param {string} key
+ * @param {object[]} findings
+ * @param {boolean} rowsRead false until the exam's details are in
+ */
+export function setRowFindings(key, findings, rowsRead) {
   const exam = exams.get(key);
   if (!exam) return;
   const ids = (list) => list.map((finding) => finding.id).join("|");
-  if (ids(exam.rowFindings) === ids(findings)) return;
+  if (exam.rowsRead === rowsRead && ids(exam.rowFindings) === ids(findings)) {
+    return;
+  }
   exam.rowFindings = findings;
+  exam.rowsRead = rowsRead;
   emitSoon();
 }
 
@@ -489,6 +616,54 @@ export function setFaceResult(key, finding) {
 
 export function isFaceChecked(key) {
   return Boolean(exams.get(key)?.faceChecked);
+}
+
+// What getExamSummary has worked out since the last snapshot, by exam.
+let summaries = new Map();
+let summariesOfSnapshot = null;
+
+/**
+ * What the check has found on exam `key`, in short, for a list of exams such
+ * as the IEC Explorer's tiles; null if it has no record of the exam. It counts
+ * the flags a curator can act on, as the header chip does.
+ *
+ * @param {string} key
+ * @returns {{phase: string, openCount: number, confirmedCount: number,
+ *   severity: "likely" | "possible" | null, hasFace: boolean,
+ *   faceChecked: boolean} | null} `severity` is the strongest open flag's,
+ *   `hasFace` whether an open flag is a face, and `faceChecked` whether the
+ *   face check has run (volumes only)
+ */
+export function getExamSummary(key) {
+  const exam = exams.get(key);
+  if (!exam) return null;
+  if (summariesOfSnapshot !== snapshot) {
+    summaries = new Map();
+    summariesOfSnapshot = snapshot;
+  }
+  if (!summaries.has(key)) summaries.set(key, summarizeExam(exam));
+  return summaries.get(key);
+}
+
+function summarizeExam(exam) {
+  const checkable = allFindings(exam).filter(
+    (finding) => finding.severity !== "note",
+  );
+  const open = checkable
+    .filter((finding) => !finding.decision)
+    .sort(bySeverityThenTitle);
+  return {
+    phase: examPhase(exam),
+    openCount: open.length,
+    confirmedCount: checkable.filter(
+      (finding) => finding.decision === DECISION.PHI,
+    ).length,
+    severity: open[0]?.severity ?? null,
+    hasFace: open.some(
+      (finding) => finding.kind === "face" || finding.kind === "face-note",
+    ),
+    faceChecked: exam.faceChecked,
+  };
 }
 
 /** The pixel scan can't run here: say so rather than imply the slices are clean. */
@@ -557,7 +732,9 @@ export function decideFinding(id, decision) {
   if (!finding || !snapshot.examKey || finding.severity === "note") return;
   const undoing = finding.decision === decision;
   setDecision(snapshot.examKey, finding, undoing ? undefined : decision);
-  if (undoing && finding.ignored) setIgnoredEverywhere(finding, false);
+  // Any decision on it overrides having ignored it: an ignored value counts as not
+  // PHI, so "PHI" wouldn't show otherwise.
+  if (finding.ignored) setIgnoredEverywhere(finding, false);
   snapshot = buildSnapshot();
   if (undoing) {
     selectFinding(id);
@@ -604,4 +781,10 @@ export function setMarksVisible(visible) {
 
 export function toggleMarks() {
   setMarksVisible(!marksVisible);
+}
+
+/** Make the marks cover everything that's been flagged, whatever's been decided. */
+export function setBlackingOut(on) {
+  blackingOut = on;
+  emitNow();
 }

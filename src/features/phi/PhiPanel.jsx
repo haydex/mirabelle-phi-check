@@ -6,7 +6,7 @@ import { messages } from "@/lib/messages";
 import { PhiPictureCrop, PhiSliceCrop } from "./PhiCrop";
 import PhiValue from "./PhiValue";
 import { DECISION } from "./phiDecisions";
-import { phiStatus } from "./phiStatus";
+import { checkStage, isCheckRunning, phiStatus } from "./phiStatus";
 import {
   decideFinding,
   ignoreEverywhere,
@@ -33,6 +33,9 @@ function ringShare(snapshot) {
   if (snapshot.checkableCount > 0) {
     return snapshot.decidedCount / snapshot.checkableCount;
   }
+  // Like the chip, no percentage before this load's scan has one: the slices
+  // counted until then can be an earlier load's, and a full ring reads as done.
+  if (snapshot.phase === "reading" || snapshot.phase === "waiting") return 0;
   return snapshot.total > 0 ? snapshot.scanned / snapshot.total : 0;
 }
 
@@ -68,20 +71,18 @@ function ProgressRing({ snapshot, tone }) {
 function Summary({ snapshot }) {
   const { status } = messages.phi;
   const { tone, title } = phiStatus(snapshot);
-  const isScanning = snapshot.phase === "scanning";
-  // Flags can come in while the scan is still going, and the title then counts
-  // them, so the progress moves down a line.
-  const showsProgress = isScanning && snapshot.openCount > 0;
-  const showsCoverage = snapshot.total > 0 && !isScanning;
+  const isRunning = isCheckRunning(snapshot);
+  // Flags can come in while the check is still going, and the title then counts
+  // them, so what it's doing moves down a line.
+  const showsProgress = isRunning && snapshot.openCount > 0;
+  const showsCoverage = snapshot.total > 0 && !isRunning;
   return (
     <div className="phi-summary">
       <ProgressRing snapshot={snapshot} tone={tone} />
       <div className="phi-summary-text" aria-live="polite">
         <p className="phi-summary-title">{title}</p>
         {showsProgress && (
-          <p className="phi-summary-detail">
-            {status.scanning(snapshot.scanned, snapshot.total)}
-          </p>
+          <p className="phi-summary-detail">{checkStage(snapshot)}</p>
         )}
         {showsCoverage && (
           <p className="phi-summary-detail">
@@ -381,7 +382,7 @@ export default function PhiPanel() {
   const { marksVisible, findings } = snapshot;
 
   return (
-    <div id="phi-panel" className="side-panel">
+    <div id="phi-panel" className="side-panel" data-curator-target="phi-check">
       <h2 id="title">
         <MaterialIcon icon="shield" />
         {panelTitle}

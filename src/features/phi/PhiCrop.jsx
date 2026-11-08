@@ -7,6 +7,10 @@ const MIN_PAD_PX = 4;
 // While the slice is out of the cache (back on an exam it was evicted from).
 const RETRY_MS = 1000;
 
+// A crop is flagged text, stretched to be legible. Chrome's menu on a canvas
+// offers "Save image as" and "Copy image", which would give a sharp copy of it.
+const blockSaving = (event) => event.preventDefault();
+
 function paddedBox(box, columns, rows) {
   const pad = Math.max(
     MIN_PAD_PX,
@@ -107,6 +111,8 @@ export function PhiSliceCrop({ imageId, box }) {
       ref={canvasRef}
       className={`phi-crop${drawn ? "" : " is-empty"}`}
       aria-hidden="true"
+      draggable={false}
+      onContextMenu={blockSaving}
     />
   );
 }
@@ -128,5 +134,13 @@ export function PhiPictureCrop({ crop }) {
       height: crop.rows,
     });
   }, [crop]);
-  return <canvas ref={canvasRef} className="phi-crop" aria-hidden="true" />;
+  return (
+    <canvas
+      ref={canvasRef}
+      className="phi-crop"
+      aria-hidden="true"
+      draggable={false}
+      onContextMenu={blockSaving}
+    />
+  );
 }

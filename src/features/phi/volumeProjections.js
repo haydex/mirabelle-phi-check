@@ -10,12 +10,18 @@
 
 import { patientAxes } from "./headZone";
 
-// Thick slices leave a coronal or sagittal picture squashed along the slices. Its
-// rows are repeated to make the pixels about square, up to this many times.
+// Thick slices leave a picture with a row per slice (the front and side views of
+// axial slices, the top view of coronal ones) squashed along the slices. Its rows
+// are repeated to make the pixels about square, up to this many times. A picture
+// with a column per slice stays squashed.
 const MAX_ROW_STRETCH = 6;
 // A pixel this bright within a hit counts as part of what was seen, for its depth.
 const STROKE_SHARE = 0.6;
 const DEPTH_PAD_VOXELS = 1;
+// The detector doesn't take a shape taller than this share of the picture for a
+// character (MAX_CHAR_HEIGHT_SHARE in textShapes.js), or than 24 pixels if that's
+// more (MIN_MAX_CHAR_HEIGHT), which this leaves out.
+const CHARACTER_HEIGHT_SHARE = 0.1;
 
 const VOXEL_ORDER = {
   left: { axis: 0, sign: 1 },
@@ -151,6 +157,72 @@ export function viewPicture(view, spacing) {
     }
   }
   return { key: view.key, pixels, width, height: height * stretch, stretch };
+}
+
+/**
+ * A picture shorter than it's wide, padded below to square for a second look.
+ * The front and side views of a short volume are short, so lettering of an
+ * ordinary size can be too tall for the detector to take for characters there.
+ * The padding is the picture again, mirrored, so there's no edge where it
+ * starts.
+ *
+ * @param {{pixels: Float32Array, width: number, height: number}} picture from
+ *   viewPicture
+ * @returns {object|null} the padded copy, or null for a picture as tall as it's
+ *   wide
+ */
+export function paddedPicture(picture) {
+  const { pixels, width, height } = picture;
+  if (height >= width) return null;
+  const padded = new Float32Array(width * width);
+  padded.set(pixels);
+  for (let row = height; row < width; row += 1) {
+    const cycle = row % (2 * height);
+    const from = cycle < height ? cycle : 2 * height - 1 - cycle;
+    padded.copyWithin(row * width, from * width, (from + 1) * width);
+  }
+  return { ...picture, pixels: padded, height: width };
+}
+
+// Lettering no taller than one of the volume's rows isn't lettering. Where thick
+// slices have each row repeated 5 or 6 times (viewPicture), a speck in a single
+// slice comes out a block at least as tall as the shortest character the detector
+// takes (MIN_CHAR_HEIGHT, 5 pixels, in textShapes.js), and the specks along that
+// row share one top and one bottom, as a line of text does.
+function isOneRowTall(box, stretch) {
+  return box.characterHeight <= stretch;
+}
+
+/**
+ * What to report for a picture: its own boxes, and from its padded copy only
+ * lettering taller than a tenth of the picture, cut to the picture, where none of
+ * its own boxes overlaps it. Other boxes on the copy are left out: they're
+ * the picture's own again, or false. On a picture under 240 rows, some of the
+ * lettering kept could have been taken on the picture itself, and scored lower
+ * there. Lettering no taller than one of the volume's rows is left out of both.
+ *
+ * @param {object[]} boxes found on the picture
+ * @param {object[]} paddedBoxes found on its paddedPicture
+ * @param {{height: number, stretch?: number}} picture from viewPicture
+ * @returns {object[]}
+ */
+export function withTallLettering(boxes, paddedBoxes, { height, stretch = 1 }) {
+  const overlaps = (a, b) =>
+    a.x < b.x + b.width &&
+    b.x < a.x + a.width &&
+    a.y < b.y + b.height &&
+    b.y < a.y + a.height;
+  const own = boxes.filter((box) => !isOneRowTall(box, stretch));
+  const tall = paddedBoxes
+    .filter(
+      (box) =>
+        box.y < height &&
+        box.characterHeight > CHARACTER_HEIGHT_SHARE * height &&
+        !isOneRowTall(box, stretch),
+    )
+    .map((box) => ({ ...box, height: Math.min(box.height, height - box.y) }))
+    .filter((box) => !own.some((other) => overlaps(box, other)));
+  return [...own, ...tall];
 }
 
 function strokeDepthRange(view, acrossRange, downRange) {

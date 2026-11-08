@@ -10,6 +10,7 @@
 
 import { Enums } from "@cornerstonejs/core";
 
+import { describeError } from "@/lib/describeError";
 import { messages } from "@/lib/messages";
 
 import { DECISION } from "./phiDecisions";
@@ -22,6 +23,7 @@ import {
 import { detectTextInWorker } from "./phiScanner";
 import {
   addViewFinding,
+  areProjectionsChecked,
   getPhiSnapshot,
   selectFinding,
   setViewCheck,
@@ -38,15 +40,18 @@ const LABEL_HEIGHT_PX = 22;
 
 // How long the view has to hold still before what's on it is checked.
 const VIEW_SETTLE_MS = 700;
-// A rendered surface is busier than a slice, so a hit needs to be surer. Stacked
-// slices leave ridges along a shoulder, which read as one very long "line" of
-// marks, or as a short one of simple dashes, and a stepped dome as one comb-shaped
-// mark. Real lettering on a pane this size is far shorter than the first, has more
-// strokes to it than the second, and comes in separate shapes unlike the third.
-const MIN_VIEW_SCORE = 0.82;
-const MAX_VIEW_CHARACTERS = 60;
-const MIN_VIEW_COMPLEXITY = 5.5;
-const MIN_VIEW_SHAPES = 2;
+
+// What's on screen is checked once the whole volume is in and its flattened views
+// are checked, so their marks are there to tell a hit seen again. The slices' text
+// scan can still be going on.
+const isVolumeChecked = (snapshot) =>
+  snapshot.phase === "done" || areProjectionsChecked(snapshot.examKey);
+// A rendered surface is busier than a slice: stacked slices leave ridges that read as
+// rows of tiny marks. Measured on real volumes, what's left once a hit has to be this
+// tall, as a share of the pane, is lettering a person could read: typical false marks
+// are a third the height of typical lettering.
+const MIN_VIEW_SCORE = 0.7;
+const MIN_VIEW_CHARACTER_SHARE = 0.036;
 // A hit this far inside a box already marked is that box again.
 const MIN_SAME_PLACE_OVERLAP = 0.5;
 // Sampled for a change of picture: every so many bytes of the canvas.
@@ -282,6 +287,7 @@ export function attachPhi3dMarks(viewport, element) {
   let flashTimer = null;
   let settleTimer = null;
   let lastPictureHash = null;
+  let wasVolumeChecked = false;
   let detached = false;
 
   const imageDataOf = () => viewport.getImageData()?.imageData;
@@ -333,7 +339,7 @@ export function attachPhi3dMarks(viewport, element) {
         ? snapshot.findings.filter(
             (finding) =>
               finding.kind === "screen-text" &&
-              finding.decision !== DECISION.NOT_PHI &&
+              (snapshot.blackingOut || finding.decision !== DECISION.NOT_PHI) &&
               finding.cameraSignature === signature,
           )
         : [];
@@ -499,7 +505,9 @@ export function attachPhi3dMarks(viewport, element) {
     settleTimer = null;
     const snapshot = getPhiSnapshot();
     const { canvas } = viewport;
-    if (!snapshot.active || snapshot.phase !== "done" || !canvas?.width) return;
+    if (!snapshot.active || !isVolumeChecked(snapshot) || !canvas?.width) {
+      return;
+    }
     const { examKey } = snapshot;
     const { data, width, height } = canvas
       .getContext("2d")
@@ -514,16 +522,20 @@ export function attachPhi3dMarks(viewport, element) {
     const scale = canvas.width / Math.max(canvas.clientWidth, 1);
     setViewCheck(examKey, "checking");
     detectTextInWorker(
-      { pixels: data.slice(), width, height, samplesPerPixel: 4 },
+      {
+        pixels: data.slice(),
+        width,
+        height,
+        samplesPerPixel: 4,
+        isRendered: true,
+      },
       {
         onBoxes: (found) => {
           if (detached) return;
           const hits = found.filter(
             (box) =>
               box.score >= MIN_VIEW_SCORE &&
-              box.characters <= MAX_VIEW_CHARACTERS &&
-              box.complexity >= MIN_VIEW_COMPLEXITY &&
-              box.shapeCount >= MIN_VIEW_SHAPES &&
+              box.characterHeight >= MIN_VIEW_CHARACTER_SHARE * height &&
               !isAlreadyMarked({
                 left: box.x / scale,
                 top: box.y / scale,
@@ -558,7 +570,10 @@ export function attachPhi3dMarks(viewport, element) {
       try {
         checkThisView();
       } catch (error) {
-        console.warn("[phi3dMarks] couldn't check the 3D view", error);
+        console.warn(
+          "[phi3dMarks] couldn't check the 3D view",
+          describeError(error),
+        );
       }
     }, VIEW_SETTLE_MS);
   }
@@ -589,7 +604,12 @@ export function attachPhi3dMarks(viewport, element) {
       turnToWholeVolume(snapshot.view3dRequest.key);
     }
     draw();
-    if (snapshot.phase === "done") scheduleViewCheck();
+    // Checked once when the volume is: the slices' scan goes on changing the
+    // store, which would keep putting it off, but not the picture. A turn of the
+    // view schedules it again (see onRendered).
+    const volumeChecked = isVolumeChecked(snapshot);
+    if (volumeChecked && !wasVolumeChecked) scheduleViewCheck();
+    wasVolumeChecked = volumeChecked;
   }
 
   // While an exam changes, the viewport can be between volumes when the store
@@ -599,7 +619,10 @@ export function attachPhi3dMarks(viewport, element) {
     try {
       update();
     } catch (error) {
-      console.warn("[phi3dMarks] couldn't update the marks", error);
+      console.warn(
+        "[phi3dMarks] couldn't update the marks",
+        describeError(error),
+      );
     }
   };
   const onRendered = safely(() => {

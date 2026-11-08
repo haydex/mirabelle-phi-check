@@ -2,9 +2,11 @@
  * What the curator decided about each flag, kept in this browser so it survives
  * a reload and is there when they come back to an exam.
  *
- * No PHI is stored. A text finding is saved under a fingerprint of its value, and
- * a burned-in text region under its position in the image. These stay on this
- * machine; there's no endpoint for them on the server yet.
+ * No value is stored as such. A text finding is saved under a fingerprint of its
+ * value, and a burned-in text region under its position in the image. The
+ * fingerprint isn't secret: a short value such as a birth date or a record number
+ * can be found again by trying every candidate, so treat this storage as holding
+ * PHI. These stay on this machine; there's no endpoint for them on the server yet.
  */
 
 const STORAGE_KEY = "mirabelle.phi.decisions.v1";
@@ -28,7 +30,7 @@ function load() {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
     if (saved?.exams && saved?.ignored) store = saved;
   } catch (error) {
-    console.warn("[phiDecisions] couldn't read saved decisions", error);
+    console.warn("[phiDecisions] couldn't read saved decisions:", error?.name);
   }
   return store;
 }
@@ -47,7 +49,7 @@ function save() {
     dropOldestExams(store.exams);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
   } catch (error) {
-    console.warn("[phiDecisions] couldn't save decisions", error);
+    console.warn("[phiDecisions] couldn't save decisions:", error?.name);
   }
 }
 
@@ -58,11 +60,17 @@ function examRecord(examKey) {
   return exams[examKey];
 }
 
-function overlapShare(a, b) {
-  const width = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
-  const height = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+// How much of `box` the region covers. Against the box and not the smaller of the
+// two: a small region dismissed once mustn't dismiss a new, larger label around it.
+function coveredShare(box, region) {
+  const width =
+    Math.min(box.x + box.width, region.x + region.width) -
+    Math.max(box.x, region.x);
+  const height =
+    Math.min(box.y + box.height, region.y + region.height) -
+    Math.max(box.y, region.y);
   if (width <= 0 || height <= 0) return 0;
-  return (width * height) / Math.min(a.width * a.height, b.width * b.height);
+  return (width * height) / (box.width * box.height);
 }
 
 const plainBox = ({ x, y, width, height }) => ({ x, y, width, height });
@@ -81,7 +89,7 @@ export function decisionFor(examKey, finding) {
   if (!exam) return undefined;
   if (finding.kind === "burned-in-text") {
     return exam.regions.find(
-      (region) => overlapShare(region.box, finding.box) >= MIN_REGION_OVERLAP,
+      (region) => coveredShare(finding.box, region.box) >= MIN_REGION_OVERLAP,
     )?.decision;
   }
   return exam.byId[finding.id];
@@ -108,7 +116,7 @@ export function setDecision(examKey, finding, decision) {
   const exam = examRecord(examKey);
   if (finding.kind === "burned-in-text") {
     exam.regions = exam.regions.filter(
-      (region) => overlapShare(region.box, finding.box) < MIN_REGION_OVERLAP,
+      (region) => coveredShare(finding.box, region.box) < MIN_REGION_OVERLAP,
     );
     if (decision) {
       exam.regions.push({ box: plainBox(finding.box), decision });

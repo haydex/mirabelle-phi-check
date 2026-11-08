@@ -11,10 +11,12 @@
 
 import { Enums, utilities } from "@cornerstonejs/core";
 
+import { describeError } from "@/lib/describeError";
 import { placeBoxFrame } from "@/lib/viewportFrame";
 
 import { DECISION } from "./phiDecisions";
 import {
+  blackoutBox,
   dot,
   labelFor,
   pixelCoords,
@@ -32,17 +34,66 @@ const LABEL_HEIGHT_PX = 22;
 // A slice's normal this close to the volume's slice axis means the pane shows
 // the slices as they were acquired.
 const SLICE_PLANE_ALIGNMENT = 0.9;
+// How much of the image's width and height each side's band takes.
+const EDGE_BAND_SHARE = 0.1;
 
 const isStackViewport = (viewport) =>
   viewport.type === Enums.ViewportType.STACK;
 
+// A slab (features/tomo-view) can show what's on any slice blended into it, so
+// it carries the flags of all of them.
+function slicesOnScreen(viewport, snapshot) {
+  const imageIds = viewport.getCornerstoneImage()?.slabImageIds ?? [
+    viewport.getCurrentImageId(),
+  ];
+  return imageIds
+    .map((imageId) => snapshot.sliceOfImage.get(imageId))
+    .filter((slice) => slice !== undefined);
+}
+
+// While blacking out, a mark for each of a slice's boxes, beyond the flags'. Flags
+// keep one box per slice, and don't include all the detector's finds.
+function allBoxMarks(snapshot, slice, depth) {
+  const boxes = snapshot.allBoxes?.get(slice) ?? [];
+  return boxes.map((box, index) => ({
+    finding: { id: `box:${slice}:${index}`, severity: "possible" },
+    coords: pixelCoords(blackoutBox(box), depth),
+    gate: false,
+  }));
+}
+
+// While blacking out, a band round the image, whatever the detector found: it's
+// where labels usually are, and the detector misses plenty of text.
+function edgeBandMarks(viewport, snapshot, depth) {
+  const [width, height] = viewport.getImageData()?.dimensions ?? [];
+  if (!snapshot.blackingOut || !width || !height) return [];
+  const bandWidth = Math.ceil(width * EDGE_BAND_SHARE);
+  const bandHeight = Math.ceil(height * EDGE_BAND_SHARE);
+  const bands = [
+    { x: 0, y: 0, width, height: bandHeight },
+    { x: 0, y: height - bandHeight, width, height: bandHeight },
+    { x: 0, y: 0, width: bandWidth, height },
+    { x: width - bandWidth, y: 0, width: bandWidth, height },
+  ];
+  return bands.map((box, index) => ({
+    finding: { id: `edge:${index}`, severity: "possible", isEdgeBand: true },
+    coords: pixelCoords(box, depth),
+    gate: false,
+  }));
+}
+
 function marksOnStack(viewport, snapshot) {
-  const slice = snapshot.sliceOfImage.get(viewport.getCurrentImageId());
-  if (slice === undefined) return [];
-  const marks = [];
+  const slices = slicesOnScreen(viewport, snapshot);
+  const marks = [
+    ...edgeBandMarks(viewport, snapshot, 0),
+    ...slices.flatMap((slice) => allBoxMarks(snapshot, slice, 0)),
+  ];
   for (const finding of shownFindings(snapshot)) {
-    const box = finding.sliceBoxes?.get(slice);
-    if (box) marks.push({ finding, coords: pixelCoords(box, 0), gate: false });
+    const slice = slices.find((onScreen) => finding.sliceBoxes?.has(onScreen));
+    if (slice !== undefined) {
+      const box = finding.sliceBoxes.get(slice);
+      marks.push({ finding, coords: pixelCoords(box, 0), gate: false });
+    }
   }
   return marks;
 }
@@ -61,7 +112,12 @@ function marksOnVolumePane(viewport, snapshot) {
   const slice = inSlicePlane
     ? Math.round(imageData.worldToIndex(viewport.getCamera().focalPoint)[2])
     : null;
-  const marks = [];
+  const marks = inSlicePlane
+    ? [
+        ...edgeBandMarks(viewport, snapshot, slice),
+        ...allBoxMarks(snapshot, slice, slice),
+      ]
+    : [];
   for (const finding of shownFindings(snapshot)) {
     if (finding.voxelBox) {
       marks.push({ finding, coords: finding.voxelBox, gate: true });
@@ -76,6 +132,16 @@ function marksOnVolumePane(viewport, snapshot) {
     }
   }
   return marks;
+}
+
+// A MIP shows every slice at once, so while blacking out, everything flagged goes
+// on it wherever it falls, whichever slice the pane says it's on.
+function marksOnProjectionPane(snapshot) {
+  return shownFindings(snapshot).map((finding) => ({
+    finding,
+    coords: volumeCoordsOf(finding),
+    gate: false,
+  }));
 }
 
 function createMark(findingId) {
@@ -96,6 +162,7 @@ function styleMark(entry, finding, selected) {
   const { mark, label } = entry;
   const classes = ["phi-mark", `phi-tone-${finding.severity}`];
   if (finding.decision === DECISION.PHI) classes.push("is-confirmed");
+  if (finding.isEdgeBand) classes.push("phi-edge-band");
   if (selected) classes.push("is-selected");
   if (entry.flashing) classes.push("is-flashing");
   const name = classes.join(" ");
@@ -274,7 +341,9 @@ export function attachPhiMarks(viewport, element) {
 
   function currentMarks(snapshot) {
     if (!snapshot.active || !snapshot.marksVisible) return [];
-    if (element.classList.contains("projection")) return [];
+    if (element.classList.contains("projection")) {
+      return snapshot.blackingOut ? marksOnProjectionPane(snapshot) : [];
+    }
     return isStackViewport(viewport)
       ? marksOnStack(viewport, snapshot)
       : marksOnVolumePane(viewport, snapshot);
@@ -345,7 +414,10 @@ export function attachPhiMarks(viewport, element) {
     try {
       update();
     } catch (error) {
-      console.warn("[phiViewportMarks] couldn't update the marks", error);
+      console.warn(
+        "[phiViewportMarks] couldn't update the marks",
+        describeError(error),
+      );
     }
   };
   const onRendered = safely(draw);

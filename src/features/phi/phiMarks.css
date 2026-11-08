@@ -95,7 +95,7 @@
   border-radius: 9px;
   background: var(--phi-tone);
   color: #1a0f12;
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--ui-scale, 1));
   font-weight: 700;
   letter-spacing: 0.02em;
   line-height: 18px;
@@ -149,7 +149,7 @@
   border-radius: 11px;
   background: rgba(15, 19, 26, 0.92);
   color: var(--phi-tone);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-scale, 1));
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -157,7 +157,7 @@
 }
 
 .phi-pane-note .material-symbols-rounded {
-  font-size: 15px;
+  font-size: calc(15px * var(--ui-scale, 1));
 }
 
 .phi-pane-note:hover {
@@ -190,7 +190,7 @@
 }
 
 .slice-thumbnail-phi .material-symbols-rounded {
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-scale, 1));
   font-variation-settings:
     "FILL" 1,
     "wght" 500,
@@ -225,7 +225,7 @@
 
 #details-panel .detail-item.has-phi dt .material-symbols-rounded,
 #details-panel .detail-item.has-phi p#key .material-symbols-rounded {
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale, 1));
 }
 
 #details-panel .detail-item.has-phi.is-possible dt,
@@ -255,7 +255,7 @@
   border: 1px solid var(--ui-border);
   border-radius: 999px;
   color: var(--ui-muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-scale, 1));
 }
 
 .phi-dump-summary.has-marks {

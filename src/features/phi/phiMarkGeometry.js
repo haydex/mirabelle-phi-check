@@ -7,6 +7,13 @@ import { messages } from "@/lib/messages";
 
 import { DECISION } from "./phiDecisions";
 
+// On invented images, the bare box left letters showing on one image in twenty of
+// those it found text on, and half this margin left none. This is double that, as
+// real images are harder: the detector has only been measured as weaker on them.
+const BLACKOUT_LINES_SIDEWAYS = 2;
+const BLACKOUT_LINES_UP_DOWN = 1;
+const BLACKOUT_FACE_MARGIN = 0.15;
+
 export function dot(a, b) {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
@@ -28,17 +35,59 @@ export function pixelCoords(box, kMin, kMax = kMin) {
 }
 
 /**
- * The flags with a place in the volume that the curator hasn't ruled out.
+ * What to black out for one of the detector's boxes. It goes well past the box, in
+ * lines of the box's own text, because the detector can drop a letter from the end
+ * of a line or miss a short line beside it.
+ *
+ * @param {{x: number, y: number, width: number, height: number, lines?: number}} box
+ * @returns {{x: number, y: number, width: number, height: number}} may run past
+ *   the image's edge, which does no harm
+ */
+export function blackoutBox({ x, y, width, height, lines = 1 }) {
+  const line = height / Math.max(lines, 1);
+  const sideways = BLACKOUT_LINES_SIDEWAYS * line;
+  const upDown = BLACKOUT_LINES_UP_DOWN * line;
+  return {
+    x: x - sideways,
+    y: y - upDown,
+    width: width + 2 * sideways,
+    height: height + 2 * upDown,
+  };
+}
+
+function paddedRange({ min, max }) {
+  const pad = (max - min + 1) * BLACKOUT_FACE_MARGIN;
+  return { min: min - pad, max: max + pad };
+}
+
+// A face zone is an estimate of where a face is, in voxels.
+const paddedVoxelBox = ({ i, j, k }) => ({
+  i: paddedRange(i),
+  j: paddedRange(j),
+  k: paddedRange(k),
+});
+
+function withBlackoutMargin(finding) {
+  if (finding.box) return { ...finding, box: blackoutBox(finding.box) };
+  return finding.voxelBox
+    ? { ...finding, voxelBox: paddedVoxelBox(finding.voxelBox) }
+    : finding;
+}
+
+/**
+ * The flags with a place in the volume that the curator hasn't ruled out, or all
+ * of them, with their margins, while they're being blacked out.
  *
  * @param {object} snapshot
  * @returns {object[]}
  */
 export function shownFindings(snapshot) {
-  return snapshot.findings.filter(
+  const shown = snapshot.findings.filter(
     (finding) =>
-      finding.decision !== DECISION.NOT_PHI &&
+      (snapshot.blackingOut || finding.decision !== DECISION.NOT_PHI) &&
       (finding.sliceBoxes || finding.voxelBox),
   );
+  return snapshot.blackingOut ? shown.map(withBlackoutMargin) : shown;
 }
 
 /**
@@ -65,5 +114,6 @@ export function volumeCoordsOf(finding) {
 export function labelFor(finding) {
   const { marks } = messages.phi;
   if (finding.decision === DECISION.PHI) return marks.textConfirmed;
+  if (finding.isEverydayText) return marks.everydayText;
   return finding.kind === "face" ? marks.face : marks.text;
 }

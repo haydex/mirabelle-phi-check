@@ -11,7 +11,13 @@ const MIN_OVERLAP = 0.5;
 // Seen on this many slices, a region counts as much more likely.
 const STEADY_SLICES = 3;
 const STEADY_BONUS = 0.1;
-const LIKELY_SCORE = 0.85;
+export const LIKELY_SCORE = 0.85;
+// A steady region's boxes fill at least this much of their union.
+const MIN_STEADY_FILL = 0.6;
+const MIN_STEADY_PRESENCE = 0.6;
+// Series at least this long can afford to drop one-off hits.
+const MIN_SERIES_FOR_OUTLIERS = 6;
+const MIN_LONE_HIT_SCORE = 0.8;
 // More regions than this and the rest are noise: they share one row in the list.
 const MAX_LISTED_REGIONS = 12;
 const ID_CELL = 32;
@@ -59,7 +65,11 @@ function bestRegionFor(box, regions) {
 
 function addToRegion(region, sliceIndex, imageId, box) {
   region.box = unionBox(region.box, box);
-  region.sliceBoxes.set(sliceIndex, box);
+  const onSameSlice = region.sliceBoxes.get(sliceIndex);
+  region.sliceBoxes.set(
+    sliceIndex,
+    onSameSlice ? unionBoxWithScore(onSameSlice, box) : box,
+  );
   region.imageIdBySlice.set(sliceIndex, imageId);
   if (box.score > region.topScore) {
     region.topScore = box.score;
@@ -105,7 +115,12 @@ function absorbRegion(region, other) {
 }
 
 function unionBoxWithScore(a, b) {
-  return { ...unionBox(a, b), score: Math.max(a.score, b.score) };
+  return {
+    ...unionBox(a, b),
+    score: Math.max(a.score, b.score),
+    isDrawn: a.isDrawn || b.isDrawn,
+    onAnatomy: a.onAnatomy && b.onAnatomy,
+  };
 }
 
 // One slice can catch the first word of a label and the next its second, which
@@ -120,9 +135,54 @@ function mergeAdjoining(regions) {
   return merged.length < regions.length ? mergeAdjoining(merged) : merged;
 }
 
+const boxesOf = (region) => [...region.sliceBoxes.values()];
+
+// A label stays put, so its slices' boxes nearly fill their union. Anatomy that
+// looks like text on several slices drifts from slice to slice.
+function staysInPlace(region) {
+  const boxes = boxesOf(region);
+  if (boxes.length < STEADY_SLICES) return false;
+  const area = (box) => box.width * box.height;
+  const typicalArea =
+    boxes.reduce((sum, box) => sum + area(box), 0) / boxes.length;
+  return typicalArea / area(region.box) >= MIN_STEADY_FILL;
+}
+
+// It also shows on nearly every slice it spans. A chance look-alike comes and goes.
+function showsOnMostSlices(region) {
+  const slices = [...region.sliceBoxes.keys()];
+  const span = Math.max(...slices) - Math.min(...slices) + 1;
+  return (
+    slices.length >= STEADY_SLICES &&
+    slices.length / span >= MIN_STEADY_PRESENCE
+  );
+}
+
+function isSteady(region) {
+  return staysInPlace(region) && showsOnMostSlices(region);
+}
+
 function regionScore(region) {
-  const steady = region.sliceBoxes.size >= STEADY_SLICES;
-  return Math.min(region.topScore + (steady ? STEADY_BONUS : 0), 1);
+  return Math.min(region.topScore + (isSteady(region) ? STEADY_BONUS : 0), 1);
+}
+
+// In a long series, a hit at a low score on a slice or two, or one that comes and
+// goes and moves about, is the detector's chance error: on hundreds of slices, even
+// rare arrangements happen. Real text on one slice scores well, whether it's over
+// the patient or not, so the score alone decides. Text that keeps its place, or
+// shows on most of its slices, stays, whatever was merged into its region. On the
+// validation slices all the false boxes were under this bar, and 97% of found text
+// over it; on the held-out test set, 3 of the 13 false boxes on CT weren't.
+function isOutlier(region, sliceTotal) {
+  if (
+    sliceTotal < MIN_SERIES_FOR_OUTLIERS ||
+    staysInPlace(region) ||
+    showsOnMostSlices(region)
+  ) {
+    return false;
+  }
+  const isProven = boxesOf(region).some((box) => box.isDrawn);
+  return !isProven && region.topScore < MIN_LONE_HIT_SCORE;
 }
 
 /**
@@ -252,6 +312,7 @@ export function textFindings(slices, imageSize, sliceTotal) {
   }
   const usedIds = new Map();
   const findings = mergeAdjoining(regions)
+    .filter((region) => !isOutlier(region, sliceTotal))
     .sort((a, b) => regionScore(b) - regionScore(a))
     .map((region) => regionFinding(region, imageSize, sliceTotal, usedIds));
   if (findings.length <= MAX_LISTED_REGIONS) return findings;

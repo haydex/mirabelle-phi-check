@@ -4,7 +4,7 @@
 #phi-panel {
   flex: 0 1 auto;
   max-height: 62%;
-  gap: 10px;
+  gap: calc(10px * var(--ui-scale, 1));
 }
 
 #phi-panel h2#title {
@@ -32,7 +32,7 @@
 
 .side-panel h2#title .phi-marks-toggle .material-symbols-rounded {
   color: inherit;
-  font-size: 17px;
+  font-size: calc(17px * var(--ui-scale, 1));
 }
 
 /* --- Summary --------------------------------------------------------- */
@@ -41,7 +41,7 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 11px;
+  gap: calc(11px * var(--ui-scale, 1));
 }
 
 .phi-ring {
@@ -97,7 +97,7 @@
   align-items: center;
   justify-content: center;
   color: var(--ui-text);
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--ui-scale, 1));
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
@@ -105,7 +105,7 @@
 
 .phi-ring-text .material-symbols-rounded {
   color: var(--ui-muted);
-  font-size: 19px;
+  font-size: calc(19px * var(--ui-scale, 1));
 }
 
 .phi-summary-text {
@@ -114,7 +114,7 @@
 
 .phi-summary-title {
   color: var(--ui-text);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-scale, 1));
   font-weight: 650;
   line-height: 1.3;
 }
@@ -122,7 +122,7 @@
 .phi-summary-detail {
   margin-top: 1px;
   color: var(--ui-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-scale, 1));
   line-height: 1.4;
   white-space: normal;
 }
@@ -133,25 +133,25 @@
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  gap: 6px;
+  gap: calc(6px * var(--ui-scale, 1));
 }
 
 .phi-warning {
   display: flex;
-  gap: 6px;
-  padding: 7px 8px;
+  gap: calc(6px * var(--ui-scale, 1));
+  padding: calc(7px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
   border: 1px solid color-mix(in srgb, var(--ui-warning) 35%, transparent);
   border-radius: 7px;
   background: color-mix(in srgb, var(--ui-warning) 10%, transparent);
-  color: var(--ui-warning);
-  font-size: 11px;
+  color: var(--ui-warning-ink);
+  font-size: calc(11px * var(--ui-scale, 1));
   line-height: 1.4;
   white-space: normal;
 }
 
 .phi-warning .material-symbols-rounded {
   flex: none;
-  font-size: 15px;
+  font-size: calc(15px * var(--ui-scale, 1));
   line-height: 1.1;
 }
 
@@ -159,14 +159,14 @@
 
 #phi-panel .phi-list {
   flex: 0 1 auto;
-  gap: 14px;
+  gap: calc(14px * var(--ui-scale, 1));
   position: relative;
 }
 
 .phi-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: calc(6px * var(--ui-scale, 1));
 }
 
 .phi-group h3 {
@@ -175,7 +175,7 @@
   justify-content: space-between;
   margin: 0;
   color: var(--ui-muted);
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-scale, 1));
   font-weight: 600;
   letter-spacing: 0.09em;
   line-height: 1.6;
@@ -218,11 +218,11 @@
 
 /* The severities in the panel, from the palette so they hold up on both themes. */
 .phi-card.phi-tone-likely {
-  --phi-tone-ui: var(--ui-danger);
+  --phi-tone-ui: var(--ui-danger-ink);
 }
 
 .phi-card.phi-tone-possible {
-  --phi-tone-ui: var(--ui-warning);
+  --phi-tone-ui: var(--ui-warning-ink);
 }
 
 .phi-card.phi-tone-note {
@@ -234,9 +234,9 @@
   flex-direction: column;
   align-items: stretch;
   justify-content: flex-start;
-  gap: 3px;
+  gap: calc(3px * var(--ui-scale, 1));
   width: 100%;
-  padding: 8px 9px;
+  padding: calc(8px * var(--ui-scale, 1)) calc(9px * var(--ui-scale, 1));
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -254,7 +254,7 @@
 .phi-card-heading {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: calc(6px * var(--ui-scale, 1));
   min-width: 0;
 }
 
@@ -271,7 +271,7 @@
   flex: 1;
   min-width: 0;
   color: var(--ui-text);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-scale, 1));
   font-weight: 600;
   line-height: 1.35;
   text-overflow: ellipsis;
@@ -280,32 +280,32 @@
 .phi-card-severity {
   flex: none;
   color: var(--phi-tone-ui);
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-scale, 1));
   font-weight: 600;
 }
 
 .phi-card-detail {
   color: var(--ui-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-scale, 1));
   line-height: 1.4;
 }
 
 .phi-card-value-row {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: calc(6px * var(--ui-scale, 1));
   margin-top: 3px;
 }
 
 .phi-card-value {
   flex: 1;
   min-width: 0;
-  padding: 3px 6px;
+  padding: calc(3px * var(--ui-scale, 1)) calc(6px * var(--ui-scale, 1));
   border-radius: 5px;
   background: var(--ui-input);
   color: var(--ui-text);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-scale, 1));
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -315,7 +315,7 @@
   padding-top: 4px;
   color: var(--ui-muted);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 9.5px;
+  font-size: calc(9.5px * var(--ui-scale, 1));
   letter-spacing: -0.02em;
 }
 
@@ -354,22 +354,22 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
-  padding: 0 9px 9px;
+  gap: calc(6px * var(--ui-scale, 1));
+  padding: 0 calc(9px * var(--ui-scale, 1)) calc(9px * var(--ui-scale, 1));
 }
 
 .phi-action-row {
   display: flex;
-  gap: 6px;
+  gap: calc(6px * var(--ui-scale, 1));
   width: 100%;
 }
 
 #phi-panel button.phi-action {
   flex: 1;
-  min-height: 28px;
-  padding: 0 8px;
+  min-height: calc(28px * var(--ui-scale, 1));
+  padding: 0 calc(8px * var(--ui-scale, 1));
   border-radius: 6px;
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-scale, 1));
   font-weight: 600;
 }
 
@@ -384,9 +384,9 @@
 }
 
 #phi-panel button.phi-action--phi {
-  border-color: var(--ui-danger);
+  border-color: var(--ui-danger-ink);
   background: color-mix(in srgb, var(--ui-danger) 14%, transparent);
-  color: var(--ui-danger);
+  color: var(--ui-danger-ink);
 }
 
 #phi-panel button.phi-action--phi:hover {
@@ -400,7 +400,7 @@
   border: 0;
   background: transparent;
   color: var(--ui-muted);
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--ui-scale, 1));
   font-weight: 500;
   line-height: 1.4;
   text-decoration: underline;
@@ -414,20 +414,20 @@
 .phi-decided {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: calc(5px * var(--ui-scale, 1));
   margin-top: -3px;
-  padding: 0 9px 7px;
-  color: var(--ui-success);
-  font-size: 11px;
+  padding: 0 calc(9px * var(--ui-scale, 1)) calc(7px * var(--ui-scale, 1));
+  color: var(--ui-success-ink);
+  font-size: calc(11px * var(--ui-scale, 1));
   font-weight: 600;
 }
 
 .phi-decided.is-phi {
-  color: var(--ui-danger);
+  color: var(--ui-danger-ink);
 }
 
 .phi-decided .material-symbols-rounded {
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-scale, 1));
 }
 
 .phi-decided .phi-link {
@@ -439,7 +439,7 @@
 .phi-caveat {
   flex-shrink: 0;
   color: var(--ui-muted);
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--ui-scale, 1));
   line-height: 1.4;
   white-space: normal;
 }
@@ -448,31 +448,31 @@
   display: flex;
   flex-shrink: 0;
   flex-wrap: wrap;
-  gap: 4px 9px;
+  gap: calc(4px * var(--ui-scale, 1)) calc(9px * var(--ui-scale, 1));
   padding-top: 8px;
   border-top: 1px solid var(--ui-border);
   color: var(--ui-muted);
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-scale, 1));
 }
 
 .phi-key {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: calc(3px * var(--ui-scale, 1));
   white-space: nowrap;
 }
 
 .phi-key kbd {
   display: inline-block;
   min-width: 15px;
-  padding: 0 3px;
+  padding: 0 calc(3px * var(--ui-scale, 1));
   border: 1px solid var(--ui-border-strong);
   border-bottom-width: 2px;
   border-radius: 3px;
   background: var(--ui-panel-raised);
   color: var(--ui-text);
   font-family: inherit;
-  font-size: 9.5px;
+  font-size: calc(9.5px * var(--ui-scale, 1));
   font-weight: 600;
   line-height: 13px;
   text-align: center;
@@ -492,13 +492,13 @@
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  gap: 6px;
+  gap: calc(6px * var(--ui-scale, 1));
 }
 
 .phi-3d-check h3 {
   margin: 0;
   color: var(--ui-muted);
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-scale, 1));
   font-weight: 600;
   letter-spacing: 0.09em;
   line-height: 1.6;
@@ -508,7 +508,7 @@
 .phi-3d-chips {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.5fr);
-  gap: 4px;
+  gap: calc(4px * var(--ui-scale, 1));
 }
 
 #phi-panel button.phi-3d-chip,
@@ -516,15 +516,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: calc(2px * var(--ui-scale, 1));
   min-width: 0;
-  min-height: 24px;
-  padding: 0 3px;
+  min-height: calc(24px * var(--ui-scale, 1));
+  padding: 0 calc(3px * var(--ui-scale, 1));
   border: 1px solid var(--ui-border);
   border-radius: 6px;
   background: var(--ui-panel-raised);
   color: var(--ui-muted);
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--ui-scale, 1));
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
@@ -537,18 +537,18 @@
 
 .phi-3d-chip .material-symbols-rounded {
   flex: none;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale, 1));
 }
 
 .phi-3d-chip.is-clear .material-symbols-rounded {
-  color: var(--ui-success);
+  color: var(--ui-success-ink);
 }
 
 #phi-panel button.phi-3d-chip.is-flagged,
 .phi-3d-chip.is-flagged {
   border-color: color-mix(in srgb, var(--ui-danger) 45%, transparent);
   background: color-mix(in srgb, var(--ui-danger) 12%, transparent);
-  color: var(--ui-danger);
+  color: var(--ui-danger-ink);
 }
 
 .phi-3d-chip.is-checking .material-symbols-rounded {
@@ -558,5 +558,22 @@
 @media (prefers-reduced-motion: reduce) {
   .phi-3d-chip.is-checking .material-symbols-rounded {
     animation: none;
+  }
+}
+
+@media (any-pointer: coarse) {
+  #phi-panel .phi-marks-toggle {
+    min-width: 44px;
+    min-height: 44px;
+    margin-block: 0;
+  }
+  .phi-3d-chips {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #phi-panel button.phi-3d-chip {
+    min-height: 44px;
+  }
+  .phi-key {
+    display: none;
   }
 }

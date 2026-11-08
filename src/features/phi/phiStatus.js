@@ -4,8 +4,45 @@
 
 import { messages } from "@/lib/messages";
 
+const RUNNING_PHASES = new Set(["reading", "waiting", "scanning"]);
+
 const toPercent = (part, whole) =>
   whole > 0 ? Math.min(Math.floor((part / whole) * 100), 100) : 0;
+
+// Part of the exam went unchecked: slices Decimate hides, slices that failed to
+// load, or the rest of a pixel scan that stopped.
+const isPartlyUnscanned = ({ hidden, failedCount, scanFailed }) =>
+  hidden > 0 || failedCount > 0 || scanFailed;
+
+/**
+ * Whether the check is still going, so nothing it says yet is its last word.
+ *
+ * @param {object} snapshot
+ * @returns {boolean}
+ */
+export function isCheckRunning({ phase }) {
+  return RUNNING_PHASES.has(phase);
+}
+
+/**
+ * What a running check is busy with, in a few words.
+ *
+ * @param {object} snapshot
+ * @returns {string}
+ */
+export function checkStage({ phase, scanned, total }) {
+  const { status } = messages.phi;
+  if (phase === "reading") return status.reading;
+  if (phase === "waiting") return status.waiting;
+  return scanned >= total ? status.checking3d : status.scanning(scanned, total);
+}
+
+function stageChip({ phase, scanned, total }) {
+  const { chip } = messages.phi;
+  if (phase === "reading") return chip.reading;
+  if (phase === "waiting") return chip.waiting;
+  return chip.scanning(toPercent(scanned, total));
+}
 
 /**
  * @param {object} snapshot from the PHI store
@@ -14,8 +51,7 @@ const toPercent = (part, whole) =>
  */
 export function phiStatus(snapshot) {
   const { chip, status } = messages.phi;
-  const { openCount, confirmedCount, checkableCount, phase, scanned, total } =
-    snapshot;
+  const { openCount, confirmedCount, checkableCount, phase } = snapshot;
 
   if (openCount > 0) {
     return {
@@ -25,25 +61,22 @@ export function phiStatus(snapshot) {
       title: status.toCheck(openCount),
     };
   }
-  if (phase === "waiting" || phase === "idle") {
+  if (isCheckRunning(snapshot)) {
     return {
       tone: "scanning",
       icon: "shield",
-      chip: chip.waiting,
-      title: status.waiting,
+      chip: stageChip(snapshot),
+      title: checkStage(snapshot),
     };
   }
-  if (phase === "scanning") {
+  // A load that failed showed nothing to look at, so it can't read as checked,
+  // whatever's been decided.
+  if (phase === "failed") {
     return {
-      tone: "scanning",
-      icon: "shield",
-      chip: chip.scanning(toPercent(scanned, total)),
-      title:
-        scanned >= total
-          ? status.checking3d
-          : scanned > 0
-            ? status.scanning(scanned, total)
-            : status.waiting,
+      tone: "flagged",
+      icon: "gpp_maybe",
+      chip: chip.failed,
+      title: status.loadFailed,
     };
   }
   if (confirmedCount > 0) {
@@ -54,7 +87,9 @@ export function phiStatus(snapshot) {
       title: status.checked,
     };
   }
-  if (checkableCount > 0) {
+  // Every flag decided, or nothing found, means little if part of the exam was
+  // never looked at. A flag on slices Decimate now hides isn't listed at all.
+  if (checkableCount > 0 && !isPartlyUnscanned(snapshot)) {
     return {
       tone: "checked",
       icon: "verified_user",
@@ -62,10 +97,26 @@ export function phiStatus(snapshot) {
       title: status.checked,
     };
   }
+  if (phase === "empty") {
+    return {
+      tone: "clear",
+      icon: "shield",
+      chip: chip.noImages,
+      title: status.noImages,
+    };
+  }
+  if (isPartlyUnscanned(snapshot) || snapshot.scanned === 0) {
+    return {
+      tone: "flagged",
+      icon: "gpp_maybe",
+      chip: chip.failed,
+      title: status.incomplete,
+    };
+  }
   return {
     tone: "clear",
     icon: "shield",
-    chip: snapshot.scanFailed ? chip.failed : chip.nothing,
+    chip: chip.nothing,
     title: status.nothing,
   };
 }

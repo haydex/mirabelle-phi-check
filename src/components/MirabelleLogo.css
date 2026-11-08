@@ -1,0 +1,23 @@
+.mirabelle-logo {
+  --mirabelle-teal: #45e0d0;
+  --mirabelle-blue: #76b2ff;
+  --mirabelle-violet: #cf93ff;
+  display: block;
+  flex: none;
+  width: calc(117px * var(--ui-scale, 1));
+  height: calc(23px * var(--ui-scale, 1));
+}
+
+:root[data-theme="light"] .mirabelle-logo {
+  --mirabelle-teal: #007d82;
+  --mirabelle-blue: #315fd1;
+  --mirabelle-violet: #9040b9;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) .mirabelle-logo {
+    --mirabelle-teal: #007d82;
+    --mirabelle-blue: #315fd1;
+    --mirabelle-violet: #9040b9;
+  }
+}

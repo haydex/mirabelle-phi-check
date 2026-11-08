@@ -1,0 +1,13 @@
+import fs from "node:fs";
+const rows = JSON.parse(fs.readFileSync(process.argv[2]));
+const t = (title, filter, keyOf) => { const m = {}; for (const r of rows.filter(filter)) { const k = keyOf(r); const e = m[k] ??= { n: 0, hit: 0 }; e.n++; if (r.hit) e.hit++; } console.log(`${title}: ${Object.entries(m).sort().map(([k, e]) => `${k} ${Math.round((100 * e.hit) / e.n)}%(${e.n})`).join("  ")}`); };
+const easy = (r) => r.quality === "exact" && r.value !== "mid" && r.position !== "anatomy";
+t("EASY (exact, bright, off the patient) by kind", easy, (r) => r.kind);
+t("EASY long+medium by modality", (r) => easy(r) && (r.kind === "long" || r.kind === "medium"), (r) => r.modality);
+t("EASY long+medium by ink height", (r) => easy(r) && (r.kind === "long" || r.kind === "medium"), (r) => (r.inkH < 8 ? "a<8" : r.inkH < 10 ? "b8-9" : r.inkH < 13 ? "c10-12" : r.inkH < 20 ? "d13-19" : r.inkH < 40 ? "e20-39" : "f>=40"));
+t("EASY long+medium by image side", (r) => easy(r) && (r.kind === "long" || r.kind === "medium"), (r) => (r.side <= 128 ? "a<=128" : r.side <= 256 ? "b<=256" : r.side <= 512 ? "c<=512" : r.side <= 1024 ? "d<=1024" : r.side <= 2048 ? "e<=2048" : "f>2048"));
+t("EASY long+medium by aliased", (r) => easy(r) && (r.kind === "long" || r.kind === "medium"), (r) => String(r.aliased));
+t("EASY long+medium by value", (r) => easy(r) && (r.kind === "long" || r.kind === "medium"), (r) => r.value);
+t("ANATOMY exact long+medium by value", (r) => r.position === "anatomy" && r.quality === "exact" && (r.kind === "long" || r.kind === "medium"), (r) => r.value);
+t("ANATOMY exact long+medium by modality", (r) => r.position === "anatomy" && r.quality === "exact" && (r.kind === "long" || r.kind === "medium"), (r) => r.modality);
+t("score of hits on EASY", (r) => easy(r) && r.hit, (r) => (r.score < 0.7 ? "a<.7" : r.score < 0.85 ? "b<.85" : "c>=.85"));

@@ -1,0 +1,10 @@
+Tool: built-in image_gen, transparent_background=true
+Asset: mirabelle-assistant.png
+
+Prompt:
+Use case: stylized-concept. Asset type: a single small floating desktop assistant mascot for the Mirabelle medical-image curator web app. Create an ORIGINAL extremely simple, appealing mirabelle-plum fruit character inspired by the clarity, bold silhouettes and charming expressions of contemporary Behance food mascot design, without copying any existing character. It should be one plump rounded golden-yellow mirabelle plum with a soft apricot/coral blush along one side, ONE little fresh green leaf and short stem on top, two large simple dark oval eyes and a tiny confident curved smile. Gentle asymmetric silhouette and expression give it personality. No arms, no legs, no costume, no accessories. Clean minimal polished flat illustration with subtle soft color shading, warm friendly tone, excellent legibility as a 64px UI character. NOT glossy photoreal fruit, not 3D plastic, not a complex cartoon, no elaborate facial highlights. The character alone, full silhouette centered and filling about 88% of the square canvas. Truly transparent background; no white rectangle, no colored backdrop, no floor shadow, no badge, no circle/container/button, no typography, no text, no mockup, no watermark. Crisp smooth edges and a distinctive simple friendly face.
+
+Design research (inspiration only; no artwork copied):
+https://www.behance.net/gallery/244811073/Peel-Good-Mascot-Brand-Identity
+https://www.behance.net/gallery/245435271/Juicy-Fruits-Mascot-Design-Illustration
+https://www.behance.net/gallery/200192493/Logofolio-Character-Mascot-Minimal-Cute-Logo-Branding

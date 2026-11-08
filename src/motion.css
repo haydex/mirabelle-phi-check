@@ -1,0 +1,585 @@
+/*
+  Motion: the app's animation, in one place.
+
+  Rules for anything added here:
+  - Pictures don't move. Slice scrolling, window/level, zoom and pan stay
+    instant, and image panes only ever fade, never slide or scale.
+  - Never animate a PHI mark or a Safe Screenshot mask. Masks win over
+    animations anyway (they're !important), and transitions are switched off
+    while a safe screenshot is open (end of file).
+  - Side panel widths change at once (Cornerstone's resize observer needs
+    it), so panels animate their contents, not their size.
+  - Selectors sit in :where(), so a component's own motion always wins.
+  - Movement uses the `translate` and `scale` properties, which add to any
+    `transform` a component already uses to position itself.
+  - Entrances fill `backwards` only: a forwards fill would leave a
+    translate behind, which traps fixed-position children.
+  - Every duration, delay and distance is multiplied by --motion-scale,
+    so the Reduced setting (and the OS preference, unless Full is chosen)
+    turns the whole layer off.
+*/
+
+/* An item's place in its list, for staggering (set near the end). Not
+   inherited, so a nested list counts from 0 again. */
+@property --motion-i {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
+}
+
+:root {
+  --motion-scale: 1;
+
+  --motion-fast: calc(140ms * var(--motion-scale)); /* hover, press */
+  --motion-base: calc(220ms * var(--motion-scale)); /* popovers, toggles */
+  --motion-enter: calc(360ms * var(--motion-scale)); /* panels, lists */
+  --motion-stagger: calc(45ms * var(--motion-scale));
+
+  --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --motion-rise: calc(10px * var(--motion-scale));
+  --motion-slide: calc(22px * var(--motion-scale));
+  --motion-lift: calc(-2px * var(--motion-scale));
+  --motion-press: calc(1 - 0.03 * var(--motion-scale));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) {
+    --motion-scale: 0;
+  }
+}
+
+:root[data-motion="reduced"] {
+  --motion-scale: 0;
+}
+
+/* ---- Keyframes ---- */
+
+@keyframes motion-rise {
+  from {
+    opacity: 0;
+    translate: 0 var(--motion-rise);
+  }
+}
+
+@keyframes motion-drop {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--motion-rise) * -1);
+  }
+}
+
+@keyframes motion-from-left {
+  from {
+    opacity: 0;
+    translate: calc(var(--motion-slide) * -1) 0;
+  }
+}
+
+@keyframes motion-from-right {
+  from {
+    opacity: 0;
+    translate: var(--motion-slide) 0;
+  }
+}
+
+@keyframes motion-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes motion-pop-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--motion-rise);
+    scale: 0.96;
+  }
+}
+
+/* A control that has just been switched on. */
+@keyframes motion-pop {
+  0% {
+    scale: 0.92;
+  }
+  55% {
+    scale: 1.04;
+  }
+}
+
+/* A PHI flag the curator has just decided. */
+@keyframes motion-settle {
+  from {
+    scale: 0.97;
+  }
+}
+
+/* A value that has just arrived or changed. */
+@keyframes motion-value {
+  from {
+    opacity: 0;
+    background-color: color-mix(in srgb, var(--ui-accent) 30%, transparent);
+  }
+}
+
+/* The accent bar beside a panel title. */
+@keyframes motion-grow {
+  from {
+    scale: 1 0;
+  }
+}
+
+/* The edge of the viewport that has just become active. */
+@keyframes motion-ring {
+  from {
+    box-shadow: inset 0 0 0 4px
+      color-mix(in srgb, var(--ui-accent) 55%, transparent);
+  }
+}
+
+/* Copies under new names. An animation replays only when its name changes,
+   so focus mode switches to these to replay an entrance. */
+@keyframes motion-drop-again {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--motion-rise) * -1);
+  }
+}
+
+@keyframes motion-rise-again {
+  from {
+    opacity: 0;
+    translate: 0 var(--motion-rise);
+  }
+}
+
+@keyframes motion-from-left-again {
+  from {
+    opacity: 0;
+    translate: calc(var(--motion-slide) * -1) 0;
+  }
+}
+
+@keyframes motion-from-right-again {
+  from {
+    opacity: 0;
+    translate: var(--motion-slide) 0;
+  }
+}
+
+/* ---- Controls ---- */
+
+/* Plain `button` (not :where) so it replaces index.css's shorter list. */
+button {
+  transition:
+    border-color var(--motion-fast) var(--motion-ease-out),
+    background-color var(--motion-fast) var(--motion-ease-out),
+    color var(--motion-fast) var(--motion-ease-out),
+    box-shadow var(--motion-base) var(--motion-ease-out),
+    opacity var(--motion-base) var(--motion-ease-out),
+    scale var(--motion-fast) var(--motion-ease-out),
+    translate var(--motion-base) var(--motion-ease-out);
+}
+
+:where(button:active:not(:disabled)) {
+  scale: var(--motion-press);
+}
+
+:where(a) {
+  transition:
+    color var(--motion-fast) var(--motion-ease-out),
+    text-decoration-color var(--motion-fast) var(--motion-ease-out),
+    border-color var(--motion-fast) var(--motion-ease-out),
+    background-color var(--motion-fast) var(--motion-ease-out),
+    translate var(--motion-base) var(--motion-ease-out);
+}
+
+:where(input:not([type="range"]), select, textarea) {
+  transition:
+    border-color var(--motion-fast) var(--motion-ease-out),
+    background-color var(--motion-fast) var(--motion-ease-out),
+    box-shadow var(--motion-base) var(--motion-ease-out);
+}
+
+/* Cards rise a little under the pointer. */
+:where(.iec-tile, .curator-related button):hover {
+  translate: 0 var(--motion-lift);
+}
+
+/* Icons react to the pointer: tool icons grow, a close × turns. */
+:where(button, a)
+  :where(.material-symbols-rounded, .material-symbols-outlined) {
+  transition:
+    rotate var(--motion-base) var(--motion-ease-out),
+    scale var(--motion-base) var(--motion-ease-out),
+    translate var(--motion-base) var(--motion-ease-out);
+}
+
+:where(.material-button-set button:hover:not(:disabled, .disabled))
+  :where(.material-symbols-rounded, .material-symbols-outlined) {
+  scale: calc(1 + 0.12 * var(--motion-scale));
+}
+
+:where(button[aria-label^="Close" i]:hover)
+  :where(.material-symbols-rounded, .material-symbols-outlined) {
+  rotate: calc(90deg * var(--motion-scale));
+}
+
+/* Switched on: active tools, pressed toggles, selected tabs and options.
+   Slice thumbnails are left out: during cine the active one changes every
+   frame. */
+:where(
+  button[aria-pressed="true"]:not(.slice-thumbnail),
+  button[aria-selected="true"],
+  button.active,
+  button.is-active:not(.slice-thumbnail),
+  [role="tab"][aria-selected="true"],
+  input:checked + span,
+  input:is([type="checkbox"], [type="radio"]):checked
+) {
+  animation: motion-pop var(--motion-base) var(--motion-ease-out);
+}
+
+/* ---- Popovers, dialogs and notices ---- */
+
+:where(
+  .appearance-popover,
+  .curator-panel,
+  .safe-shot-review,
+  .exam-search[open],
+  .loading-spinner
+) {
+  animation: motion-pop-in var(--motion-base) var(--motion-ease-out) backwards;
+}
+
+:where(.decimate-tooltip) {
+  animation: motion-rise var(--motion-fast) var(--motion-ease-out) backwards;
+}
+
+/* The Safe Screenshot bar comes down from the top edge. */
+:where(.safe-shot-bar) {
+  animation: motion-drop var(--motion-base) var(--motion-ease-out) backwards;
+}
+
+:where(.error-state, .decimation-notice, .phi-warning) {
+  animation: motion-drop var(--motion-enter) var(--motion-ease-out)
+    calc(var(--motion-i) * var(--motion-stagger)) backwards;
+}
+
+:where(.safe-shot-backdrop, .compact-panel-backdrop) {
+  animation: motion-fade var(--motion-base) var(--motion-ease-out) backwards;
+}
+
+:where(.exam-search)::backdrop {
+  animation: motion-fade var(--motion-base) var(--motion-ease-out) backwards;
+}
+
+/* ---- The viewer page ---- */
+
+/* The header comes down on load, and again on entering or leaving focus
+   mode. Auto-hide focus mode fades it itself, so it's left alone there. */
+:where(html:not([data-focus-mode="auto-hide"]) #app > #header) {
+  animation: motion-drop var(--motion-enter) var(--motion-ease-out) backwards;
+}
+
+:where(
+  html[data-focus-mode]:not([data-focus-mode="auto-hide"]) #app > #header
+) {
+  animation-name: motion-drop-again;
+}
+
+/* Side panels slide in from their own side, one after another: on load,
+   when a tucked-away panel comes back, when a panel is dropped in another
+   place (PanelDock moves its node, which replays this), and on entering or
+   leaving focus mode. In auto-hide focus mode the column around them is
+   see-through until the pointer comes near, so the slide is hidden there.
+   The panel box itself moves: PanelDock's slots are display: contents and
+   have no box to animate. */
+:where(#left-panel:not(.collapsed) .side-panel) {
+  animation: motion-from-left var(--motion-enter) var(--motion-ease-out)
+    calc(var(--motion-i) * var(--motion-stagger)) backwards;
+}
+
+:where(#right-panel:not(.collapsed) .side-panel) {
+  animation: motion-from-right var(--motion-enter) var(--motion-ease-out)
+    calc(var(--motion-i) * var(--motion-stagger)) backwards;
+}
+
+:where(html[data-focus-mode] #left-panel:not(.collapsed) .side-panel) {
+  animation-name: motion-from-left-again;
+}
+
+:where(html[data-focus-mode] #right-panel:not(.collapsed) .side-panel) {
+  animation-name: motion-from-right-again;
+}
+
+/* On narrow screens the panels open as drawers. */
+:where(#left-panel.compact-open) {
+  animation: motion-from-left var(--motion-base) var(--motion-ease-out)
+    backwards;
+}
+
+:where(#right-panel.compact-open) {
+  animation: motion-from-right var(--motion-base) var(--motion-ease-out)
+    backwards;
+}
+
+/* The accent bar beside each panel title grows in after its panel. */
+:where(.side-panel h2#title)::before {
+  transform-origin: center;
+  animation: motion-grow var(--motion-enter) var(--motion-ease-out)
+    calc(var(--motion-stagger) * 3) backwards;
+}
+
+/* The filter bar comes down and the review actions come up. Auto-hide
+   focus mode slides these itself. */
+:where(html:not([data-focus-mode="auto-hide"]) #middle-panel > #filter-panel) {
+  animation: motion-drop var(--motion-enter) var(--motion-ease-out) backwards;
+}
+
+:where(
+  html:not([data-focus-mode="auto-hide"]) #middle-panel > #operations-panel
+) {
+  animation: motion-rise var(--motion-enter) var(--motion-ease-out)
+    calc(var(--motion-stagger) * 2) backwards;
+}
+
+:where(
+  html[data-focus-mode]:not([data-focus-mode="auto-hide"])
+    #middle-panel
+    > #filter-panel
+) {
+  animation-name: motion-drop-again;
+}
+
+:where(
+  html[data-focus-mode]:not([data-focus-mode="auto-hide"])
+    #middle-panel
+    > #operations-panel
+) {
+  animation-name: motion-rise-again;
+}
+
+/* Image panes only fade in (see the rules at the top). */
+:where(
+  #middle-panel
+    > :not(#filter-panel, #operations-panel, .viewer-loading-indicator)
+) {
+  animation: motion-fade var(--motion-enter) var(--motion-ease-out) backwards;
+}
+
+/* The active viewport's edge flashes as it takes focus. It's the overlay
+   edge from RouteLayout.css, above the picture, not the picture itself. */
+:where(.viewport.active)::after {
+  animation: motion-ring calc(var(--motion-enter) * 1.4) var(--motion-ease-out);
+}
+
+/* Navigation: the exam number slides in when it changes (keyed by exam). */
+:where(.navigation-id) {
+  animation: motion-rise var(--motion-base) var(--motion-ease-out) backwards;
+}
+
+/* Details: rows rise in one after another, and a value that changes, such
+   as the next exam's, fades in from a highlight (keyed by value). */
+:where(#details-panel .details-section dl > .detail-item) {
+  animation: motion-rise var(--motion-enter) var(--motion-ease-out)
+    calc(var(--motion-i) * var(--motion-stagger) * 0.6) backwards;
+}
+
+:where(#details-panel .detail-item dd > span) {
+  border-radius: 4px;
+  animation: motion-value calc(var(--motion-enter) * 1.5) var(--motion-ease-out)
+    backwards;
+}
+
+/* PHI Check: flags slide in as they're found, and settle once decided. */
+:where(.phi-group > .phi-card) {
+  animation: motion-from-right var(--motion-enter) var(--motion-ease-out)
+    calc(var(--motion-i) * var(--motion-stagger)) backwards;
+}
+
+:where(.phi-card.is-decided) {
+  animation: motion-settle var(--motion-base) var(--motion-ease-out);
+}
+
+:where(.phi-decided) {
+  animation: motion-rise var(--motion-base) var(--motion-ease-out) backwards;
+}
+
+/* IEC Explorer: tiles rise in as they load or scroll into view. The grid
+   is virtual, so there's no stagger: a late tile would look slow. */
+:where(.iec-tile) {
+  animation: motion-rise var(--motion-base) var(--motion-ease-out) backwards;
+}
+
+:where(.iec-explorer__body:not([hidden])) {
+  animation: motion-drop var(--motion-base) var(--motion-ease-out) backwards;
+}
+
+/* Curator assistant. */
+:where(.curator-intro, .curator-answer) {
+  animation: motion-rise var(--motion-base) var(--motion-ease-out) backwards;
+}
+
+:where(.curator-related > *) {
+  animation: motion-rise var(--motion-enter) var(--motion-ease-out)
+    calc(var(--motion-i) * var(--motion-stagger)) backwards;
+}
+
+/* ---- Home ---- */
+
+/* The hero copy and the menu's groups rise in one after another, and the
+   menu's groups again each time it opens on a narrow screen. */
+:where(#home .home-hero-copy > *, #home .home-menu-body > *) {
+  animation: motion-rise var(--motion-enter) var(--motion-ease-out)
+    calc(var(--motion-i) * var(--motion-stagger)) backwards;
+}
+
+:where(#home .home-menu-body[data-expanded="true"] > *) {
+  animation-name: motion-rise-again;
+}
+
+:where(#home .home-hero-art) {
+  animation: motion-fade calc(var(--motion-enter) * 2) var(--motion-ease-out)
+    backwards;
+}
+
+/* ---- Disclosures ---- */
+
+:where(details[open] > :not(summary)) {
+  animation: motion-drop var(--motion-base) var(--motion-ease-out) backwards;
+}
+
+/* Where the browser can animate to `auto`, <details> also opens and closes
+   smoothly instead of jumping. */
+@supports (interpolate-size: allow-keywords) {
+  :where(details) {
+    interpolate-size: allow-keywords;
+  }
+
+  :where(details)::details-content {
+    height: 0;
+    overflow: clip;
+    transition:
+      height var(--motion-base) var(--motion-ease-out),
+      content-visibility var(--motion-base) allow-discrete;
+  }
+
+  :where(details[open])::details-content {
+    height: auto;
+  }
+}
+
+/* ---- Stagger order ---- */
+
+:where(
+    #left-panel,
+    #right-panel,
+    .phi-group,
+    .phi-warnings,
+    .details-section dl,
+    .curator-related,
+    .home-hero-copy,
+    .home-menu-body
+  )
+  > :nth-child(2) {
+  --motion-i: 1;
+}
+
+:where(
+    #left-panel,
+    #right-panel,
+    .phi-group,
+    .phi-warnings,
+    .details-section dl,
+    .curator-related,
+    .home-hero-copy,
+    .home-menu-body
+  )
+  > :nth-child(3) {
+  --motion-i: 2;
+}
+
+:where(
+    #left-panel,
+    #right-panel,
+    .phi-group,
+    .phi-warnings,
+    .details-section dl,
+    .curator-related,
+    .home-hero-copy,
+    .home-menu-body
+  )
+  > :nth-child(4) {
+  --motion-i: 3;
+}
+
+:where(
+    #left-panel,
+    #right-panel,
+    .phi-group,
+    .phi-warnings,
+    .details-section dl,
+    .curator-related,
+    .home-hero-copy,
+    .home-menu-body
+  )
+  > :nth-child(5) {
+  --motion-i: 4;
+}
+
+:where(
+    #left-panel,
+    #right-panel,
+    .phi-group,
+    .phi-warnings,
+    .details-section dl,
+    .curator-related,
+    .home-hero-copy,
+    .home-menu-body
+  )
+  > :nth-child(6) {
+  --motion-i: 5;
+}
+
+:where(
+    #left-panel,
+    #right-panel,
+    .phi-group,
+    .phi-warnings,
+    .details-section dl,
+    .curator-related,
+    .home-hero-copy,
+    .home-menu-body
+  )
+  > :nth-child(n + 7) {
+  --motion-i: 6;
+}
+
+/* Docked panels take their slot's place in the column. */
+:where(#left-panel, #right-panel) > :nth-child(2) .side-panel {
+  --motion-i: 1;
+}
+
+:where(#left-panel, #right-panel) > :nth-child(3) .side-panel {
+  --motion-i: 2;
+}
+
+:where(#left-panel, #right-panel) > :nth-child(4) .side-panel {
+  --motion-i: 3;
+}
+
+:where(#left-panel, #right-panel) > :nth-child(n + 5) .side-panel {
+  --motion-i: 4;
+}
+
+/* ---- Safe Screenshot ---- */
+
+/* While a safe screenshot is open, every change is instant, so a mask is
+   complete in the first frame it's on and a capture can't catch one easing
+   in. */
+html[data-safe-shot] *,
+html[data-safe-shot] *::before,
+html[data-safe-shot] *::after {
+  transition: none !important;
+}

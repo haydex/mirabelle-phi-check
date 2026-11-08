@@ -1,0 +1,258 @@
+/* PanelDock.css: side panels that curators move and resize (PanelDock.jsx). */
+
+/* The slot in a column and the panel's node only carry the frame. */
+.dock-slot,
+.dock-node {
+  display: contents;
+}
+
+@media (min-width: 1101px) {
+  /* ————— How tall each panel is —————
+     The frame sizes its panel, in place of the panel's own sizing rules
+     (which narrow screens still use). Filling panels (FILL_PANELS in
+     lib/panelLayout) share out the column's spare height. The others take
+     the height their content needs, up to a share of the column. Once a
+     curator drags a line, a panel grows by the height it was given
+     (--dock-weight), so the column keeps those proportions at any window
+     height. */
+  .dock-frame {
+    position: relative;
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  /* A panel with nothing to show takes no room. */
+  .dock-frame:not(:has(> .side-panel)) {
+    display: none;
+  }
+
+  .dock-frame[data-panel="navigation"] {
+    flex: none;
+  }
+
+  /* The PHI check takes the room its flags need, Segments the room its
+     list needs, and each leaves the rest of the column to the others. */
+  .dock-frame[data-panel="phi"] {
+    max-height: 62%;
+  }
+
+  .dock-frame[data-panel="seg"] {
+    flex: none;
+    max-height: 50%;
+  }
+
+  .dock-frame.is-fill {
+    flex: 1 1 0;
+    min-height: calc(52px * var(--ui-scale, 1));
+  }
+
+  .dock-frame.has-height {
+    flex: var(--dock-weight) 1 0px;
+    max-height: none;
+    min-height: calc(52px * var(--ui-scale, 1));
+  }
+
+  /* The explorer keeps room for a row of thumbnails. */
+  .dock-frame[data-panel="explorer"] {
+    min-height: min(12rem, 35%);
+  }
+
+  /* A folded explorer is only its title. */
+  .dock-frame:has(> .is-folded) {
+    flex: none;
+    min-height: 0;
+  }
+
+  #main .dock-frame > .side-panel {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .dock-frame.is-dragging {
+    opacity: 0.45;
+  }
+
+  /* ————— Moving —————
+     The grip is a short bar in the middle of the panel's top padding. The
+     title row moves the panel as well. */
+  .dock-frame .side-panel > h2 {
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .dock-grip {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    z-index: 2;
+    display: block;
+    width: calc(44px * var(--ui-scale, 1));
+    height: calc(14px * var(--ui-scale, 1));
+    padding: 0;
+    border: 0;
+    border-radius: 9999px;
+    background: transparent;
+    transform: translateX(-50%);
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .dock-grip::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 1.75rem;
+    height: 3px;
+    border-radius: 9999px;
+    background: var(--ui-border);
+    transform: translate(-50%, -50%);
+    transition:
+      width 0.15s ease,
+      background 0.15s ease;
+  }
+
+  .dock-grip:hover::before,
+  .dock-grip:focus-visible::before,
+  .dock-frame.is-dragging > .dock-grip::before {
+    width: 2.75rem;
+    background: var(--ui-accent);
+  }
+
+  .dock-drop {
+    position: fixed;
+    z-index: 1000;
+    border-radius: 9999px;
+    background: var(--ui-accent);
+    pointer-events: none;
+  }
+
+  .dock-drop--column {
+    border: 2px dashed var(--ui-accent);
+    border-radius: var(--ui-radius-panel);
+    background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
+  }
+
+  /* ————— Resizing —————
+     The line under a panel fills the gap below it. The last panel in its
+     column, and a folded one, have none. */
+  .dock-height-handle {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    z-index: 2;
+    height: calc(12px * var(--ui-scale, 1));
+    cursor: row-resize;
+    touch-action: none;
+  }
+
+  .dock-slot:not(:has(~ .dock-slot .side-panel:not(.is-folded)))
+    .dock-height-handle,
+  .dock-frame:has(> .is-folded) > .dock-height-handle {
+    display: none;
+  }
+
+  .dock-height-handle::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 2.5rem;
+    height: 3px;
+    border-radius: 9999px;
+    background: transparent;
+    transform: translate(-50%, -50%);
+    transition:
+      width 0.15s ease,
+      background 0.15s ease;
+  }
+
+  .dock-height-handle:hover::before,
+  .dock-height-handle:active::before {
+    width: 4.5rem;
+    background: var(--ui-accent);
+  }
+
+  /* A column's inner edge, inside the column so that its overflow doesn't
+     clip it. */
+  .dock-width-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 3;
+    width: 8px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  #left-panel > .dock-width-handle {
+    right: 0;
+  }
+
+  #right-panel > .dock-width-handle {
+    left: 0;
+  }
+
+  .dock-width-handle::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    border-radius: 2px;
+    background: transparent;
+    transition: background 0.15s ease;
+  }
+
+  #left-panel > .dock-width-handle::before {
+    right: 0;
+  }
+
+  #right-panel > .dock-width-handle::before {
+    left: 0;
+  }
+
+  .dock-width-handle:hover::before,
+  .dock-width-handle:active::before {
+    background: var(--ui-accent);
+  }
+}
+
+/* Narrow screens keep their drawers as they are. */
+@media (max-width: 1100px) {
+  .dock-frame {
+    display: contents;
+  }
+
+  .dock-grip,
+  .dock-height-handle,
+  .dock-width-handle,
+  .dock-drop {
+    display: none;
+  }
+}
+
+/* While a drag lasts the page shows its cursor everywhere, over the images
+   too, and selects no text. */
+body[data-panel-drag] {
+  user-select: none;
+}
+
+body[data-panel-drag="move"],
+body[data-panel-drag="move"] * {
+  cursor: grabbing !important;
+}
+
+body[data-panel-drag="rows"],
+body[data-panel-drag="rows"] * {
+  cursor: row-resize !important;
+}
+
+body[data-panel-drag="columns"],
+body[data-panel-drag="columns"] * {
+  cursor: col-resize !important;
+}

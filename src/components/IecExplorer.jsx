@@ -1,0 +1,1006 @@
+import React, {
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { useDispatch, useSelector } from "react-redux";
+
+import { IecExplorerContext } from "@/components/IecExplorerContext";
+import MaterialIcon from "@/components/MaterialIcon";
+import { getExamSummary, usePhiSnapshot } from "@/features/phi/phiStore";
+import { setCompactPanel } from "@/features/presentationSlice";
+import { describeError } from "@/lib/describeError";
+import {
+  getCachedSizeEstimate,
+  getCachedThumbnail,
+  getRowInfo,
+  getSizeEstimatesVersion,
+  getThumbnailFailure,
+  peekRowInfo,
+  requestThumbnail,
+  setExplorerExamLoading,
+  statusKind,
+  subscribeSizeEstimates,
+} from "@/lib/iecExplorerData";
+import {
+  getThumbnailText,
+  getThumbnailTextVersion,
+  subscribeThumbnailText,
+} from "@/lib/thumbnailText";
+import {
+  checkExamLoaded,
+  getLoadedExamIds,
+  getLoadedExamSizeBytes,
+  pruneLoadedExams,
+  subscribeLoadedExams,
+} from "@/lib/loadedExams";
+import { getMaskDraftIds, subscribeMaskDrafts } from "@/lib/maskDrafts";
+import {
+  getTileFindingsVersion,
+  phiExamKey,
+  subscribeTileFindings,
+  tilePhiFlag,
+} from "@/lib/tilePhi";
+
+// The PHI marks' tones (phi-tone-*), shared with the viewer's marks.
+import "@/features/phi/phiMarks.css";
+import "./IecExplorer.css";
+
+// The status filter for "has an unsubmitted mask selection". Only the mask
+// route records drafts, so it's the only one that offers it.
+const DRAFT_FILTER = "drafts";
+
+// Rows past this are listed and open as usual, but fetch their details only
+// when scrolled to: a VR of thousands mustn't send thousands of requests.
+const MAX_BACKGROUND_ENRICH = 400;
+
+// Tile sizes: columns across the card, and whether a caption line sits
+// under the thumbnail. The caption's height is CAPTION_PX in the CSS.
+const TILE_SIZES = {
+  small: { columns: 3, caption: false, icon: "apps", label: "Small tiles" },
+  medium: {
+    columns: 2,
+    caption: true,
+    icon: "grid_view",
+    label: "Medium tiles",
+  },
+  large: {
+    columns: 1,
+    caption: true,
+    icon: "crop_square",
+    label: "Large tiles",
+  },
+};
+const CAPTION_PX = 22;
+const GAP_PX = 8;
+const OVERSCAN_ROWS = 2;
+// The list's width until it has been measured.
+const DEFAULT_WIDTH_PX = 222;
+// A tile asks for its thumbnail once it has stayed on screen this long, so
+// flinging the grid doesn't queue a download per row.
+const THUMBNAIL_DELAY_MS = 150;
+// How often the exam on screen is checked for being wholly in the cache.
+const LOADED_CHECK_MS = 2000;
+
+const FOLDED_KEY = "mirabelle.iecExplorer.folded";
+const TILE_SIZE_KEY = "mirabelle.iecExplorer.tileSize";
+
+const STATUS_FILTERS = [
+  { key: "all", label: "All" },
+  { key: "pending", label: "Pending" },
+  { key: "done", label: "Done" },
+  { key: "skipped", label: "Skipped" },
+];
+
+const STATUS_LABELS = {
+  pending: "Pending",
+  done: "Done",
+  skipped: "Skipped",
+};
+
+// A tile whose thumbnail has only markers or captions on it. Its PHI flags,
+// and why, come from lib/tilePhi.
+const NOTE_TEXT_TITLE = "Non-PHI text on this thumbnail (markers or captions)";
+
+function readPreference(key, fallback) {
+  try {
+    return localStorage.getItem(key) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writePreference(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Private mode or a full quota: the setting just lasts this session.
+  }
+}
+
+// Decoded in-memory size, so larger than the compressed files on disk.
+function formatSize(bytes) {
+  if (!bytes || bytes <= 0) return null;
+  const mb = bytes / (1024 * 1024);
+  if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
+  if (mb >= 10) return `${Math.round(mb)} MB`;
+  if (mb >= 0.1) return `${mb.toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+// The list endpoints return bare ids today; tolerate richer items the way
+// the DICOM review route's idOf does.
+function idOf(item) {
+  if (item == null) return null;
+  if (typeof item === "object") {
+    return String(
+      item.image_equivalence_class_id ?? item.IEC ?? item.id ?? item.value,
+    );
+  }
+  return String(item);
+}
+
+function typeIcon(volumetric) {
+  return volumetric ? "deployed_code" : "layers";
+}
+
+const ExplorerTile = memo(function ExplorerTile({
+  kind,
+  id,
+  info,
+  status,
+  selected,
+  hasDraft,
+  loaded,
+  text,
+  phiSeverity,
+  phiFace,
+  phiTitle,
+  sizeLabel,
+  showCaption,
+  onSelect,
+}) {
+  const [src, setSrc] = useState(() => getCachedThumbnail(kind, id));
+  const [failure, setFailure] = useState(() => getThumbnailFailure(kind, id));
+
+  // `loaded` asks again once the exam is in the cache: a frame of an exam
+  // opened earlier is only drawn once that exam has it.
+  useEffect(() => {
+    if (src) return undefined;
+    let release = null;
+    const timer = setTimeout(() => {
+      release = requestThumbnail(kind, id, (dataUrl, reason) => {
+        if (dataUrl) setSrc(dataUrl);
+        else if (reason) setFailure(reason);
+      });
+    }, THUMBNAIL_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      release?.();
+    };
+  }, [kind, id, src, loaded]);
+
+  const series = info?.secondary;
+  return (
+    <button
+      type="button"
+      className={`iec-tile${selected ? " is-selected" : ""}${
+        phiSeverity ? ` has-phi phi-tone-${phiSeverity}` : ""
+      }`}
+      onClick={() => onSelect(id)}
+      title={[
+        id,
+        series,
+        STATUS_LABELS[status],
+        phiTitle,
+        text?.severity === "note" ? NOTE_TEXT_TITLE : null,
+        !src && failure ? `No thumbnail: ${failure}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+      aria-current={selected ? "true" : undefined}
+    >
+      <span className="iec-tile__image">
+        {src ? (
+          <img src={src} alt="" draggable={false} />
+        ) : (
+          <span
+            className={`iec-tile__placeholder${
+              failure ? " is-failed" : " is-loading"
+            }`}
+          >
+            <MaterialIcon
+              icon={
+                failure
+                  ? "broken_image"
+                  : info
+                    ? typeIcon(info.volumetric)
+                    : "image"
+              }
+            />
+          </span>
+        )}
+        {status && <span className={`iec-tile__status is-${status}`} />}
+        {(hasDraft || loaded || phiSeverity) && (
+          <span className="iec-tile__badges">
+            {phiSeverity && (
+              <MaterialIcon
+                icon={phiFace ? "face" : "priority_high"}
+                className="iec-tile__phi"
+                title={phiTitle}
+              />
+            )}
+            {hasDraft && (
+              <MaterialIcon
+                icon="brush"
+                className="iec-tile__draft"
+                title="Unsubmitted mask selection"
+              />
+            )}
+            {loaded && (
+              <MaterialIcon
+                icon="check_circle"
+                className="iec-tile__loaded"
+                title="Loaded: reopens instantly"
+              />
+            )}
+          </span>
+        )}
+        <span className="iec-tile__label">
+          <span className="iec-tile__id">{id}</span>
+          {info?.count != null && (
+            <span className="iec-tile__count">{info.count}</span>
+          )}
+        </span>
+      </span>
+      {showCaption && (
+        <span className="iec-tile__caption">
+          {info && (
+            <MaterialIcon
+              icon={typeIcon(info.volumetric)}
+              className="iec-tile__type"
+              title={info.volumetric ? "Volume (3D)" : "Stack (2D series)"}
+            />
+          )}
+          <span className="iec-tile__series">{series}</span>
+          {sizeLabel && (
+            <span
+              className="iec-tile__size"
+              title={
+                sizeLabel.startsWith("~")
+                  ? "Estimated size in memory once loaded"
+                  : "Size in memory"
+              }
+            >
+              {sizeLabel}
+            </span>
+          )}
+        </span>
+      )}
+    </button>
+  );
+});
+
+function SkeletonTiles({ columns }) {
+  return (
+    <div
+      className="iec-explorer__skeleton"
+      style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+      aria-hidden="true"
+    >
+      {Array.from({ length: columns * 3 }, (_, index) => (
+        <span key={index} className="iec-tile__image is-skeleton" />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The VR's exams as a searchable, filterable grid of thumbnails, in a card
+ * under Navigation. Tiles fill in their details and a middle-frame thumbnail
+ * as they come into view; clicking one opens that exam. The route sets what
+ * it shows through IecExplorerContext.
+ */
+export default function IecExplorer() {
+  const explorer = useContext(IecExplorerContext);
+  if (!explorer?.kind) return null;
+  return <ExplorerCard {...explorer} />;
+}
+
+function ExplorerCard({ kind, items, currentId, onSelect, idLabel = "IEC" }) {
+  const dispatch = useDispatch();
+  const listLoading = !Array.isArray(items);
+  const ids = useMemo(
+    () => (Array.isArray(items) ? items.map(idOf).filter(Boolean) : []),
+    [items],
+  );
+  const current = currentId == null ? null : String(currentId);
+
+  const [folded, setFolded] = useState(
+    () => readPreference(FOLDED_KEY, "0") === "1",
+  );
+  const [tileSize, setTileSize] = useState(() => {
+    const stored = readPreference(TILE_SIZE_KEY, "medium");
+    return TILE_SIZES[stored] ? stored : "medium";
+  });
+  const toggleFolded = () => {
+    setFolded((wasFolded) => {
+      writePreference(FOLDED_KEY, wasFolded ? "0" : "1");
+      return !wasFolded;
+    });
+  };
+  const chooseTileSize = (size) => {
+    setTileSize(size);
+    writePreference(TILE_SIZE_KEY, size);
+  };
+
+  // Details fetched this session. Rows without any yet show the ones
+  // remembered from earlier sessions (peekRowInfo).
+  const [infos, setInfos] = useState({});
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  // Type, Loaded and PHI? combine (AND) with the status filter.
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [loadedFilter, setLoadedFilter] = useState(false);
+  const [phiFilter, setPhiFilter] = useState(false);
+
+  const infoFor = useCallback(
+    (id) => infos[id] ?? peekRowInfo(kind, id),
+    [infos, kind],
+  );
+
+  const showDrafts = kind === "mask";
+  const draftIds = useSyncExternalStore(
+    subscribeMaskDrafts,
+    getMaskDraftIds,
+    getMaskDraftIds,
+  );
+
+  // Details go one at a time while the exam on screen downloads.
+  const loading = useSelector((state) => state.options.loading);
+  useEffect(() => {
+    setExplorerExamLoading(loading);
+  }, [loading]);
+
+  const loadedIds = useSyncExternalStore(
+    subscribeLoadedExams,
+    getLoadedExamIds,
+    getLoadedExamIds,
+  );
+  // Moving on and finishing a load are when the exam cache evicts.
+  useEffect(() => {
+    pruneLoadedExams();
+  }, [loading, current]);
+  // Check the exam on screen until it's wholly in the cache (null: this
+  // route's exams aren't tracked).
+  useEffect(() => {
+    if (!current) return undefined;
+    let cancelled = false;
+    let timer = null;
+    const check = () => {
+      checkExamLoaded(kind, current)
+        .catch((error) => {
+          // The mark is a nicety: log it and keep checking, but never toast.
+          console.warn(
+            "[IecExplorer] couldn't check the cache:",
+            describeError(error),
+          );
+          return false;
+        })
+        .then((isLoaded) => {
+          if (!cancelled && isLoaded === false) {
+            timer = setTimeout(check, LOADED_CHECK_MS);
+          }
+        });
+    };
+    check();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [kind, current]);
+
+  // Re-render as size estimates land; the value itself isn't needed.
+  useSyncExternalStore(
+    subscribeSizeEstimates,
+    getSizeEstimatesVersion,
+    getSizeEstimatesVersion,
+  );
+  // The exact size once loaded; a ~estimate before that.
+  const sizeLabelFor = (id) => {
+    if (loadedIds.has(id)) {
+      const label = formatSize(getLoadedExamSizeBytes(id));
+      if (label) return label;
+    }
+    const estimate = formatSize(getCachedSizeEstimate(id));
+    return estimate ? `~${estimate}` : null;
+  };
+
+  // Details arrive a request at a time; apply them at most once a frame.
+  const mountedRef = useRef(true);
+  const pendingInfosRef = useRef(new Map());
+  const infoFrameRef = useRef(0);
+  const applyInfo = useCallback((id, info) => {
+    if (!mountedRef.current) return;
+    pendingInfosRef.current.set(id, info);
+    if (infoFrameRef.current) return;
+    infoFrameRef.current = requestAnimationFrame(() => {
+      infoFrameRef.current = 0;
+      const pending = pendingInfosRef.current;
+      pendingInfosRef.current = new Map();
+      setInfos((previous) => {
+        let next = previous;
+        pending.forEach((info, pendingId) => {
+          if (next[pendingId] === info) return;
+          if (next === previous) next = { ...previous };
+          next[pendingId] = info;
+        });
+        return next;
+      });
+    });
+  }, []);
+
+  const requestInfo = useCallback(
+    (id, options) => {
+      getRowInfo(kind, id, options)
+        .then((info) => applyInfo(id, info))
+        .catch(() => {
+          // Logged by the data layer, which forgets it so it's retried.
+        });
+    },
+    [kind, applyInfo],
+  );
+
+  // Fill in rows in the background; the ones in view are hurried below.
+  useEffect(() => {
+    ids.slice(0, MAX_BACKGROUND_ENRICH).forEach((id) => requestInfo(id));
+  }, [ids, requestInfo]);
+
+  // Leaving an exam usually means its status was just set: refresh its row.
+  const previousIdRef = useRef(current);
+  useEffect(() => {
+    const previousId = previousIdRef.current;
+    previousIdRef.current = current;
+    if (!previousId || previousId === current || !ids.includes(previousId)) {
+      return;
+    }
+    requestInfo(previousId, { fresh: true, urgent: true });
+  }, [current, ids, requestInfo]);
+
+  const statusOf = useCallback(
+    (id) => statusKind(kind, infoFor(id)?.status),
+    [kind, infoFor],
+  );
+
+  const counts = useMemo(() => {
+    const result = { pending: 0, done: 0, skipped: 0, known: 0 };
+    ids.forEach((id) => {
+      const status = statusOf(id);
+      if (!status) return;
+      result.known += 1;
+      result[status] += 1;
+    });
+    return result;
+  }, [ids, statusOf]);
+  // No statuses (NIfTI): no dots, status filter or progress bar.
+  const hasStatuses = counts.known > 0;
+  const finished = counts.done + counts.skipped;
+
+  const draftCount = useMemo(
+    () => (showDrafts ? ids.filter((id) => draftIds.has(id)).length : 0),
+    [showDrafts, ids, draftIds],
+  );
+
+  const typeCounts = useMemo(() => {
+    const result = { volume: 0, stack: 0 };
+    ids.forEach((id) => {
+      const volumetric = infoFor(id)?.volumetric;
+      if (volumetric === true) result.volume += 1;
+      else if (volumetric === false) result.stack += 1;
+    });
+    return result;
+  }, [ids, infoFor]);
+  // Only worth offering when the list mixes both.
+  const showTypeFilter = typeCounts.volume > 0 && typeCounts.stack > 0;
+
+  const loadedCount = useMemo(
+    () => ids.filter((id) => loadedIds.has(id)).length,
+    [ids, loadedIds],
+  );
+
+  // Text found on thumbnails, as their checks finish.
+  const textVersion = useSyncExternalStore(
+    subscribeThumbnailText,
+    getThumbnailTextVersion,
+    getThumbnailTextVersion,
+  );
+  const textFor = useCallback(
+    (id) => getThumbnailText(kind, id),
+    // A new version means new results: tiles and counts read them again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [kind, textVersion],
+  );
+  // Each tile's PHI flag: the viewer's check once the exam has been opened,
+  // its header before that, and text on its thumbnail (lib/tilePhi).
+  const phiSnapshot = usePhiSnapshot();
+  // The same rules run on each tile's details and file header before it's
+  // opened.
+  const tileFindingsVersion = useSyncExternalStore(
+    subscribeTileFindings,
+    getTileFindingsVersion,
+    getTileFindingsVersion,
+  );
+  const phiFor = useCallback(
+    (id) =>
+      tilePhiFlag({
+        kind,
+        id,
+        summary: getExamSummary(phiExamKey(kind, id)),
+        bodyPart: infoFor(id)?.bodyPart,
+        text: textFor(id),
+      }),
+    // A new snapshot or version means findings may have changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [kind, infoFor, textFor, phiSnapshot, tileFindingsVersion],
+  );
+  const phiCounts = useMemo(() => {
+    const result = { flagged: 0, textChecked: 0 };
+    ids.forEach((id) => {
+      if (phiFor(id)) result.flagged += 1;
+      const text = textFor(id);
+      if (text && !text.failed) result.textChecked += 1;
+    });
+    return result;
+  }, [ids, phiFor, textFor]);
+
+  // A filter whose last exam goes (a draft submitted, an exam evicted) falls
+  // back, rather than leaving an empty list behind a hidden control.
+  useEffect(() => {
+    if (statusFilter === DRAFT_FILTER && draftCount === 0) {
+      setStatusFilter("all");
+    }
+  }, [statusFilter, draftCount]);
+  useEffect(() => {
+    if (loadedFilter && loadedCount === 0) setLoadedFilter(false);
+  }, [loadedFilter, loadedCount]);
+  useEffect(() => {
+    if (phiFilter && phiCounts.flagged === 0) setPhiFilter(false);
+  }, [phiFilter, phiCounts.flagged]);
+
+  const visibleIds = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return ids.filter((id) => {
+      const info = infoFor(id);
+      if (statusFilter === DRAFT_FILTER) {
+        if (!draftIds.has(id)) return false;
+      } else if (statusFilter !== "all" && statusOf(id) !== statusFilter) {
+        return false;
+      }
+      if (typeFilter === "volume" && info?.volumetric !== true) return false;
+      if (typeFilter === "stack" && info?.volumetric !== false) return false;
+      if (loadedFilter && !loadedIds.has(id)) return false;
+      if (phiFilter && !phiFor(id)) return false;
+      if (!q) return true;
+      return `${id} ${info?.secondary ?? ""}`.toLowerCase().includes(q);
+    });
+  }, [
+    ids,
+    infoFor,
+    statusOf,
+    query,
+    statusFilter,
+    typeFilter,
+    loadedFilter,
+    loadedIds,
+    phiFilter,
+    phiFor,
+    draftIds,
+  ]);
+  const filtered =
+    query.trim() !== "" ||
+    statusFilter !== "all" ||
+    typeFilter !== "all" ||
+    loadedFilter ||
+    phiFilter;
+  const clearFilters = () => {
+    setQuery("");
+    setStatusFilter("all");
+    setTypeFilter("all");
+    setLoadedFilter(false);
+    setPhiFilter(false);
+  };
+
+  // ————— The grid, rendered a window of rows at a time —————
+  const listRef = useRef(null);
+  const [listSize, setListSize] = useState({ width: 0, height: 0, scale: 1 });
+  const [scrollTop, setScrollTop] = useState(0);
+  const scrollFrameRef = useRef(0);
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return undefined;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      // Captions grow with Appearance's interface size.
+      const scale =
+        parseFloat(getComputedStyle(list).getPropertyValue("--ui-scale")) || 1;
+      setListSize((previous) =>
+        previous.width === width &&
+        previous.height === height &&
+        previous.scale === scale
+          ? previous
+          : { width, height, scale },
+      );
+    });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      cancelAnimationFrame(infoFrameRef.current);
+      cancelAnimationFrame(scrollFrameRef.current);
+    };
+  }, []);
+
+  const handleScroll = () => {
+    if (scrollFrameRef.current) return;
+    scrollFrameRef.current = requestAnimationFrame(() => {
+      scrollFrameRef.current = 0;
+      setScrollTop(listRef.current?.scrollTop ?? 0);
+    });
+  };
+
+  const { columns, caption } = TILE_SIZES[tileSize];
+  // A folded card, or a collapsed column, measures 0: no tiles then, so
+  // hidden tiles don't download thumbnails, and the last sensible layout.
+  const listShown = listSize.width > 0 && listSize.height > 0;
+  const listWidth = listSize.width || DEFAULT_WIDTH_PX;
+  const tileWidth = (listWidth - GAP_PX * (columns - 1)) / columns;
+  const captionHeight = caption ? CAPTION_PX * listSize.scale : 0;
+  const rowHeight = tileWidth + captionHeight + GAP_PX;
+  const rowCount = Math.ceil(visibleIds.length / columns);
+  const firstRow = Math.max(
+    0,
+    Math.floor(scrollTop / rowHeight) - OVERSCAN_ROWS,
+  );
+  const lastRow = listShown
+    ? Math.min(
+        rowCount,
+        Math.ceil((scrollTop + listSize.height) / rowHeight) + OVERSCAN_ROWS,
+      )
+    : 0;
+  const windowIds = useMemo(
+    () => visibleIds.slice(firstRow * columns, lastRow * columns),
+    [visibleIds, firstRow, lastRow, columns],
+  );
+
+  // Tiles in view get their details first.
+  useEffect(() => {
+    windowIds.forEach((id) => requestInfo(id, { urgent: true }));
+  }, [windowIds, requestInfo]);
+
+  // Read when scrolling, so the grid doesn't follow every filter change.
+  const visibleIdsRef = useRef(visibleIds);
+  visibleIdsRef.current = visibleIds;
+  const scrollToCurrent = useCallback(
+    (align) => {
+      const list = listRef.current;
+      const index = visibleIdsRef.current.indexOf(current);
+      if (!list || index < 0) return;
+      const top = Math.floor(index / columns) * rowHeight;
+      const bottom = top + rowHeight - GAP_PX;
+      if (align === "center") {
+        list.scrollTop = top - (list.clientHeight - rowHeight) / 2;
+      } else if (top < list.scrollTop) {
+        list.scrollTop = top;
+      } else if (bottom > list.scrollTop + list.clientHeight) {
+        list.scrollTop = bottom - list.clientHeight;
+      }
+    },
+    [current, columns, rowHeight],
+  );
+
+  // Keep the open exam in view as the curator moves on, when the list
+  // arrives, and when the grid first shows or changes size. Not on every
+  // filter change, so searching doesn't pull the grid back to it.
+  useEffect(() => {
+    if (listShown) scrollToCurrent();
+  }, [scrollToCurrent, listShown, ids]);
+
+  // Tiles get a stable handler, so they re-render only when their own row
+  // changes. A narrow screen's drawer closes, as with Previous and Next.
+  const onSelectRef = useRef(onSelect);
+  onSelectRef.current = onSelect;
+  const selectExam = useCallback(
+    (id) => {
+      dispatch(setCompactPanel(null));
+      onSelectRef.current?.(id);
+    },
+    [dispatch],
+  );
+
+  const statusCount = (key) =>
+    key === "all" ? ids.length : (counts[key] ?? 0);
+  const toggleTypeFilter = (type) =>
+    setTypeFilter((active) => (active === type ? "all" : type));
+  const currentShown = current != null && visibleIds.includes(current);
+
+  return (
+    <div
+      id="iec-explorer"
+      className={`side-panel iec-explorer${folded ? " is-folded" : ""}`}
+      data-curator-target="explorer"
+    >
+      <h2 id="title" className="iec-explorer__title">
+        <button
+          type="button"
+          className="iec-explorer__fold"
+          aria-expanded={!folded}
+          aria-controls="iec-explorer-body"
+          title={folded ? "Show the explorer" : "Fold the explorer"}
+          onClick={toggleFolded}
+        >
+          <MaterialIcon icon="photo_library" />
+          <span>{idLabel} Explorer</span>
+          <MaterialIcon icon="expand_more" className="iec-explorer__chevron" />
+        </button>
+        {!listLoading && (
+          <span
+            className="iec-explorer__count"
+            title={
+              hasStatuses
+                ? `${finished} of ${ids.length} done`
+                : `${ids.length} in this list`
+            }
+          >
+            {hasStatuses ? `${finished}/${ids.length}` : ids.length}
+          </span>
+        )}
+        {!folded && currentShown && (
+          <button
+            type="button"
+            className="iec-explorer__locate"
+            title={`Scroll to the open ${idLabel}`}
+            aria-label={`Scroll to the open ${idLabel}`}
+            onClick={() => scrollToCurrent("center")}
+          >
+            <MaterialIcon icon="my_location" />
+          </button>
+        )}
+      </h2>
+      {hasStatuses && (
+        <div className="iec-explorer__progress" aria-hidden="true">
+          <div
+            style={{
+              width: `${ids.length ? (finished / ids.length) * 100 : 0}%`,
+            }}
+          />
+        </div>
+      )}
+      <div
+        id="iec-explorer-body"
+        className="iec-explorer__body"
+        hidden={folded}
+      >
+        <div className="iec-explorer__controls">
+          <div className="iec-explorer__toolbar">
+            <div className="iec-explorer__search">
+              <MaterialIcon icon="search" />
+              <input
+                type="search"
+                placeholder={`${idLabel} or series`}
+                aria-label={`Search ${idLabel} or series`}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </div>
+            <div
+              className="iec-explorer__sizes"
+              role="group"
+              aria-label="Tile size"
+            >
+              {Object.entries(TILE_SIZES).map(([size, { icon, label }]) => (
+                <button
+                  key={size}
+                  type="button"
+                  className={tileSize === size ? "is-active" : ""}
+                  aria-pressed={tileSize === size}
+                  title={label}
+                  onClick={() => chooseTileSize(size)}
+                >
+                  <MaterialIcon icon={icon} />
+                </button>
+              ))}
+            </div>
+          </div>
+          {(hasStatuses || draftCount > 0) && (
+            <div
+              className="iec-explorer__segments"
+              role="group"
+              aria-label="Filter by status"
+            >
+              {STATUS_FILTERS.filter(
+                ({ key }) => key === "all" || statusCount(key) > 0,
+              ).map(({ key, label }) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={`iec-explorer__segment${
+                    statusFilter === key ? " is-active" : ""
+                  }`}
+                  aria-pressed={statusFilter === key}
+                  aria-label={`${label}: ${statusCount(key)}`}
+                  title={label}
+                  onClick={() => setStatusFilter(key)}
+                >
+                  {key === "all" ? (
+                    <span className="iec-explorer__segment-label is-always">
+                      {label}
+                    </span>
+                  ) : (
+                    <>
+                      <span className={`iec-explorer__dot is-${key}`} />
+                      <span className="iec-explorer__segment-label">
+                        {label}
+                      </span>
+                    </>
+                  )}
+                  <span className="iec-explorer__segment-count">
+                    {statusCount(key)}
+                  </span>
+                </button>
+              ))}
+              {draftCount > 0 && (
+                <button
+                  type="button"
+                  className={`iec-explorer__segment is-draft${
+                    statusFilter === DRAFT_FILTER ? " is-active" : ""
+                  }`}
+                  aria-pressed={statusFilter === DRAFT_FILTER}
+                  aria-label={`Unsubmitted selections: ${draftCount}`}
+                  title="Unsubmitted mask selections"
+                  onClick={() => setStatusFilter(DRAFT_FILTER)}
+                >
+                  <MaterialIcon icon="brush" />
+                  <span className="iec-explorer__segment-count">
+                    {draftCount}
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
+          {(showTypeFilter || loadedCount > 0 || phiCounts.flagged > 0) && (
+            <div className="iec-explorer__toggles">
+              {phiCounts.flagged > 0 && (
+                <button
+                  type="button"
+                  className={`iec-explorer__toggle is-phi${
+                    phiFilter ? " is-active" : ""
+                  }`}
+                  aria-pressed={phiFilter}
+                  title={`Exams flagged for possible PHI: ${phiCounts.flagged}. A flag comes from the viewer's check once an exam has been opened, a header that says it's a head (a face could be visible), or text on the thumbnail (${phiCounts.textChecked} checked so far). A tile without a flag isn't cleared.`}
+                  onClick={() => setPhiFilter((on) => !on)}
+                >
+                  <MaterialIcon icon="priority_high" />
+                  PHI? {phiCounts.flagged}
+                </button>
+              )}
+              {showTypeFilter && (
+                <>
+                  <button
+                    type="button"
+                    className={`iec-explorer__toggle${
+                      typeFilter === "volume" ? " is-active" : ""
+                    }`}
+                    aria-pressed={typeFilter === "volume"}
+                    title="Volumes (3D)"
+                    onClick={() => toggleTypeFilter("volume")}
+                  >
+                    <MaterialIcon icon="deployed_code" />
+                    3D {typeCounts.volume}
+                  </button>
+                  <button
+                    type="button"
+                    className={`iec-explorer__toggle${
+                      typeFilter === "stack" ? " is-active" : ""
+                    }`}
+                    aria-pressed={typeFilter === "stack"}
+                    title="Stacks (2D series)"
+                    onClick={() => toggleTypeFilter("stack")}
+                  >
+                    <MaterialIcon icon="layers" />
+                    Stack {typeCounts.stack}
+                  </button>
+                </>
+              )}
+              {loadedCount > 0 && (
+                <button
+                  type="button"
+                  className={`iec-explorer__toggle is-loaded${
+                    loadedFilter ? " is-active" : ""
+                  }`}
+                  aria-pressed={loadedFilter}
+                  title="Exams wholly in the cache, which reopen instantly"
+                  onClick={() => setLoadedFilter((on) => !on)}
+                >
+                  <MaterialIcon icon="check_circle" />
+                  Loaded {loadedCount}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        <div
+          ref={listRef}
+          className={`wrapper iec-explorer__list is-${tileSize}`}
+          onScroll={handleScroll}
+        >
+          {listLoading && loading && <SkeletonTiles columns={columns} />}
+          {listLoading && !loading && (
+            <div className="iec-explorer__empty">
+              The list hasn&apos;t loaded.
+            </div>
+          )}
+          {!listLoading && (
+            <div
+              className="iec-explorer__spacer"
+              style={{ height: Math.max(0, rowCount * rowHeight - GAP_PX) }}
+            >
+              <div
+                className="iec-explorer__grid"
+                style={{
+                  transform: `translateY(${firstRow * rowHeight}px)`,
+                  gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+                  gridAutoRows: `${tileWidth + captionHeight}px`,
+                  gap: `${GAP_PX}px`,
+                }}
+              >
+                {windowIds.map((id) => {
+                  const phi = phiFor(id);
+                  return (
+                    <ExplorerTile
+                      key={id}
+                      kind={kind}
+                      id={id}
+                      info={infoFor(id)}
+                      status={statusOf(id)}
+                      selected={id === current}
+                      hasDraft={showDrafts && draftIds.has(id)}
+                      loaded={loadedIds.has(id)}
+                      text={textFor(id)}
+                      phiSeverity={phi?.severity ?? null}
+                      phiFace={phi?.isFace ?? false}
+                      phiTitle={phi?.title ?? null}
+                      sizeLabel={caption ? sizeLabelFor(id) : null}
+                      showCaption={caption}
+                      onSelect={selectExam}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          {!listLoading && visibleIds.length === 0 && (
+            <div className="iec-explorer__empty">
+              {ids.length === 0 ? "No exams in this list." : "No exams match."}
+              {filtered && ids.length > 0 && (
+                <button type="button" onClick={clearFilters}>
+                  Clear filters
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,403 @@
+/* What hides PHI while a safe screenshot is open (html[data-safe-shot]). The page
+   stays laid out as usual, so the picture still shows the app.
+
+   It fails closed: text and pictures are off unless a rule here turns them back
+   on, so a panel added later is hidden until someone says otherwise. Before adding
+   anything to an allow list, check it can't hold a value from an exam or a file:
+   not now, and not on any route. See docs/safe-screenshot.md. */
+
+/* ---------- Text ---------- */
+
+/* These go by the text's fill and leave `color` alone. Colour is inherited, so
+   hiding text with it would also hide every allowed label inside a hidden panel.
+   The rules weigh the same, thanks to :where, so the last one to match wins: off,
+   then back on for what's allowed, then off for the exceptions. */
+html[data-safe-shot] body * {
+  -webkit-text-fill-color: transparent !important;
+  -webkit-text-stroke-width: 0 !important;
+  text-decoration-color: transparent !important;
+  text-shadow: none !important;
+  /* A high-contrast mode would otherwise repaint hidden text in its own colours. */
+  forced-color-adjust: none !important;
+}
+
+/* Names of controls and headings, which are strings in the code. */
+html[data-safe-shot]
+  body
+  :where(
+    .safe-shot-ui,
+    .safe-shot-ui *,
+    button,
+    button *,
+    label,
+    label *,
+    legend,
+    legend *,
+    dt,
+    dt *,
+    h1,
+    h1 *,
+    h2,
+    h2 *,
+    h3,
+    h3 *,
+    h4,
+    h4 *,
+    h5,
+    h5 *,
+    h6,
+    h6 *,
+    .material-symbols-rounded,
+    .material-symbols-outlined,
+    .header-title,
+    .header-title *,
+    /* Header subtitles and view badges are authored allowlisted copy only. */
+    .header-subtitle,
+    .header-view,
+    .header-view *,
+    .header-version,
+    .operations-context,
+    .operations-context *,
+    .tool-control-label,
+    .tool-control-label *,
+    .viewport-label,
+    .viewport-slice-counter,
+    #preset-select,
+    #preset-select *,
+    #decimate-input
+  ) {
+  -webkit-text-fill-color: currentcolor !important;
+  text-decoration-color: currentcolor !important;
+}
+
+/* Everything: the rest of the app's own words and settings. What's left off is
+   what comes from an exam or a file, and the scan in pageTextScan.js looks through
+   all of this as well. */
+html[data-safe-shot="everything"]
+  body
+  :where(
+    #phi-panel,
+    #phi-panel *,
+    #username,
+    #username *,
+    #cache-status,
+    #cache-status *,
+    .navigation-id,
+    .navigation-id *,
+    .decimation-notice,
+    .decimation-notice *,
+    .viewport-placeholder,
+    .viewport-placeholder *,
+    .tomo-overview,
+    .tomo-overview *,
+    .app-toaster,
+    .app-toaster *,
+    #home,
+    #home *,
+    #details-panel .detail-item[data-shareable] dd,
+    #details-panel .detail-item[data-shareable] dd *,
+    .slice-browser-speed,
+    .slice-browser-speed *,
+    #tomo-montage-tiles,
+    #tomo-montage-tiles *,
+    #tomo-linked-iec,
+    #exam-filter-fields select,
+    #exam-filter-fields select *,
+    #exam-filter-fields input
+  ) {
+  -webkit-text-fill-color: currentcolor !important;
+  text-decoration-color: currentcolor !important;
+}
+
+/* Hidden and Blurred: off even inside something allowed above. Form fields hold IDs,
+   and they sit inside labels. */
+html[data-safe-shot]:not([data-safe-shot="everything"])
+  body
+  :where(
+    input:not(.safe-shot-ui *, #decimate-input),
+    select:not(#preset-select),
+    option:not(#preset-select *),
+    textarea,
+    .navigation-id,
+    .navigation-id *,
+    .iec-tile__id,
+    #seg-panel label,
+    #seg-panel label *
+  ) {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  text-decoration-color: transparent !important;
+}
+
+/* Off in every setting. Series names and paths are free text. The dump is raw header
+   values. A pane without marks is showing another series, and its label says which.
+   A card's crop or value is what the PHI check found. */
+html[data-safe-shot]
+  body
+  :where(
+    .header-title-detail,
+    .header-title-detail *,
+    #details-panel .detail-item:not([data-shareable]) dd,
+    #details-panel .detail-item:not([data-shareable]) dd *,
+    #details-panel .detail-item.has-phi dd,
+    #details-panel .detail-item.has-phi dd *,
+    #dicom-dump,
+    #dicom-dump *,
+    .filter-field--series input,
+    #tomo-linked-series,
+    #tomo-linked-series *,
+    .iec-tile__series,
+    .iec-tile__series *,
+    .viewport:not(:has(> .phi-marks)) > .viewport-label,
+    .phi-card-sensitive,
+    .phi-card-sensitive *
+  ) {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  text-decoration-color: transparent !important;
+}
+
+html[data-safe-shot] body :not(.safe-shot-ui, .safe-shot-ui *)::before,
+html[data-safe-shot] body :not(.safe-shot-ui, .safe-shot-ui *)::after,
+html[data-safe-shot] body :not(.safe-shot-ui, .safe-shot-ui *)::placeholder {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
+html[data-safe-shot] body :is(svg text, svg tspan):not(.safe-shot-ui *) {
+  fill: transparent !important;
+  stroke: transparent !important;
+}
+
+/* The same bar whatever it covers, so its length can't hint at a name's. */
+html[data-safe-shot]
+  :is(
+    .header-title-detail,
+    #details-panel .detail-item:not([data-shareable]) dd > span,
+    #details-panel .detail-item.has-phi dd > span
+  ),
+html[data-safe-shot]:not([data-safe-shot="everything"])
+  :is(
+    .navigation-id,
+    #username span:not(.material-symbols-rounded),
+    #details-panel dd > span
+  ) {
+  display: block;
+  flex: none;
+  height: 1em;
+  overflow: hidden;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 3px;
+  background: var(--ui-border) !important;
+}
+
+html[data-safe-shot] #details-panel dd {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The IEC's value sits in a flex row of its own, and would fit its digits. */
+html[data-safe-shot]:not([data-safe-shot="everything"])
+  #details-panel
+  dd
+  > span {
+  flex: 1 !important;
+}
+
+html[data-safe-shot] .header-title-detail {
+  width: 200px;
+}
+
+html[data-safe-shot] .navigation-id {
+  width: 72px;
+}
+
+html[data-safe-shot] #username span:not(.material-symbols-rounded) {
+  width: 64px;
+}
+
+html[data-safe-shot="everything"] .navigation-id,
+html[data-safe-shot="everything"]
+  #username
+  span:not(.material-symbols-rounded) {
+  width: auto;
+}
+
+/* ---------- Pictures ---------- */
+
+html[data-safe-shot]
+  body
+  :is(canvas, img, picture, video, iframe, object, embed, svg image):not(
+    .safe-shot-ui *
+  ) {
+  visibility: hidden !important;
+}
+
+html[data-safe-shot] body .viewport::before {
+  content: "Image hidden";
+  position: absolute;
+  inset: 0;
+  z-index: 13;
+  display: grid;
+  place-items: center;
+  color: #80848d !important;
+  -webkit-text-fill-color: #80848d !important;
+  font-size: calc(12px * var(--ui-scale, 1));
+  pointer-events: none;
+}
+
+/* Only panes with a layer of PHI marks can show an image as it is, since the marks
+   are what cover what's found. */
+
+/* Blurred: flat enough to take a label with it. A 3D view can show a face, and
+   thumbnails, crops and overviews stay off. */
+html[data-safe-shot="blurred"]
+  body
+  .viewport:has(> .phi-marks):not(:has(.phi-3d-svg))
+  canvas {
+  visibility: visible !important;
+  filter: blur(4vmin) !important;
+}
+
+html[data-safe-shot="blurred"]
+  body
+  .viewport:has(> .phi-marks):not(:has(.phi-3d-svg))::before,
+html[data-safe-shot="everything"] body .viewport::before {
+  content: none;
+}
+
+/* Everything: every picture is in it. Those that can't take marks (thumbnails,
+   overviews, another series' pane) are blurred to their own scale, as they can show
+   what the marks cover on their pane. A card's crop shows what was found. */
+html[data-safe-shot="everything"] body #root canvas:not(.phi-crop) {
+  visibility: visible !important;
+  filter: blur(var(--safe-shot-blur, 6px)) !important;
+}
+
+html[data-safe-shot="everything"]
+  body
+  #root
+  .viewport:has(> .phi-marks)
+  canvas {
+  filter: none !important;
+}
+
+/* The app's own logo, in the details panel's link to Quince. */
+html[data-safe-shot="everything"] body #root .quince-button img {
+  visibility: visible !important;
+}
+
+/* The check hasn't said what's on these images, or their header says they're a photo
+   or a document. */
+html[data-safe-shot="everything"][data-safe-shot-panes-blurred]
+  body
+  #root
+  .viewport:has(> .phi-marks)
+  canvas {
+  filter: blur(4vmin) !important;
+}
+
+/* ---------- Flags, as solid black ---------- */
+
+/* Boxes have their margin already, in the image's scale: see blackoutBox. This small
+   one is for what's on screen only, a hit from checking the 3D pane. */
+html[data-safe-shot] .phi-mark {
+  border-radius: 0 !important;
+  outline: none !important;
+  background: #000 !important;
+  box-shadow: 0 0 0 6px #000 !important;
+  filter: none !important;
+}
+
+html[data-safe-shot] .phi-box3d {
+  filter: none !important;
+}
+
+html[data-safe-shot] .phi-box3d-fill {
+  fill: #000 !important;
+  stroke: #000 !important;
+  stroke-width: 12 !important;
+  stroke-linejoin: round;
+}
+
+html[data-safe-shot] :is(.phi-box3d-front, .phi-box3d-back) {
+  opacity: 1 !important;
+  stroke: #000 !important;
+  stroke-dasharray: none !important;
+  animation: none !important;
+}
+
+html[data-safe-shot="hidden"] .phi-marks {
+  visibility: hidden !important;
+}
+
+html[data-safe-shot]:not([data-safe-shot-edges]) .phi-edge-band {
+  display: none !important;
+}
+
+html[data-safe-shot] .phi-mark-label {
+  display: none !important;
+}
+
+/* A card's crop and value, taking up no room: a long name makes a taller card. */
+html[data-safe-shot] :is(.phi-card-sensitive, .phi-card-value-row) {
+  display: none !important;
+}
+
+/* ---------- Everything else that could speak out of turn ---------- */
+
+/* Hidden and Blurred: the check's own signs say where PHI is. Toasts' text can come
+   from the server, and there's a link back to the record. */
+html[data-safe-shot]:not([data-safe-shot="everything"])
+  :is(
+    #phi-panel,
+    .phi-chip,
+    .phi-action-hint,
+    .phi-pane-notes,
+    .phi-scrollbar-ticks,
+    .slice-thumbnail-phi,
+    .phi-dump-summary,
+    .detail-item.has-phi dt .material-symbols-rounded,
+    .quince-button,
+    .app-toaster
+  ) {
+  display: none !important;
+}
+
+html[data-safe-shot]:not([data-safe-shot="everything"])
+  #details-panel
+  .detail-item.has-phi
+  dt {
+  color: var(--ui-muted) !important;
+  font-weight: 400 !important;
+}
+
+html[data-safe-shot]:not([data-safe-shot="everything"])
+  .slice-thumbnail.has-phi:not(.is-active) {
+  border-color: transparent !important;
+}
+
+html[data-safe-shot]:not([data-safe-shot="everything"])
+  .slice-thumbnail.has-phi.is-active {
+  border-color: var(--ui-accent) !important;
+}
+
+/* A marked value would show as a highlight the length of the name. */
+html[data-safe-shot] .phi-value-mark {
+  display: none !important;
+}
+
+/* What the scan of the page's text found, wherever it is. No bar here: one the size
+   of this text would say how long it is. */
+html[data-safe-shot] body [data-safe-shot-mask],
+html[data-safe-shot] body [data-safe-shot-mask] * {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  text-decoration-color: transparent !important;
+}
+
+/* The picture is of the app, not of the controls for taking it. */
+html[data-safe-shot-capturing] .safe-shot-ui {
+  visibility: hidden !important;
+}

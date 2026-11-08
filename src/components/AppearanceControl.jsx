@@ -1,0 +1,673 @@
+import React, {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import MaterialIcon from "@/components/MaterialIcon";
+import {
+  APPEARANCE_THEMES,
+  APPEARANCE_THEME_GROUPS,
+  APPEARANCE_CONTRASTS,
+  APPEARANCE_SHADOWS,
+  SELECTED_BUTTON_STYLES,
+  VIEWPORT_BACKGROUNDS,
+  ACCENT_SATURATIONS,
+  ACCENT_COLORS,
+  ACCENT_BRIGHTNESSES,
+  BACKGROUND_BRIGHTNESSES,
+  INTERFACE_SIZES,
+  getAppearance,
+  getThemePreferences,
+  resetAppearance,
+  setAppearance,
+  subscribeAppearance,
+} from "@/lib/appearance";
+import { getBackgroundColor, getThemeAccents } from "@/lib/appearanceColors";
+import {
+  getPanelLayout,
+  isDefaultPanelLayout,
+  resetPanelLayout,
+  subscribePanelLayout,
+} from "@/lib/panelLayout";
+
+import AppearanceCustomization from "./AppearanceCustomization";
+
+import "./AppearanceControl.css";
+
+const MODES = [
+  { id: "light", label: "Light", icon: "light_mode" },
+  { id: "dark", label: "Dark", icon: "dark_mode" },
+  { id: "system", label: "System", icon: "desktop_windows" },
+];
+function ThemeOption({ palette, appearance, panelId }) {
+  const previewPreferences = {
+    ...appearance,
+    ...getThemePreferences(palette),
+  };
+  const mode = palette.preferredMode ?? appearance.resolvedTheme;
+  const preview = palette.previews[mode];
+  const colors = getThemeAccents(
+    palette,
+    mode,
+    previewPreferences.saturation,
+    previewPreferences.accentColor,
+    previewPreferences.brightness,
+    previewPreferences.backgroundBrightness,
+  );
+  return (
+    <label
+      className={"appearance-palette appearance-palette--" + palette.id}
+      style={{
+        "--preview-sidebar": getBackgroundColor(
+          preview[0],
+          mode,
+          previewPreferences.backgroundBrightness,
+        ),
+        "--preview-canvas": getBackgroundColor(
+          preview[1],
+          mode,
+          previewPreferences.backgroundBrightness,
+        ),
+        "--preview-accent": colors.accent,
+        "--preview-secondary": colors.secondary,
+      }}
+    >
+      <input
+        type="radio"
+        name={panelId + "-palette"}
+        aria-label={palette.label}
+        value={palette.id}
+        checked={appearance.palette === palette.id}
+        onChange={() => setAppearance(getThemePreferences(palette))}
+      />
+      <span className="appearance-palette-card">
+        <span className="appearance-palette-preview" aria-hidden="true">
+          <span className="appearance-preview-toolbar">
+            <span />
+            <span />
+            <span />
+          </span>
+          <span className="appearance-preview-sidebar">
+            <span />
+            <span />
+            <span />
+          </span>
+          <span className="appearance-preview-content">
+            <span />
+            <span />
+          </span>
+          <span className="appearance-preview-colors">
+            <span />
+            <span />
+          </span>
+          <MaterialIcon icon="check" className="appearance-palette-check" />
+        </span>
+        <span className="appearance-palette-text">{palette.label}</span>
+        {palette.description && (
+          <span className="appearance-palette-description">
+            {palette.description}
+          </span>
+        )}
+      </span>
+    </label>
+  );
+}
+
+export default function AppearanceControl() {
+  const appearance = useSyncExternalStore(
+    subscribeAppearance,
+    getAppearance,
+    getAppearance,
+  );
+  // Where curators have moved and sized the side panels (components/PanelDock).
+  const panelLayout = useSyncExternalStore(
+    subscribePanelLayout,
+    getPanelLayout,
+  );
+  const [open, setOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState("presets");
+  const containerRef = useRef(null);
+  const triggerRef = useRef(null);
+  const panelRef = useRef(null);
+  const panelId = useId();
+  const titleId = useId();
+  const selectedTheme = APPEARANCE_THEMES.find(
+    ({ id }) => id === appearance.palette,
+  );
+  const selectedColors = getThemeAccents(
+    selectedTheme,
+    appearance.resolvedTheme,
+    appearance.saturation,
+    appearance.accentColor,
+    appearance.brightness,
+    appearance.backgroundBrightness,
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    panelRef.current
+      ?.querySelector('[role="tabpanel"]:not([hidden]) input:checked')
+      ?.focus();
+
+    function onPointerDown(event) {
+      if (!containerRef.current?.contains(event.target)) setOpen(false);
+    }
+    function onKeyDown(event) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div
+      className="appearance-control"
+      ref={containerRef}
+      onBlur={(event) => {
+        if (
+          event.relatedTarget &&
+          !event.currentTarget.contains(event.relatedTarget)
+        ) {
+          setOpen(false);
+        }
+      }}
+    >
+      <button
+        type="button"
+        className="appearance-trigger"
+        aria-label="Appearance"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
+        title={`Appearance · ${selectedTheme?.label ?? "Graphite"} · ${appearance.mode === "system" ? "System" : appearance.mode === "dark" ? "Dark" : "Light"}`}
+        ref={triggerRef}
+        onClick={() => setOpen((wasOpen) => !wasOpen)}
+      >
+        <span className="appearance-trigger-swatch" aria-hidden="true" />
+        <span className="appearance-trigger-label">Appearance</span>
+        <MaterialIcon icon="expand_more" />
+      </button>
+      {open && (
+        <div
+          className="appearance-popover"
+          id={panelId}
+          role="dialog"
+          aria-labelledby={titleId}
+          ref={panelRef}
+        >
+          <div className="appearance-heading">
+            <div>
+              <h2 id={titleId}>Appearance</h2>
+              <p>Make it yours. Changes preview instantly.</p>
+            </div>
+            <button
+              type="button"
+              className="appearance-close"
+              aria-label="Close appearance settings"
+              onClick={() => {
+                setOpen(false);
+                triggerRef.current?.focus();
+              }}
+            >
+              <MaterialIcon icon="close" />
+            </button>
+          </div>
+
+          <div
+            className="appearance-tabs"
+            role="tablist"
+            aria-label="Appearance sections"
+          >
+            {["presets", "customize"].map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                id={panelId + "-tab-" + tab}
+                aria-controls={panelId + "-" + tab}
+                aria-selected={activeTab === tab}
+                tabIndex={activeTab === tab ? 0 : -1}
+                onClick={() => setActiveTab(tab)}
+                onKeyDown={(event) => {
+                  if (
+                    ["ArrowLeft", "ArrowRight", "Home", "End"].includes(
+                      event.key,
+                    )
+                  ) {
+                    event.preventDefault();
+                    const next =
+                      event.key === "Home"
+                        ? "presets"
+                        : event.key === "End"
+                          ? "customize"
+                          : tab === "presets"
+                            ? "customize"
+                            : "presets";
+                    setActiveTab(next);
+                    document.getElementById(panelId + "-tab-" + next)?.focus();
+                  }
+                }}
+              >
+                {tab === "presets" ? "Presets" : "Customize"}
+              </button>
+            ))}
+          </div>
+          <div className="appearance-body">
+            <div
+              role="tabpanel"
+              id={panelId + "-presets"}
+              aria-labelledby={panelId + "-tab-presets"}
+              hidden={activeTab !== "presets"}
+            >
+              <fieldset className="appearance-modes">
+                <legend>Display mode</legend>
+                <div className="appearance-mode-options">
+                  {MODES.map((mode) => (
+                    <label key={mode.id} className="appearance-mode">
+                      <input
+                        type="radio"
+                        name={`${panelId}-mode`}
+                        value={mode.id}
+                        checked={appearance.mode === mode.id}
+                        onChange={() => setAppearance({ mode: mode.id })}
+                      />
+                      <span>
+                        <MaterialIcon icon={mode.icon} />
+                        {mode.label}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <p className="appearance-mode-note">
+                  {appearance.mode === "system"
+                    ? `Following your system · ${appearance.resolvedTheme} mode`
+                    : `${appearance.mode === "dark" ? "Dark" : "Light"} appearance`}
+                </p>
+              </fieldset>
+              <fieldset className="appearance-viewport-background">
+                <legend>Viewport background</legend>
+                <div className="appearance-mode-options appearance-shadow-options">
+                  {VIEWPORT_BACKGROUNDS.map((choice) => (
+                    <label key={choice.id} className="appearance-mode">
+                      <input
+                        type="radio"
+                        name={`${panelId}-viewport-background`}
+                        value={choice.id}
+                        checked={appearance.viewportBackground === choice.id}
+                        onChange={() =>
+                          setAppearance({ viewportBackground: choice.id })
+                        }
+                      />
+                      <span>{choice.label}</span>
+                    </label>
+                  ))}
+                </div>
+                <p className="appearance-mode-note">
+                  {appearance.viewportBackground === "blend"
+                    ? "2D panes match the page around the image. The image and the 3D pane are unchanged."
+                    : "Black around every image, as in a reading room."}
+                </p>
+              </fieldset>
+              <fieldset className="appearance-palettes">
+                <legend>Color theme</legend>
+                <div className="appearance-palette-summary">
+                  <span>{APPEARANCE_THEMES.length} themes</span>
+                  <strong aria-live="polite">{selectedTheme?.label}</strong>
+                </div>
+                {APPEARANCE_THEME_GROUPS.map((group) => (
+                  <div className="appearance-theme-group" key={group.id}>
+                    <h3>{group.label}</h3>
+                    {group.id === "calm" && (
+                      <p className="appearance-calm-note">
+                        Muted colors, clear contrast, and reduced motion.
+                        Research-informed choices; personal comfort varies.
+                      </p>
+                    )}
+                    <div
+                      className="appearance-palette-options"
+                      data-group={group.id}
+                    >
+                      {APPEARANCE_THEMES.filter(
+                        (palette) => palette.group === group.id,
+                      ).map((palette) => (
+                        <ThemeOption
+                          key={palette.id}
+                          palette={palette}
+                          appearance={appearance}
+                          panelId={panelId}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </fieldset>
+            </div>
+            <div
+              role="tabpanel"
+              id={panelId + "-customize"}
+              aria-labelledby={panelId + "-tab-customize"}
+              hidden={activeTab !== "customize"}
+            >
+              <AppearanceCustomization
+                appearance={appearance}
+                panelId={panelId}
+              />
+              <fieldset className="appearance-contrast">
+                <legend>Contrast</legend>
+                <div className="appearance-mode-options">
+                  {APPEARANCE_CONTRASTS.map((contrast) => (
+                    <label key={contrast.id} className="appearance-mode">
+                      <input
+                        type="radio"
+                        name={`${panelId}-contrast`}
+                        value={contrast.id}
+                        checked={appearance.contrast === contrast.id}
+                        onChange={() =>
+                          setAppearance({ contrast: contrast.id })
+                        }
+                      />
+                      <span>{contrast.label}</span>
+                    </label>
+                  ))}
+                </div>
+                <p className="appearance-mode-note" aria-live="polite">
+                  {
+                    APPEARANCE_CONTRASTS.find(
+                      ({ id }) => id === appearance.contrast,
+                    )?.description
+                  }
+                </p>
+              </fieldset>
+              <fieldset className="appearance-sizes">
+                <legend>Interface size</legend>
+                <div className="appearance-mode-options">
+                  {INTERFACE_SIZES.map((size) => (
+                    <label key={size.id} className="appearance-mode">
+                      <input
+                        type="radio"
+                        name={`${panelId}-size`}
+                        value={size.id}
+                        checked={appearance.size === size.id}
+                        onChange={() => setAppearance({ size: size.id })}
+                      />
+                      <span>
+                        {size.label}
+                        <small>{size.percent}</small>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <p className="appearance-mode-note">
+                  Larger text and controls. Saved for this browser.
+                </p>
+              </fieldset>
+
+              <details className="appearance-tuning">
+                <summary>Advanced appearance</summary>
+                <fieldset className="appearance-background-brightness">
+                  <legend>Background brightness</legend>
+                  <div className="appearance-mode-options appearance-background-options">
+                    {BACKGROUND_BRIGHTNESSES.map((level) => (
+                      <label key={level.id} className="appearance-mode">
+                        <input
+                          type="radio"
+                          name={`${panelId}-background-brightness`}
+                          value={level.id}
+                          checked={appearance.backgroundBrightness === level.id}
+                          onChange={() =>
+                            setAppearance({ backgroundBrightness: level.id })
+                          }
+                        />
+                        <span>
+                          <span
+                            className="appearance-background-swatch"
+                            aria-hidden="true"
+                            style={{
+                              background: getBackgroundColor(
+                                selectedTheme.previews[
+                                  appearance.resolvedTheme
+                                ][1],
+                                appearance.resolvedTheme,
+                                level.id,
+                              ),
+                            }}
+                          />
+                          {level.label}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  <p className="appearance-mode-note">
+                    Adjusts panels, menus, and control backgrounds. Default
+                    keeps the theme's original brightness.
+                  </p>
+                </fieldset>
+                <fieldset className="appearance-selected-buttons">
+                  <legend>Selected buttons</legend>
+                  <div className="appearance-mode-options appearance-shadow-options">
+                    {SELECTED_BUTTON_STYLES.map((choice) => (
+                      <label key={choice.id} className="appearance-mode">
+                        <input
+                          type="radio"
+                          name={`${panelId}-selected-buttons`}
+                          value={choice.id}
+                          checked={appearance.selectedButtons === choice.id}
+                          onChange={() =>
+                            setAppearance({ selectedButtons: choice.id })
+                          }
+                        />
+                        <span>{choice.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <p className="appearance-mode-note">
+                    {appearance.selectedButtons === "bright"
+                      ? "Solid accent fills make selected tools stand out."
+                      : "Soft tints highlight selected tools."}
+                  </p>
+                </fieldset>
+                <fieldset className="appearance-shadows">
+                  <legend>Shadows</legend>
+                  <div className="appearance-mode-options appearance-shadow-options">
+                    {APPEARANCE_SHADOWS.map((choice) => (
+                      <label key={choice.id} className="appearance-mode">
+                        <input
+                          type="radio"
+                          name={`${panelId}-shadows`}
+                          value={choice.id}
+                          checked={appearance.shadows === choice.id}
+                          onChange={() => setAppearance({ shadows: choice.id })}
+                        />
+                        <span>{choice.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <p className="appearance-mode-note">
+                    {appearance.shadows === "off"
+                      ? "Flat controls, panels, and menus."
+                      : "Subtle depth on controls, panels, and menus."}
+                  </p>
+                </fieldset>
+                <fieldset className="appearance-accent-colors">
+                  <legend>Accent color</legend>
+                  <div className="appearance-mode-options appearance-accent-options">
+                    {ACCENT_COLORS.map((color) => {
+                      const colors = getThemeAccents(
+                        selectedTheme,
+                        appearance.resolvedTheme,
+                        appearance.saturation,
+                        color.id,
+                        appearance.brightness,
+                        appearance.backgroundBrightness,
+                      );
+                      return (
+                        <label key={color.id} className="appearance-mode">
+                          <input
+                            type="radio"
+                            name={`${panelId}-accent-color`}
+                            value={color.id}
+                            checked={appearance.accentColor === color.id}
+                            onChange={() =>
+                              setAppearance({ accentColor: color.id })
+                            }
+                          />
+                          <span>
+                            <span
+                              className="appearance-accent-swatch"
+                              aria-hidden="true"
+                              style={{
+                                background: `linear-gradient(135deg, ${colors.accent} 60%, ${colors.secondary} 60%)`,
+                              }}
+                            />
+                            {color.label}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <p className="appearance-mode-note">
+                    Choose a color independently of the background theme.
+                  </p>
+                </fieldset>
+                <fieldset className="appearance-saturation">
+                  <legend>Accent saturation</legend>
+                  <div className="appearance-mode-options appearance-saturation-options">
+                    {ACCENT_SATURATIONS.map((level) => (
+                      <label key={level.id} className="appearance-mode">
+                        <input
+                          type="radio"
+                          name={`${panelId}-saturation`}
+                          value={level.id}
+                          checked={appearance.saturation === level.id}
+                          onChange={() =>
+                            setAppearance({ saturation: level.id })
+                          }
+                        />
+                        <span>
+                          <span
+                            className="appearance-saturation-dot"
+                            aria-hidden="true"
+                            style={{
+                              background: getThemeAccents(
+                                selectedTheme,
+                                appearance.resolvedTheme,
+                                level.id,
+                                appearance.accentColor,
+                                appearance.brightness,
+                                appearance.backgroundBrightness,
+                              ).accent,
+                            }}
+                          />
+                          {level.label}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  <p className="appearance-mode-note">
+                    {selectedTheme?.group === "monochrome" &&
+                    appearance.accentColor === "theme"
+                      ? "Theme accents stay gray. Pick an accent color above for colorful controls."
+                      : "Updates accents and the orange, red, blue, and green status colors."}
+                  </p>
+                </fieldset>
+                <fieldset className="appearance-brightness">
+                  <legend>Accent brightness</legend>
+                  <div className="appearance-mode-options">
+                    {ACCENT_BRIGHTNESSES.map((level) => (
+                      <label key={level.id} className="appearance-mode">
+                        <input
+                          type="radio"
+                          name={`${panelId}-brightness`}
+                          value={level.id}
+                          checked={appearance.brightness === level.id}
+                          onChange={() =>
+                            setAppearance({ brightness: level.id })
+                          }
+                        />
+                        <span>{level.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <div
+                    className="appearance-status-preview"
+                    aria-label="UI color preview"
+                    role="img"
+                  >
+                    {[
+                      ["warning", "Orange"],
+                      ["danger", "Red"],
+                      ["info", "Blue"],
+                      ["success", "Green"],
+                    ].map(([name, label]) => (
+                      <span
+                        key={name}
+                        style={{
+                          background: selectedColors.status[name].color,
+                          color: selectedColors.status[name].onColor,
+                        }}
+                      >
+                        {label}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="appearance-mode-note">
+                    Live preview of the interface status colors.
+                  </p>
+                </fieldset>
+              </details>
+            </div>
+          </div>
+          <div className="appearance-footer">
+            <p>
+              <MaterialIcon icon="check_circle" /> Saved in this browser
+            </p>
+            <div className="appearance-reset-actions">
+              <button
+                type="button"
+                onClick={() =>
+                  setAppearance({
+                    customColors: {},
+                    font: "system",
+                    corners: "soft",
+                    motion: "system",
+                    contrast: "low",
+                    saturation: "vivid",
+                    accentColor: "theme",
+                    brightness: "bright",
+                    shadows: "off",
+                    selectedButtons: "bright",
+                    backgroundBrightness: "default",
+                    ...getThemePreferences(selectedTheme),
+                  })
+                }
+              >
+                Reset to theme
+              </button>
+              <button
+                type="button"
+                title="Put the side panels back where they started, at their first sizes"
+                disabled={isDefaultPanelLayout(panelLayout)}
+                onClick={resetPanelLayout}
+              >
+                Reset panel layout
+              </button>
+              <button type="button" onClick={resetAppearance}>
+                Reset all
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

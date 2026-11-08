@@ -1,0 +1,702 @@
+import {
+  ACCENT_SATURATIONS,
+  ACCENT_COLORS,
+  ACCENT_BRIGHTNESSES,
+  BACKGROUND_BRIGHTNESSES,
+  getBackgroundBrightness,
+  normalizeHexColor,
+  getContrastRatio,
+} from "./appearanceColors";
+import {
+  CUSTOM_COLOR_FIELDS,
+  APPEARANCE_FONTS,
+  APPEARANCE_CORNERS,
+  APPEARANCE_MOTIONS,
+  sanitizeCustomColors,
+  resolveAppearanceColors,
+} from "./appearanceCustomization";
+
+export {
+  ACCENT_SATURATIONS,
+  ACCENT_COLORS,
+  ACCENT_BRIGHTNESSES,
+  BACKGROUND_BRIGHTNESSES,
+  CUSTOM_COLOR_FIELDS,
+  APPEARANCE_FONTS,
+  APPEARANCE_CORNERS,
+  APPEARANCE_MOTIONS,
+  normalizeHexColor,
+  getContrastRatio,
+};
+
+/** Saved interface preferences. These never change image or mask colors. */
+export const APPEARANCE_STORAGE_KEY = "mirabelle.appearance";
+export const APPEARANCE_MODES = ["light", "dark", "system"];
+export const APPEARANCE_SHADOWS = [
+  { id: "off", label: "Off" },
+  { id: "on", label: "On" },
+];
+export const SELECTED_BUTTON_STYLES = [
+  { id: "subtle", label: "Subtle" },
+  { id: "bright", label: "Bright" },
+];
+// "blend" paints the empty area around 2D images in the page background. The
+// image itself and the 3D pane stay as they are (lib/viewportBackground).
+export const VIEWPORT_BACKGROUNDS = [
+  { id: "black", label: "Black" },
+  { id: "blend", label: "Blend" },
+];
+export const APPEARANCE_CONTRASTS = [
+  {
+    id: "low",
+    label: "Low",
+    description: "Soft borders and subtle highlights.",
+  },
+  {
+    id: "standard",
+    label: "Standard",
+    description: "Balanced text, borders, and highlights.",
+  },
+  {
+    id: "high",
+    label: "High",
+    description: "Stronger text, borders, and selected controls.",
+  },
+];
+export const INTERFACE_SIZES = [
+  { id: "standard", label: "Standard", percent: "100%" },
+  { id: "large", label: "Large", percent: "115%" },
+  { id: "extra-large", label: "Extra large", percent: "130%" },
+];
+export const APPEARANCE_THEME_GROUPS = [
+  {
+    id: "calm",
+    label: "Calm & focus",
+  },
+  {
+    id: "monochrome",
+    label: "Black, white & gray",
+  },
+  {
+    id: "vivid",
+    label: "Vivid colors",
+  },
+  {
+    id: "paired",
+    label: "Complementary colors",
+  },
+  {
+    id: "classic",
+    label: "Classic palettes",
+  },
+];
+export const APPEARANCE_THEMES = [
+  {
+    id: "quiet-sage",
+    label: "Quiet Sage",
+    group: "calm",
+    preferredMode: "light",
+    description: "Muted greens · gentle surfaces",
+    previews: {
+      dark: ["#2a382e", "#202d24", "#9dbda4", "#b6bc9e"],
+      light: ["#e8eee5", "#fcfdfb", "#49775b", "#6b7752"],
+    },
+  },
+  {
+    id: "soft-blue",
+    label: "Soft Blue",
+    group: "calm",
+    preferredMode: "light",
+    description: "Quiet blues · open space",
+    previews: {
+      dark: ["#293d4b", "#20303b", "#9abacb", "#bbc6b3"],
+      light: ["#e4edf4", "#f9fcff", "#406b8f", "#647459"],
+    },
+  },
+  {
+    id: "night-slate",
+    label: "Night Slate",
+    group: "calm",
+    preferredMode: "dark",
+    description: "Soft slate · restrained light",
+    previews: {
+      dark: ["#2b3744", "#202a35", "#8ab4cc", "#b5bfa9"],
+      light: ["#e5ecf2", "#fbfdff", "#456d87", "#64755c"],
+    },
+  },
+  {
+    id: "black",
+    label: "Black",
+    group: "monochrome",
+    preferredMode: "dark",
+    description: "Ink black · silver",
+    previews: {
+      dark: ["#1b1b1b", "#111111", "#e7e7e7", "#aaaaaa"],
+      light: ["#dddddd", "#f7f7f7", "#222222", "#555555"],
+    },
+  },
+  {
+    id: "white",
+    label: "White",
+    group: "monochrome",
+    preferredMode: "light",
+    description: "Paper white · charcoal",
+    previews: {
+      dark: ["#303030", "#252525", "#eeeeee", "#bcbcbc"],
+      light: ["#eeeeee", "#ffffff", "#303030", "#666666"],
+    },
+  },
+  {
+    id: "gray",
+    label: "Gray",
+    group: "monochrome",
+    description: "Soft gray · graphite",
+    previews: {
+      dark: ["#3b3b3b", "#303030", "#d0d0d0", "#b7b7b7"],
+      light: ["#d4d4d4", "#e9e9e9", "#555555", "#686868"],
+    },
+  },
+  {
+    id: "ultramarine",
+    label: "Ultramarine",
+    group: "vivid",
+    description: "Royal blue · tangerine",
+    previews: {
+      dark: ["#1e2b48", "#16213a", "#6695ff", "#ffac66"],
+      light: ["#eef3fe", "#fcfdff", "#174be0", "#b94c14"],
+    },
+  },
+  {
+    id: "fuchsia",
+    label: "Fuchsia",
+    group: "vivid",
+    description: "Hot pink · cyan",
+    previews: {
+      dark: ["#352830", "#2b2027", "#fa72c3", "#50dce8"],
+      light: ["#f9eff3", "#fffdfd", "#b51682", "#087782"],
+    },
+  },
+  {
+    id: "emerald",
+    label: "Emerald",
+    group: "vivid",
+    description: "Emerald · amber",
+    previews: {
+      dark: ["#203128", "#192620", "#38d9a2", "#ffc14d"],
+      light: ["#eff5f1", "#fcfefd", "#007b54", "#a56400"],
+    },
+  },
+  {
+    id: "saffron",
+    label: "Saffron",
+    group: "vivid",
+    description: "Golden yellow · indigo",
+    previews: {
+      dark: ["#2b2620", "#211e19", "#ffcc47", "#ad99ff"],
+      light: ["#f6f2ea", "#fffdf8", "#976100", "#6545d0"],
+    },
+  },
+  {
+    id: "cherry",
+    label: "Cherry",
+    group: "vivid",
+    description: "Cherry red · turquoise",
+    previews: {
+      dark: ["#352830", "#2b2027", "#ff7b8b", "#43dacb"],
+      light: ["#f9eff3", "#fffdfd", "#bc2543", "#00796f"],
+    },
+  },
+  {
+    id: "amethyst",
+    label: "Amethyst",
+    group: "vivid",
+    description: "Bright violet · lime",
+    previews: {
+      dark: ["#252031", "#1c1926", "#b189ff", "#c6e65e"],
+      light: ["#f4eff9", "#fefcff", "#7637d4", "#647b08"],
+    },
+  },
+  {
+    id: "aurora",
+    label: "Aurora",
+    group: "paired",
+    description: "Teal · coral",
+    previews: {
+      dark: ["#1e3439", "#17282c", "#6dd9c5", "#f0ae94"],
+      light: ["#dfefe9", "#fbfefc", "#147563", "#a04435"],
+    },
+  },
+  {
+    id: "sunset",
+    label: "Sunset",
+    group: "paired",
+    description: "Violet · apricot",
+    previews: {
+      dark: ["#382b3b", "#2b2231", "#c6a0f1", "#f7bd8c"],
+      light: ["#f5e4df", "#fffbf8", "#7952a4", "#a44f2a"],
+    },
+  },
+  {
+    id: "lagoon",
+    label: "Lagoon",
+    group: "paired",
+    description: "Blue · warm sand",
+    previews: {
+      dark: ["#1f3547", "#162938", "#7cc8f0", "#e8c489"],
+      light: ["#e1eff7", "#fbfeff", "#226e9d", "#8f641c"],
+    },
+  },
+  {
+    id: "citrus",
+    label: "Citrus",
+    group: "paired",
+    description: "Lime · golden amber",
+    previews: {
+      dark: ["#303b29", "#252e20", "#bfd877", "#f1bc6a"],
+      light: ["#edf0d9", "#fffff8", "#61791d", "#996719"],
+    },
+  },
+  {
+    id: "blossom",
+    label: "Blossom",
+    group: "paired",
+    description: "Plum · sage",
+    previews: {
+      dark: ["#3b2e43", "#302536", "#d6a5cf", "#a6cfae"],
+      light: ["#f4e5ef", "#fffbfe", "#984682", "#36754f"],
+    },
+  },
+  {
+    id: "terracotta",
+    label: "Terracotta",
+    group: "paired",
+    description: "Clay · sea glass",
+    previews: {
+      dark: ["#3b3027", "#30271f", "#eeb087", "#83c6bf"],
+      light: ["#f4e6d5", "#fffdf7", "#a3522c", "#206f68"],
+    },
+  },
+  {
+    id: "graphite",
+    label: "Graphite",
+    group: "classic",
+    previews: {
+      dark: ["#27292e", "#202125", "#91b6ff", "#e2b784"],
+      light: ["#f2f2f5", "#fcfcfd", "#2759b1", "#946137"],
+    },
+  },
+  {
+    id: "pearl",
+    label: "Pearl",
+    group: "classic",
+    previews: {
+      dark: ["#292f3b", "#222731", "#a8c5fa", "#e9b7a8"],
+      light: ["#f2f5f9", "#ffffff", "#4a6ca4", "#a45140"],
+    },
+  },
+  {
+    id: "slate",
+    label: "Slate",
+    group: "classic",
+    previews: {
+      dark: ["#1e242f", "#171c24", "#93adf3", "#edbd96"],
+      light: ["#f3f6fa", "#fcfdff", "#4565ba", "#9b5b32"],
+    },
+  },
+  {
+    id: "midnight",
+    label: "Midnight",
+    group: "classic",
+    previews: {
+      dark: ["#16233c", "#101b30", "#94b8ff", "#e8c58c"],
+      light: ["#eef3fc", "#fbfcff", "#345da8", "#93611e"],
+    },
+  },
+  {
+    id: "cobalt",
+    label: "Cobalt",
+    group: "classic",
+    previews: {
+      dark: ["#1e2b48", "#16213a", "#95b4ff", "#f1b39b"],
+      light: ["#eef3fe", "#fcfdff", "#2e60c7", "#a34c30"],
+    },
+  },
+  {
+    id: "ocean",
+    label: "Ocean",
+    group: "classic",
+    previews: {
+      dark: ["#1a2930", "#131f25", "#69c7d5", "#edae9e"],
+      light: ["#eef5f7", "#fcfefe", "#08798b", "#a14d3e"],
+    },
+  },
+  {
+    id: "mint",
+    label: "Mint",
+    group: "classic",
+    previews: {
+      dark: ["#203128", "#192620", "#8ad5b2", "#dfacc7"],
+      light: ["#eff5f1", "#fcfefd", "#2b7953", "#9b4e76"],
+    },
+  },
+  {
+    id: "sage",
+    label: "Sage",
+    group: "classic",
+    previews: {
+      dark: ["#293024", "#21271e", "#bbd297", "#c7b6e8"],
+      light: ["#f1f4e9", "#fdfef9", "#607739", "#735699"],
+    },
+  },
+  {
+    id: "violet",
+    label: "Violet",
+    group: "classic",
+    previews: {
+      dark: ["#252031", "#1c1926", "#b49af0", "#e8ca8e"],
+      light: ["#f4eff9", "#fefcff", "#7850b3", "#91691d"],
+    },
+  },
+  {
+    id: "lavender",
+    label: "Lavender",
+    group: "classic",
+    previews: {
+      dark: ["#2f2a39", "#26222e", "#ccbaef", "#b9d1a8"],
+      light: ["#f4eff9", "#fffefd", "#7e5d9f", "#56723e"],
+    },
+  },
+  {
+    id: "rose",
+    label: "Rose",
+    group: "classic",
+    previews: {
+      dark: ["#352830", "#2b2027", "#eaa9c6", "#9ed0c9"],
+      light: ["#f9eff3", "#fffdfd", "#a34670", "#2d776e"],
+    },
+  },
+  {
+    id: "peach",
+    label: "Peach",
+    group: "classic",
+    previews: {
+      dark: ["#372922", "#2c211d", "#edbc9a", "#9dbfdf"],
+      light: ["#fbf0e8", "#fffdfb", "#aa583d", "#386c98"],
+    },
+  },
+  {
+    id: "sand",
+    label: "Sand",
+    group: "classic",
+    previews: {
+      dark: ["#2b2620", "#211e19", "#d8b77f", "#a1bedb"],
+      light: ["#f6f2ea", "#fffdf8", "#906523", "#3d658c"],
+    },
+  },
+  {
+    id: "espresso",
+    label: "Espresso",
+    group: "classic",
+    previews: {
+      dark: ["#322824", "#28201d", "#d2b49b", "#9bc7c0"],
+      light: ["#f4ede4", "#fffdf9", "#8a6544", "#326f66"],
+    },
+  },
+];
+export const APPEARANCE_PALETTES = APPEARANCE_THEMES.map(({ id }) => id);
+
+const DEFAULT_PREFERENCES = {
+  mode: "system",
+  palette: "graphite",
+  size: "standard",
+  contrast: "low",
+  saturation: "vivid",
+  accentColor: "theme",
+  brightness: "bright",
+  shadows: "off",
+  selectedButtons: "bright",
+  backgroundBrightness: "default",
+  customColors: {},
+  font: "system",
+  corners: "soft",
+  motion: "system",
+  viewportBackground: "black",
+};
+
+/** Selecting a calm preset also restores its intended quiet presentation. */
+export function getThemePreferences(themeOrId) {
+  const theme =
+    typeof themeOrId === "string"
+      ? APPEARANCE_THEMES.find(({ id }) => id === themeOrId)
+      : themeOrId;
+  if (!theme) return {};
+  return {
+    palette: theme.id,
+    ...(theme.preferredMode ? { mode: theme.preferredMode } : {}),
+    customColors: {},
+    ...(theme.group === "calm"
+      ? {
+          saturation: "balanced",
+          accentColor: "theme",
+          brightness: "natural",
+          backgroundBrightness: "default",
+          contrast: "standard",
+          shadows: "off",
+          selectedButtons: "subtle",
+          motion: "reduced",
+        }
+      : {}),
+  };
+}
+
+export function getAppearanceColors(appearance) {
+  const theme =
+    APPEARANCE_THEMES.find(({ id }) => id === appearance.palette) ??
+    APPEARANCE_THEMES.find(({ id }) => id === "graphite");
+  return resolveAppearanceColors(appearance, theme).colors;
+}
+
+function readPreferences(value) {
+  try {
+    const parsed = typeof value === "string" ? JSON.parse(value) : value;
+    return {
+      mode: APPEARANCE_MODES.includes(parsed?.mode)
+        ? parsed.mode
+        : DEFAULT_PREFERENCES.mode,
+      palette: APPEARANCE_PALETTES.includes(parsed?.palette)
+        ? parsed.palette
+        : DEFAULT_PREFERENCES.palette,
+      size: INTERFACE_SIZES.some(({ id }) => id === parsed?.size)
+        ? parsed.size
+        : DEFAULT_PREFERENCES.size,
+      contrast: APPEARANCE_CONTRASTS.some(({ id }) => id === parsed?.contrast)
+        ? parsed.contrast
+        : DEFAULT_PREFERENCES.contrast,
+      saturation: ACCENT_SATURATIONS.some(({ id }) => id === parsed?.saturation)
+        ? parsed.saturation
+        : DEFAULT_PREFERENCES.saturation,
+      accentColor: ACCENT_COLORS.some(({ id }) => id === parsed?.accentColor)
+        ? parsed.accentColor
+        : DEFAULT_PREFERENCES.accentColor,
+      brightness: ACCENT_BRIGHTNESSES.some(
+        ({ id }) => id === parsed?.brightness,
+      )
+        ? parsed.brightness
+        : DEFAULT_PREFERENCES.brightness,
+      shadows: APPEARANCE_SHADOWS.some(({ id }) => id === parsed?.shadows)
+        ? parsed.shadows
+        : DEFAULT_PREFERENCES.shadows,
+      selectedButtons: SELECTED_BUTTON_STYLES.some(
+        ({ id }) => id === parsed?.selectedButtons,
+      )
+        ? parsed.selectedButtons
+        : DEFAULT_PREFERENCES.selectedButtons,
+      backgroundBrightness: BACKGROUND_BRIGHTNESSES.some(
+        ({ id }) => id === parsed?.backgroundBrightness,
+      )
+        ? parsed.backgroundBrightness
+        : DEFAULT_PREFERENCES.backgroundBrightness,
+      customColors: sanitizeCustomColors(parsed?.customColors),
+      font: APPEARANCE_FONTS.some(({ id }) => id === parsed?.font)
+        ? parsed.font
+        : DEFAULT_PREFERENCES.font,
+      corners: APPEARANCE_CORNERS.some(({ id }) => id === parsed?.corners)
+        ? parsed.corners
+        : DEFAULT_PREFERENCES.corners,
+      motion: APPEARANCE_MOTIONS.some(({ id }) => id === parsed?.motion)
+        ? parsed.motion
+        : DEFAULT_PREFERENCES.motion,
+      viewportBackground: VIEWPORT_BACKGROUNDS.some(
+        ({ id }) => id === parsed?.viewportBackground,
+      )
+        ? parsed.viewportBackground
+        : DEFAULT_PREFERENCES.viewportBackground,
+    };
+  } catch {
+    return { ...DEFAULT_PREFERENCES };
+  }
+}
+
+/**
+ * The factory keeps browser listeners testable and lets initialization happen
+ * before React paints, without storing UI preferences in exam state.
+ */
+export function createAppearanceStore({
+  targetWindow = typeof window === "undefined" ? undefined : window,
+  root = typeof document === "undefined" ? undefined : document.documentElement,
+} = {}) {
+  let snapshot = { ...DEFAULT_PREFERENCES, resolvedTheme: "light" };
+  let initialized = false;
+  let mediaQuery;
+  const listeners = new Set();
+
+  function update(preferences) {
+    const resolvedTheme =
+      preferences.mode === "system"
+        ? mediaQuery?.matches
+          ? "dark"
+          : "light"
+        : preferences.mode;
+    const changed =
+      preferences.mode !== snapshot.mode ||
+      preferences.palette !== snapshot.palette ||
+      preferences.size !== snapshot.size ||
+      preferences.contrast !== snapshot.contrast ||
+      preferences.saturation !== snapshot.saturation ||
+      preferences.accentColor !== snapshot.accentColor ||
+      preferences.brightness !== snapshot.brightness ||
+      preferences.shadows !== snapshot.shadows ||
+      preferences.selectedButtons !== snapshot.selectedButtons ||
+      preferences.backgroundBrightness !== snapshot.backgroundBrightness ||
+      preferences.font !== snapshot.font ||
+      preferences.corners !== snapshot.corners ||
+      preferences.motion !== snapshot.motion ||
+      preferences.viewportBackground !== snapshot.viewportBackground ||
+      JSON.stringify(preferences.customColors) !==
+        JSON.stringify(snapshot.customColors) ||
+      resolvedTheme !== snapshot.resolvedTheme;
+
+    if (root) {
+      root.dataset.theme = resolvedTheme;
+      root.dataset.themeMode = preferences.mode;
+      root.dataset.palette = preferences.palette;
+      root.dataset.uiSize = preferences.size;
+      root.dataset.contrast = preferences.contrast;
+      root.dataset.saturation = preferences.saturation;
+      root.dataset.accentColor = preferences.accentColor;
+      root.dataset.brightness = preferences.brightness;
+      root.dataset.shadows = preferences.shadows;
+      root.dataset.selectedButtons = preferences.selectedButtons;
+      root.dataset.backgroundBrightness = preferences.backgroundBrightness;
+      root.dataset.font = preferences.font;
+      root.dataset.corners = preferences.corners;
+      root.dataset.motion = preferences.motion;
+      root.dataset.viewportBackground = preferences.viewportBackground;
+      const theme = APPEARANCE_THEMES.find(
+        ({ id }) => id === preferences.palette,
+      );
+      const { colors: effective, accents: colors } = resolveAppearanceColors(
+        { ...preferences, resolvedTheme },
+        theme,
+      );
+      // Remove unselected overrides before restoring normal CSS palette tokens.
+      for (const { id, token } of CUSTOM_COLOR_FIELDS) {
+        if (preferences.customColors[id]) {
+          root.style.setProperty(token, effective[id]);
+        } else {
+          root.style.removeProperty(token);
+        }
+      }
+      const background = getBackgroundBrightness(
+        resolvedTheme,
+        preferences.backgroundBrightness,
+      );
+      root.style.setProperty("--ui-background-tint", background.target);
+      root.style.setProperty(
+        "--ui-background-mix",
+        `${background.strength * 100}%`,
+      );
+      root.style.setProperty("--ui-accent", colors.accent);
+      root.style.setProperty("--ui-accent-hover", colors.hover);
+      root.style.setProperty("--ui-secondary", colors.secondary);
+      root.style.setProperty("--ui-on-accent", colors.onAccent);
+      root.style.setProperty("--ui-accent-ink", colors.ink);
+      root.style.setProperty("--ui-secondary-ink", colors.secondaryInk);
+      for (const [name, color] of Object.entries(colors.status)) {
+        root.style.setProperty(`--ui-${name}`, color.color);
+        root.style.setProperty(`--ui-${name}-ink`, color.ink);
+        root.style.setProperty(`--ui-on-${name}`, color.onColor);
+      }
+      root.classList.toggle("dark", resolvedTheme === "dark");
+    }
+    if (!changed) return;
+    snapshot = { ...preferences, resolvedTheme };
+    listeners.forEach((listener) => listener());
+  }
+
+  function onSystemThemeChange() {
+    if (snapshot.mode === "system") update(snapshot);
+  }
+
+  function onStorageChange(event) {
+    if (event.key === APPEARANCE_STORAGE_KEY || event.key === null) {
+      update(readPreferences(event.newValue));
+    }
+  }
+
+  function initialize() {
+    if (initialized) return;
+    initialized = true;
+    try {
+      mediaQuery = targetWindow?.matchMedia?.("(prefers-color-scheme: dark)");
+    } catch {
+      // A restricted embedding can omit matchMedia; light remains usable.
+    }
+    let preferences;
+    try {
+      preferences = readPreferences(
+        targetWindow?.localStorage.getItem(APPEARANCE_STORAGE_KEY),
+      );
+    } catch {
+      preferences = { ...DEFAULT_PREFERENCES };
+    }
+    update(preferences);
+    if (mediaQuery?.addEventListener) {
+      mediaQuery.addEventListener("change", onSystemThemeChange);
+    } else {
+      mediaQuery?.addListener?.(onSystemThemeChange);
+    }
+    targetWindow?.addEventListener("storage", onStorageChange);
+  }
+
+  function setAppearance(patch) {
+    initialize();
+    const preferences = readPreferences({ ...snapshot, ...patch });
+    update(preferences);
+    try {
+      targetWindow?.localStorage.setItem(
+        APPEARANCE_STORAGE_KEY,
+        JSON.stringify(preferences),
+      );
+    } catch {
+      // Preferences still work for this tab when browser storage is blocked.
+    }
+  }
+
+  function resetAppearance() {
+    setAppearance(DEFAULT_PREFERENCES);
+  }
+
+  function subscribe(listener) {
+    initialize();
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }
+
+  function destroy() {
+    if (mediaQuery?.removeEventListener) {
+      mediaQuery.removeEventListener("change", onSystemThemeChange);
+    } else {
+      mediaQuery?.removeListener?.(onSystemThemeChange);
+    }
+    targetWindow?.removeEventListener("storage", onStorageChange);
+    listeners.clear();
+    initialized = false;
+  }
+
+  return {
+    initialize,
+    setAppearance,
+    resetAppearance,
+    subscribe,
+    getSnapshot: () => snapshot,
+    destroy,
+  };
+}
+
+const appearanceStore = createAppearanceStore();
+export const initializeAppearance = appearanceStore.initialize;
+export const setAppearance = appearanceStore.setAppearance;
+export const resetAppearance = appearanceStore.resetAppearance;
+export const subscribeAppearance = appearanceStore.subscribe;
+export const getAppearance = appearanceStore.getSnapshot;

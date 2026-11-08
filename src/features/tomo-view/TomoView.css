@@ -1,0 +1,242 @@
+/* The viewer's panes side by side. The viewer stays dark in the light theme, so
+   text and marks drawn directly on it use fixed light colours, as the labels on
+   the viewports do. */
+#tomo-view {
+  position: relative;
+  display: flex;
+  gap: 0.5rem;
+  overflow: visible;
+}
+
+#tomo-view > .stack-viewport,
+.tomo-linked-placeholder {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* The grid gets the larger share: its slices are what's being scanned. */
+#tomo-view.is-montage > .stack-viewport {
+  flex: 2 1 0;
+}
+
+.tomo-linked-placeholder {
+  overflow: hidden;
+  border-radius: 10px;
+  background: #000;
+}
+
+/* Montage */
+.tomo-montage {
+  display: flex;
+  flex: 3 1 0;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tomo-montage-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.tomo-montage-range {
+  color: rgba(226, 232, 240, 0.9);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+}
+
+.tomo-montage-turn {
+  @apply inline-flex items-center justify-center w-8 h-8 shrink-0 p-0 rounded-lg cursor-pointer;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-panel-raised);
+  color: var(--ui-text);
+}
+
+.tomo-montage-turn:disabled {
+  @apply opacity-40 cursor-not-allowed;
+}
+
+/* A zero flex basis keeps the tiles' size out of the viewer's. The 6px gap
+   matches TILE_GAP in SliceMontage. */
+.tomo-montage-grid {
+  display: grid;
+  flex: 1 1 0;
+  gap: 6px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* A slice browser thumbnail, except that it fills its grid cell. */
+.tomo-tile.slice-thumbnail {
+  min-width: 0;
+  min-height: 0;
+}
+
+.tomo-tile.slice-thumbnail canvas {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  object-fit: contain;
+}
+
+/* Overview */
+.tomo-overview {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 0.375rem;
+  width: 13rem;
+  min-height: 0;
+}
+
+.tomo-overview-title,
+.tomo-overview-hint {
+  margin: 0;
+  color: rgba(226, 232, 240, 0.9);
+  font-size: calc(11px * var(--ui-scale, 1));
+  line-height: 1.35;
+}
+
+.tomo-overview-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+
+.tomo-overview-progress {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.tomo-overview-hint {
+  color: rgba(226, 232, 240, 0.6);
+}
+
+.tomo-overview-body {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 0.375rem;
+  min-height: 0;
+}
+
+.tomo-overview-picture {
+  display: block;
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: 0.375rem;
+  background: #000;
+  cursor: crosshair;
+}
+
+.tomo-depth-rail {
+  position: relative;
+  flex: none;
+  align-self: stretch;
+  width: 12px;
+  border-radius: 3px;
+  background: rgba(226, 232, 240, 0.14);
+  cursor: pointer;
+}
+
+.tomo-depth-slab {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-radius: 3px;
+  background: rgba(226, 232, 240, 0.4);
+}
+
+.tomo-depth-marker {
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  height: 3px;
+  border-radius: 2px;
+  background: #fff;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+/* In the tools panel: the button's row reads as a labelled switch. */
+#tools-panel .tomo-toggle-label {
+  margin: 0;
+}
+
+@media (max-width: 1100px) {
+  .tomo-overview {
+    width: clamp(120px, 16vw, 176px);
+  }
+}
+
+@media (pointer: coarse) {
+  .tomo-montage-turn {
+    width: 44px;
+    height: 44px;
+  }
+  .tomo-depth-rail {
+    width: 32px;
+    touch-action: none;
+  }
+}
+
+/* Fixed overview and thumbnail columns otherwise consume the entire phone
+   width. Stack the comparison panes and keep each image large enough to use. */
+@media (max-width: 900px) and (orientation: portrait) {
+  #tomo-view {
+    flex-direction: column;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    padding-right: 14px;
+    scrollbar-width: thin;
+    scrollbar-gutter: stable;
+  }
+  #tomo-view > .stack-viewport,
+  #tomo-view.is-montage > .stack-viewport,
+  #tomo-view > .tomo-linked-placeholder {
+    flex: 1 0 280px;
+    width: 100%;
+    height: auto;
+    min-height: 280px;
+  }
+  #tomo-view > .tomo-montage {
+    flex: 1 0 360px;
+    min-height: 360px;
+  }
+  #tomo-view > .tomo-overview {
+    order: 1;
+    flex: none;
+    width: 100%;
+  }
+  .tomo-overview-body {
+    height: 180px;
+  }
+  .tomo-overview-picture {
+    height: 100%;
+    object-fit: contain;
+  }
+}
+
+@media (max-width: 900px) and (orientation: landscape) {
+  #tomo-view {
+    overflow-x: auto;
+    padding-bottom: 14px;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+  #tomo-view > .stack-viewport,
+  #tomo-view.is-montage > .stack-viewport,
+  #tomo-view > .tomo-linked-placeholder {
+    flex: 1 0 240px;
+    min-width: 240px;
+  }
+  #tomo-view > .tomo-montage {
+    flex: 1 0 320px;
+    min-width: 320px;
+  }
+}

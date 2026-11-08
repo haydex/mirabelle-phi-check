@@ -9,6 +9,8 @@
  * files the server lists that aren't remembered yet are appended in its order.
  */
 
+import { describeError } from "@/lib/describeError";
+
 const STORAGE_PREFIX = "mirabelle.niftiReviewOrder.";
 
 /**
@@ -37,7 +39,7 @@ function readOrder(key) {
     // order, as before this existed.
     console.warn(
       "[niftiReviewOrder] could not read the remembered order:",
-      error,
+      describeError(error),
     );
     return [];
   }
@@ -47,6 +49,9 @@ function writeOrder(key, order) {
   try {
     window.sessionStorage.setItem(key, JSON.stringify(order));
   } catch (error) {
-    console.warn("[niftiReviewOrder] could not remember the order:", error);
+    console.warn(
+      "[niftiReviewOrder] could not remember the order:",
+      describeError(error),
+    );
   }
 }

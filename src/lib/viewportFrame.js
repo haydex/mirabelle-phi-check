@@ -284,7 +284,7 @@ export function addMaskBox2D(viewport, coords, options = {}) {
 
   // Re-point the overlay that's already up rather than rebuilding it. A
   // rebuild drops the very div a drag may be holding — and because the drag's
-  // mousemove/mouseup live on `window` (see beginDrag), it would keep running
+  // pointer listeners live on `window` (see beginDrag), it would keep running
   // against the detached node and commit bounds the on-screen box never
   // showed, while a freshly built box sat at the pre-drag position. It also
   // churned 9 divs and 10 listeners per pane on every refresh.
@@ -312,6 +312,7 @@ export function addMaskBox2D(viewport, coords, options = {}) {
   // external refresh restyles the box but must not move it: the in-flight drag
   // owns the bounds until it commits.
   let dragging = false;
+  let dragStartCoords;
 
   // Hide the box on slices it doesn't cover (volume). For a single-image
   // stack the box always applies, so callers pass gateBySlice: false.
@@ -334,15 +335,24 @@ export function addMaskBox2D(viewport, coords, options = {}) {
     // takes effect without rebuilding the overlay.
     isInteractive: () => Boolean(settings.onResize),
     begin: () => {
+      dragStartCoords = cloneCoords(liveCoords);
       dragging = true;
     },
     commit: () => {
       dragging = false;
       settings.onResize?.(liveCoords);
     },
+    cancel: () => {
+      dragging = false;
+      liveCoords = dragStartCoords;
+      update();
+      // Restore authoritative overlays, including full-quality 3D rendering.
+      if (settings.onCancelResize) settings.onCancelResize();
+      else settings.onLiveResize?.(liveCoords);
+    },
   };
 
-  const handles = attachBoxInteractions(viewport, frame, hooks);
+  const { handles, cancelDrag } = attachBoxInteractions(viewport, frame, hooks);
 
   const applyStyle = () => {
     frame.style.borderColor = settings.borderColor || "";
@@ -396,6 +406,7 @@ export function addMaskBox2D(viewport, coords, options = {}) {
   };
 
   element.__maskBox2dCleanup = () => {
+    cancelDrag();
     element.removeEventListener(Enums.Events.IMAGE_RENDERED, update);
     frame.remove();
     delete element.__maskBox2dCleanup;
@@ -486,15 +497,42 @@ export function removePreviousMaskBox2D(viewport) {
 
 // Run a drag: forward each move to onMove, and on release commit the result.
 // The box is dragged live via hooks.setCoords inside onMove.
-function beginDrag(hooks, onMove) {
+function beginDrag(hooks, downEvent, onMove) {
   hooks.begin();
-  const onUp = () => {
-    window.removeEventListener("mousemove", onMove);
-    window.removeEventListener("mouseup", onUp);
+  let finished = false;
+  const cleanup = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", cancel);
+    window.removeEventListener("pointerdown", secondPointer, true);
+    window.removeEventListener("blur", cancel);
+  };
+  const cancel = () => {
+    if (finished) return;
+    finished = true;
+    cleanup();
+    hooks.cancel();
+  };
+  const move = (event) => {
+    if (event.pointerId !== downEvent.pointerId) return;
+    event.preventDefault();
+    onMove(event);
+  };
+  const up = (event) => {
+    if (event.pointerId !== downEvent.pointerId) return;
+    finished = true;
+    cleanup();
     hooks.commit();
   };
-  window.addEventListener("mousemove", onMove);
-  window.addEventListener("mouseup", onUp);
+  const secondPointer = (event) => {
+    if (event.pointerId !== downEvent.pointerId) cancel();
+  };
+  window.addEventListener("pointermove", move, { passive: false });
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", cancel);
+  window.addEventListener("pointerdown", secondPointer, true);
+  window.addEventListener("blur", cancel);
+  return cancel;
 }
 
 /**
@@ -509,10 +547,35 @@ function beginDrag(hooks, onMove) {
  * the caller can show/hide them with that same state.
  */
 function attachBoxInteractions(viewport, frame, hooks) {
+  let cancelDrag = () => {};
+  let suppressTouch = false;
+  let disposed = false;
+  const dragHooks = {
+    ...hooks,
+    cancel: () => {
+      // A second pointer hands the gesture to Cornerstone's pinch/pan tools.
+      suppressTouch = false;
+      if (!disposed) hooks.cancel();
+    },
+  };
+  // Cornerstone listens for native touch events on the viewport. A touch on
+  // the editable overlay belongs to this drag, just like its mouse events.
+  for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
+    frame.addEventListener(type, (event) => {
+      if (suppressTouch) event.stopPropagation();
+      if (type === "touchend" && event.touches.length === 0)
+        suppressTouch = false;
+    });
+  }
   // Move: drag the box body.
-  frame.addEventListener("mousedown", (downEvent) => {
+  frame.addEventListener("pointerdown", (downEvent) => {
     // Left button only; let right/middle (pan/zoom) fall through to the tools.
-    if (downEvent.button !== 0 || !hooks.isInteractive()) return;
+    if (
+      downEvent.button !== 0 ||
+      downEvent.isPrimary === false ||
+      !hooks.isInteractive()
+    )
+      return;
     downEvent.preventDefault();
     downEvent.stopPropagation();
 
@@ -525,7 +588,8 @@ function attachBoxInteractions(viewport, frame, hooks) {
     const startCoords = cloneCoords(hooks.getCoords());
     const startIjk = cursorIjk(viewport, imageData, downEvent, rect);
 
-    beginDrag(hooks, (moveEvent) => {
+    suppressTouch = downEvent.pointerType === "touch";
+    cancelDrag = beginDrag(dragHooks, downEvent, (moveEvent) => {
       const ijk = cursorIjk(viewport, imageData, moveEvent, rect);
       const next = cloneCoords(startCoords);
       [mapping.axisX, mapping.axisY].forEach((axis) => {
@@ -538,15 +602,20 @@ function attachBoxInteractions(viewport, frame, hooks) {
 
   // Resize: the eight handles. Each stops propagation so grabbing a handle
   // resizes rather than triggering the body's move.
-  return HANDLE_SPECS.map((spec) => {
+  const handles = HANDLE_SPECS.map((spec) => {
     const handle = document.createElement("div");
     handle.className = MASK_BOX_HANDLE_CLASS;
     handle.style.left = spec.left;
     handle.style.top = spec.top;
     handle.style.cursor = spec.cursor;
 
-    handle.addEventListener("mousedown", (downEvent) => {
-      if (downEvent.button !== 0 || !hooks.isInteractive()) return;
+    handle.addEventListener("pointerdown", (downEvent) => {
+      if (
+        downEvent.button !== 0 ||
+        downEvent.isPrimary === false ||
+        !hooks.isInteractive()
+      )
+        return;
       // Keep the drag off the viewport's tools (scissors / pan) and the move.
       downEvent.preventDefault();
       downEvent.stopPropagation();
@@ -562,7 +631,8 @@ function attachBoxInteractions(viewport, frame, hooks) {
       const dims = imageData.getDimensions();
       const rect = viewport.element.getBoundingClientRect();
 
-      beginDrag(hooks, (moveEvent) => {
+      suppressTouch = downEvent.pointerType === "touch";
+      cancelDrag = beginDrag(dragHooks, downEvent, (moveEvent) => {
         const ijk = cursorIjk(viewport, imageData, moveEvent, rect);
         const next = cloneCoords(hooks.getCoords());
         if (spec.cx) {
@@ -590,6 +660,14 @@ function attachBoxInteractions(viewport, frame, hooks) {
     frame.appendChild(handle);
     return handle;
   });
+  return {
+    handles,
+    cancelDrag: () => {
+      disposed = true;
+      suppressTouch = false;
+      cancelDrag();
+    },
+  };
 }
 
 /** Remove the mask-selection box overlay from a 2D viewport, if present. */

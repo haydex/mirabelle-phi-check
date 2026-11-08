@@ -3,6 +3,7 @@ import React from "react";
 import { useState, useEffect } from "react";
 import { useSelector } from "react-redux";
 import { getValuesForDicomVR } from "@/utilities";
+import MaterialIcon from "@/components/MaterialIcon";
 
 import "./FilterPanel.css";
 
@@ -21,6 +22,7 @@ function FilterPanel({
   onAction,
 }) {
   const filterConfig = useSelector((state) => state.presentation.filterConfig);
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
 
   // Local state for all supported fields (only visible ones will render)
   const [type, setType] = useState(initialType || "All");
@@ -113,7 +115,10 @@ function FilterPanel({
   }, [initialVr, providedDicomTypeOptions]);
 
   const submitOnEnter = (e) => {
-    if (e.key === "Enter") handleFilter();
+    if (e.key === "Enter") {
+      e.preventDefault();
+      handleFilter();
+    }
   };
 
   const handleFilter = () => {
@@ -140,185 +145,217 @@ function FilterPanel({
     }, {});
 
     onAction(payload);
+    setFiltersExpanded(false);
   };
 
   const visibility = (filterConfig && filterConfig.visibility) || {};
 
   return (
-    <div id="filter-panel">
-      {visibility.type && (
-        <label>
-          <span>Type:</span>
-          <select
-            id="filter-type"
-            value={type}
-            onChange={(e) => setType(e.target.value)}
-            onKeyDown={submitOnEnter}
-          >
-            <option>All</option>
-            <option>DICOM</option>
-            <option>NIFTI</option>
-          </select>
-        </label>
-      )}
-
-      {visibility.vr && (
-        <label>
-          <span>VR:</span>
-          <input
-            id="filter-vr"
-            type="text"
-            placeholder="VR"
-            maxLength="4"
-            size="10"
-            value={vr}
-            onChange={(e) => setVr(e.target.value)}
-            onKeyDown={submitOnEnter}
+    <form
+      id="filter-panel"
+      data-curator-target="filters"
+      className={filtersExpanded ? "filters-expanded" : undefined}
+      aria-label="Exam filters"
+      onSubmit={(event) => {
+        event.preventDefault();
+        handleFilter();
+      }}
+    >
+      <div className="filter-panel-heading">
+        <MaterialIcon icon="filter_list" />
+        <span>Filters</span>
+        <button
+          type="button"
+          className="filter-toggle"
+          aria-label={
+            filtersExpanded ? "Hide exam filters" : "Show exam filters"
+          }
+          aria-expanded={filtersExpanded}
+          aria-controls="exam-filter-fields"
+          onClick={() => setFiltersExpanded((expanded) => !expanded)}
+        >
+          <MaterialIcon
+            icon={filtersExpanded ? "expand_less" : "expand_more"}
           />
-        </label>
-      )}
+        </button>
+      </div>
+      <div className="filter-fields" id="exam-filter-fields">
+        {visibility.type && (
+          <label>
+            <span>Type</span>
+            <select
+              id="filter-type"
+              value={type}
+              onChange={(e) => setType(e.target.value)}
+              onKeyDown={submitOnEnter}
+            >
+              <option>All</option>
+              <option>DICOM</option>
+              <option>NIFTI</option>
+            </select>
+          </label>
+        )}
 
-      {visibility.iec && (
-        <label>
-          <span>IEC:</span>
-          <input
-            id="filter-iec"
-            type="text"
-            placeholder="IEC"
-            maxLength="8"
-            size="10"
-            value={iec}
-            onChange={(e) => setIec(e.target.value)}
-            onKeyDown={submitOnEnter}
-          />
-        </label>
-      )}
+        {visibility.vr && (
+          <label>
+            <span>VR</span>
+            <input
+              id="filter-vr"
+              type="text"
+              placeholder="VR"
+              maxLength="4"
+              size="10"
+              value={vr}
+              onChange={(e) => setVr(e.target.value)}
+              onKeyDown={submitOnEnter}
+            />
+          </label>
+        )}
 
-      {visibility.file && (
-        <label>
-          <span>File:</span>
-          <input
-            id="filter-file"
-            type="text"
-            placeholder="File"
-            maxLength="8"
-            size="10"
-            value={file}
-            onChange={(e) => setFile(e.target.value)}
-            onKeyDown={submitOnEnter}
-          />
-        </label>
-      )}
+        {visibility.iec && (
+          <label>
+            <span>IEC</span>
+            <input
+              id="filter-iec"
+              type="text"
+              placeholder="IEC"
+              maxLength="8"
+              size="10"
+              value={iec}
+              onChange={(e) => setIec(e.target.value)}
+              onKeyDown={submitOnEnter}
+            />
+          </label>
+        )}
 
-      {visibility.series && (
-        <label>
-          <span>Series:</span>
-          <input
-            id="filter-series"
-            type="text"
-            placeholder="Series"
-            size="50"
-            value={series}
-            onChange={(e) => setSeries(e.target.value)}
-            onKeyDown={submitOnEnter}
-          />
-        </label>
-      )}
+        {visibility.file && (
+          <label>
+            <span>File</span>
+            <input
+              id="filter-file"
+              type="text"
+              placeholder="File"
+              maxLength="8"
+              size="10"
+              value={file}
+              onChange={(e) => setFile(e.target.value)}
+              onKeyDown={submitOnEnter}
+            />
+          </label>
+        )}
 
-      {visibility.timepoint && (
-        <label>
-          <span>Timepoint:</span>
-          <input
-            id="filter-timepoint"
-            type="text"
-            placeholder="Timepoint"
-            maxLength="4"
-            size="10"
-            value={timepoint}
-            onChange={(e) => setTimepoint(e.target.value)}
-            onKeyDown={submitOnEnter}
-          />
-        </label>
-      )}
+        {visibility.series && (
+          <label className="filter-field--series">
+            <span>Series</span>
+            <input
+              id="filter-series"
+              type="text"
+              placeholder="Series"
+              size="50"
+              value={series}
+              onChange={(e) => setSeries(e.target.value)}
+              onKeyDown={submitOnEnter}
+            />
+          </label>
+        )}
 
-      {visibility.maskingStatus && (
-        <label>
-          <span>Masking Status:</span>
-          <select
-            id="filter-masking-status"
-            value={maskingStatus}
-            onChange={(e) => setMaskingStatus(e.target.value)}
-            onKeyDown={submitOnEnter}
-          >
-            <option>All</option>
-            <option>created</option>
-            <option>ready-to-process</option>
-            <option>in-process</option>
-            <option>process-complete</option>
-            <option>errored</option>
-            <option>accepted</option>
-            <option>rejected</option>
-            <option>skipped</option>
-            <option>nonmaskable</option>
-          </select>
-        </label>
-      )}
+        {visibility.timepoint && (
+          <label>
+            <span>Timepoint</span>
+            <input
+              id="filter-timepoint"
+              type="text"
+              placeholder="Timepoint"
+              maxLength="4"
+              size="10"
+              value={timepoint}
+              onChange={(e) => setTimepoint(e.target.value)}
+              onKeyDown={submitOnEnter}
+            />
+          </label>
+        )}
 
-      {visibility.reviewStatus && (
-        <label>
-          <span>Review Status:</span>
-          <select
-            id="filter-review-status"
-            value={reviewStatus}
-            onChange={(e) => setReviewStatus(e.target.value)}
-            onKeyDown={submitOnEnter}
-          >
-            <option>All</option>
-            <option>Unreviewed</option>
-            <option>Good</option>
-            <option>Bad</option>
-            <option>Blank</option>
-            <option>Scout</option>
-            <option>Other</option>
-            <option>Flagged</option>
-          </select>
-        </label>
-      )}
+        {visibility.maskingStatus && (
+          <label>
+            <span>Masking status</span>
+            <select
+              id="filter-masking-status"
+              value={maskingStatus}
+              onChange={(e) => setMaskingStatus(e.target.value)}
+              onKeyDown={submitOnEnter}
+            >
+              <option>All</option>
+              <option>created</option>
+              <option>ready-to-process</option>
+              <option>in-process</option>
+              <option>process-complete</option>
+              <option>errored</option>
+              <option>accepted</option>
+              <option>rejected</option>
+              <option>skipped</option>
+              <option>nonmaskable</option>
+            </select>
+          </label>
+        )}
 
-      {visibility.processingStatus && (
-        <label>
-          <span>Processing Status:</span>
-          <select
-            id="filter-processing-status"
-            value={processingStatus}
-            onChange={(e) => setProcessingStatus(e.target.value)}
-            onKeyDown={submitOnEnter}
-          >
-            <option>All</option>
-          </select>
-        </label>
-      )}
+        {visibility.reviewStatus && (
+          <label>
+            <span>Review status</span>
+            <select
+              id="filter-review-status"
+              value={reviewStatus}
+              onChange={(e) => setReviewStatus(e.target.value)}
+              onKeyDown={submitOnEnter}
+            >
+              <option>All</option>
+              <option>Unreviewed</option>
+              <option>Good</option>
+              <option>Bad</option>
+              <option>Blank</option>
+              <option>Scout</option>
+              <option>Other</option>
+              <option>Flagged</option>
+            </select>
+          </label>
+        )}
 
-      {visibility.dicomType && (
-        <label>
-          <span>Image Type:</span>
-          <select
-            id="filter-dicom-type"
-            value={dicomType}
-            onChange={(e) => setDicomType(e.target.value)}
-            onKeyDown={submitOnEnter}
-          >
-            {dicomTypeOptions.map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+        {visibility.processingStatus && (
+          <label>
+            <span>Processing status</span>
+            <select
+              id="filter-processing-status"
+              value={processingStatus}
+              onChange={(e) => setProcessingStatus(e.target.value)}
+              onKeyDown={submitOnEnter}
+            >
+              <option>All</option>
+            </select>
+          </label>
+        )}
 
-      <button onClick={handleFilter}>Filter</button>
-    </div>
+        {visibility.dicomType && (
+          <label className="filter-field--image-type">
+            <span>Image type</span>
+            <select
+              id="filter-dicom-type"
+              value={dicomType}
+              onChange={(e) => setDicomType(e.target.value)}
+              onKeyDown={submitOnEnter}
+            >
+              {dicomTypeOptions.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      <button type="submit" className="filter-submit">
+        <MaterialIcon icon="filter_alt" />
+        Apply filters
+      </button>
+    </form>
   );
 }
 

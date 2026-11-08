@@ -4,27 +4,48 @@
   @apply w-full h-full grid grid-cols-[1fr,1fr] grid-rows-[1fr,1fr] gap-2 rounded-lg;
 }
 
+@media (max-width: 1100px) and (max-height: 600px) {
+  .viewport-grid-placeholder:not(.single) {
+    grid-template-rows: repeat(2, minmax(180px, 1fr));
+    overflow-y: auto;
+    padding-right: 14px;
+    scrollbar-width: thin;
+    scrollbar-gutter: stable;
+  }
+}
+
 .viewport-grid-placeholder.single {
   @apply grid-cols-[1fr] grid-rows-[1fr];
 }
 
-/* Empty pane: matches the real viewport's black canvas and rounded frame, with
+@media (max-width: 600px) and (orientation: portrait) {
+  .viewport-grid-placeholder:not(.single) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(4, minmax(220px, 52dvh));
+    overflow-y: auto;
+    padding-right: 14px;
+    scrollbar-width: thin;
+    scrollbar-gutter: stable;
+  }
+}
+
+/* Empty pane: matches the real viewport's background and rounded frame, with
    a faint border so the four regions read as viewports rather than one void.
    A slow shimmer signals "loading" without competing with the spinner. */
 .viewport-grid-placeholder__pane {
   @apply rounded-lg;
-  background: #000;
-  border: 1px solid rgba(59, 130, 246, 0.22);
+  background: var(--ui-viewport-bg);
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 22%, transparent);
   animation: viewport-placeholder-pulse 1.8s ease-in-out infinite;
 }
 
 @keyframes viewport-placeholder-pulse {
   0%,
   100% {
-    border-color: rgba(59, 130, 246, 0.14);
+    border-color: color-mix(in srgb, var(--ui-accent) 14%, transparent);
   }
   50% {
-    border-color: rgba(59, 130, 246, 0.34);
+    border-color: color-mix(in srgb, var(--ui-accent) 34%, transparent);
   }
 }
 

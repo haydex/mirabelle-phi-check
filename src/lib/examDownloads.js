@@ -20,6 +20,8 @@
 import { Enums, imageLoadPoolManager } from "@cornerstonejs/core";
 import { wadouri } from "@cornerstonejs/dicom-image-loader";
 
+import { describeError } from "@/lib/describeError";
+
 // A couple more than a browser's six HTTP/1.1 connections per host, so the
 // connections stay busy, while leaving an exam lets only a handful of its
 // frames finish ahead of the next exam's.
@@ -127,6 +129,19 @@ export function pauseExamDownloads() {
   refileRequests();
 }
 
+/**
+ * Whether `url` is a file of an exam loaded this session. Its download waits
+ * its exam's turn here, so it can stay unsent while the curator is elsewhere.
+ *
+ * @param {string} url
+ */
+export function isExamFile(url) {
+  for (const examFileUrls of examUrls.values()) {
+    if (examFileUrls.has(url)) return true;
+  }
+  return false;
+}
+
 function examKey(imageIds) {
   return `${imageIds.length}|${imageIds[0]}|${imageIds[imageIds.length - 1]}`;
 }
@@ -179,7 +194,7 @@ function sendRequest(request) {
   } catch (error) {
     // Only an unopened or already-sent XHR throws here; neither can happen,
     // but a leaked slot would stall every later download.
-    console.error("[examDownloads] could not send", request.url, error);
+    console.error("[examDownloads] could not send", describeError(error));
     onEnd();
   }
 }

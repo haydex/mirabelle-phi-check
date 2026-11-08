@@ -9,9 +9,11 @@ import * as cornerstone from "@cornerstonejs/core";
 import * as cornerstoneTools from "@cornerstonejs/tools";
 import { RenderingEngine, Enums, volumeLoader } from "@cornerstonejs/core";
 import LoadingSpinner from "@/components/LoadingSpinner";
+import { describeError } from "@/lib/describeError";
 import { attachDataFrame } from "@/lib/viewportFrame";
 import { attachFramePreview } from "@/lib/stackFramePreview";
 import { attachSliceScrollbar, attachSliceCounter } from "@/lib/sliceScrollbar";
+import { getViewportBackground } from "@/lib/viewportBackground";
 import { attachPhiMarks } from "@/features/phi";
 import { setOption } from "@/features/optionSlice";
 import ViewportLabel from "@/components/ViewportLabel";
@@ -53,6 +55,11 @@ function StackViewport({
   segmentationId,
   onImageChange,
   onViewportReady,
+  label = "Stack",
+  initialImageIdIndex = 0,
+  // Shown beside the exam under review rather than being it, so it takes no
+  // slice keys and shows none of that exam's PHI marks.
+  companion = false,
 }) {
   console.log("[StackViewport] rendering");
   const elementRef = useRef(null);
@@ -78,12 +85,13 @@ function StackViewport({
     const viewport = viewportRef.current;
     viewport?.scroll(direction * viewport.getImageIds().length);
   };
-  useHotkeys("up", () => stepSlices(-1), SLICE_KEY_OPTIONS);
-  useHotkeys("down", () => stepSlices(1), SLICE_KEY_OPTIONS);
-  useHotkeys("pageup", () => stepSlices(-PAGE_STEP), SLICE_KEY_OPTIONS);
-  useHotkeys("pagedown", () => stepSlices(PAGE_STEP), SLICE_KEY_OPTIONS);
-  useHotkeys("home", () => stepToEnd(-1), SLICE_KEY_OPTIONS);
-  useHotkeys("end", () => stepToEnd(1), SLICE_KEY_OPTIONS);
+  const keyOptions = { ...SLICE_KEY_OPTIONS, enabled: !companion };
+  useHotkeys("up", () => stepSlices(-1), keyOptions);
+  useHotkeys("down", () => stepSlices(1), keyOptions);
+  useHotkeys("pageup", () => stepSlices(-PAGE_STEP), keyOptions);
+  useHotkeys("pagedown", () => stepSlices(PAGE_STEP), keyOptions);
+  useHotkeys("home", () => stepToEnd(-1), keyOptions);
+  useHotkeys("end", () => stepToEnd(1), keyOptions);
 
   useEffect(() => {
     // Navigation can supersede this setup while it awaits setStack. Past that
@@ -116,6 +124,9 @@ function StackViewport({
         viewportId,
         type: Enums.ViewportType.STACK,
         element: elementRef.current,
+        defaultOptions: {
+          background: getViewportBackground(elementRef.current),
+        },
       };
 
       renderingEngine.enableElement(viewportInput);
@@ -191,7 +202,10 @@ function StackViewport({
             ),
           );
         } catch (error) {
-          console.warn("[StackViewport] could not style mask segment", error);
+          console.warn(
+            "[StackViewport] could not style mask segment",
+            describeError(error),
+          );
         }
         // Force the style/color changes to render now.
         viewport.render();
@@ -218,7 +232,7 @@ function StackViewport({
         { initialZoom: MARGIN_ZOOM },
       );
 
-      await viewport.setStack(frames);
+      await viewport.setStack(frames, initialImageIdIndex);
 
       if (superseded(viewport)) return;
 
@@ -253,7 +267,9 @@ function StackViewport({
       );
       // After the scrollbar: its ticks go on the scrollbar's track.
       phiMarksDetachRef.current?.();
-      phiMarksDetachRef.current = attachPhiMarks(viewport, elementRef.current);
+      phiMarksDetachRef.current = companion
+        ? null
+        : attachPhiMarks(viewport, elementRef.current);
 
       viewportRef.current = viewport;
       onViewportReady?.(viewport);
@@ -265,7 +281,10 @@ function StackViewport({
       if (cancelled) {
         // Torn down mid-setup by navigation; the library call it was awaiting
         // failed against the dead viewport. Expected — don't toast it.
-        console.log("[StackViewport] setup aborted by navigation", error);
+        console.log(
+          "[StackViewport] setup aborted by navigation",
+          describeError(error),
+        );
         return;
       }
       throw error;
@@ -300,7 +319,10 @@ function StackViewport({
       try {
         renderingEngine?.disableElement(viewportId);
       } catch (error) {
-        console.warn("[StackViewport] disableElement failed", error);
+        console.warn(
+          "[StackViewport] disableElement failed",
+          describeError(error),
+        );
       }
     };
   }, []);
@@ -310,14 +332,14 @@ function StackViewport({
       <div
         ref={elementRef}
         onContextMenu={(e) => e.preventDefault()}
-        onMouseDownCapture={() =>
+        onPointerDownCapture={() =>
           dispatch(setOption({ key: "viewport", value: viewportId }))
         }
         className={`stack-viewport viewport${
           activeViewport === viewportId ? " active" : ""
         }`}
       >
-        <ViewportLabel text="Stack" />
+        <ViewportLabel text={label} />
       </div>
     </>
   );

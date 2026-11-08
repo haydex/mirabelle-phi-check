@@ -1,4 +1,4 @@
-import React, { useState, useContext, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { setOption } from "@/features/optionSlice";
 import { Enums } from "@/features/presentationSlice";
@@ -20,7 +20,26 @@ import useToolsConfigs from "./toolsConfig";
 
 import "./ToolsPanel.css";
 
+const TOOL_LABELS = {
+  Volume: "Volume",
+  "Maximum Intensity Projection": "MIP",
+  "Minimum Intensity Projection": "MinIP",
+  Stack: "Stack",
+  "Window Level": "Window",
+  Crosshairs: "Crosshair",
+  Selection: "Select",
+  Zoom: "Zoom",
+  Pan: "Pan",
+  Mask: "Mask",
+  Blackout: "Blackout",
+  "Slice Remove": "Cut slices",
+  Cylinder: "Cylinder",
+  Cuboid: "Box",
+};
+
 function toTitleCase(some_string) {
+  if (some_string === "projection") return "Maximum Intensity Projection";
+  if (some_string === "min_projection") return "Minimum Intensity Projection";
   return some_string.replace("_", " ").replace(/\w\S*/g, (txt) => {
     return txt.charAt(0).toUpperCase() + txt.substr(1).toLowerCase();
   });
@@ -34,6 +53,7 @@ export default function ToolsPanel({
   renderingEngine,
   onApplyDecimate,
   frameCounts,
+  children,
 }) {
   const dispatch = useDispatch();
 
@@ -116,7 +136,7 @@ export default function ToolsPanel({
   const handleDecimateChange = (e) => {
     console.log("Decimate input changed:", e.target.value);
     const value = parseInt(e.target.value) || 0;
-    setAppliedDecimate(value);
+    setAppliedDecimate(Math.max(value, 0));
   };
 
   const handleDecimateApply = () => {
@@ -151,9 +171,6 @@ export default function ToolsPanel({
     dispatch(setOption({ key: "persistent", value: !persistent }));
   };
 
-  const maskingFunction = useSelector((state) => state.masking.function);
-  const maskingForm = useSelector((state) => state.masking.form);
-
   // const [selectedPreset, setSelectedPreset] = useState(preset3d);
 
   // The selection (scissors) button stays disabled until the image finishes
@@ -168,6 +185,8 @@ export default function ToolsPanel({
     renderingEngine,
   });
   const toolsConfigs = useToolsConfigs({ manager, selectionReady });
+  const leftClickRef = useRef(globalStateValues.leftClick);
+  leftClickRef.current = globalStateValues.leftClick;
 
   // The AllowSegmentationDrawing listener below is registered once on mount, so
   // it must reach the manager through a ref that every render refreshes rather
@@ -212,7 +231,12 @@ export default function ToolsPanel({
       // The image is loaded and its segmentation is active, so the selection
       // (scissors) button is now safe to use — enable it.
       setSelectionReady(true);
-      managerRef.current.switchLeftClickMode(Enums.LeftClickOptions.SELECTION);
+      // A tool the curator picked while the image loaded stays picked.
+      if (leftClickRef.current === Enums.LeftClickOptions.SELECTION) {
+        managerRef.current.switchLeftClickMode(
+          Enums.LeftClickOptions.SELECTION,
+        );
+      }
     };
     cornerstone.eventTarget.addEventListener(
       "AllowSegmentationDrawing",
@@ -240,268 +264,348 @@ export default function ToolsPanel({
   };
 
   return (
-    <div id="tools-panel" className="side-panel">
-      <h2 id="title">Tools</h2>
+    <div id="tools-panel" className="side-panel" data-curator-target="tools">
+      <h2 id="title">
+        <MaterialIcon icon="tune" />
+        <span>Tools</span>
+      </h2>
       <div className="wrapper">
-        {globalToolsConfig.viewToolGroup.visible && (
-          <div>
-            <p>View:</p>
-            <MaterialButtonSet
-              buttonConfig={toolsConfigs.viewGroupButtonConfig}
-              initialActiveButton={toTitleCase(globalStateValues.view)}
-            />
-          </div>
-        )}
-        {globalToolsConfig.leftClickToolGroup.visible && (
-          <div>
-            <p>Left-Click:</p>
-            <MaterialButtonSet
-              buttonConfig={toolsConfigs.leftClickGroupButtonConfig}
-              initialActiveButton={toTitleCase(globalStateValues.leftClick)}
-            />
-          </div>
-        )}
-        {globalToolsConfig.rightClickToolGroup.visible && (
-          <div>
-            <p>Right-Click:</p>
-            <MaterialButtonSet
-              buttonConfig={toolsConfigs.rightClickGroupButtonConfig}
-              initialActiveButton={toTitleCase(globalStateValues.rightClick)}
-            />
-          </div>
-        )}
-        {decimateToolGroup.visible && (
-          <div className="decimate-control">
-            <p>Decimate:</p>
-            <div
-              className={`decimate-control-row ${isNoticeDismissed ? "is-notice-dismissed" : ""}`}
-            >
-              <input
-                type="text"
-                id="decimate-input"
-                value={appliedDecimate}
-                onChange={handleDecimateChange}
-                onKeyDown={handleDecimateInputKeyDown}
-                onMouseEnter={() => setNoticeDismissed(false)}
-                className={`decimate-input ${decimate > 0 ? "is-decimating" : ""}`}
-                placeholder="300"
-              />
-              {/* Shown under the row only while the input is hovered */}
-              <DecimationNotice frameCounts={frameCounts} />
-              <button
-                type="button"
-                title="Persistent"
-                className={`decimate-action-btn persistent-btn ${persistent ? "is-active" : ""}`}
-                aria-label="Persistent"
-                aria-pressed={persistent}
-                onClick={handlePersistentToggle}
-              >
-                <span className="decimate-btn-icon">✓</span>
-                <span className="decimate-tooltip">Persistent</span>
-              </button>
-              <button
-                type="button"
-                title="Refresh"
-                className="decimate-action-btn refresh-btn"
-                aria-label="Refresh"
-                onClick={handleDecimateApply}
-              >
-                <span className="decimate-btn-icon">↻</span>
-                <span className="decimate-tooltip">Refresh</span>
-              </button>
-            </div>
-          </div>
-        )}
-        {globalToolsConfig.presetToolGroup.visible && (
-          <div>
-            <p>Preset:</p>
-            <div className="preset-dropdown-container">
-              {/* <label htmlFor="preset-select">Preset:</label> */}
-              <select
-                id="preset-select"
-                value={preset3d}
-                onChange={handlePresetChange}
-                className="preset-select"
-              >
-                {presets.map((preset) => (
-                  <option key={preset} value={preset}>
-                    {preset}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        )}
-        {opacityToolGroup.visible && (
-          <div className="opacity-control">
-            <p>
-              Volume Opacity: <span>{opacity.toFixed(1)}</span>
-            </p>
-            <input
-              type="range"
-              min={opacityToolGroup.min}
-              max={opacityToolGroup.max}
-              step={opacityToolGroup.step}
-              value={opacity}
-              onChange={handleOpacityChange}
-            />
-          </div>
-        )}
-        {opacityToolGroup.visible && (
-          <div className="opacity-control">
-            <p>
-              Threshold:{" "}
-              <span>
-                {volumeThreshold <= THRESHOLD_OFF ? "off" : volumeThreshold}
-              </span>
-            </p>
-            <input
-              id="volume-threshold"
-              type="range"
-              min={THRESHOLD_OFF}
-              max={THRESHOLD_MAX}
-              step={THRESHOLD_STEP}
-              value={volumeThreshold}
-              onChange={handleVolumeThresholdChange}
-            />
-          </div>
-        )}
-        {globalToolsConfig.functionToolGroup.visible && (
-          <div>
-            <p>Function:</p>
-            <MaterialButtonSet
-              buttonConfig={toolsConfigs.functionGroupButtonConfig}
-              initialActiveButton={toTitleCase(globalStateValues.function)}
-            />
-          </div>
-        )}
-        {globalToolsConfig.formToolGroup.visible && (
-          <div>
-            <p>Form:</p>
-            <MaterialButtonSet
-              buttonConfig={toolsConfigs.formGroupButtonConfig}
-              initialActiveButton={toTitleCase(globalStateValues.form)}
-            />
-          </div>
-        )}
-        {maskToolGroup.visible && (
-          <div className="mask-control">
-            <p>
-              Mask Opacity:{" "}
-              <span>
-                {maskVisible ? `${Math.round(maskOpacity * 100)}%` : "hidden"}
-              </span>
-            </p>
-            <div className="mask-control-row">
-              <button
-                type="button"
-                title={maskVisible ? "Hide mask" : "Show mask"}
-                className={`mask-visibility-btn ${maskVisible ? "is-active" : ""}`}
-                aria-label={maskVisible ? "Hide mask" : "Show mask"}
-                aria-pressed={maskVisible}
-                onClick={handleMaskVisibleToggle}
-              >
-                <MaterialIcon
-                  icon={maskVisible ? "visibility" : "visibility_off"}
+        {(globalToolsConfig.viewToolGroup.visible ||
+          globalToolsConfig.leftClickToolGroup.visible ||
+          globalToolsConfig.rightClickToolGroup.visible) && (
+          <section className="tools-section" aria-label="Interaction tools">
+            <h3>Interaction</h3>
+            {globalToolsConfig.viewToolGroup.visible && (
+              <div data-curator-target="views">
+                <p className="tool-control-label">View mode</p>
+                <MaterialButtonSet
+                  labels={TOOL_LABELS}
+                  buttonConfig={toolsConfigs.viewGroupButtonConfig}
+                  initialActiveButton={toTitleCase(globalStateValues.view)}
                 />
-              </button>
-              <input
-                type="range"
-                min={maskToolGroup.min}
-                max={maskToolGroup.max}
-                step={maskToolGroup.step}
-                value={maskOpacity}
-                // A hidden box can't show a change in opacity, so the slider is
-                // dead weight until it's shown again.
-                disabled={!maskVisible}
-                onChange={handleMaskOpacityChange}
-                aria-label="Mask opacity"
-              />
-            </div>
-          </div>
+              </div>
+            )}
+            {globalToolsConfig.leftClickToolGroup.visible && (
+              <div>
+                <p className="tool-control-label">
+                  <span className="mouse-tool-label">Left mouse button</span>
+                  <span className="touch-tool-label">One finger</span>
+                </p>
+                <MaterialButtonSet
+                  labels={TOOL_LABELS}
+                  buttonConfig={toolsConfigs.leftClickGroupButtonConfig}
+                  initialActiveButton={toTitleCase(globalStateValues.leftClick)}
+                />
+              </div>
+            )}
+            {globalToolsConfig.rightClickToolGroup.visible && (
+              <div>
+                <p className="tool-control-label">
+                  <span className="mouse-tool-label">Right mouse button</span>
+                  <span className="touch-tool-label">Two fingers</span>
+                </p>
+                <MaterialButtonSet
+                  labels={TOOL_LABELS}
+                  buttonConfig={toolsConfigs.rightClickGroupButtonConfig}
+                  initialActiveButton={toTitleCase(
+                    globalStateValues.rightClick,
+                  )}
+                />
+                <p className="touch-tool-hint">
+                  {globalStateValues.rightClick === Enums.RightClickOptions.ZOOM
+                    ? "Pinch to zoom; drag with two fingers to move."
+                    : "Drag with two fingers to move the image."}
+                </p>
+              </div>
+            )}
+          </section>
         )}
-        {/* Shown on every mask and mask-review exam, so the curator always has
+        {children}
+        {(decimateToolGroup.visible ||
+          globalToolsConfig.presetToolGroup.visible ||
+          opacityToolGroup.visible) && (
+          <section className="tools-section" aria-label="Display settings">
+            <h3>Display</h3>
+            {decimateToolGroup.visible && (
+              <div
+                className="decimate-control"
+                data-curator-target="decimation"
+              >
+                <label htmlFor="decimate-input" className="tool-control-label">
+                  Decimation
+                </label>
+                <div
+                  className={`decimate-control-row ${isNoticeDismissed ? "is-notice-dismissed" : ""}`}
+                >
+                  <input
+                    type="text"
+                    id="decimate-input"
+                    inputMode="numeric"
+                    value={appliedDecimate}
+                    onChange={handleDecimateChange}
+                    onKeyDown={handleDecimateInputKeyDown}
+                    onMouseEnter={() => setNoticeDismissed(false)}
+                    className={`decimate-input ${decimate > 0 ? "is-decimating" : ""}`}
+                    placeholder="300"
+                  />
+                  {/* Shown under the row only while the input is hovered */}
+                  <DecimationNotice frameCounts={frameCounts} />
+                  <button
+                    type="button"
+                    title="Persistent"
+                    className={`decimate-action-btn persistent-btn ${persistent ? "is-active" : ""}`}
+                    aria-label="Persistent"
+                    aria-pressed={persistent}
+                    onClick={handlePersistentToggle}
+                  >
+                    <span className="decimate-btn-icon">✓</span>
+                    <span className="decimate-tooltip">Persistent</span>
+                  </button>
+                  <button
+                    type="button"
+                    title="Refresh"
+                    className="decimate-action-btn refresh-btn"
+                    aria-label="Refresh"
+                    onClick={handleDecimateApply}
+                  >
+                    <span className="decimate-btn-icon">↻</span>
+                    <span className="decimate-tooltip">Refresh</span>
+                  </button>
+                </div>
+              </div>
+            )}
+            {globalToolsConfig.presetToolGroup.visible && (
+              <div>
+                <label htmlFor="preset-select" className="tool-control-label">
+                  Rendering preset
+                </label>
+                <div className="preset-dropdown-container">
+                  {/* <label htmlFor="preset-select">Preset:</label> */}
+                  <select
+                    id="preset-select"
+                    value={preset3d}
+                    onChange={handlePresetChange}
+                    className="preset-select"
+                  >
+                    {presets.map((preset) => (
+                      <option key={preset} value={preset}>
+                        {preset}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+            {opacityToolGroup.visible && (
+              <div className="opacity-control">
+                <label
+                  htmlFor="volume-opacity"
+                  className="tool-control-label value-label"
+                >
+                  Volume opacity <span>{Math.round(opacity * 100)}%</span>
+                </label>
+                <input
+                  type="range"
+                  id="volume-opacity"
+                  min={opacityToolGroup.min}
+                  max={opacityToolGroup.max}
+                  step={opacityToolGroup.step}
+                  value={opacity}
+                  onChange={handleOpacityChange}
+                />
+              </div>
+            )}
+            {opacityToolGroup.visible && (
+              <div className="opacity-control">
+                <label
+                  htmlFor="volume-threshold"
+                  className="tool-control-label value-label"
+                >
+                  Threshold
+                  <span>
+                    {volumeThreshold <= THRESHOLD_OFF ? "Off" : volumeThreshold}
+                  </span>
+                </label>
+                <input
+                  id="volume-threshold"
+                  type="range"
+                  min={THRESHOLD_OFF}
+                  max={THRESHOLD_MAX}
+                  step={THRESHOLD_STEP}
+                  value={volumeThreshold}
+                  onChange={handleVolumeThresholdChange}
+                />
+              </div>
+            )}
+          </section>
+        )}
+        {(globalToolsConfig.functionToolGroup.visible ||
+          globalToolsConfig.formToolGroup.visible ||
+          maskToolGroup.visible ||
+          prevMaskToolGroup.visible ||
+          globalToolsConfig.filterToolGroup.visible) && (
+          <section className="tools-section" aria-label="Mask settings">
+            <h3>Mask</h3>
+            {globalToolsConfig.functionToolGroup.visible && (
+              <div>
+                <p className="tool-control-label">Function</p>
+                <MaterialButtonSet
+                  labels={TOOL_LABELS}
+                  buttonConfig={toolsConfigs.functionGroupButtonConfig}
+                  initialActiveButton={toTitleCase(globalStateValues.function)}
+                />
+              </div>
+            )}
+            {globalToolsConfig.formToolGroup.visible && (
+              <div>
+                <p className="tool-control-label">Shape</p>
+                <MaterialButtonSet
+                  labels={TOOL_LABELS}
+                  buttonConfig={toolsConfigs.formGroupButtonConfig}
+                  initialActiveButton={toTitleCase(globalStateValues.form)}
+                />
+              </div>
+            )}
+            {maskToolGroup.visible && (
+              <div
+                className="mask-control"
+                data-curator-target="mask-visibility"
+              >
+                <p className="tool-control-label value-label">
+                  Selection opacity
+                  <span>
+                    {maskVisible
+                      ? `${Math.round(maskOpacity * 100)}%`
+                      : "hidden"}
+                  </span>
+                </p>
+                <div className="mask-control-row">
+                  <button
+                    type="button"
+                    title={maskVisible ? "Hide mask" : "Show mask"}
+                    className={`mask-visibility-btn ${maskVisible ? "is-active" : ""}`}
+                    aria-label={maskVisible ? "Hide mask" : "Show mask"}
+                    aria-pressed={maskVisible}
+                    onClick={handleMaskVisibleToggle}
+                  >
+                    <MaterialIcon
+                      icon={maskVisible ? "visibility" : "visibility_off"}
+                    />
+                  </button>
+                  <input
+                    type="range"
+                    min={maskToolGroup.min}
+                    max={maskToolGroup.max}
+                    step={maskToolGroup.step}
+                    value={maskOpacity}
+                    // A hidden box can't show a change in opacity, so the slider is
+                    // dead weight until it's shown again.
+                    disabled={!maskVisible}
+                    onChange={handleMaskOpacityChange}
+                    aria-label="Mask opacity"
+                  />
+                </div>
+              </div>
+            )}
+            {/* Shown on every mask and mask-review exam, so the curator always has
             the control for this box in the same place — including on exams
             with nothing to show, where it reads "none" rather than
             disappearing and leaving them to wonder whether the exam has no
             submitted mask or the panel has no control for it. */}
-        {prevMaskToolGroup.visible && (
-          <div className="mask-control prev-mask-control">
-            <p>
-              Submitted Mask Opacity:{" "}
-              <span>
-                {!prevMaskAvailable
-                  ? "none"
-                  : prevMaskVisible
-                    ? `${Math.round(prevMaskOpacity * 100)}%`
-                    : "hidden"}
-              </span>
-            </p>
-            <div className="mask-control-row">
-              <button
-                type="button"
-                title={
-                  !prevMaskAvailable
-                    ? "This exam has no submitted mask"
-                    : prevMaskVisible
-                      ? "Hide submitted mask"
-                      : "Show submitted mask"
-                }
-                className={`mask-visibility-btn ${prevMaskVisible ? "is-active" : ""}`}
-                aria-label={
-                  prevMaskVisible
-                    ? "Hide submitted mask"
-                    : "Show submitted mask"
-                }
-                aria-pressed={prevMaskVisible}
-                // Only the "there is no such mask" case disables the toggle;
-                // whenever the exam has one, hiding and showing it is the
-                // curator's call.
-                disabled={!prevMaskAvailable}
-                onClick={handlePrevMaskVisibleToggle}
+            {prevMaskToolGroup.visible && (
+              <div
+                className="mask-control prev-mask-control"
+                data-curator-target="mask-visibility"
               >
-                <MaterialIcon
-                  icon={prevMaskVisible ? "visibility" : "visibility_off"}
-                />
-              </button>
-              <input
-                type="range"
-                min={prevMaskToolGroup.min}
-                max={prevMaskToolGroup.max}
-                step={prevMaskToolGroup.step}
-                value={prevMaskOpacity}
-                disabled={!prevMaskAvailable || !prevMaskVisible}
-                onChange={handlePrevMaskOpacityChange}
-                aria-label="Submitted mask opacity"
-              />
-            </div>
-          </div>
-        )}
-        {globalToolsConfig.filterToolGroup.visible && (
-          <div className="mask-filters">
-            <div className="noise-control">
-              <p>Noise: {noise}</p>
-              <input
-                type="range"
-                min={0}
-                max={10}
-                step={1}
-                value={noise}
-                onChange={handleNoiseChange}
-              />
-            </div>
-            <div className="fill-control">
-              <p>Fill: {fill}</p>
-              <input
-                type="range"
-                min={0}
-                max={10}
-                step={1}
-                value={fill}
-                onChange={handleFillChange}
-              />
-            </div>
-          </div>
+                <p className="tool-control-label value-label">
+                  Submitted opacity
+                  <span>
+                    {!prevMaskAvailable
+                      ? "none"
+                      : prevMaskVisible
+                        ? `${Math.round(prevMaskOpacity * 100)}%`
+                        : "hidden"}
+                  </span>
+                </p>
+                <div className="mask-control-row">
+                  <button
+                    type="button"
+                    title={
+                      !prevMaskAvailable
+                        ? "This exam has no submitted mask"
+                        : prevMaskVisible
+                          ? "Hide submitted mask"
+                          : "Show submitted mask"
+                    }
+                    className={`mask-visibility-btn ${prevMaskVisible ? "is-active" : ""}`}
+                    aria-label={
+                      prevMaskVisible
+                        ? "Hide submitted mask"
+                        : "Show submitted mask"
+                    }
+                    aria-pressed={prevMaskVisible}
+                    // Only the "there is no such mask" case disables the toggle;
+                    // whenever the exam has one, hiding and showing it is the
+                    // curator's call.
+                    disabled={!prevMaskAvailable}
+                    onClick={handlePrevMaskVisibleToggle}
+                  >
+                    <MaterialIcon
+                      icon={prevMaskVisible ? "visibility" : "visibility_off"}
+                    />
+                  </button>
+                  <input
+                    type="range"
+                    min={prevMaskToolGroup.min}
+                    max={prevMaskToolGroup.max}
+                    step={prevMaskToolGroup.step}
+                    value={prevMaskOpacity}
+                    disabled={!prevMaskAvailable || !prevMaskVisible}
+                    onChange={handlePrevMaskOpacityChange}
+                    aria-label="Submitted mask opacity"
+                  />
+                </div>
+              </div>
+            )}
+            {globalToolsConfig.filterToolGroup.visible && (
+              <div className="mask-filters">
+                <div className="noise-control">
+                  <label
+                    htmlFor="mask-noise"
+                    className="tool-control-label value-label"
+                  >
+                    Noise <span>{noise}</span>
+                  </label>
+                  <input
+                    type="range"
+                    id="mask-noise"
+                    min={0}
+                    max={10}
+                    step={1}
+                    value={noise}
+                    onChange={handleNoiseChange}
+                  />
+                </div>
+                <div className="fill-control">
+                  <label
+                    htmlFor="mask-fill"
+                    className="tool-control-label value-label"
+                  >
+                    Fill <span>{fill}</span>
+                  </label>
+                  <input
+                    type="range"
+                    id="mask-fill"
+                    min={0}
+                    max={10}
+                    step={1}
+                    value={fill}
+                    onChange={handleFillChange}
+                  />
+                </div>
+              </div>
+            )}
+          </section>
         )}
       </div>
     </div>

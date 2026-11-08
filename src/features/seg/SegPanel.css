@@ -1,38 +1,49 @@
 #seg-panel {
-  @apply flex-none max-h-[50%];
+  flex: none;
+  max-height: 50%;
 }
 
 #seg-panel ul {
-  @apply overflow-y-scroll gap-1;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-#seg-panel div.seg-color {
-  @apply flex-shrink-0 w-[15px] h-[15px] rounded-full;
+#seg-panel .seg-color {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  margin-right: 8px;
+  border-radius: 4px;
 }
 
 #seg-panel li {
-  @apply flex
-        shrink-0
-        items-center
-        p-2
-        overflow-hidden
-        whitespace-nowrap
-        bg-white/50
-        dark:bg-slate-900/20
-        cursor-pointer;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  overflow: hidden;
+  padding: 9px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: var(--ui-input);
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+  white-space: nowrap;
+  cursor: pointer;
 }
 
 #seg-panel li.selected {
-  @apply bg-white/100
-        dark:bg-slate-900/100;
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+  color: var(--ui-text);
 }
 
 #seg-panel li:hover {
-  @apply bg-white/80
-        dark:bg-slate-900/40;
+  border-color: var(--ui-accent);
+  background: var(--ui-panel-raised);
 }
 
 #seg-panel li.selected:hover {
-  @apply bg-white/100
-        dark:bg-slate-900/80;
+  background: var(--ui-accent-soft);
 }

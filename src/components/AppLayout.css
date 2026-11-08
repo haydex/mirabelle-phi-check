@@ -1,11 +1,15 @@
 #app {
-  @apply grid
-        grid-rows-[auto,1fr]
-        /* gap-2 */
-        w-screen
-        h-screen
-        min-w-[1440px]
-        bg-white
-        /* p-2 */
-        dark:bg-blue-950;
+  display: grid;
+  /* Header, connection banner (an empty row unless Posda can't be reached),
+     then the page. */
+  grid-template-rows: auto auto minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--ui-bg);
+  color: var(--ui-text);
+  font-size: calc(13px * var(--ui-scale, 1));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }

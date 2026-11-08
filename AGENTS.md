@@ -59,10 +59,14 @@ This project **patches `node_modules` via `patch-package`**, run automatically a
 
 - `@cornerstonejs+nifti-volume-loader+3.33.4.patch` — adds FLOAT64 NIfTI support, fixes
   skewed images, streams each file showing slices as they arrive and keeping only its first
-  volume (so large 4D files fit in memory), pauses and resumes a file's download, and shows
-  truncated files partially. See `docs/large-nifti-fix.md`, `docs/image-navigation-fix.md`
-  and `docs/truncated-nifti-recovery.md`.
+  volume (so large 4D files fit in memory), pauses and resumes a file's download, shows
+  truncated files partially, and rejects when a file can't be downloaded or isn't NIfTI
+  rather than never answering. See `docs/large-nifti-fix.md`,
+  `docs/image-navigation-fix.md` and `docs/truncated-nifti-recovery.md`.
 - `@cornerstonejs+core+3.33.4.patch` — backports Float64 volume support.
+- `@cornerstonejs+tools+3.33.5.patch` — clears interrupted touch gestures without
+  completing a mask stroke or leaving the next gesture stuck. This matches the
+  existing installed/locked Tools version; see `docs/responsive-layout.md`.
 
 If you change a `@cornerstonejs` dependency or need to alter its behavior, update the patch
 (`bunx patch-package @cornerstonejs/<pkg>`) rather than editing `node_modules` directly.
@@ -81,7 +85,9 @@ add/move files. High level (`src/`):
 - `features/` — the real feature UI and the Redux **slices** (`counterSlice`,
   `presentationSlice`, `maskingSlice`, `optionSlice`). Subfolders: `mask/`, `mask-review/`,
   `dicom-review/`, `nifti-review/`, `seg/`, `tools/`, `stack-view/`, `volume-view/`,
-  `details/`, `phi/` (the PHI check: see `docs/phi-check.md`). Most expose an
+  `tomo-view/` (the DBT viewer: see `docs/tomo-viewer.md`), `details/`, `phi/` (the
+  PHI check: see `docs/phi-check.md`), `safe-screenshot/` (see `docs/safe-screenshot.md`,
+  before putting exam data in a button, label or heading). Most expose an
   `index.js` barrel.
 - `components/` — shared UI (viewports, panels, layout, Cornerstone bootstrap). Each
   component is a `.jsx` + sibling `.css` pair.
@@ -152,4 +158,8 @@ De-facto style (enforced by Prettier):
   `makeRoomForStackExam` call (which resumes its downloads), and don't put a cap back on
   Cornerstone's `imageLoadPoolManager`: `lib/examDownloads.js` throttles and pauses
   downloads per exam (see `docs/image-navigation-fix.md`).
+- Log errors with `describeError(error)` from `src/lib/describeError.js`, never
+  the object itself, since a DICOM dataset, a server body or a file path must
+  not reach the console. Keep `devServer.host` on `localhost` too, because the
+  proxy adds the API token to every request that reaches the port.
 - Don't commit or push unless explicitly asked.

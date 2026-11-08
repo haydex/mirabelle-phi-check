@@ -23,9 +23,17 @@ const outcomeByUrl = new Map();
 const watchers = new Set();
 
 eventTarget.addEventListener(NiftiEnums.Events.NIFTI_FILE_READ, (event) => {
+  keepLoaderWording(event.detail.error);
   outcomeByUrl.set(event.detail.url, event.detail);
   watchers.forEach((watcher) => watcher(event.detail));
 });
+
+// The patched loader words a too-large volume's error for the curator: its size
+// and the limit it's over. Toasts show no error's own message, only a detail
+// the app wrote (userDetail), so this one is passed on as that.
+function keepLoaderWording(error) {
+  if (error?.name === "NiftiTooLargeError") error.userDetail = error.message;
+}
 
 /**
  * Call `onRead({ error })` once the file at `url` has been read to the end

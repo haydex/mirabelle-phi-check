@@ -5,9 +5,12 @@ import { notify } from "@/lib/notify";
 import { messages } from "@/lib/messages";
 
 import { getFilesForNiftiVR } from "@/utilities";
-import { resetOptions, setLoading } from "@/features/optionSlice";
+import { resetOptions, setLoading, setOption } from "@/features/optionSlice";
 import { setVisualReviewConfig, reset } from "@/features/presentationSlice";
 import NiftiReviewVR from "@/features/nifti-review/NiftiReviewVR";
+import { IecExplorerContext } from "@/components/IecExplorerContext";
+import RouteLayout from "@/components/RouteLayout";
+import ViewportPlaceholder from "@/components/ViewportPlaceholder";
 import { rememberReviewOrder } from "@/features/nifti-review/niftiReviewOrder";
 
 import "./RouteNiftiReviewVR.css";
@@ -18,38 +21,44 @@ export default function RouteNiftiReviewVR() {
   const { vr, file } = useParams();
 
   const [fileList, setFileList] = useState(null);
-  const [loaded, setLoaded] = useState(false);
+  const [listFailed, setListFailed] = useState(false);
 
   useEffect(() => {
-    if (loaded) {
-      return;
-    }
+    let isCurrent = true;
+    setFileList(null);
+    setListFailed(false);
     dispatch(resetOptions());
     dispatch(reset());
     dispatch(setVisualReviewConfig());
     dispatch(setLoading(true));
 
-    if (!fileList) {
-      getFilesForNiftiVR(vr).then((files) => {
-        // this should trigger a re-run of this effect
-        setFileList(rememberReviewOrder(vr, files));
+    getFilesForNiftiVR(vr)
+      .then((files) => {
+        if (isCurrent) setFileList(rememberReviewOrder(vr, files));
+      })
+      .catch((error) => {
+        if (!isCurrent) return;
+        setListFailed(true);
+        dispatch(setLoading(false));
+        notify.error(error, messages.filters.loadFailed);
       });
-    } else {
-      if (file === undefined) {
-        console.log("No file provided, navigating to first File.");
-        navigate(`/review/nifti/vr/${vr}/${fileList[0]}`);
-      } else {
-        console.log(
-          "[RouteNiftiReviewVR] useEffect running, vr=",
-          vr,
-          "file=",
-          file,
-          fileList,
-        );
-        setLoaded(true);
-      }
+    return () => {
+      isCurrent = false;
+    };
+  }, [vr, dispatch]);
+
+  // With no file in the address, go to the first. It replaces the address so that
+  // Back leaves the review rather than landing here again.
+  useEffect(() => {
+    if (!fileList) return;
+    if (fileList.length === 0) {
+      dispatch(setLoading(false));
+      return;
     }
-  }, [vr, file, fileList]);
+    if (file === undefined) {
+      navigate(`/review/nifti/vr/${vr}/${fileList[0]}`, { replace: true });
+    }
+  }, [vr, file, fileList, dispatch, navigate]);
 
   // calculate the next and previous IECs
   let offset = null;
@@ -88,18 +97,57 @@ export default function RouteNiftiReviewVR() {
     }
   };
 
-  if (!loaded) {
+  if (listFailed || fileList?.length === 0) {
+    return (
+      <RouteLayout
+        routeName="nifti-review-vr"
+        middlePanel={
+          <ViewportPlaceholder
+            message={
+              listFailed
+                ? messages.filters.loadFailed
+                : messages.viewport.noFiles
+            }
+          />
+        }
+        showLeftPanel={false}
+        showRightPanel={false}
+      />
+    );
+  }
+
+  // A tile of the file explorer: the same reset as next/previous (see
+  // NiftiReviewVR). The file on screen is ignored, so clicking it doesn't
+  // reset its tools.
+  const handleSelectFile = (selectedFile) => {
+    if (String(selectedFile) === String(file)) return;
+    dispatch(resetOptions());
+    dispatch(setOption({ key: "preset", value: null }));
+    navigate(`/review/nifti/vr/${vr}/${selectedFile}`);
+  };
+
+  if (!fileList || file === undefined) {
     return null;
   }
 
   return (
-    <NiftiReviewVR
-      vr={vr}
-      file={file}
-      onNext={handleNext}
-      onPrevious={handlePrevious}
-      hasNext={Boolean(nextFile)}
-      hasPrevious={Boolean(previousFile)}
-    />
+    <IecExplorerContext.Provider
+      value={{
+        kind: "nifti",
+        items: fileList,
+        currentId: file,
+        onSelect: handleSelectFile,
+        idLabel: "File",
+      }}
+    >
+      <NiftiReviewVR
+        vr={vr}
+        file={file}
+        onNext={handleNext}
+        onPrevious={handlePrevious}
+        hasNext={Boolean(nextFile)}
+        hasPrevious={Boolean(previousFile)}
+      />
+    </IecExplorerContext.Provider>
   );
 }

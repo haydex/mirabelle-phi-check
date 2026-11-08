@@ -5,8 +5,10 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { setOption } from "@/features/optionSlice";
+import { describeError } from "@/lib/describeError";
 import { attachDataFrame, removeMaskBox2D } from "@/lib/viewportFrame";
 import { attachSliceScrollbar } from "@/lib/sliceScrollbar";
+import { getViewportBackground } from "@/lib/viewportBackground";
 import { attachPhiMarks } from "@/features/phi";
 import {
   acquisitionPaneOrientation,
@@ -71,7 +73,10 @@ function VolumeViewport({
   const isProjection =
     viewMode === "projection" || viewMode === "min_projection";
   const activeViewport = useSelector((state) => state.options.viewport);
-  const [initialized, setInitialized] = useState(false);
+  // The volume that setup has finished for.
+  const [readyVolumeId, setReadyVolumeId] = useState(null);
+  // What the viewport is showing. Setting a volume shows it as a plain volume.
+  const shownViewRef = useRef("volume");
   const [expanded, setExpanded] = useState(false);
   const dispatch = useDispatch();
 
@@ -151,6 +156,7 @@ function VolumeViewport({
         element: elementRef.current,
         defaultOptions: {
           orientation: realOrientation,
+          background: getViewportBackground(elementRef.current),
         },
       };
 
@@ -188,7 +194,10 @@ function VolumeViewport({
             { renderFill: false, renderOutline: false },
           );
         } catch (error) {
-          console.warn("[VolumeViewport] could not hide mask labelmap", error);
+          console.warn(
+            "[VolumeViewport] could not hide mask labelmap",
+            describeError(error),
+          );
         }
         segmentation.addLabelmapRepresentationToViewport(viewportId, [
           { segmentationId: readySegmentationId },
@@ -211,7 +220,7 @@ function VolumeViewport({
         } catch (error) {
           console.warn(
             "[VolumeViewport] could not set mask segment colour",
-            error,
+            describeError(error),
           );
         }
         // Activate it so the scissors can paint; the new segmentation isn't
@@ -326,14 +335,18 @@ function VolumeViewport({
 
       dispatch(setOption({ key: "viewport", value: viewportId }));
 
-      setInitialized(true);
+      shownViewRef.current = "volume";
+      setReadyVolumeId(volumeId);
     };
 
     setup().catch((error) => {
       if (cancelled) {
         // The viewport was torn down mid-setup by navigation; the library
         // call it was awaiting failed against the dead viewport. Expected.
-        console.log("[VolumeViewport] setup aborted by navigation", error);
+        console.log(
+          "[VolumeViewport] setup aborted by navigation",
+          describeError(error),
+        );
         return;
       }
       throw error;
@@ -363,21 +376,25 @@ function VolumeViewport({
       try {
         renderingEngine?.disableElement(viewportId);
       } catch (error) {
-        console.warn("[VolumeViewport] disableElement failed", error);
+        console.warn(
+          "[VolumeViewport] disableElement failed",
+          describeError(error),
+        );
       }
     };
   }, []);
 
   useEffect(() => {
-    // Don't attempt to reset during initialization, as global
-    // properites may not be set yet
-    if (!initialized) return;
+    // A choice made during setup, or carried over from the last volume, is applied
+    // when setup finishes.
+    if (readyVolumeId !== volumeId || shownViewRef.current === viewMode) return;
 
     const viewport = renderingEngine.getViewport(viewportId);
     const volume = cornerstone.cache.getVolume(volumeId);
     // The volume can be gone (LRU-evicted) while its images were still
     // streaming — don't throw on a view-mode toggle in that window.
     if (!viewport || !volume) return;
+    shownViewRef.current = viewMode;
 
     // MIP and MinIP differ only in which sample along each ray wins; both
     // project through the whole volume.
@@ -402,21 +419,20 @@ function VolumeViewport({
       viewport.setBlendMode(projectionBlendMode);
       viewport.setSlabThickness(volSlab);
     } else if (viewMode === "volume") {
-      console.log("Resetting viewport to default properties:", viewportId);
-      viewport.resetProperties();
-      viewport.resetToDefaultProperties();
+      // Only what the projection changed: resetProperties would also move the
+      // curator back to the middle slice and lose their zoom.
+      viewport.setBlendMode(cornerstone.Enums.BlendModes.COMPOSITE);
+      viewport.resetSlabThickness();
     }
 
-    // After the resets above, which don't know a NIfTI's final window.
+    // A NIfTI file has no window of its own; see niftiViewWindow.
     const niftiWindow = niftiViewWindow(volume, viewMode);
     if (niftiWindow) {
       viewport.setProperties({ voiRange: niftiWindow }, volumeId);
     }
 
-    // Reapply the margin: resetProperties above restores a full-fit zoom.
-    viewport.setZoom(MARGIN_ZOOM, false);
     viewport.render();
-  }, [viewMode]);
+  }, [viewMode, readyVolumeId]);
 
   return (
     <>
@@ -424,7 +440,7 @@ function VolumeViewport({
         id={viewportId}
         ref={elementRef}
         onContextMenu={(e) => e.preventDefault()}
-        onMouseDownCapture={() =>
+        onPointerDownCapture={() =>
           dispatch(setOption({ key: "viewport", value: viewportId }))
         }
         className={`volume-viewport viewport${

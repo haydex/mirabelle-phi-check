@@ -1,44 +1,209 @@
 #filter-panel {
-  @apply flex
-		gap-3
-		w-full
-		justify-center
-		bg-blue-100
-		dark:bg-blue-900
-		rounded-lg
-		p-2
-        self-start;
+  container: filter-toolbar / inline-size;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: calc(12px * var(--ui-scale, 1));
+  width: 100%;
+  min-width: 0;
+  padding: calc(9px * var(--ui-scale, 1)) calc(12px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-separator);
+  border-radius: 13px;
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  box-shadow: var(--ui-panel-shadow);
+  align-self: start;
+}
+
+.filter-toggle {
+  display: none;
+}
+
+#filter-panel .filter-panel-heading {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: calc(7px * var(--ui-scale, 1));
+  padding-right: 4px;
+  color: var(--ui-muted);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 500;
+}
+
+#filter-panel .filter-panel-heading .material-symbols-rounded {
+  color: var(--ui-accent-ink);
+  font-size: calc(18px * var(--ui-scale, 1));
+}
+
+#filter-panel .filter-fields {
+  display: flex;
+  flex: 1 1 260px;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: center;
+  gap: calc(10px * var(--ui-scale, 1)) calc(12px * var(--ui-scale, 1));
+  min-width: 0;
 }
 
 #filter-panel label {
-  @apply flex 
-        items-center 
-        space-x-1;
+  display: flex;
+  flex: 0 1 220px;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale, 1));
+  min-width: 0;
+  max-width: 100%;
+}
+
+#filter-panel label > span {
+  flex-shrink: 0;
+  color: var(--ui-muted);
+  font-size: calc(11.5px * var(--ui-scale, 1));
+  line-height: 1.4;
+}
+
+#filter-panel label.filter-field--series {
+  flex-basis: 300px;
+}
+
+#filter-panel label.filter-field--image-type {
+  flex-basis: 228px;
+}
+
+#filter-panel select,
+#filter-panel input {
+  width: 100%;
+  min-width: 0;
+  height: calc(32px * var(--ui-scale, 1));
+  padding: 0 calc(9px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-input);
+  color: var(--ui-text);
+  font: inherit;
+  font-size: calc(11.5px * var(--ui-scale, 1));
 }
 
 #filter-panel select {
-  @apply rounded-md 
-        border 
-        border-gray-300 
-        h-8 
-        px-2;
+  padding-right: 24px;
+  cursor: pointer;
 }
 
-#filter-panel input {
-  @apply rounded-md 
-        border 
-        border-gray-300 
-        h-8 
-        px-2;
+#filter-panel select:hover,
+#filter-panel input:hover {
+  border-color: var(--ui-border);
 }
 
-#filter-panel button {
-  @apply bg-blue-500 
-        text-white 
-        rounded-md 
-        px-4 
-        h-8 
-        flex 
-        items-center 
-        justify-center;
+#filter-panel input::placeholder {
+  color: var(--ui-muted);
+}
+
+#filter-panel .filter-submit {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: calc(6px * var(--ui-scale, 1));
+  min-height: calc(32px * var(--ui-scale, 1));
+  margin-left: auto;
+  padding: 0 calc(12px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-accent);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-action-bg);
+  color: var(--ui-action-text);
+  box-shadow: var(--ui-control-shadow);
+  font-size: calc(11.5px * var(--ui-scale, 1));
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+#filter-panel .filter-submit:hover {
+  background: var(--ui-action-hover);
+}
+
+#filter-panel .filter-submit .material-symbols-rounded {
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+
+/* Respond to the viewer's available width, including when a sidebar opens. */
+@container filter-toolbar (max-width: 620px) {
+  #filter-panel .filter-panel-heading {
+    display: none;
+  }
+
+  #filter-panel .filter-fields {
+    gap: calc(8px * var(--ui-scale, 1));
+  }
+
+  #filter-panel label,
+  #filter-panel label.filter-field--series,
+  #filter-panel label.filter-field--image-type {
+    flex: 1 1 110px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: calc(4px * var(--ui-scale, 1));
+  }
+
+  #filter-panel label > span {
+    font-size: calc(10.5px * var(--ui-scale, 1));
+  }
+
+  #filter-panel .filter-submit {
+    align-self: flex-end;
+    padding-inline: calc(10px * var(--ui-scale, 1));
+  }
+}
+
+@media (max-width: 600px), (max-width: 1100px) and (max-height: 600px) {
+  #filter-panel {
+    padding: calc(2px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
+    gap: calc(8px * var(--ui-scale, 1));
+  }
+  #filter-panel .filter-panel-heading {
+    display: flex;
+    width: 100%;
+  }
+  #filter-panel .filter-toggle {
+    display: inline-flex;
+    min-width: 44px;
+    min-height: calc(40px * var(--ui-scale, 1));
+    padding: calc(8px * var(--ui-scale, 1));
+    margin-left: auto;
+    border-color: transparent;
+    background: transparent;
+  }
+  #filter-panel:not(.filters-expanded) .filter-fields,
+  #filter-panel:not(.filters-expanded) .filter-submit {
+    display: none;
+  }
+  #filter-panel.filters-expanded {
+    max-height: 40dvh;
+    overflow-y: auto;
+    padding-bottom: 8px;
+  }
+  #filter-panel select,
+  #filter-panel input {
+    height: calc(44px * var(--ui-scale, 1));
+    font-size: calc(16px * var(--ui-scale, 1));
+  }
+  #filter-panel .filter-fields {
+    flex-basis: 100%;
+  }
+  #filter-panel .filter-submit {
+    width: 100%;
+    min-height: calc(44px * var(--ui-scale, 1));
+  }
+}
+
+@media (any-pointer: coarse) {
+  #filter-panel input,
+  #filter-panel select,
+  #filter-panel .filter-submit,
+  #filter-panel .filter-toggle {
+    min-height: 44px;
+  }
+
+  #filter-panel input,
+  #filter-panel select {
+    font-size: max(16px, calc(12px * var(--ui-scale, 1)));
+  }
 }

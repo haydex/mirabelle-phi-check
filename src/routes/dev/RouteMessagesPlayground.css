@@ -1,44 +1,11 @@
-/**
- * Dev playground styling. Theme-aware via the shared color-scheme tokens
- * (prefers-color-scheme by default, overridable with [data-theme] on <html>).
- */
-
+/** The playground reflects the saved app-wide appearance. */
 :root {
-  --pg-fg: #e5e7eb;
-  --pg-muted: #9ca3af;
-  --pg-surface: #1f2937;
-  --pg-surface-hover: #374151;
-  --pg-border: rgba(255, 255, 255, 0.12);
-  --pg-stage-bg: #18181b;
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    --pg-fg: #1f2937;
-    --pg-muted: #6b7280;
-    --pg-surface: #f3f4f6;
-    --pg-surface-hover: #e5e7eb;
-    --pg-border: rgba(0, 0, 0, 0.12);
-    --pg-stage-bg: #f9fafb;
-  }
-}
-
-:root[data-theme="dark"] {
-  --pg-fg: #e5e7eb;
-  --pg-muted: #9ca3af;
-  --pg-surface: #1f2937;
-  --pg-surface-hover: #374151;
-  --pg-border: rgba(255, 255, 255, 0.12);
-  --pg-stage-bg: #18181b;
-}
-
-:root[data-theme="light"] {
-  --pg-fg: #1f2937;
-  --pg-muted: #6b7280;
-  --pg-surface: #f3f4f6;
-  --pg-surface-hover: #e5e7eb;
-  --pg-border: rgba(0, 0, 0, 0.12);
-  --pg-stage-bg: #f9fafb;
+  --pg-fg: var(--ui-text);
+  --pg-muted: var(--ui-muted);
+  --pg-surface: var(--ui-panel);
+  --pg-surface-hover: var(--ui-panel-raised);
+  --pg-border: var(--ui-border);
+  --pg-stage-bg: var(--ui-input);
 }
 
 .pg {
@@ -57,18 +24,6 @@
   font-size: 1.75rem;
   font-weight: 600;
   line-height: 1.1;
-}
-
-.pg-theme {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.pg-theme__label {
-  color: var(--pg-muted);
-  font-size: 0.9rem;
 }
 
 .pg-hint {
@@ -109,21 +64,18 @@
   font-size: 0.9rem;
   line-height: 1.2;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
 }
 
 .pg-btn:hover {
   background: var(--pg-surface-hover);
 }
 
-.pg-btn--active {
-  border-color: #3b82f6;
-  outline: 2px solid rgba(59, 130, 246, 0.4);
-}
-
 .pg-btn--danger {
-  border-color: #ef4444;
-  color: #ef4444;
+  border-color: var(--ui-danger);
+  color: var(--ui-danger);
 }
 
 .pg-previews {

@@ -9,9 +9,10 @@ import {
   getFilteredIECsForDicomVR,
   getValuesForDicomVR,
 } from "@/utilities";
-import { resetOptions, setLoading } from "@/features/optionSlice";
+import { resetOptions, setLoading, setOption } from "@/features/optionSlice";
 import { setVisualReviewConfig, reset } from "@/features/presentationSlice";
 import DicomReviewVR from "@/features/dicom-review/DicomReviewVR";
+import { IecExplorerContext } from "@/components/IecExplorerContext";
 
 import "./RouteDicomReviewVR.css";
 
@@ -36,6 +37,7 @@ export default function RouteDicomReviewVR() {
   const listKey = `${vr}|${reviewStatus}|${dicomType}`;
   const listKeyRef = useRef(null);
   const listRequestRef = useRef(0);
+  const examOnScreenRef = useRef(null);
 
   const [iecList, setIecList] = useState(null);
   const [dicomTypeOptions, setDicomTypeOptions] = useState([]);
@@ -61,11 +63,17 @@ export default function RouteDicomReviewVR() {
     };
   }, [vr]);
 
+  // Only moving to another exam starts a load, and only a load takes the spinner down.
+  // A list change that keeps the exam on screen (a filter, or Back) mustn't raise it,
+  // or touch the curator's tools.
   useEffect(() => {
-    dispatch(resetOptions());
-    dispatch(reset());
-    dispatch(setVisualReviewConfig());
-    dispatch(setLoading(true));
+    if (examOnScreenRef.current !== iec) {
+      examOnScreenRef.current = iec;
+      dispatch(resetOptions());
+      dispatch(reset());
+      dispatch(setVisualReviewConfig());
+      dispatch(setLoading(true));
+    }
 
     const requestId = ++listRequestRef.current;
     if (listKeyRef.current !== listKey) {
@@ -117,8 +125,9 @@ export default function RouteDicomReviewVR() {
       .catch((error) => {
         if (requestId !== listRequestRef.current) return; // superseded
         // A failed refresh keeps the list already shown, so next/previous
-        // still work; only a list that never loaded falls back to empty.
-        setIecList((previous) => previous ?? []);
+        // still work. A list that never loaded stays unloaded: empty, it would
+        // read "No results" when the cause is the failure the toast or the
+        // connection banner names.
         dispatch(setLoading(false));
         notify.error(error, messages.filters.loadFailed);
       });
@@ -174,22 +183,43 @@ export default function RouteDicomReviewVR() {
     }
   };
 
+  // A tile of the IEC Explorer: the same reset as next/previous (see
+  // DicomReviewVR). The exam on screen is ignored, so clicking it doesn't
+  // reset its tools.
+  const handleSelectIec = (selectedIec) => {
+    if (String(selectedIec) === String(iec)) return;
+    dispatch(resetOptions());
+    dispatch(setOption({ key: "preset", value: null }));
+    navigate(
+      `/review/dicom/vr/${vr}/${selectedIec}/${reviewStatus}/${dicomType}`,
+    );
+  };
+
   // Always render the page; when IEC isn't resolved yet or list is empty, pass iec=null
   const resolvedIec = iec && iec !== "*" ? iec : null;
   const noIecs = Array.isArray(iecList) && iecList.length === 0;
 
   return (
-    <DicomReviewVR
-      vr={vr}
-      iec={resolvedIec}
-      noIecs={noIecs}
-      reviewStatus={reviewStatus}
-      dicomType={dicomType}
-      dicomTypeOptions={dicomTypeOptions}
-      onNext={handleNext}
-      onPrevious={handlePrevious}
-      hasNext={Boolean(nextIECId)}
-      hasPrevious={Boolean(previousIECId)}
-    />
+    <IecExplorerContext.Provider
+      value={{
+        kind: "dicom-review",
+        items: iecList,
+        currentId: resolvedIec,
+        onSelect: handleSelectIec,
+      }}
+    >
+      <DicomReviewVR
+        vr={vr}
+        iec={resolvedIec}
+        noIecs={noIecs}
+        reviewStatus={reviewStatus}
+        dicomType={dicomType}
+        dicomTypeOptions={dicomTypeOptions}
+        onNext={handleNext}
+        onPrevious={handlePrevious}
+        hasNext={Boolean(nextIECId)}
+        hasPrevious={Boolean(previousIECId)}
+      />
+    </IecExplorerContext.Provider>
   );
 }

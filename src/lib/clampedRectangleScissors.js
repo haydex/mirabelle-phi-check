@@ -30,6 +30,10 @@ export const MASK_LIVE_DRAW_EVENT = "mirabelle_maskLiveDraw";
 // mid-drag.
 export const MASK_DRAW_START_EVENT = "mirabelle_maskDrawStart";
 
+// A tap, interrupted gesture or second finger must discard the unfinished
+// rectangle rather than paint it. Consumers restore their committed preview.
+export const MASK_DRAW_CANCEL_EVENT = "mirabelle_maskDrawCancel";
+
 function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
 }
@@ -44,8 +48,8 @@ function clampWorldPointToVolume(evt) {
     return;
   }
 
-  const imageData = getEnabledElement(element)?.viewport?.getImageData()
-    ?.imageData;
+  const imageData =
+    getEnabledElement(element)?.viewport?.getImageData()?.imageData;
   if (!imageData) {
     return;
   }
@@ -75,8 +79,8 @@ function broadcastLiveBounds(evt, editData) {
     return;
   }
 
-  const imageData = getEnabledElement(element)?.viewport?.getImageData()
-    ?.imageData;
+  const imageData =
+    getEnabledElement(element)?.viewport?.getImageData()?.imageData;
   if (!imageData) {
     return;
   }
@@ -97,14 +101,64 @@ function broadcastLiveBounds(evt, editData) {
   );
 }
 
+function hasActiveSegmentation(evt) {
+  const viewport = getEnabledElement(evt.detail.element)?.viewport;
+  if (!viewport) return false;
+  const { activeSegmentation } = cornerstoneTools.segmentation;
+  return Boolean(activeSegmentation.getActiveSegmentation(viewport.id));
+}
+
 export class ClampedRectangleScissorsTool extends RectangleScissorsTool {
   constructor(toolProps, defaultToolProps) {
     super(toolProps, defaultToolProps);
+
+    let touchDrawing = false;
+    const cancelTouchDraw = () => {
+      if (!touchDrawing || !this.editData) return;
+      const { segmentationId, viewportIdsToRender } = this.editData;
+      const element = touchElement;
+      this._deactivateDraw(element);
+      this.editData = null;
+      this.isDrawing = false;
+      touchDrawing = false;
+      cornerstoneTools.cursors.elementCursor.resetElementCursor(element);
+      cornerstoneTools.utilities.triggerAnnotationRenderForViewportIds(
+        viewportIdsToRender,
+      );
+      eventTarget.dispatchEvent(
+        new CustomEvent(MASK_DRAW_CANCEL_EVENT, {
+          detail: { segmentationId },
+        }),
+      );
+    };
+    const onAdditionalTouch = (event) => {
+      if (event.touches.length > 1) cancelTouchDraw();
+    };
+    let touchElement = null;
+    const originalActivate = this._activateDraw;
+    this._activateDraw = (element) => {
+      originalActivate(element);
+      if (!touchDrawing) return;
+      touchElement = element;
+      element.addEventListener("touchstart", onAdditionalTouch);
+      element.addEventListener("touchcancel", cancelTouchDraw);
+    };
+    const originalDeactivate = this._deactivateDraw;
+    this._deactivateDraw = (element) => {
+      originalDeactivate(element);
+      element.removeEventListener("touchstart", onAdditionalTouch);
+      element.removeEventListener("touchcancel", cancelTouchDraw);
+      touchElement = null;
+    };
 
     // These are instance-property callbacks set by the base constructor, so we
     // wrap them here (after super) to clamp the world point first.
     const originalPreMouseDown = this.preMouseDownCallback;
     this.preMouseDownCallback = (evt) => {
+      // The stock callback marks itself as drawing, then throws if there's no active
+      // segmentation, which leaves the tool dead for good. There's nothing to draw
+      // on yet: a stack's segmentation can arrive after its first frames.
+      if (!hasActiveSegmentation(evt)) return false;
       clampWorldPointToVolume(evt);
       const result = originalPreMouseDown(evt);
       // After the stock callback: that is what builds editData, and the
@@ -120,12 +174,46 @@ export class ClampedRectangleScissorsTool extends RectangleScissorsTool {
       return result;
     };
 
+    // Cornerstone v3's scissors already listens for TOUCH_DRAG / TOUCH_END,
+    // but only starts a rectangle through preMouseDownCallback.
+    this.preTouchStartCallback = (evt) => {
+      if (evt.detail.event.touches.length !== 1) return false;
+      touchDrawing = true;
+      const result = this.preMouseDownCallback(evt);
+      if (!this.editData) touchDrawing = false;
+      return result;
+    };
+
     const originalDrag = this._dragCallback;
     this._dragCallback = (evt) => {
+      if (!this.editData) return;
+      if (touchDrawing && evt.detail.currentPointsList?.length > 1) {
+        cancelTouchDraw();
+        return;
+      }
       clampWorldPointToVolume(evt);
       const result = originalDrag(evt);
       broadcastLiveBounds(evt, this.editData);
       return result;
+    };
+
+    const originalEnd = this._endCallback;
+    this._endCallback = (evt) => {
+      if (!this.editData) return;
+      // The patched Cornerstone touch listener also sends a cancelled end when
+      // the native event did not reach this element (for example after detach).
+      if (evt.detail.cancelled) {
+        cancelTouchDraw();
+        return;
+      }
+      // The stock callback leaves a tap armed, ready to draw on the next
+      // gesture. End the touch stroke without changing the labelmap instead.
+      if (touchDrawing && !this.editData.hasMoved) {
+        cancelTouchDraw();
+        return;
+      }
+      originalEnd(evt);
+      if (!this.editData) touchDrawing = false;
     };
   }
 }

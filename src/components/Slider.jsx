@@ -14,7 +14,7 @@ const Slider = ({ min = 0, max = 100, step = 1, initial = 0, onChange }) => {
   };
 
   return (
-    <div className="flex flex-col space-y-2">
+    <div className="slider-control">
       <input
         type="range"
         min={min}
@@ -22,9 +22,9 @@ const Slider = ({ min = 0, max = 100, step = 1, initial = 0, onChange }) => {
         step={step}
         value={value}
         onChange={handleChange}
-        className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-500"
+        className="slider-input"
       />
-      <span className="text-center text-gray-600">{value}</span>
+      <span className="slider-value">{value}</span>
     </div>
   );
 };

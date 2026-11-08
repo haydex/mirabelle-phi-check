@@ -1,86 +1,94 @@
 import React from "react";
-
-import { useState, useContext } from "react";
 import { useSelector } from "react-redux";
+import MaterialIcon from "@/components/MaterialIcon";
 import { PhiActionHint } from "@/features/phi";
 
 import "./OperationsPanel.css";
 
 function OperationsPanel({ onAction }) {
   const buttonConfig = useSelector((state) => state.presentation.buttonConfig);
+  const masker = buttonConfig.masker.visibility;
+  const review = buttonConfig.maskerReview.visibility;
+  const visual = buttonConfig.visualReview.visibility;
+  const actions = [
+    [
+      masker.clear,
+      "clear-selection",
+      "Clear Selection",
+      "clear",
+      "restart_alt",
+    ],
+    [review.skip, "skip-mask", "Skip Mask", "skip mask", "skip_next"],
+    [
+      review.nonMaskable,
+      "nonmaskable",
+      "Non-Maskable",
+      "nonmaskable mask",
+      "block",
+    ],
+    [
+      review.rejected,
+      "reject-mask",
+      "Reject Mask",
+      "reject mask",
+      "close",
+      "danger",
+    ],
+    [visual.bad, "mark-bad", "Bad", "bad", "close", "danger"],
+    [visual.blank, "mark-blank", "Blank", "blank", "hide_image"],
+    [visual.scout, "mark-scout", "Scout", "scout", "view_in_ar"],
+    [visual.other, "mark-other", "Other", "other", "more_horiz"],
+    [visual.flag, "flag-for-masking", "Flag for Masking", "flag", "flag"],
+    [visual.good, "mark-good", "Good", "good", "check", "primary"],
+    [
+      review.accepted,
+      "accept-mask",
+      "Accept Mask",
+      "accept mask",
+      "check",
+      "primary",
+    ],
+    [
+      masker.accept,
+      "accept-selection",
+      "Accept Selection",
+      "accept",
+      "check",
+      "primary",
+    ],
+  ];
 
   return (
-    <div id="operations-panel">
+    <div
+      id="operations-panel"
+      role="group"
+      aria-label="Review actions"
+      data-curator-target="review-actions"
+    >
+      <div className="operations-context">
+        <MaterialIcon icon={masker.accept ? "crop_free" : "fact_check"} />
+        <span>{masker.accept ? "Mask selection" : "Review image"}</span>
+      </div>
       <PhiActionHint />
-      {buttonConfig.masker.visibility.clear && (
-        <button id="clear-selection" onClick={() => onAction("clear")}>
-          Clear Selection
-        </button>
-      )}
-
-      {buttonConfig.masker.visibility.accept && (
-        <button id="accept-selection" onClick={() => onAction("accept")}>
-          Accept Selection
-        </button>
-      )}
-
-      {buttonConfig.maskerReview.visibility.accepted && (
-        <button id="accept-mask" onClick={() => onAction("accept mask")}>
-          Accept Mask
-        </button>
-      )}
-      {buttonConfig.maskerReview.visibility.rejected && (
-        <button id="reject-mask" onClick={() => onAction("reject mask")}>
-          Reject Mask
-        </button>
-      )}
-      {buttonConfig.maskerReview.visibility.skip && (
-        <button id="skip-mask" onClick={() => onAction("skip mask")}>
-          Skip Mask
-        </button>
-      )}
-
-      {buttonConfig.maskerReview.visibility.nonMaskable && (
-        <button id="nonmaskable" onClick={() => onAction("nonmaskable mask")}>
-          Non-Maskable
-        </button>
-      )}
-
-      {buttonConfig.visualReview.visibility.good && (
-        <button id="mark-good" onClick={() => onAction("good")}>
-          Good
-        </button>
-      )}
-
-      {buttonConfig.visualReview.visibility.bad && (
-        <button id="mark-bad" onClick={() => onAction("bad")}>
-          Bad
-        </button>
-      )}
-
-      {buttonConfig.visualReview.visibility.blank && (
-        <button id="mark-blank" onClick={() => onAction("blank")}>
-          Blank
-        </button>
-      )}
-
-      {buttonConfig.visualReview.visibility.scout && (
-        <button id="mark-scout" onClick={() => onAction("scout")}>
-          Scout
-        </button>
-      )}
-
-      {buttonConfig.visualReview.visibility.other && (
-        <button id="mark-other" onClick={() => onAction("other")}>
-          Other
-        </button>
-      )}
-
-      {buttonConfig.visualReview.visibility.flag && (
-        <button id="flag-for-masking" onClick={() => onAction("flag")}>
-          Flag for Masking
-        </button>
-      )}
+      {actions
+        .filter(([visible]) => visible)
+        .map(([, id, label, action, icon, tone]) => (
+          <button
+            key={id}
+            id={id}
+            data-curator-target={
+              id === "clear-selection" || id === "accept-selection"
+                ? id
+                : undefined
+            }
+            type="button"
+            className={tone ? `operation-${tone}` : undefined}
+            onClick={() => onAction(action)}
+          >
+            <MaterialIcon icon={icon} />
+            {label}
+          </button>
+        ))}
     </div>
   );
 }

@@ -86,7 +86,7 @@ wrong" toast.
     16.8 GB) is larger than the 4.3 GB image cache.` This happens as soon as
     the header arrives, and the rest of the download is cancelled;
   - anything else (an HTTP or network error, not a NIfTI file): "Couldn't load
-    this image." with the reason as the detail.
+    this image.", with no detail line: toasts don't show an error's own message.
 - **A failed file is retried on the next visit** instead of showing blank.
 
 ## 4. Loader side (the patch)
@@ -182,7 +182,9 @@ that the file was already read.
   page removes it from the cache and loads the file again.
 - `niftiLoadFailureMessage(error)` picks the toast headline:
   `errors.niftiTooLarge` for a `NiftiTooLargeError`, `errors.loadImage`
-  otherwise. The loader's message is the detail line.
+  otherwise. Only a `NiftiTooLargeError`'s message, which the loader words for
+  the curator, is the detail line: `keepLoaderWording` passes it on as
+  `userDetail`, since toasts show no error's own message.
 
 ### 5.2 `NiftiReviewFile.jsx`
 

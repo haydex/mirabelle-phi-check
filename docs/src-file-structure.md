@@ -2,6 +2,15 @@
 
 Complete file structure of the `/src` directory as of February 17, 2026.
 
+Shared layout breakpoints and the device QA matrix are documented in
+[responsive layouts](responsive-layout.md).
+
+The local curator guide and its PHI boundary are documented in
+[curator assistant](curator-assistant.md).
+
+Saved interface themes, custom colors, calm presets, and the interactive homepage
+figure are documented in [appearance](appearance.md).
+
 ## Root Level Files
 
 ```
@@ -21,16 +30,28 @@ src/
 
 ## assets/
 
-Logo and icon assets:
+Logo, icon, and illustration assets:
 
 ```
 assets/
+├── home-human-phi.png               # Scanned-body illustration with the face removed
+├── home-human-phi.prompt.txt        # Generation method and original artwork prompt
+├── home-skeleton.glb               # Blender-prepared anatomical skeleton and body surface
+├── home-skeleton-poster.png        # Transparent Cycles poster for loading and WebGL fallback
+├── home-skeleton.LICENSE.md        # Model sources, modifications, and CC BY-SA attribution
+├── home-skeleton.CC-BY-SA-4.0.txt   # Full license for the anatomy assets and derived renders
+├── mirabelle-assistant.png          # Retained generated fruit illustration (unused)
+├── mirabelle-assistant.prompt.txt   # Reproduction prompt for the retained illustration
 ├── mirabelle-logo-dark.svg
 ├── mirabelle-logo-light.png
 ├── mirabelle-logo-light.svg
 ├── mirabelle-logo.png
 ├── mirabelle-logo.svg
+├── mirabelle-mark.svg                # Original fruit symbol in gold, coral, and green
+├── mirabelle-wordmark.svg            # Original bold lettering in teal, blue, and violet
 ├── quince-small-logo.svg
+├── uams-logo-light.svg               # Official white-lettering UAMS logo for dark themes
+├── uams-logo.svg                     # Original vector logo from UAMS Creative Services
 └── resize-button.svg
 ```
 
@@ -42,6 +63,10 @@ Reusable React components with associated styles:
 components/
 ├── AppLayout.css
 ├── AppLayout.jsx                    # Main application layout
+├── AppearanceControl.css
+├── AppearanceControl.jsx            # Saved presets, custom colors, fonts, corners, and motion
+├── AppearanceControl.test.jsx       # Appearance controls and focus behavior
+├── AppearanceCustomization.jsx      # Color picker, hex entry, contrast guidance, and style editor
 ├── CacheStatus.jsx                  # Header image-cache usage indicator
 ├── Context.js                       # React context definitions
 ├── Counter.css
@@ -57,7 +82,11 @@ components/
 ├── FilterPanel.css
 ├── FilterPanel.jsx                  # Filtering controls
 ├── Header.css
-├── Header.jsx                       # Application header
+├── Header.jsx                       # Consistent workflow header with authored, non-exam labels
+├── Header.test.jsx                  # Navigation, stable controls, and sensitive-text exclusion
+├── IecExplorer.css
+├── IecExplorer.jsx                  # Thumbnail grid of the review's exams, under Navigation
+├── IecExplorerContext.js            # What each VR route shows in the IEC Explorer
 ├── LabelingPanel.css
 ├── LabelingPanel.jsx                # Image labeling interface
 ├── LoadingOverlay.css
@@ -68,13 +97,18 @@ components/
 ├── MaterialButtonSet.jsx            # Material design button group
 ├── MaterialIcon.css
 ├── MaterialIcon.jsx                 # Material design icons
+├── MirabelleLogo.css
+├── MirabelleLogo.jsx                # Colorful original fruit and bold wordmark
 ├── MaybeVolumeViewport3d.jsx        # Conditional 3D viewport
 ├── NavigationPanel.css
 ├── NavigationPanel.jsx              # Navigation controls
 ├── OperationsPanel.css
 ├── OperationsPanel.jsx              # Operations control panel
+├── PanelDock.css
+├── PanelDock.jsx                    # Curators move side panels between columns and resize them
 ├── RouteLayout.css
-├── RouteLayout.jsx                  # Route layout wrapper
+├── RouteLayout.jsx                  # Route layout wrapper; places the side panels by the saved layout
+├── RouteLayout.test.jsx             # Compact drawers, focus and screen-size transitions
 ├── RouteTests.css
 ├── RouteTests.jsx                   # Testing routes
 ├── Slider.css
@@ -112,6 +146,27 @@ features/
 ├── optionSlice.js                   # Redux options state slice
 ├── presentationSlice.js             # Redux presentation state slice
 │
+├── curator-assistant/               # Local help and click guidance; see docs/curator-assistant.md
+│   ├── AssistantLauncher.css
+│   ├── AssistantLauncher.jsx        # Floating logo, help badge, movement, and bounded corner resizing
+│   ├── AssistantLauncher.test.jsx   # Dragging, keyboard moves, size limits, reset, and viewport bounds
+│   ├── CuratorAssistant.css
+│   ├── CuratorAssistant.jsx         # Anchored resizable messages, question gateway, and control outlines
+│   ├── CuratorAssistant.test.jsx    # Help UX, keyboard behavior, and input privacy
+│   ├── MirabelleCharacter.css
+│   ├── MirabelleCharacter.jsx       # Floating assistant reusing the existing Mirabelle fruit logo
+│   ├── assistant.worker.js          # Local worker receiving approved topic IDs only
+│   ├── assistantClient.js           # Worker lifecycle and authored-help fallback
+│   ├── assistantClient.test.js      # Worker messages, failure handling, and cleanup
+│   ├── assistantKnowledge.js        # Static help topics and local topic matching
+│   ├── assistantKnowledge.test.js   # Matching, fallback, and immutable help contract
+│   ├── assistantNavigation.js       # Approved UI targets and panel/home navigation
+│   ├── assistantNavigation.test.js  # Bounded navigation without reading exam content
+│   ├── assistantProtocol.js         # Fixed topic-ID request and response contract
+│   ├── assistantProtocol.test.js    # Rejects arbitrary input and extra context
+│   ├── assistantWindow.js           # Local message-box placement and bounded resizing
+│   └── assistantWindow.test.js      # Corner/phone placement and viewport limits
+│
 ├── details/
 │   ├── DetailsPanel.css
 │   ├── DetailsPanel.jsx             # Image details panel
@@ -122,6 +177,22 @@ features/
 │   ├── DicomReviewIEC.jsx           # DICOM review (IEC view)
 │   ├── DicomReviewVR.css
 │   └── DicomReviewVR.jsx            # DICOM review (Volume Rendering)
+│
+├── focus-mode/                      # Images fill the screen; controls float, auto-hide or fold into icons
+│   ├── FocusIcons.jsx               # The icons style's icons, on the side each panel is docked
+│   ├── FocusModeToggle.jsx          # Header button, the three styles, full screen
+│   ├── focusMode.css                # The overlay grid and each style's rules
+│   ├── index.js                     # Module exports
+│   └── revealOnHover.js             # What the pointer or keyboard has open, per style
+│
+├── home-character/                  # Interactive faceless 3D homepage illustration
+│   ├── HomeCharacter.css
+│   ├── HomeCharacter.jsx            # Accessible controls, lazy scene, motion, and image fallback
+│   ├── HomeCharacter.test.jsx       # Controls, fallback, preferences, and resource cleanup
+│   ├── characterInteraction.js      # Bounded rotation, pinch zoom, and keyboard input
+│   ├── characterInteraction.test.js # Gesture and keyboard behavior
+│   ├── characterScene.js            # Three.js GLB scene, cyan lighting, bloom, and cleanup
+│   └── characterScene.test.js       # Model loading, geometry preparation, and resource lifecycle
 │
 ├── mask/
 │   ├── MaskIEC.css
@@ -162,6 +233,7 @@ features/
 │   ├── headZone.js                  # Where a face could be in a volume
 │   ├── index.js                     # Module exports
 │   ├── nameFieldRules.js            # What to flag in details rows and NIfTI headers
+│   ├── patientMap.js                # A rough map of where the patient is in a frame
 │   ├── phiDecisions.js              # Saves the curator's decisions in this browser
 │   ├── phiMarks.css                 # What's drawn over images, and small shared bits
 │   ├── phi3dMarks.js                # Boxes on the 3D pane; checks what's on screen
@@ -170,10 +242,21 @@ features/
 │   ├── phiStatus.js                 # The one-line state, for the chip and the panel
 │   ├── phiStore.js                  # What's been found on the exam on screen
 │   ├── phiViewportMarks.js          # Brackets on panes, ticks on the scrollbar
+│   ├── textLines.js                 # The detector's second stage: shapes into lines
+│   ├── textModels.js                # Its two trained models, made by tools/phi-benchmark
 │   ├── textPatterns.js              # Patterns for dates, names, numbers and so on
 │   ├── textRegions.js               # Merges slices' text boxes into regions
+│   ├── textShapes.js                # The detector's first stage: pixels to shapes
 │   ├── usePhiCheck.js               # A route's connection to the check
 │   └── volumeProjections.js         # Flattens a volume into views from three sides
+│
+├── safe-screenshot/                 # Screenshots with PHI hidden; see docs/safe-screenshot.md
+│   ├── SafeScreenshot.css
+│   ├── SafeScreenshot.jsx           # The camera button, the bar and the review
+│   ├── captureThisTab.js            # One picture of this tab, from the browser
+│   ├── index.js                     # Module exports
+│   ├── pageTextScan.js              # Looks for PHI in all the page's text
+│   └── safeScreenshotMasks.css      # What's hidden, failing closed
 │
 ├── seg/
 │   ├── SegPanel.css
@@ -187,12 +270,28 @@ features/
 │   ├── StackView.jsx                # Stack viewing functionality
 │   └── index.js                     # Module exports
 │
+├── tomo-view/                       # Tomosynthesis viewer (docs/tomo-viewer.md)
+│   ├── LinkedSeriesPane.jsx         # A second series beside the exam under review
+│   ├── SliceMontage.jsx             # A page of slices beside the main pane
+│   ├── TomoControls.jsx             # The tools panel's Tomosynthesis section
+│   ├── TomoOverview.jsx             # Whole-stack picture and depth rail
+│   ├── TomoView.css
+│   ├── TomoView.jsx                 # The viewer
+│   ├── grayscaleCanvas.js           # Draws slices on plain canvases
+│   ├── index.js                     # Module exports
+│   ├── linkableSeries.js            # Finds other series to suggest for linking
+│   ├── slabImages.js                # Blends slices, through an image loader
+│   ├── stackProjection.js           # Builds the whole-stack picture
+│   ├── tomoHooks.js                 # Slice, window, slab and linked-scroll hooks
+│   └── tomoOptions.js               # Choices, defaults, and which exams get the view
+│
 ├── tools/
 │   ├── ToolsPanel.css
 │   ├── ToolsPanel.jsx               # Tools panel UI
 │   ├── index.js                     # Module exports
 │   ├── toolsConfig.js               # Tools configuration
-│   └── toolsManager.js              # Tools management logic
+│   ├── toolsManager.js              # Tools management logic
+│   └── toolsManager.test.jsx        # Mouse and touch tool bindings
 │
 └── volume-view/
     ├── VolumeView.css
@@ -209,7 +308,10 @@ hooks/
 ├── useConfigState.js                # Configuration state hook
 ├── useDecimateInUrl.js              # Mirrors the decimate option to ?decimate=N
 ├── useErrorsPerImage.js             # Keeps error toasts with their image
-└── useRendererResize.js             # Renderer resize handling hook
+├── useExamAction.js                 # Decisions on the exam on screen; one key press each
+├── useMediaQuery.js                 # Reactive screen-size queries for compact drawers
+├── useRendererResize.js             # Renderer resize handling hook
+└── useRendererResize.test.jsx       # Layout resize, zoom preservation and cleanup
 ```
 
 ## lib/
@@ -218,13 +320,35 @@ Library utilities and helpers:
 
 ```
 lib/
+├── appearance.js                    # Saved themes, OS appearance, and cross-tab updates
+├── appearance.test.js               # Preference persistence and system-mode tests
+├── appearanceColors.js              # Saturation levels and readable accent colors
+├── appearanceColors.test.js         # Accent contrast and monochrome checks
+├── appearanceCustomization.js       # Validated custom colors, effective palette, and style choices
+├── appearanceCustomization.test.js  # Color validation, overrides, and readable foregrounds
 ├── cacheSizing.js                    # Sizes the image cache from device memory
+├── clampedRectangleScissors.js       # Drawing limits and cancellable touch masks
+├── clampedRectangleScissors.test.js  # Touch drawing, taps and interrupted strokes
+├── cornerstoneTouchCancel.test.js   # Patched Cornerstone touch lifecycle
 ├── createImageIdsAndCacheMetaData.js  # Image ID creation and caching
+├── describeError.js                  # An error's type, status and frames, safe to log
 ├── dicomFileStreams.js               # Streams stack files, bytes readable as they arrive
 ├── examDownloads.js                  # Queues, pauses and resumes exam downloads
+├── iecExplorerData.js                # IEC Explorer tiles' details, thumbnails, text on them, size estimates
+├── loadedExams.js                    # Which exams are wholly in the image cache
 ├── loadingProgress.js                # The loading indicator's percentage
+├── niftiThumbnail.js                 # A NIfTI file's middle slice, read only that far
+├── pageHeader.js                     # Authored workflow/view labels with no exam text
+├── pageHeader.test.js                # Route coverage, allowlisted views, and non-reflection
+├── panelLayout.js                    # Each side panel's column, order and height, and column widths, saved
 ├── renderImageToCanvas.js            # Draws a thumbnail, safe for unscaled PT images
+├── sliceScrollbar.js                 # Pointer and keyboard slice-position controls
+├── sliceScrollbar.test.js            # Scrubbing, keyboard and pointer cleanup
 ├── stackFramePreview.js              # Draws a stack frame while its file arrives
+├── thumbnailText.js                  # Whether IEC Explorer thumbnails show text that could be PHI
+├── tilePhi.js                        # An IEC Explorer tile's PHI flag, from every source
+├── viewportFrame.js                  # Data frames and editable mask-box overlays
+├── viewportFrame.test.js             # Pointer movement, cancellation and gesture handoff
 └── volumePresets.js                  # Extra 3D presets and the threshold slider's curve
 ```
 
@@ -235,7 +359,7 @@ Route-level components for different views:
 ```
 routes/
 ├── home.css
-├── home.jsx                         # Home page route
+├── home.jsx                         # Workflows, example navigation, and interactive 3D illustration
 │
 ├── dicom/
 │   ├── RouteDicomReviewIEC.css
@@ -282,7 +406,7 @@ The src folder contains:
 - **52 component files** (26 pairs of .jsx + .css): Reusable UI components
 - **1 config file**: Application configuration (`config.js`)
 - **4 Redux slice files**: State management for counter, masking, options, and presentation
-- **7 feature modules**: Organized by functionality (details, dicom-review, mask, mask-review, nifti-review, seg, stack-view, tools, volume-view)
+- **13 feature modules**: Organized by functionality (curator-assistant, details, dicom-review, mask, mask-review, nifti-review, phi, safe-screenshot, seg, stack-view, tomo-view, tools, volume-view)
 - **2 custom hooks**: React hooks for configuration and resizing
 - **1 library utility**: Image handling utilities
 - **4 route modules**: Different viewing modes (home, dicom, mask, mask-review, nifti)

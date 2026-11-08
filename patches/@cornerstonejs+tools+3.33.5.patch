@@ -1,0 +1,55 @@
+diff --git a/node_modules/@cornerstonejs/tools/dist/esm/eventListeners/touch/touchStartListener.js b/node_modules/@cornerstonejs/tools/dist/esm/eventListeners/touch/touchStartListener.js
+index 74c793d..7791299 100644
+--- a/node_modules/@cornerstonejs/tools/dist/esm/eventListeners/touch/touchStartListener.js
++++ b/node_modules/@cornerstonejs/tools/dist/esm/eventListeners/touch/touchStartListener.js
+@@ -78,6 +78,7 @@ function touchStartListener(evt) {
+     _onTouchStart(evt);
+     document.addEventListener('touchmove', _onTouchDrag);
+     document.addEventListener('touchend', _onTouchEnd);
++    document.addEventListener('touchcancel', _onTouchCancel);
+ }
+ function _onTouchPress(evt) {
+     const totalDistance = state.accumulatedDistance.canvas;
+@@ -197,6 +198,42 @@ function _onTouchEnd(evt) {
+     state = JSON.parse(JSON.stringify(defaultState));
+     document.removeEventListener('touchmove', _onTouchDrag);
+     document.removeEventListener('touchend', _onTouchEnd);
++    document.removeEventListener('touchcancel', _onTouchCancel);
++}
++function _onTouchCancel(evt) {
++    // An OS/browser interruption is not a tap or a completed edit. Keep the
++    // cached points: a cancelled viewport may already be detached or disabled.
++    clearTimeout(state.pressTimeout);
++    clearTimeout(tapState.tapTimeout);
++    try {
++        if (!state.isTouchStart || !state.element) return;
++        const lastPointsList = copyPointsList(state.lastPointsList);
++        const lastPoints = getMeanTouchPoints(lastPointsList);
++        triggerEventCallback(state.element, TOUCH_END, {
++            event: evt,
++            eventName: TOUCH_END,
++            cancelled: true,
++            element: state.element,
++            renderingEngineId: state.renderingEngineId,
++            viewportId: state.viewportId,
++            camera: {},
++            startPointsList: copyPointsList(state.startPointsList),
++            lastPointsList,
++            currentPointsList: lastPointsList,
++            startPoints: getMeanTouchPoints(state.startPointsList),
++            lastPoints,
++            currentPoints: lastPoints,
++            deltaPoints: zeroIPoint,
++            deltaDistance: zeroIDistance,
++        });
++    }
++    finally {
++        state = JSON.parse(JSON.stringify(defaultState));
++        tapState = JSON.parse(JSON.stringify(defaultTapState));
++        document.removeEventListener('touchmove', _onTouchDrag);
++        document.removeEventListener('touchend', _onTouchEnd);
++        document.removeEventListener('touchcancel', _onTouchCancel);
++    }
+ }
+ function _checkTouchTap(evt) {
+     const currentTime = new Date().getTime();

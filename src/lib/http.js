@@ -5,10 +5,20 @@
  *   - non-2xx responses become a thrown `ApiError` (instead of silently
  *     parsing an error body as if it were a success),
  *   - network failures become an `ApiError` with a friendly message,
- *   - callers get a consistent `error.userMessage` to show the user.
+ *   - callers get a consistent `error.userMessage` to show the user,
+ *   - not being signed in, Posda being out of reach and the like show in the
+ *     connection banner (connectionProblems.js), which clears once a request
+ *     gets through again.
  */
 
 import { messages } from "./messages";
+import {
+  problemFromResponse,
+  problemWithoutResponse,
+  reportConnectionWorks,
+  reportProblemOf,
+  watchForSlowRequest,
+} from "./connectionProblems";
 
 export class ApiError extends Error {
   /**
@@ -18,24 +28,26 @@ export class ApiError extends Error {
    * @param {string} [opts.url]    Request URL, for logging.
    * @param {string} [opts.detail] Raw server detail, for logging.
    * @param {Error}  [opts.cause]  Underlying error, if any.
+   * @param {string | null} [opts.problem] The connection problem behind it
+   *   (connectionProblems.js). Worked out from `status` when not given.
+   * @param {boolean} [opts.savesChanges] The request was saving something, so
+   *   its failure gets a toast even when the banner explains the cause.
    */
-  constructor(userMessage, { status, url, detail, cause } = {}) {
+  constructor(
+    userMessage,
+    { status, url, detail, cause, problem, savesChanges = false } = {},
+  ) {
     super(userMessage);
     this.name = "ApiError";
     this.userMessage = userMessage;
     this.status = status;
     this.url = url;
     this.detail = detail;
+    this.problem =
+      problem === undefined ? problemFromResponse(status) : problem;
+    this.savesChanges = savesChanges;
     if (cause) this.cause = cause;
   }
-}
-
-// 401 = missing/invalid credentials, 403 = credentials the server won't accept.
-const AUTH_STATUSES = new Set([401, 403]);
-
-/** True when the response failed because the request wasn't authenticated. */
-export function isAuthStatus(status) {
-  return AUTH_STATUSES.has(status);
 }
 
 /**
@@ -48,6 +60,18 @@ function errorDetail(response, body) {
   return isHtmlPage ? response.statusText : body;
 }
 
+// Only a GET is sure to save nothing. A POST that only reads says so itself.
+function savesChangesByDefault(options) {
+  const method = (options?.method ?? "GET").toUpperCase();
+  return method !== "GET" && method !== "HEAD";
+}
+
+// Sent on to a sign-in page, which came back where the JSON should be.
+function isSignInPage(response) {
+  const type = response.headers.get("content-type") ?? "";
+  return response.redirected && type.includes("text/html");
+}
+
 /**
  * Fetch JSON from the API, throwing an `ApiError` on any failure.
  *
@@ -55,28 +79,59 @@ function errorDetail(response, body) {
  * @param {RequestInit} [options]
  * @param {object} [config]
  * @param {string} [config.errorMessage] Friendly message for non-2xx responses.
+ * @param {boolean} [config.savesChanges] Whether the request saves anything.
+ *   True for anything but a GET unless given; a POST that only reads (a filter
+ *   sent as its body) passes false.
  * @returns {Promise<any>} Parsed JSON body.
  */
-export async function requestJSON(url, options, { errorMessage } = {}) {
-  const friendly = errorMessage || messages.errors.generic;
+export async function requestJSON(
+  url,
+  options,
+  { errorMessage, savesChanges } = {},
+) {
+  const request = {
+    url,
+    friendly: errorMessage || messages.errors.generic,
+    savesChanges: savesChanges ?? savesChangesByDefault(options),
+  };
+  const requestEnded = watchForSlowRequest();
+  try {
+    const body = await fetchJSON(request, options);
+    reportConnectionWorks();
+    return body;
+  } catch (error) {
+    reportProblemOf(error);
+    throw error;
+  } finally {
+    requestEnded();
+  }
+}
 
+async function fetchJSON({ url, friendly, savesChanges }, options) {
   let response;
   try {
     response = await fetch(url, options);
   } catch (cause) {
-    // fetch only rejects on network-level failures (offline, DNS, CORS).
-    throw new ApiError(messages.errors.network, { url, cause });
+    // fetch only rejects when no response came back: offline, Posda out of
+    // reach, or a request cancelled on purpose.
+    const cancelled = cause?.name === "AbortError";
+    throw new ApiError(friendly, {
+      url,
+      cause,
+      problem: cancelled ? null : problemWithoutResponse(),
+      savesChanges,
+    });
   }
 
   if (!response.ok) {
     const body = await response.text().catch(() => "");
-    const detail = errorDetail(response, body);
-    // A rejected credential is never about the operation the caller was
-    // attempting, so the auth message wins over the caller's errorMessage.
-    const message = isAuthStatus(response.status)
-      ? messages.errors.loginFailed
-      : friendly;
-    throw new ApiError(message, { status: response.status, url, detail });
+    throw new ApiError(friendly, {
+      status: response.status,
+      url,
+      detail: errorDetail(response, body),
+      problem: problemFromResponse(response.status, body),
+      savesChanges,
+    });
   }
 
   try {
@@ -87,6 +142,8 @@ export async function requestJSON(url, options, { errorMessage } = {}) {
       url,
       detail: "Response was not valid JSON.",
       cause,
+      problem: isSignInPage(response) ? "signedOut" : null,
+      savesChanges,
     });
   }
 }

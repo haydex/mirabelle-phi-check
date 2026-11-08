@@ -1,13 +1,15 @@
-/* LoadingSpinner.css */
-
-/* The indicator floats above a live, populated UI (viewports streaming in
-   underneath), so it sits on its own translucent chip — readable over both
-   bright CT slices and the dark panels, in either theme. */
+/* A themed, opaque chip remains readable over streaming image viewports. */
 .loading-spinner {
-  @apply flex flex-col items-center justify-center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   padding: 14px 22px;
+  border: 1px solid var(--ui-border);
   border-radius: 12px;
-  background: rgba(15, 23, 42, 0.75);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  box-shadow: var(--ui-shadow);
 }
 
 /* Big enough to hold "100%" inside the ring. */
@@ -16,17 +18,29 @@
 }
 
 .loading-spinner__arc {
-  @apply absolute inset-0 animate-spin border-4 border-b-white border-r-white border-t-transparent border-l-transparent rounded-full;
+  @apply absolute inset-0 animate-spin border-4 rounded-full;
+  border-bottom-color: var(--ui-accent);
+  border-right-color: var(--ui-accent);
+  border-top-color: transparent;
+  border-left-color: transparent;
 }
 
 .loading-spinner__progress {
-  @apply absolute inset-0 flex items-center justify-center text-sm font-semibold text-white tabular-nums;
+  @apply absolute inset-0 flex items-center justify-center text-sm font-semibold tabular-nums;
+  color: var(--ui-text);
 }
 
 .loading-spinner__label {
-  @apply mt-2 text-white;
+  margin-top: 8px;
+  color: var(--ui-muted);
 }
 
 .loading-page {
   @apply flex h-full w-full items-center justify-center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-spinner__arc {
+    animation-duration: 3s;
+  }
 }

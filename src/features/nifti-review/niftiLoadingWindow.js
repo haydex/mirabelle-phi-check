@@ -156,7 +156,11 @@ function showOnViewports(volumeId, range, shownRanges) {
   ).filter(
     (viewport) =>
       viewport.type === Enums.ViewportType.ORTHOGRAPHIC &&
-      viewport.hasVolumeId(volumeId),
+      viewport.hasVolumeId(volumeId) &&
+      // A viewport has the volume's id before setVolumes has made its actor,
+      // and no properties for it until then. Making the actor reads the
+      // window from the metadata, which show() sets first.
+      viewport.getProperties(volumeId),
   );
   const curatorWindowed = viewports.some((viewport) => {
     const { voiRange } = viewport.getProperties(volumeId);

@@ -8,9 +8,10 @@ import {
   getFilteredIECsForMaskReviewVR,
   getValuesForMaskVR,
 } from "@/utilities";
-import { resetOptions, setLoading } from "@/features/optionSlice";
+import { resetOptions, setLoading, setOption } from "@/features/optionSlice";
 import { setMaskerReviewConfig, reset } from "@/features/presentationSlice";
 import MaskReviewVR from "@/features/mask-review/MaskReviewVR";
+import { IecExplorerContext } from "@/components/IecExplorerContext";
 
 import "./RouteMaskReviewVR.css";
 
@@ -36,6 +37,7 @@ export default function RouteMaskReviewVR() {
   const listKey = `${vr}|${maskingStatus}|${dicomType}`;
   const listKeyRef = useRef(null);
   const listRequestRef = useRef(0);
+  const examOnScreenRef = useRef(null);
 
   const [iecList, setIecList] = useState(null);
   const [dicomTypeOptions, setDicomTypeOptions] = useState(["All"]);
@@ -62,11 +64,17 @@ export default function RouteMaskReviewVR() {
     };
   }, [vr]);
 
+  // Only moving to another exam starts a load, and only a load takes the spinner down.
+  // A list change that keeps the exam on screen (a filter, or Back) mustn't raise it,
+  // or touch the curator's tools.
   useEffect(() => {
-    dispatch(resetOptions());
-    dispatch(reset());
-    dispatch(setMaskerReviewConfig());
-    dispatch(setLoading(true));
+    if (examOnScreenRef.current !== iec) {
+      examOnScreenRef.current = iec;
+      dispatch(resetOptions());
+      dispatch(reset());
+      dispatch(setMaskerReviewConfig());
+      dispatch(setLoading(true));
+    }
 
     const requestId = ++listRequestRef.current;
     if (listKeyRef.current !== listKey) {
@@ -93,8 +101,9 @@ export default function RouteMaskReviewVR() {
       .catch((error) => {
         if (requestId !== listRequestRef.current) return; // superseded
         // A failed refresh keeps the list already shown, so next/previous
-        // still work; only a list that never loaded falls back to empty.
-        setIecList((previous) => previous ?? []);
+        // still work. A list that never loaded stays unloaded: empty, it would
+        // read "No results" when the cause is the failure the toast or the
+        // connection banner names.
         dispatch(setLoading(false));
         notify.error(error, messages.filters.loadFailed);
       });
@@ -131,21 +140,42 @@ export default function RouteMaskReviewVR() {
     }
   };
 
+  // A tile of the IEC Explorer: the same reset as next/previous (see
+  // MaskReviewVR). The exam on screen is ignored, so clicking it doesn't
+  // reset its tools.
+  const handleSelectIec = (selectedIec) => {
+    if (String(selectedIec) === String(iec)) return;
+    dispatch(resetOptions());
+    dispatch(setOption({ key: "preset", value: null }));
+    navigate(
+      `/mask/review/vr/${vr}/${selectedIec}/${maskingStatus}/${dicomType}`,
+    );
+  };
+
   const resolvedIec = iec && iec !== "*" ? iec : null;
   const noIecs = Array.isArray(iecList) && iecList.length === 0;
 
   return (
-    <MaskReviewVR
-      vr={vr}
-      iec={resolvedIec}
-      noIecs={noIecs}
-      maskingStatus={maskingStatus}
-      dicomType={dicomType}
-      dicomTypeOptions={dicomTypeOptions}
-      onNext={handleNext}
-      onPrevious={handlePrevious}
-      hasNext={Boolean(nextIEC)}
-      hasPrevious={Boolean(previousIEC)}
-    />
+    <IecExplorerContext.Provider
+      value={{
+        kind: "mask-review",
+        items: iecList,
+        currentId: resolvedIec,
+        onSelect: handleSelectIec,
+      }}
+    >
+      <MaskReviewVR
+        vr={vr}
+        iec={resolvedIec}
+        noIecs={noIecs}
+        maskingStatus={maskingStatus}
+        dicomType={dicomType}
+        dicomTypeOptions={dicomTypeOptions}
+        onNext={handleNext}
+        onPrevious={handlePrevious}
+        hasNext={Boolean(nextIEC)}
+        hasPrevious={Boolean(previousIEC)}
+      />
+    </IecExplorerContext.Provider>
   );
 }

@@ -14,10 +14,12 @@ import {
 } from "@/features/presentationSlice";
 
 import { setTitle, setLoading, setOption } from "@/features/optionSlice";
+import { describeError } from "@/lib/describeError";
 import { notify } from "@/lib/notify";
 import { startLoadingProgress } from "@/lib/loadingProgress";
 import { messages } from "@/lib/messages";
 import { useHotkeys } from "react-hotkeys-hook";
+import { ONE_PRESS, useExamAction } from "@/hooks/useExamAction";
 
 import {
   Enums as NiftiEnums,
@@ -47,9 +49,10 @@ import { VolumeView } from "@/features/volume-view";
 import { ToolsPanel } from "@/features/tools";
 import OperationsPanel from "@/components/OperationsPanel";
 import NavigationPanel from "@/components/NavigationPanel";
+import IecExplorer from "@/components/IecExplorer";
 import FilterPanel from "@/components/FilterPanel";
 import { DetailsPanel } from "@/features/details";
-import { scanExamForPhi, usePhiCheck } from "@/features/phi";
+import { beginPhiCheck, scanExamForPhi, usePhiCheck } from "@/features/phi";
 import ViewportPlaceholder from "@/components/ViewportPlaceholder";
 
 import { Context } from "@/components/Context.js";
@@ -65,6 +68,13 @@ const {
   segmentation,
 } = cornerstoneTools;
 
+// Saved under the file's id, like mask review's mask_review_<iec>.zip: the
+// import name can hold PHI. Only its ending is kept, to say if it's gzipped.
+function niftiDownloadName(details) {
+  const isUncompressed = /\.nii$/i.test(details.import_name ?? "");
+  return `nifti_${details.file_id}${isUncompressed ? ".nii" : ".nii.gz"}`;
+}
+
 function transformDetails(details) {
   if (!details) {
     return {};
@@ -76,7 +86,7 @@ function transformDetails(details) {
     "Import File Path": details.import_path,
     "Posda File Path": details.posda_path,
     download_path: details.download_path,
-    download_name: details.import_name,
+    download_name: niftiDownloadName(details),
   };
 }
 
@@ -140,6 +150,7 @@ export default function NiftiReviewFile({
   const [reloadToken, setReloadToken] = useState(0);
   const isReloadingRef = useRef(false);
   const loadRequestRef = useRef(0);
+  const toolOptionsExamRef = useRef(null);
 
   let viewer;
 
@@ -206,6 +217,7 @@ export default function NiftiReviewFile({
       // navigation, but the single-file route doesn't set it at all — and
       // either way the load below is what takes it down.
       dispatch(setLoading(true));
+      beginPhiCheck(`nifti:${file}`);
 
       // Configure the UI NOW — before the (slow) image load — so the tools
       // panel and operations bar are fully populated behind the spinner
@@ -216,15 +228,20 @@ export default function NiftiReviewFile({
       dispatch(setVolumeConfig());
       dispatch(setNiftiConfig());
       dispatch(setOption({ key: "view", value: Enums.ViewOptions.VOLUME }));
-      dispatch(
-        setOption({
-          key: "leftClick",
-          value: Enums.LeftClickOptions.WINDOW_LEVEL,
-        }),
-      );
-      dispatch(
-        setOption({ key: "rightClick", value: Enums.RightClickOptions.ZOOM }),
-      );
+      // Only for a new exam: its tool groups are new. Reloading this one, or changing
+      // Decimate, keeps the tools the curator has chosen.
+      if (toolOptionsExamRef.current !== file) {
+        toolOptionsExamRef.current = file;
+        dispatch(
+          setOption({
+            key: "leftClick",
+            value: Enums.LeftClickOptions.WINDOW_LEVEL,
+          }),
+        );
+        dispatch(
+          setOption({ key: "rightClick", value: Enums.RightClickOptions.ZOOM }),
+        );
+      }
 
       let volumeId = `vol-${file}`;
       let segmentationId = `vol-${file}-seg`;
@@ -325,12 +342,12 @@ export default function NiftiReviewFile({
           );
         } catch (error) {
           console.log("exiting initialize early");
-          console.log(error);
+          console.log(describeError(error));
           dispatch(setLoading(false));
           return;
         }
       } catch (error) {
-        console.error(error);
+        console.error(describeError(error));
         if (isStale()) return;
         notify.error(error, messages.errors.loadImage);
         setIsErrored(true);
@@ -379,13 +396,16 @@ export default function NiftiReviewFile({
   usePhiCheck(
     file ? `nifti:${file}` : null,
     details ? transformDetails(details) : null,
+    isErrored,
   );
 
-  useHotkeys("g", () => handleOperationsAction("good"));
-  useHotkeys("b", () => handleOperationsAction("bad"));
-  useHotkeys("l", () => handleOperationsAction("blank"));
-  useHotkeys("s", () => handleOperationsAction("scout"));
-  useHotkeys("o", () => handleOperationsAction("other"));
+  const runExamAction = useExamAction(file);
+
+  useHotkeys("g", () => handleOperationsAction("good"), ONE_PRESS);
+  useHotkeys("b", () => handleOperationsAction("bad"), ONE_PRESS);
+  useHotkeys("l", () => handleOperationsAction("blank"), ONE_PRESS);
+  useHotkeys("s", () => handleOperationsAction("scout"), ONE_PRESS);
+  useHotkeys("o", () => handleOperationsAction("other"), ONE_PRESS);
 
   const NIFTI_STATUS_LABELS = {
     good: "Good",
@@ -401,13 +421,19 @@ export default function NiftiReviewFile({
       console.warn("Unknown action:", action);
       return;
     }
-    try {
-      await setNiftiStatus(file, label);
-      notify.success(messages.status.set(label));
-      onNext();
-    } catch (error) {
-      notify.error(error, messages.errors.saveStatus);
+    if (isErrored && action === "good") {
+      notify.info(messages.errors.imagesNotSeen);
+      return;
     }
+    await runExamAction(async (isStillHere) => {
+      try {
+        await setNiftiStatus(file, label);
+        notify.success(messages.status.set(label));
+        if (isStillHere()) onNext();
+      } catch (error) {
+        notify.error(error, messages.errors.saveStatus);
+      }
+    });
   }
 
   async function handleFilterAction(action) {
@@ -421,7 +447,11 @@ export default function NiftiReviewFile({
   if (isErrored) {
     // Load failures are surfaced as a toast; keep the viewport itself clean
     // with a neutral placeholder so navigation still works.
-    viewer = <ViewportPlaceholder />;
+    viewer = (
+      <ViewportPlaceholder
+        action={{ label: "Reload Image", onClick: handleReload }}
+      />
+    );
   } else if (isInitialized) {
     viewer = (
       <VolumeView
@@ -444,23 +474,24 @@ export default function NiftiReviewFile({
   return (
     <RouteLayout
       routeName={routeName}
-      leftPanel={
-        // showLeftPanel ?
-        <>
-          {vr && (
-            <NavigationPanel
-              onNext={onNext}
-              onPrevious={onPrevious}
-              hasNext={hasNext}
-              hasPrevious={hasPrevious}
-              currentId={file}
-              idLabel="File"
-            />
-          )}
-          {/* The shell renders before the effect that creates the tool
-              groups has run — ToolsPanel calls toolGroup.addTool on mount,
-              so it must not mount until they exist. */}
-          {toolGroup && toolGroup3d && (
+      panels={{
+        navigation: vr && (
+          <NavigationPanel
+            onNext={onNext}
+            onPrevious={onPrevious}
+            hasNext={hasNext}
+            hasPrevious={hasPrevious}
+            currentId={file}
+            idLabel="File"
+          />
+        ),
+        explorer: vr && <IecExplorer />,
+        // The shell renders before the effect that creates the tool groups
+        // has run — ToolsPanel calls toolGroup.addTool on mount, so it must
+        // not mount until they exist. Until then an empty card holds its
+        // place, so its column doesn't shut for a moment.
+        tools:
+          toolGroup && toolGroup3d ? (
             <ToolsPanel
               toolGroup={toolGroup}
               toolGroup3d={toolGroup3d}
@@ -469,10 +500,22 @@ export default function NiftiReviewFile({
                 (value) => dispatch(setOption({ key: "preset", value })) // ← dispatch changes
               }
             />
-          )}
-        </>
-        // : null
-      }
+          ) : (
+            <div className="side-panel">
+              <div className="wrapper" />
+            </div>
+          ),
+        details: details ? (
+          <DetailsPanel
+            details={transformDetails(details)}
+            onReload={handleReload}
+          />
+        ) : (
+          <div className="side-panel">
+            <div className="wrapper" />
+          </div>
+        ),
+      }}
       middlePanel={
         <>
           {/* {vr &&
@@ -483,20 +526,6 @@ export default function NiftiReviewFile({
           {viewer}
           <OperationsPanel onAction={handleOperationsAction} />
         </>
-      }
-      rightPanel={
-        // showRightPanel ?
-        details ? (
-          <DetailsPanel
-            details={transformDetails(details)}
-            onReload={handleReload}
-          />
-        ) : (
-          <div className="side-panel">
-            <div className="wrapper" />
-          </div>
-        )
-        // : null
       }
       showLeftPanel={showLeftPanel}
       showRightPanel={showRightPanel}

@@ -14,6 +14,7 @@
 import { cache } from "@cornerstonejs/core";
 import { wadouri } from "@cornerstonejs/dicom-image-loader";
 
+import { describeError } from "@/lib/describeError";
 import { queueDownload } from "@/lib/examDownloads";
 
 // A download's buffer when the server sends no Content-Length; it doubles as
@@ -51,7 +52,10 @@ export function streamDicomFile(imageId) {
       // so the dataset is still freed along with their images.
       () => dataSetCacheManager.unload(url),
       (error) =>
-        console.warn("[dicomFileStreams] download failed", url, error),
+        console.warn(
+          "[dicomFileStreams] download failed",
+          describeError(error),
+        ),
     )
     .finally(() => startedUrls.delete(url));
 }
@@ -192,7 +196,7 @@ function notifyWatchers(url, download) {
     try {
       listener(download);
     } catch (error) {
-      console.error("[dicomFileStreams] watcher failed", url, error);
+      console.error("[dicomFileStreams] watcher failed", describeError(error));
     }
   });
 }

@@ -2,10 +2,12 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getDicomDump } from "@/utilities";
 import { markPhiInDump } from "@/features/phi";
 import { messages } from "@/lib/messages";
+import { notify } from "@/lib/notify";
 
 import "./DicomDump.css";
 
 const LOADING = "Loading...";
+const NO_DATA = "No data available";
 
 export default function DicomDump({ file_id }) {
   const [data, setData] = useState(LOADING);
@@ -17,16 +19,24 @@ export default function DicomDump({ file_id }) {
 
   useLayoutEffect(() => {
     async function fetchData() {
-      const dump = await getDicomDump(file_id);
-      setData(dump || "No data available");
+      try {
+        const dump = await getDicomDump(file_id);
+        setData(dump || NO_DATA);
+      } catch (error) {
+        notify.error(error, messages.errors.loadDump);
+        setData(messages.errors.loadDump);
+      }
     }
     fetchData();
   }, [file_id]);
 
-  // Once the dump is on the page: mark what looks like PHI where it sits.
+  // Once the dump is on the page: mark what looks like PHI where it sits. With no
+  // dump there's nothing to say about PHI either way.
   useLayoutEffect(() => {
-    if (data === LOADING) return;
-    setMarkCount(markPhiInDump(contentRef.current));
+    const hasDump = ![LOADING, NO_DATA, messages.errors.loadDump].includes(
+      data,
+    );
+    if (hasDump) setMarkCount(markPhiInDump(contentRef.current));
   }, [data]);
 
   return (

@@ -9,6 +9,7 @@ export const Enums = {
     PROJECTION: "projection",
     MIN_PROJECTION: "min_projection",
     STACK: "stack",
+    TOMO: "tomo",
   }),
   FunctionOptions: Object.freeze({
     MASK: "mask",
@@ -35,6 +36,7 @@ const presentationSlice = createSlice({
   initialState: {
     // Panel Configuration
     panelConfig: {
+      compactPanel: null,
       visibility: {
         left: false,
         right: false,
@@ -61,6 +63,7 @@ const presentationSlice = createSlice({
           projection: false,
           minProjection: false,
           stack: false,
+          tomo: false,
         },
       },
       functionToolGroup: {
@@ -240,6 +243,9 @@ const presentationSlice = createSlice({
     toggleRightPanel(state) {
       state.panelConfig.open.right = !state.panelConfig.open.right;
     },
+    setCompactPanel(state, action) {
+      state.panelConfig.compactPanel = action.payload;
+    },
 
     // Sets the configuration for the Masker Route
     setMaskerConfig: (state, action) => {
@@ -392,8 +398,16 @@ const presentationSlice = createSlice({
       state.toolsConfig.formToolGroup.defaultValue = Enums.FormOptions.CUBOID;
       state.toolsConfig.formToolGroup.visibility.cuboid = true;
 
+      state.toolsConfig.decimateToolGroup.visible = true;
       state.buttonConfig.masker.visibility.expand = false;
       state.toolsConfig.filterToolGroup.visible = false;
+
+      return state;
+    },
+
+    // Offers the tomosynthesis viewer, on top of setStackConfig.
+    setTomoConfig: (state, action) => {
+      state.toolsConfig.viewToolGroup.visibility.tomo = true;
 
       return state;
     },
@@ -458,10 +472,12 @@ export const {
   reset,
   toggleLeftPanel,
   toggleRightPanel,
+  setCompactPanel,
   setMaskerConfig,
   setMaskerReviewConfig,
   setVisualReviewConfig,
   setStackConfig,
+  setTomoConfig,
   setVolumeConfig,
   setNiftiConfig,
 } = presentationSlice.actions;

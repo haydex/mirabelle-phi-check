@@ -1,9 +1,18 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
+import { Link } from "react-router-dom";
 
 import { notify } from "@/lib/notify";
 import { messages } from "@/lib/messages";
 import { ApiError } from "@/lib/http";
-import ErrorState from "@/components/ErrorState";
+import {
+  reportConnectionProblem,
+  reportConnectionWorks,
+  watchForSlowRequest,
+} from "@/lib/connectionProblems";
+import ErrorState, {
+  NotFoundState,
+  ViewerFailedState,
+} from "@/components/ErrorState";
 import ViewportPlaceholder from "@/components/ViewportPlaceholder";
 
 import "./RouteMessagesPlayground.css";
@@ -103,6 +112,55 @@ const THROWABLES = [
   ["Bare string", () => notify.error("A plain string message.")],
 ];
 
+// Failures as requestJSON throws them, through notify.error like real ones: the
+// banner under the header shows, plus a toast only when a save failed.
+const CONNECTION = [
+  [
+    "Not signed in (401)",
+    () =>
+      notify.error(new ApiError(messages.filters.loadFailed, { status: 401 })),
+  ],
+  [
+    "Not signed in (403)",
+    () =>
+      notify.error(new ApiError(messages.errors.loadImage, { status: 403 })),
+  ],
+  [
+    "Save fails, not signed in",
+    () =>
+      notify.error(
+        new ApiError(messages.errors.saveStatus, {
+          status: 401,
+          savesChanges: true,
+        }),
+      ),
+  ],
+  [
+    "Can't reach Posda (VPN)",
+    () =>
+      notify.error(
+        new ApiError(messages.errors.loadImage, {
+          status: 504,
+          problem: "unreachable",
+        }),
+      ),
+  ],
+  [
+    "Posda not responding (502)",
+    () =>
+      notify.error(new ApiError(messages.errors.loadImage, { status: 502 })),
+  ],
+  ["Offline", () => reportConnectionProblem("offline")],
+  [
+    "Slow request (shows at 10 s, ends at 25 s)",
+    () => {
+      const requestEnded = watchForSlowRequest();
+      setTimeout(requestEnded, 25_000);
+    },
+  ],
+  ["A request gets through", () => reportConnectionWorks()],
+];
+
 function Section({ title, children }) {
   return (
     <section className="pg-section">
@@ -123,25 +181,10 @@ function ButtonGrid({ items }) {
 }
 
 export default function RouteMessagesPlayground() {
-  const [theme, setTheme] = useState("os");
   const [boom, setBoom] = useState(false);
 
-  // Drive the message-component theming via a data attribute on <html>.
-  // "os" removes the override and falls back to prefers-color-scheme.
-  useEffect(() => {
-    const root = document.documentElement;
-    if (theme === "os") {
-      delete root.dataset.theme;
-    } else {
-      root.dataset.theme = theme;
-    }
-    return () => {
-      delete root.dataset.theme;
-    };
-  }, [theme]);
-
   if (boom) {
-    // Caught by the router's errorElement -> ErrorPage -> ErrorState.
+    // Caught by AppLayout's ErrorBoundary -> CrashState, under the header.
     return <Boom />;
   }
 
@@ -149,23 +192,9 @@ export default function RouteMessagesPlayground() {
     <div className="pg">
       <header className="pg-header">
         <h1 className="pg-title">Messages &amp; Errors Playground</h1>
-        <div className="pg-theme">
-          <span className="pg-theme__label">Theme:</span>
-          {["os", "light", "dark"].map((t) => (
-            <button
-              key={t}
-              type="button"
-              className={`pg-btn ${theme === t ? "pg-btn--active" : ""}`}
-              onClick={() => setTheme(t)}
-            >
-              {t === "os" ? "OS default" : t}
-            </button>
-          ))}
-        </div>
         <p className="pg-hint">
-          The toggle previews the messaging components. For a fully faithful
-          app-wide check, use DevTools → Rendering → “Emulate
-          prefers-color-scheme”.
+          Use Appearance in the header to preview these components in any
+          palette and in Light, Dark, or System mode.
         </p>
       </header>
 
@@ -175,6 +204,10 @@ export default function RouteMessagesPlayground() {
 
       <Section title="Errors">
         <ButtonGrid items={ERRORS} />
+      </Section>
+
+      <Section title="Connection problems (banner under the header)">
+        <ButtonGrid items={CONNECTION} />
       </Section>
 
       <Section title="Validation & navigation">
@@ -229,17 +262,37 @@ export default function RouteMessagesPlayground() {
 
       <Section title="Full-page fallback">
         <p className="pg-hint">
-          Throws a render error caught by the router’s error boundary (the
-          themed ErrorState full-page fallback). Use the browser Back button to
-          return.
+          Throws a render error, caught by the error boundary around every page
+          (CrashState, under the header). Use Back or any link to leave it.
         </p>
-        <button
-          type="button"
-          className="pg-btn pg-btn--danger"
-          onClick={() => setBoom(true)}
-        >
-          Trigger render error
-        </button>
+        <div className="pg-grid">
+          <button
+            type="button"
+            className="pg-btn pg-btn--danger"
+            onClick={() => setBoom(true)}
+          >
+            Trigger render error
+          </button>
+          <Link className="pg-btn" to="/no-such-page">
+            Open a page that doesn’t exist
+          </Link>
+        </div>
+        <div className="pg-previews">
+          <div className="pg-preview">
+            <div className="pg-preview__caption">NotFoundState</div>
+            <div className="pg-preview__stage">
+              <NotFoundState />
+            </div>
+          </div>
+          <div className="pg-preview">
+            <div className="pg-preview__caption">
+              ViewerFailedState (the viewer can’t start)
+            </div>
+            <div className="pg-preview__stage">
+              <ViewerFailedState />
+            </div>
+          </div>
+        </div>
       </Section>
     </div>
   );

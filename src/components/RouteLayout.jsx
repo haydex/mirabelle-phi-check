@@ -1,60 +1,260 @@
-import React from "react";
-import { useSelector } from "react-redux";
+import React, { useEffect, useRef, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import { useDispatch, useSelector } from "react-redux";
 import ErrorBoundary from "./ErrorBoundary";
 import { ViewerLoadingIndicator } from "./LoadingOverlay";
+import {
+  ColumnResizer,
+  DockFrame,
+  DockKeysHelp,
+  DockSlot,
+  DropIndicator,
+  usePanelDock,
+  usePanelNodes,
+} from "./PanelDock";
+import MaterialIcon from "@/components/MaterialIcon";
 import { PhiPanel } from "@/features/phi";
+import { setCompactPanel } from "@/features/presentationSlice";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import {
+  DEFAULT_COLUMNS,
+  FILL_PANELS,
+  SIDES,
+  columnHeights,
+  getPanelLayout,
+  subscribePanelLayout,
+} from "@/lib/panelLayout";
 
 import "./RouteLayout.css";
-import TestError from "./TestError";
 
-function RouteLayout({
-  // topPanel,
-  leftPanel,
+// Made once, so a re-render of the layout (a drag updates it at every
+// pointer move) doesn't re-render the panel.
+const PHI_PANEL = <PhiPanel />;
+
+/**
+ * The page around the viewer. `panels` maps the side panels this page has to
+ * their ids in lib/panelLayout (navigation, explorer, tools, seg, details),
+ * and the layout adds the PHI check. Where each one sits is the curator's
+ * layout; a falsy entry is a panel this page doesn't show yet.
+ */
+export default function RouteLayout({
+  panels,
   middlePanel,
-  rightPanel,
   showLeftPanel,
   showRightPanel,
   routeName,
 }) {
-  const leftPanelVisibility = useSelector(
-    (s) => s.presentation.panelConfig.visibility.left,
+  const dispatch = useDispatch();
+  const { visibility, compactPanel } = useSelector(
+    (s) => s.presentation.panelConfig,
   );
-  const rightPanelVisibility = useSelector(
-    (s) => s.presentation.panelConfig.visibility.right,
+  const compact = useMediaQuery("(max-width: 1100px)");
+  const leftRef = useRef(null);
+  const rightRef = useRef(null);
+  const activePanel = compact && visibility[compactPanel] ? compactPanel : null;
+  const leftOpen = compact ? activePanel === "left" : showLeftPanel;
+  const rightOpen = compact ? activePanel === "right" : showRightPanel;
+
+  const layout = useSyncExternalStore(subscribePanelLayout, getPanelLayout);
+  const nodeFor = usePanelNodes();
+  const dock = usePanelDock({
+    compact,
+    columns: { left: leftRef, right: rightRef },
+  });
+  const panelElements = { phi: PHI_PANEL, ...panels };
+  const columns = compact ? DEFAULT_COLUMNS : layout.columns;
+  const placed = Object.fromEntries(
+    SIDES.map((side) => [
+      side,
+      visibility[side] ? columns[side].filter((id) => panelElements[id]) : [],
+    ]),
+  );
+  const heights = {
+    ...columnHeights(placed.left, layout.heights),
+    ...columnHeights(placed.right, layout.heights),
+  };
+  // A dragged width never squeezes the images on a small window. The cap is
+  // part of the variable, so what places the panel toggles reads it too.
+  const columnWidths = Object.fromEntries(
+    SIDES.filter((side) => layout.widths[side]).map((side) => [
+      `--${side}-panel-width`,
+      `min(calc(${layout.widths[side]}px * var(--ui-scale, 1)), 30vw)`,
+    ]),
   );
 
-  let columnsClass;
+  // Rotation must not leave a drawer queued to reopen on the next resize.
+  useEffect(() => {
+    if (!compact && compactPanel) dispatch(setCompactPanel(null));
+  }, [compact, compactPanel, dispatch]);
 
-  if (leftPanelVisibility) {
-    columnsClass = rightPanelVisibility ? "main--3col" : "main--2col-left";
-  } else {
-    columnsClass = rightPanelVisibility ? "main--2col-right" : "main--1col";
-  }
+  useEffect(() => {
+    if (!activePanel) return;
+    const panel = activePanel === "left" ? leftRef.current : rightRef.current;
+    const previousFocus = document.activeElement;
+    const header = document.getElementById("header");
+    const headerWasInert = header?.hasAttribute("inert");
+    header?.setAttribute("inert", "");
+    panel.querySelector(".compact-panel-close")?.focus();
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        dispatch(setCompactPanel(null));
+      }
+      if (event.key !== "Tab") return;
+      const items = [
+        ...panel.querySelectorAll(
+          'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
+        ),
+      ].filter((el) => el.getClientRects().length > 0);
+      const first = items[0];
+      const last = items.at(-1);
+      if (
+        event.shiftKey &&
+        (document.activeElement === first ||
+          !panel.contains(document.activeElement))
+      ) {
+        event.preventDefault();
+        last?.focus();
+      } else if (
+        !event.shiftKey &&
+        (document.activeElement === last ||
+          !panel.contains(document.activeElement))
+      ) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      if (!headerWasInert) header?.removeAttribute("inert");
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, [activePanel, dispatch]);
+
+  const columnsClass = visibility.left
+    ? visibility.right
+      ? "main--3col"
+      : "main--2col-left"
+    : visibility.right
+      ? "main--2col-right"
+      : "main--1col";
+
+  const panelProps = (side, open, ref) => ({
+    id: `${side}-panel`,
+    ref,
+    className: `${open ? "" : "collapsed"} ${activePanel === side ? "compact-open" : ""}`,
+    role: compact && open ? "dialog" : undefined,
+    "aria-modal": compact && open ? true : undefined,
+    "aria-label": side === "left" ? "Tools and navigation" : "Exam details",
+    "aria-hidden": !open,
+    inert: !open,
+  });
+  const closeButton = (label) => (
+    <div className="compact-panel-heading">
+      <strong>{label}</strong>
+      <button
+        className="compact-panel-close"
+        type="button"
+        aria-label={`Close ${label.toLowerCase()}`}
+        onClick={() => dispatch(setCompactPanel(null))}
+      >
+        <MaterialIcon icon="close" />
+      </button>
+    </div>
+  );
 
   return (
-    <div id="main" className={`${routeName} ${columnsClass}`}>
-      {/* <div id="top-panel">
-                {topPanel}
-            </div> */}
-      {leftPanelVisibility && (
-        <div id="left-panel" className={showLeftPanel ? "" : "collapsed"}>
-          {leftPanel}
+    <main
+      id="main"
+      className={`${routeName ?? ""} ${columnsClass}`}
+      style={columnWidths}
+    >
+      {(visibility.left || visibility.right) && (
+        <nav
+          className="workspace-mobile-toolbar"
+          aria-label="Workspace panels"
+          inert={!!activePanel}
+        >
+          {visibility.left && (
+            <button
+              type="button"
+              aria-expanded={activePanel === "left"}
+              aria-controls="left-panel"
+              onClick={() => dispatch(setCompactPanel("left"))}
+            >
+              <MaterialIcon icon="tune" />
+              Tools
+            </button>
+          )}
+          {visibility.right && (
+            <button
+              type="button"
+              aria-expanded={activePanel === "right"}
+              aria-controls="right-panel"
+              onClick={() => dispatch(setCompactPanel("right"))}
+            >
+              <MaterialIcon icon="info" />
+              Details
+            </button>
+          )}
+        </nav>
+      )}
+      {activePanel && (
+        <button
+          className="compact-panel-backdrop"
+          tabIndex={-1}
+          type="button"
+          aria-label="Close panel"
+          onClick={() => dispatch(setCompactPanel(null))}
+        />
+      )}
+      {visibility.left && (
+        <div {...panelProps("left", leftOpen, leftRef)}>
+          {closeButton("Tools")}
+          {placed.left.map((id) => (
+            <DockSlot key={id} node={nodeFor(id)} />
+          ))}
+          <ColumnResizer side="left" dock={dock} />
         </div>
       )}
       <ErrorBoundary>
-        <div id="middle-panel">
+        <div id="middle-panel" inert={!!activePanel}>
           {middlePanel}
           <ViewerLoadingIndicator />
         </div>
       </ErrorBoundary>
-      {rightPanelVisibility && (
-        <div id="right-panel" className={showRightPanel ? "" : "collapsed"}>
-          <PhiPanel />
-          {rightPanel}
+      {visibility.right && (
+        <div {...panelProps("right", rightOpen, rightRef)}>
+          {closeButton("Details")}
+          {placed.right.map((id) => (
+            <DockSlot key={id} node={nodeFor(id)} />
+          ))}
+          <ColumnResizer side="right" dock={dock} />
         </div>
       )}
-    </div>
+      {/* After the columns, so that each slot has put its node in the page
+          before the panel inside runs its effects. */}
+      {[...placed.left, ...placed.right].map((id) =>
+        createPortal(
+          <DockFrame
+            id={id}
+            fills={FILL_PANELS.has(id)}
+            height={heights[id]}
+            dragging={dock.drag?.id === id}
+            dock={dock}
+          >
+            {panelElements[id]}
+          </DockFrame>,
+          nodeFor(id),
+          id,
+        ),
+      )}
+      <DropIndicator indicator={dock.drag?.indicator} />
+      <DockKeysHelp />
+      <p className="sr-only" aria-live="polite">
+        {dock.announcement}
+      </p>
+    </main>
   );
 }
-
-export default RouteLayout;

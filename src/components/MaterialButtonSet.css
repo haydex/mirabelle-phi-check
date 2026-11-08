@@ -1,26 +1,97 @@
-ul {
-  @apply flex
-  gap-2;
+.material-button-set {
+  display: flex;
+  gap: calc(3px * var(--ui-scale, 1));
+  margin: 0;
+  padding: calc(3px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-separator, var(--ui-border));
+  border-radius: 12px;
+  background: var(--ui-panel-raised);
+  list-style: none;
 }
 
-li {
-  @apply w-full dark:bg-opacity-5 rounded-lg flex space-x-2;
+.material-button-set li {
+  display: flex;
+  flex: 1;
+  min-width: 0;
 }
 
-.active {
-  @apply w-full text-white bg-blue-500;
+.material-button-set button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(4px * var(--ui-scale, 1));
+  width: 100%;
+  min-height: calc(34px * var(--ui-scale, 1));
+  padding: calc(6px * var(--ui-scale, 1)) calc(3px * var(--ui-scale, 1));
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-control, 9px);
+  background: transparent;
+  color: var(--ui-muted);
+  transition:
+    background 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease,
+    scale var(--motion-fast, 0.14s) var(--motion-ease-out, ease);
 }
 
-.inactive {
-  @apply w-full bg-white dark:bg-slate-900;
+.material-button-set button .material-symbols-outlined,
+.material-button-set button .material-symbols-rounded {
+  font-size: calc(20px * var(--ui-scale, 1));
 }
 
-.disabled {
-  @apply opacity-40 cursor-not-allowed pointer-events-none;
+.material-button-set.has-labels button {
+  flex-direction: column;
+  gap: calc(3px * var(--ui-scale, 1));
+  min-height: calc(44px * var(--ui-scale, 1));
+  padding-block: calc(5px * var(--ui-scale, 1));
 }
 
-/* Looks disabled, but still clickable so the action can explain why it is
-   unavailable (e.g. a "no next IEC" toast). */
-.dimmed {
-  @apply opacity-40 cursor-not-allowed;
+.material-button-set .tool-button-label {
+  overflow: hidden;
+  max-width: 100%;
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.material-button-set button:hover {
+  border-color: var(--ui-accent-border);
+  background: var(--ui-accent-soft);
+  color: var(--ui-text);
+}
+
+.material-button-set button.active {
+  border-color: var(--ui-active-button-border);
+  background: var(--ui-active-button-bg);
+  color: var(--ui-active-button-text);
+  box-shadow: var(--ui-selected-shadow);
+}
+
+.material-button-set button.active .material-symbols-rounded,
+.material-button-set button.active .material-symbols-outlined {
+  color: inherit;
+}
+
+.material-button-set button.active .tool-button-label {
+  font-weight: 600;
+}
+
+.material-button-set button:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+.material-button-set button.disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* Keep unavailable navigation clickable so its action can explain why. */
+.material-button-set button.dimmed {
+  opacity: 0.4;
+  cursor: not-allowed;
 }

@@ -1,6 +1,7 @@
 import * as cornerstone from "@cornerstonejs/core";
 import * as cornerstoneTools from "@cornerstonejs/tools";
 
+import { describeError } from "@/lib/describeError";
 import { getCoordsForStackSeg, getLabelmapBounds } from "@/utilities";
 
 /*
@@ -73,7 +74,7 @@ function boundsEqual(a, b) {
 // Decimation only drops slices, so a draft keeps k as full-series slice
 // numbers (`sourceIndices[k]`, from getIECInfo) and i/j as they are. Without
 // it, the same k would mean different slices at another Decimate value.
-function toSeriesSlices(bounds, sourceIndices) {
+export function toSeriesSlices(bounds, sourceIndices) {
   if (!sourceIndices?.length) return bounds;
   const last = sourceIndices.length - 1;
   const seriesSlice = (k) => sourceIndices[Math.max(0, Math.min(k, last))];
@@ -85,7 +86,7 @@ function toSeriesSlices(bounds, sourceIndices) {
 
 // Back to the loaded volume's slices, rounding outward when the draft's edge
 // slices weren't loaded, so the box still covers every slice that was drawn.
-function fromSeriesSlices(draft, sourceIndices) {
+export function fromSeriesSlices(draft, sourceIndices) {
   if (!sourceIndices?.length) return draft;
   const last = sourceIndices.length - 1;
   let kMin = 0;
@@ -157,7 +158,7 @@ export function rememberMaskSelection(iec, segmentationId, sourceIndices) {
   } catch (error) {
     console.warn(
       "[maskDrafts] could not read the selection; keeping any existing draft",
-      error,
+      describeError(error),
     );
     return;
   }
@@ -246,7 +247,10 @@ export function selectionMatchesBounds(segmentationId, bounds) {
   try {
     current = readSelectionBounds(segmentationId);
   } catch (error) {
-    console.warn("[maskDrafts] could not read the selection to compare", error);
+    console.warn(
+      "[maskDrafts] could not read the selection to compare",
+      describeError(error),
+    );
     return false;
   }
   if (!current) return false;

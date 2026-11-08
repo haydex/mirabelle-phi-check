@@ -13,6 +13,8 @@
 import React from "react";
 import toast from "react-hot-toast";
 
+import { problemOf, reportProblemOf } from "./connectionProblems";
+import { describeError } from "./describeError";
 import { messages } from "./messages";
 
 const DURATION = {
@@ -40,8 +42,7 @@ const shownErrors = new WeakSet();
 
 // Errors raised while an image (an IEC or a NIfTI file) was on screen, by image,
 // oldest first. They come back with the image until the curator clears them. In
-// memory only, so a refresh starts over: a server's text can end up in an error's
-// detail, which shouldn't be written to the browser's storage.
+// memory only, so a refresh starts over.
 const errorsByImage = new Map();
 
 // Keys of the lasting errors (notify.imageError) the curator has cleared.
@@ -89,38 +90,47 @@ const INFO_ICON = React.createElement(
 );
 
 /**
- * Resolve any thrown value to a friendly, user-safe string.
- * Prefers an ApiError's `userMessage`, then a plain string, then a generic
- * fallback. Avoids leaking raw stack traces / internal messages to the UI.
+ * Resolve any thrown value to a friendly, user-safe string: a string written
+ * for the curator, then an ApiError's `userMessage`, then the fallback. A
+ * string that comes with a fallback was caught: a library threw it, and it
+ * could quote anything, so the fallback shows instead.
  */
-function toUserMessage(error, fallback = messages.errors.generic) {
-  if (!error) return fallback;
-  if (typeof error === "string") return error;
-  if (error.userMessage) return error.userMessage;
-  return fallback;
+function toUserMessage(error, fallback) {
+  if (error && typeof error === "string" && !fallback) return error;
+  if (error?.userMessage) return error.userMessage;
+  return fallback || messages.errors.generic;
 }
 
 /**
- * Extract a short technical detail to show beneath the friendly message:
- * HTTP status + server response for an ApiError, or the raw message for a
- * plain Error. Returns null when there's nothing useful (or it would just
- * duplicate the friendly message). Truncated so toasts stay compact.
+ * The technical detail shown beneath the friendly message: a connection
+ * problem that stopped the request ("Not signed in to Posda"), then its HTTP
+ * status, with its status text if it has one ("HTTP 502 · Bad Gateway"). Or a
+ * line the app wrote for the curator itself (`userDetail`, such as how much
+ * of a damaged NIfTI file was recovered). Never the server's reply or an
+ * error's message: either can quote PHI, such as a header value or a file's
+ * path, and this text ends up in screenshots and tickets. ErrorPage shows it
+ * too.
+ *
+ * @param {unknown} error
+ * @returns {string | null}
  */
-function toErrorDetail(error) {
-  if (!error || typeof error === "string") return null;
+export function toErrorDetail(error) {
+  if (typeof error?.userDetail === "string") return error.userDetail;
+  const problem = problemOf(error);
+  const parts = [
+    problem ? messages.connection.cause[problem] : null,
+    httpStatusOf(error),
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
 
-  const parts = [];
-  if (error.status) parts.push(`HTTP ${error.status}`);
-
-  const raw =
-    (typeof error.detail === "string" && error.detail.trim()) ||
-    error.cause?.message ||
-    error.message;
-  if (raw && raw !== error.userMessage) parts.push(raw);
-
-  if (parts.length === 0) return null;
-  const text = parts.join(" · ").replace(/\s+/g, " ").trim();
-  return text.length > 200 ? `${text.slice(0, 199)}…` : text;
+function httpStatusOf(error) {
+  const status = error?.status;
+  if (!Number.isInteger(status) || status < 400) return null;
+  const { statusText } = error;
+  return typeof statusText === "string" && statusText
+    ? `HTTP ${status} · ${statusText}`
+    : `HTTP ${status}`;
 }
 
 function setErrorsOnScreen(entries) {
@@ -228,17 +238,23 @@ function saveError(entry) {
 }
 
 /**
- * Log an error and show it, unless its image already has it on record. The raw
- * error goes to the console for debugging; the user only sees a friendly message.
+ * Log an error and show it, unless its image already has it on record. The
+ * console gets its type and where it was thrown (describeError), never its
+ * contents; the user only sees a friendly message.
  */
 function raiseError(error, fallback, lasting) {
-  if (error && typeof error !== "string") {
-    console.error("[notify]", error);
+  if (error && (typeof error !== "string" || fallback)) {
+    console.error("[notify]", describeError(error));
   }
   if (error && typeof error === "object") {
     shownErrors.add(error);
   }
-  const message = toUserMessage(error, fallback || messages.errors.generic);
+  // Not signed in, Posda out of reach and the like show in the banner under
+  // the header, with what to do. A failed load needs nothing more; a failed
+  // save keeps its toast, so it can't be taken for saved.
+  const problem = reportProblemOf(error);
+  if (problem && error.savesChanges !== true) return null;
+  const message = toUserMessage(error, fallback);
   const detail = toErrorDetail(error);
   const entry = {
     image: currentImage,

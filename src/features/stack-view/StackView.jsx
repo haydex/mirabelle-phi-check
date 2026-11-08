@@ -32,12 +32,17 @@ export default function StackView({
   frames,
   segmentationId,
   toolGroup,
+  // The slice to open on, when coming back from the Tomo view.
+  initialImageId,
   // onToggleLeftPanel,
   // onToggleRightPanel,
 }) {
   const [renderingEngine, setRenderingEngine] = useState();
   // The stack viewport once its stack is set; drives the slice browser.
   const [viewport, setViewport] = useState(null);
+  const [initialImageIdIndex] = useState(() =>
+    Math.max(frames?.indexOf(initialImageId) ?? 0, 0),
+  );
   const dispatch = useDispatch();
 
   useRendererResize(renderingEngine);
@@ -108,6 +113,7 @@ export default function StackView({
         renderingEngine={renderingEngine}
         segmentationId={segmentationId}
         viewportId="myviewport"
+        initialImageIdIndex={initialImageIdIndex}
         onViewportReady={setViewport}
       />
 

@@ -1,21 +1,340 @@
-/* Header.css */
-div#header {
-  @apply m-2
-        mb-0;
+#header {
+  position: relative;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  gap: calc(16px * var(--ui-scale, 1));
+  min-width: 0;
+  min-height: calc(64px * var(--ui-scale, 1) + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px)
+    max(calc(24px * var(--ui-scale, 1)), env(safe-area-inset-right, 0px)) 0
+    max(calc(24px * var(--ui-scale, 1)), env(safe-area-inset-left, 0px));
+  border-bottom: 1px solid var(--ui-separator);
+  background: var(--ui-header-bg);
+  backdrop-filter: blur(24px) saturate(1.15);
+  -webkit-backdrop-filter: blur(24px) saturate(1.15);
 }
 
-/* Title keeps its full width; the viewer-type glyph sits inline with the
-   words, and the exam detail beside it truncates rather than pushing the
-   title off-screen. */
+#header #logo {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(1px * var(--ui-scale, 1));
+  width: calc(128px * var(--ui-scale, 1));
+  min-height: calc(54px * var(--ui-scale, 1));
+}
+
+#header #logo a {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+}
+
+/* Keep the complete wordmark proportional in the shared header on every page. */
+#header .mirabelle-logo {
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 147 / 28;
+}
+
+.header-version {
+  margin-left: calc(27px * var(--ui-scale, 1));
+  color: var(--ui-muted);
+  font-size: calc(10px * var(--ui-scale, 1));
+  line-height: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#header #title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: calc(3px * var(--ui-scale, 1));
+  min-width: 0;
+  padding-left: 20px;
+  border-left: 1px solid var(--ui-separator);
+}
+
+.header-title-row {
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale, 1));
+  width: 100%;
+  min-width: 0;
+}
+
 .header-title {
-  @apply flex-none font-medium whitespace-nowrap;
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ui-text);
+  font-size: calc(13px * var(--ui-scale, 1));
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: 1.4;
 }
 
-.header-type-icon {
-  font-size: 1.15rem;
-  vertical-align: middle;
+.header-view {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 1px solid var(--ui-separator);
+  border-radius: 6px;
+  color: var(--ui-muted);
+  font-size: calc(10px * var(--ui-scale, 1));
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
-.header-title-detail {
-  @apply text-sm opacity-70 truncate min-w-0;
+.header-view .material-symbols-rounded {
+  font-size: calc(14px * var(--ui-scale, 1));
+}
+
+.header-subtitle {
+  width: 100%;
+  margin: 0;
+  overflow: hidden;
+  min-width: 0;
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.header-status {
+  flex: none;
+  width: min(calc(160px * var(--ui-scale, 1)), 14vw);
+  /* Never narrower than the PHI chip's words, the curator's main signal. */
+  min-width: max-content;
+}
+
+#header .header-status .phi-chip {
+  width: 100%;
+  justify-content: center;
+}
+
+#header .phi-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#header #username {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(7px * var(--ui-scale, 1));
+  min-height: calc(30px * var(--ui-scale, 1));
+  padding: calc(4px * var(--ui-scale, 1)) calc(10px * var(--ui-scale, 1))
+    calc(4px * var(--ui-scale, 1)) calc(6px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-separator);
+  border-radius: 999px;
+  color: var(--ui-muted);
+  font-size: calc(12px * var(--ui-scale, 1));
+  max-width: calc(180px * var(--ui-scale, 1));
+  width: calc(96px * var(--ui-scale, 1));
+}
+
+#header #username span:not(.material-symbols-rounded) {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#header #username .material-symbols-rounded {
+  font-size: calc(20px * var(--ui-scale, 1));
+}
+
+#cache-status {
+  width: 118px;
+  color: var(--ui-muted);
+  font-size: calc(10px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+}
+
+.cache-usage-label {
+  display: flex;
+  justify-content: space-between;
+  gap: calc(8px * var(--ui-scale, 1));
+  margin-bottom: 5px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.cache-usage-track {
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--ui-separator);
+}
+
+@media (max-width: 1260px) {
+  #header {
+    gap: calc(12px * var(--ui-scale, 1));
+    padding-right: max(18px, env(safe-area-inset-right, 0px));
+    padding-left: max(18px, env(safe-area-inset-left, 0px));
+  }
+  #header #title {
+    padding-left: 14px;
+  }
+  #cache-status {
+    display: none;
+  }
+}
+
+@media (max-width: 1100px) {
+  #header #username {
+    padding: calc(4px * var(--ui-scale, 1));
+    border: 0;
+    width: auto;
+  }
+  #header #username span:not(.material-symbols-rounded) {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  #header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    grid-template-rows: auto auto;
+    gap: 4px 8px;
+    padding-right: max(12px, env(safe-area-inset-right, 0px));
+    padding-left: max(12px, env(safe-area-inset-left, 0px));
+    padding-bottom: 6px;
+  }
+  #header #logo {
+    grid-area: 1 / 1;
+    width: auto;
+    min-height: max(48px, calc(44px * var(--ui-scale, 1)));
+  }
+  #header #logo a {
+    min-height: 32px;
+  }
+  #header .mirabelle-logo {
+    max-width: 100%;
+    height: auto;
+  }
+  #header .focus-mode-controls {
+    grid-area: 1 / 2;
+  }
+  #header .focus-mode-controls button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  #header .safe-shot-trigger {
+    grid-area: 1 / 3;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  #header .appearance-control {
+    grid-area: 1 / 4;
+  }
+  #header .appearance-trigger {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px;
+  }
+  #header .appearance-trigger .material-symbols-rounded {
+    display: none;
+  }
+  .header-version {
+    margin-left: calc(25px * var(--ui-scale, 1));
+    font-size: 10px;
+  }
+  #header #title {
+    grid-area: 2 / 1;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    padding-left: 0;
+    border-left: 0;
+    gap: 2px;
+    min-height: 36px;
+  }
+  .header-title {
+    font-size: calc(12px * var(--ui-scale, 1));
+    line-height: 1.4;
+  }
+  .header-subtitle {
+    font-size: calc(10px * var(--ui-scale, 1));
+    line-height: 1.4;
+  }
+  #header #username {
+    display: none;
+  }
+  #header .header-status {
+    grid-area: 2 / 2 / 3 / 5;
+    justify-self: end;
+    width: 100%;
+    max-width: calc(150px * var(--ui-scale, 1));
+    min-width: 0;
+  }
+  #header .phi-chip {
+    min-height: 44px;
+    padding-inline: calc(8px * var(--ui-scale, 1));
+    font-size: calc(10px * var(--ui-scale, 1));
+  }
+  #header .phi-chip-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #header .phi-chip .material-symbols-rounded {
+    flex: none;
+  }
+}
+
+@media (max-height: 500px) and (min-width: 480px) {
+  #header {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 8px;
+    min-height: calc(50px + env(safe-area-inset-top, 0px));
+    padding-bottom: 0;
+  }
+  #header #logo {
+    width: calc(100px * var(--ui-scale, 1));
+    min-height: 48px;
+  }
+  #header .mirabelle-logo {
+    width: 100%;
+    height: auto;
+  }
+  #header .header-version,
+  #header #username {
+    display: none;
+  }
+  #header #title {
+    flex: 1;
+    min-height: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+  #header .header-status {
+    width: min(150px, 18vw);
+    min-width: 44px;
+  }
+}
+
+@media (pointer: coarse) {
+  #header .phi-chip,
+  #header .focus-mode-controls button,
+  #header .safe-shot-trigger,
+  #header .appearance-trigger,
+  #header #logo a {
+    min-height: 44px;
+  }
+  #header .focus-mode-controls button,
+  #header .safe-shot-trigger,
+  #header .appearance-trigger {
+    min-width: 44px;
+  }
 }

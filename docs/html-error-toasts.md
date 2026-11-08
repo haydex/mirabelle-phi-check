@@ -1,7 +1,15 @@
 # HTML Error Toasts — Implementation Notes
 
 Error toasts no longer show a gateway's raw HTML error page. A 502 from nginx
-now reads "HTTP 502 · Bad Gateway".
+now reads "HTTP 502".
+
+**Since then:** toasts show no reply from the server at all, HTML or not,
+because a reply can quote PHI, such as a header value or a file's path. Under
+the friendly message, `toErrorDetail` ([notify.js](../src/lib/notify.js)) shows
+only "HTTP <status> · statusText", or wording the app writes itself
+(`error.userDetail`). An `ApiError` has a status but no status text, so it reads
+"HTTP <status>". `errorDetail` below still decides what `ApiError.detail` holds,
+but nothing shows that or logs it any more.
 
 **Branch:** `image-navigation-fix-develop-main`
 
@@ -20,11 +28,11 @@ now reads "HTTP 502 · Bad Gateway".
 ## 1. The problem
 
 `requestJSON` keeps a failed response's body as `ApiError.detail`, and
-`toErrorDetail` in [notify.js:89](../src/lib/notify.js#L89) shows
+`toErrorDetail` in [notify.js](../src/lib/notify.js) then showed
 "HTTP status · detail" under the toast's friendly message, truncated to 200
 characters.
 
-For an API error the body is short and useful. For a gateway error (nginx
+For an API error the body was short and useful. For a gateway error (nginx
 502/503/504, when papi is down or drops the connection) the body is nginx's HTML
 error page, so the toast showed `<html> <head><title>502 Bad Gateway</title>…`.
 
@@ -38,7 +46,7 @@ error page, so the toast showed `<html> <head><title>502 Bad Gateway</title>…`
   whitespace allowed): use `response.statusText`, such as "Bad Gateway";
 - otherwise: keep the body as before.
 
-If the status text is empty (common over HTTP/2), the toast just shows
+If the status text was empty (common over HTTP/2), the toast just showed
 "HTTP 502".
 
 This covers every request that goes through `requestJSON`.
@@ -59,6 +67,6 @@ Manual — no automated tests were added.
 1. Make a `requestJSON` call fail with a gateway error (for example, stop papi
    behind nginx, or use DevTools' local overrides to return a 502 with an HTML
    body).
-2. The toast shows the friendly message with "HTTP 502 · Bad Gateway" (or
-   "HTTP 502") underneath, with no HTML.
-3. A JSON error response still shows its body as the detail.
+2. The toast shows the friendly message with "HTTP 502" underneath, with no
+   HTML.
+3. A JSON error response shows only its status too, never its body.

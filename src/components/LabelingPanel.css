@@ -1,1 +1,35 @@
-/* LabelingPanel.css */
+#LabelingPanel ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(6px * var(--ui-scale, 1));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#LabelingPanel li {
+  display: flex;
+  flex: 1 1 auto;
+}
+
+#LabelingPanel button {
+  width: 100%;
+  min-height: calc(34px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: var(--ui-panel-raised);
+  color: var(--ui-text);
+  font-size: calc(11px * var(--ui-scale, 1));
+}
+
+#LabelingPanel button:hover {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+}
+
+@media (any-pointer: coarse) {
+  #LabelingPanel button {
+    min-height: 44px;
+    padding-inline: 10px;
+  }
+}

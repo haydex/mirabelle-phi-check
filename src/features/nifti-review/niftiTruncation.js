@@ -56,6 +56,8 @@ export function truncationError(detail, userMessage) {
     `${detail.reason} · ${describeRecovered(detail.recoveredFraction)}`,
   );
   error.userMessage = userMessage;
+  // Toasts show no error's own message, only a detail the app wrote itself.
+  error.userDetail = error.message;
   return error;
 }
 

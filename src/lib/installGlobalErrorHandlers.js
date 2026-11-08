@@ -9,6 +9,7 @@
  * Install once at startup (see index.js).
  */
 
+import { describeError } from "./describeError";
 import { notify } from "./notify";
 import { messages } from "./messages";
 
@@ -46,10 +47,16 @@ const recent = new Map();
 const DEDUPE_MS = 4000;
 
 function report(error) {
-  if (!error) return;
+  if (!error) {
+    console.warn("[errors] ignoring an empty error:", describeError(error));
+    return;
+  }
 
   if (isTornDownViewportError(error)) {
-    console.warn("[errors] ignoring torn-down viewport error", error);
+    console.warn(
+      "[errors] ignoring torn-down viewport error",
+      describeError(error),
+    );
     return;
   }
 
@@ -74,10 +81,14 @@ function report(error) {
 
   const now = Date.now();
   const last = recent.get(key);
-  if (last && now - last < DEDUPE_MS) return;
+  if (last && now - last < DEDUPE_MS) {
+    console.warn("[errors] the same error again:", describeError(error));
+    return;
+  }
   recent.set(key, now);
 
-  // notify.error logs the raw error and shows a friendly message + detail.
+  // notify.error logs the error's type and shows a friendly message, with the
+  // HTTP status if it has one.
   notify.error(
     error,
     isImageDownloadFailure
@@ -92,12 +103,17 @@ export function installGlobalErrorHandlers() {
 
   window.addEventListener("unhandledrejection", (event) => {
     report(event?.reason);
+    // Reported above. Without this the browser prints the raw reason too, and
+    // that can hold a file's parsed header or a server's reply.
+    event.preventDefault();
   });
 
   window.addEventListener("error", (event) => {
     // Ignore resource-load errors (<img>, <script>, …) which carry no .error.
     if (!event?.error) return;
     report(event.error);
+    // As above: the browser would print the error's message ("Uncaught …").
+    event.preventDefault();
   });
 }
 

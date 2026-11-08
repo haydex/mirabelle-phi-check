@@ -1,25 +1,6 @@
-/**
- * Neutral viewport empty-state styling. Muted in both color schemes — this is
- * not an error surface, just a "nothing to show here" placeholder.
- */
-
+/** Neutral empty states use the shared workspace palette. */
 :root {
-  --viewport-placeholder-fg: rgba(255, 255, 255, 0.38);
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    --viewport-placeholder-fg: rgba(0, 0, 0, 0.32);
-  }
-}
-
-/* Explicit override (set by the dev playground); wins over the media query. */
-:root[data-theme="dark"] {
-  --viewport-placeholder-fg: rgba(255, 255, 255, 0.38);
-}
-
-:root[data-theme="light"] {
-  --viewport-placeholder-fg: rgba(0, 0, 0, 0.32);
+  --viewport-placeholder-fg: var(--ui-muted);
 }
 
 .viewport-placeholder {
@@ -44,4 +25,16 @@
   margin: 0;
   font-size: 1rem;
   font-weight: 500;
+}
+
+.viewport-placeholder button {
+  margin-top: 1rem;
+  border-color: var(--ui-accent);
+  background: var(--ui-accent);
+  color: var(--ui-on-accent);
+}
+
+.viewport-placeholder button:hover {
+  border-color: var(--ui-accent-hover);
+  background: var(--ui-accent-hover);
 }

@@ -69,6 +69,60 @@ export const messages = {
     offNoExam: "Every slice will be loaded.",
   },
 
+  // Like the PHI check, this never says a picture is free of PHI: only what was
+  // hidden, and that automatic checks can miss things.
+  safeScreenshot: {
+    title: "Safe screenshot",
+    buttonTitle: "Safe screenshot: hide PHI, then take a picture",
+    modesLabel: "What to show",
+    modes: {
+      hidden: "Hide all",
+      blurred: "Blur images",
+      everything: "Everything",
+    },
+    notes: {
+      hidden:
+        "All patient details and images are hidden. The page is frozen until you exit.",
+      blurred:
+        "All patient details are hidden and images are blurred. Very large text could stay readable, so check the picture. Thumbnails and 3D views stay hidden.",
+      everything:
+        "Every panel and image stays in the picture. Patient IDs, paths and series names are hidden, and faces and text found on images are blacked out. Detection misses some, so look through all of it.",
+    },
+    images: {
+      waiting: "Images stay blurred until the PHI check finishes.",
+      incomplete:
+        "The PHI check didn't finish on this exam, so images stay blurred. Reload the image to try again.",
+      noCheck: "This page has no PHI check, so images stay blurred.",
+      declared:
+        "This exam's header says it's a photograph or a document, or shows the patient, so images stay blurred.",
+      faceNotPlaced:
+        "This is a head exam and the PHI check couldn't place the face, so images stay blurred.",
+      faceIn3d:
+        "A 3D view can show a face. Where one was found it's blacked out: make sure it's covered, or exit and turn the face away first.",
+    },
+    blackOutEdges: "Also black out image edges",
+    take: "Take screenshot",
+    exit: "Exit",
+    noTabCapture:
+      "This browser can't capture just this tab. Use your system's screenshot tool on the page while it looks like this, leaving out the address bar: it shows the exam's number.",
+    declined:
+      "The browser didn't get permission to capture this tab. Try again, or use your system's screenshot tool on the page while it looks like this, leaving out the address bar: it shows the exam's number.",
+    wontSettle:
+      "The page keeps redrawing. Stop any cine and wait for images to finish loading, then try again.",
+    failed:
+      "Couldn't take the screenshot. Try again, or use your system's screenshot tool on the page while it looks like this, leaving out the address bar: it shows the exam's number.",
+    reviewTitle: "Check this picture before sharing it",
+    reviewBody:
+      "This is exactly what will be saved. Automatic checks miss PHI, so look through all of it, corners included.",
+    reviewConfirm: "I've looked through this picture and I don't see any PHI",
+    reviewBack: "Back",
+    reviewCopy: "Copy",
+    reviewSave: "Save PNG",
+    copyFailed: "Couldn't copy the picture. You can save it instead.",
+    saved: "Screenshot saved.",
+    copied: "Screenshot copied.",
+  },
+
   // The PHI check: automatic flags for the curator to look at. It never says an
   // exam is free of PHI, only that nothing was found in what it could scan.
   phi: {
@@ -80,10 +134,13 @@ export const messages = {
       name: "In names and details",
     },
     chip: {
-      waiting: "PHI check",
+      reading: "PHI check · reading details",
+      waiting: "PHI check · waiting for images",
+      noImages: "PHI check · no images",
       scanning: (percent) => `Scanning for PHI · ${percent}%`,
       toCheck: (n) => `${count(n)} PHI ${n === 1 ? "flag" : "flags"} to check`,
-      allChecked: (n) => `${n === 1 ? "1 flag" : `All ${count(n)} flags`} checked`,
+      allChecked: (n) =>
+        `${n === 1 ? "1 flag" : `All ${count(n)} flags`} checked`,
       confirmed: (n) => `${count(n)} PHI confirmed`,
       nothing: "No PHI signs found",
       failed: "PHI scan incomplete",
@@ -91,15 +148,23 @@ export const messages = {
     status: {
       scanning: (scanned, total) =>
         `Scanning slice ${count(scanned)} of ${count(total)}`,
-      waiting: "Waiting for the images",
+      reading: "Reading the exam's details",
+      waiting: "Waiting for the first images",
+      noImages: "No images to check",
       checking3d: "Checking the 3D view",
       toCheck: (n) => `${count(n)} to check`,
       checked: "All checked",
       nothing: "No signs found",
-      coverage: (scanned, total) =>
-        total === 1
+      incomplete: "Part of this exam couldn't be scanned.",
+      loadFailed: "Loading this exam failed, so the check couldn't finish.",
+      coverage: (scanned, total) => {
+        if (total !== 1) {
+          return `${count(scanned)} of ${count(total)} slices scanned.`;
+        }
+        return scanned === 1
           ? "The slice was scanned."
-          : `${count(scanned)} of ${count(total)} slices scanned.`,
+          : "The slice couldn't be scanned.";
+      },
       hidden: (n) =>
         `${count(n)} more ${n === 1 ? "slice is" : "slices are"} hidden by Decimate and can't be checked.`,
       failed: "The pixel scan stopped, so burned-in text may not be flagged.",
@@ -127,12 +192,22 @@ export const messages = {
       text: "Text?",
       textConfirmed: "PHI",
       face: "Face?",
+      everydayText: "Non-PHI text",
+    },
+    everydayText: {
+      title: "Non-PHI text",
+      detail:
+        "Reads as a marker or caption, such as a side marker, PORTABLE or a view count",
     },
     view3d: {
       heading: "3D view",
       views: { front: "Front", side: "Side", top: "Top" },
       thisView: "This view",
-      turnTo: { front: "Turn the 3D view to the front", side: "Turn the 3D view to the side", top: "Turn the 3D view to the top" },
+      turnTo: {
+        front: "Turn the 3D view to the front",
+        side: "Turn the 3D view to the side",
+        top: "Turn the 3D view to the top",
+      },
       viewState: {
         pending: "Not checked yet.",
         clear: "No text seen from here.",
@@ -164,6 +239,8 @@ export const messages = {
       detail: "This looks like a head scan. Check the 3D view from the front.",
       bodyPartOnly:
         "The header says this is a head scan. Check the 3D view from the front.",
+      niftiUnsure:
+        "This file says nothing of the body part, and its top is the size of a head. Check the 3D view from the front.",
     },
     hint: {
       toCheck: (n) => `${count(n)} PHI ${n === 1 ? "flag" : "flags"} open`,
@@ -178,8 +255,22 @@ export const messages = {
     thumbnail: { flagged: "Possible PHI on this slice" },
   },
 
+  // The tomosynthesis viewer.
+  tomo: {
+    overviewHint: "Click the picture to go to the slice that spot comes from.",
+    pickLinkedSeries: "Choose a series to link in the tools panel.",
+    linkedSeriesLoading: "Loading the linked series…",
+    linkedSeriesFailed: "Couldn't load the linked series.",
+    linkedSeriesEmpty: (iec) => `IEC ${iec} has no images to show.`,
+    linkedSeriesIsThisExam: "That's the exam already on screen.",
+    lookingForSeries: "Looking for other series…",
+    chooseSeries: "Choose a series",
+    noSeriesNearby: "None found nearby",
+  },
+
   // Neutral viewport empty states (never styled as errors).
   viewport: {
+    noFiles: "There are no files in this review.",
     noImage: "No image to display",
     noMaskedImages: "No masked images to review for this exam yet.",
   },
@@ -189,13 +280,87 @@ export const messages = {
     clearAllErrors: (n) => `Clear all ${count(n)} errors`,
   },
 
+  // Problems reaching Posda, in the banner under the header
+  // (ConnectionNotice). Each says what's wrong and what to do about it.
+  connection: {
+    signIn: "Sign in to Posda",
+    reload: "Reload page",
+    hide: "Hide this message",
+    signedOut: {
+      title: "You're not signed in to Posda",
+      body: "Mirabelle loads and saves exams with your Posda sign-in. Sign in to Posda in the new tab, then come back and reload this page.",
+      bodyAfterChange:
+        "Your last change wasn't saved. Sign in to Posda in the new tab, then come back and make the change again.",
+      forbidden:
+        "Already signed in? Your account may not have access to this review. Ask a Posda admin.",
+      devServer:
+        "This dev server signs in with MIRA_API_TOKEN from your .env file. If Posda turned it down, update the token and restart make serve.",
+    },
+    unreachable: {
+      title: "Can't reach Posda",
+      body: "Mirabelle couldn't connect to the Posda server. If you're off campus, connect to the UAMS VPN, then reload this page.",
+      bodyAfterChange:
+        "Your last change wasn't saved. If you're off campus, connect to the UAMS VPN, then make the change again.",
+    },
+    offline: {
+      title: "You're offline",
+      body: "Reconnect to the internet. This message goes away once you're back online; then reload anything that didn't load.",
+    },
+    serverDown: {
+      title: "Posda isn't responding",
+      body: "The Posda server didn't answer. This is usually brief: wait a minute, then reload this page. If it keeps happening, let the Posda team know.",
+      bodyAfterChange:
+        "Your last change wasn't saved. Wait a minute, then make the change again. If it keeps happening, let the Posda team know.",
+    },
+    slow: {
+      title: "Still waiting for Posda…",
+      body: "Large reviews can take a while to load. If you're off campus, check that you're connected to the UAMS VPN.",
+    },
+    // Under the toast of a save that failed because of the problem.
+    cause: {
+      signedOut: "Not signed in to Posda",
+      unreachable: "Couldn't reach Posda",
+      offline: "No network connection",
+      serverDown: "Posda isn't responding",
+    },
+  },
+
+  // Whole-page states, when a page can't be shown at all (ErrorState).
+  pages: {
+    home: "Go to home",
+    reload: "Reload page",
+    notFound: {
+      title: "Page not found",
+      message:
+        "There's no page at this address. Check the link, or start again from the home page.",
+    },
+    crash: {
+      title: "Something went wrong on this page",
+      message:
+        "Mirabelle ran into an unexpected problem. Reloading usually fixes it. Anything you saved before this is safe in Posda.",
+    },
+    viewerFailed: {
+      title: "The image viewer couldn't start",
+      message: "Mirabelle couldn't set up its image viewer in this browser.",
+      steps: [
+        "Reload this page.",
+        "Use an up-to-date Chrome or Edge.",
+        "In the browser's settings, turn on “Use graphics acceleration when available”, then restart the browser.",
+      ],
+    },
+  },
+
   // Errors. `generic` is the safe fallback when nothing more specific applies.
   errors: {
     generic: "Something went wrong. Please try again.",
     loadImage: "Couldn't load this image.",
+    loadDump:
+      "Couldn't load this file's dump, so it hasn't been checked for PHI.",
     framesFailed:
       "Some images failed to download. Use “Reload Image” to retry.",
     saveStatus: "Couldn't save the status. Please try again.",
+    imagesNotSeen:
+      "This exam's images didn't load, so it can't be approved. Reload it first.",
     submitMask: "Couldn't submit the mask. Please try again.",
     network: "Couldn't reach the server. Check your connection and try again.",
     downloadFailed: "Couldn't download the file. Please try again.",
@@ -204,7 +369,6 @@ export const messages = {
       "This NIfTI file is corrupted. Only the part that could be read is shown; missing data appears black.",
     niftiTooLarge:
       "This NIfTI file is too large to display in the browser. Use Download to open it in a desktop viewer.",
-    loginFailed: "Not logged in. Please login to Posda first.",
     multipleSegImages: (iec) =>
       `More than one segmentation image was found for IEC ${iec}.`,
     segLoadError: `This segmentation file could not be loaded. 

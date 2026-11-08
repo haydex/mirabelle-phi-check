@@ -47,13 +47,32 @@ export default function useToolsConfigs({ manager, selectionReady = true }) {
     ...maybe(globalToolsConfig.viewToolGroup.visibility.stack, {
       name: "Stack",
       icon: "stacks",
-      action: () =>
+      action: () => {
         dispatch(
           setOption({
             key: "view",
             value: Enums.ViewOptions.STACK,
           }),
-        ),
+        );
+        // Only where it was a choice between the two: the mask routes offer
+        // Stack alone, and shouldn't change how DICOM review opens.
+        if (globalToolsConfig.viewToolGroup.visibility.tomo) {
+          dispatch(setOption({ key: "tomoPreferred", value: false }));
+        }
+      },
+    }),
+    ...maybe(globalToolsConfig.viewToolGroup.visibility.tomo, {
+      name: "Tomo",
+      icon: "layers",
+      action: () => {
+        dispatch(
+          setOption({
+            key: "view",
+            value: Enums.ViewOptions.TOMO,
+          }),
+        );
+        dispatch(setOption({ key: "tomoPreferred", value: true }));
+      },
     }),
   ];
 

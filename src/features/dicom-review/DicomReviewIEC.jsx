@@ -8,6 +8,7 @@ import {
   Enums,
   setVisualReviewConfig,
   setStackConfig,
+  setTomoConfig,
   setVolumeConfig,
   toggleLeftPanel,
   toggleRightPanel,
@@ -20,10 +21,12 @@ import {
   setLoading,
   setOption,
 } from "@/features/optionSlice";
+import { describeError } from "@/lib/describeError";
 import { notify } from "@/lib/notify";
 import { pauseExamDownloads } from "@/lib/examDownloads";
 import { messages } from "@/lib/messages";
 import { useHotkeys } from "react-hotkeys-hook";
+import { ONE_PRESS, useExamAction } from "@/hooks/useExamAction";
 import { wadouri } from "@cornerstonejs/dicom-image-loader";
 
 import createImageIdsAndCacheMetaData from "@/lib/createImageIdsAndCacheMetaData";
@@ -60,12 +63,14 @@ import Header from "@/components/Header";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { VolumeView } from "@/features/volume-view";
 import { StackView } from "@/features/stack-view";
+import { TomoControls, TomoView, isTomoStack } from "@/features/tomo-view";
 import { ToolsPanel } from "@/features/tools";
 import OperationsPanel from "@/components/OperationsPanel";
 import NavigationPanel from "@/components/NavigationPanel";
+import IecExplorer from "@/components/IecExplorer";
 import FilterPanel from "@/components/FilterPanel";
 import { DetailsPanel } from "@/features/details";
-import { scanExamForPhi, usePhiCheck } from "@/features/phi";
+import { beginPhiCheck, scanExamForPhi, usePhiCheck } from "@/features/phi";
 import { SegPanel } from "@/features/seg";
 import ViewportPlaceholder from "@/components/ViewportPlaceholder";
 
@@ -110,6 +115,27 @@ function transformDetails(details, maskingDetails, imageId) {
   return ret;
 }
 
+// The exam's own frame list, asked for before it's known whether it's needed: a
+// SEG with a base series loads that series' frames instead. So a failure waits
+// here, rather than rejecting with nobody listening, and only counts if these
+// turn out to be the frames to load.
+function requestOwnFrames(iec, decimateCount, onFrames) {
+  return getIECInfo(iec, false, decimateCount)
+    .then((info) => {
+      onFrames(info);
+      return info;
+    })
+    .catch((error) => {
+      // Only the error's kind: the server's reply it carries can hold PHI.
+      console.warn(
+        "[DicomReviewIEC] couldn't list this exam's frames:",
+        error?.name,
+        error?.status,
+      );
+      return { failure: error };
+    });
+}
+
 export default function DicomReviewIEC({
   iec,
   vr,
@@ -149,6 +175,7 @@ export default function DicomReviewIEC({
   const handleToggleRight = () => dispatch(toggleRightPanel());
 
   const optionsView = useSelector((state) => state.options.view);
+  const tomoPreferred = useSelector((state) => state.options.tomoPreferred);
   const currentImageId = useSelector((state) => state.options.currentImageId);
   const [renderingEngine, setRenderingEngine] = useState(
     cornerstone.getRenderingEngine("re1"),
@@ -180,6 +207,7 @@ export default function DicomReviewIEC({
   // has been dropped, re-fetching any slices that failed to download.
   const [reloadToken, setReloadToken] = useState(0);
   const loadRequestRef = useRef(0);
+  const toolOptionsExamRef = useRef(null);
 
   // Factor out the idea of "force stack view" from options
   // so we can use it as a useEffect dependency, and it
@@ -227,11 +255,32 @@ export default function DicomReviewIEC({
     console.log("DicomReviewIEC useEffect[iec]:", iec);
     const requestId = ++loadRequestRef.current;
     let isCancelled = false;
+    const isStale = () => isCancelled || requestId !== loadRequestRef.current;
+    let segLoadingId;
+    const dismissSegLoading = () => {
+      if (segLoadingId) notify.dismiss(segLoadingId);
+      segLoadingId = undefined;
+    };
+    const showDetails = (shown) => {
+      setDetails(shown);
+      dispatch(
+        setTitleDetail(
+          [
+            iec,
+            shown.segBaseModality || shown.modality,
+            shown.series_description,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        ),
+      );
+    };
 
     const initialize = async () => {
       // Don't show the previous exam's details (or SEG panel, or its context
       // beside the title) while the new ones are fetched — the layout shell
       // stays mounted across navigation.
+      setIsErrored(false);
       setDetails(null);
       setMaskingDetails(null);
       setIsSeg(false);
@@ -241,21 +290,69 @@ export default function DicomReviewIEC({
       // IEC navigation, but the single-exam route doesn't set it at all —
       // and either way the load below is what takes it down.
       dispatch(setLoading(true));
+      beginPhiCheck(`iec:${iec}`);
 
-      const details = await getDicomDetails(iec);
-      // Auxiliary to this route (it only feeds the details rows), so a
-      // masking-endpoint failure must not take down the review of the exam
-      // itself. The submitted-mask overlay is deliberately NOT mounted here:
-      // it belongs to the mask and mask-review routes only.
-      const maskingDetails = await getMaskingDetails(iec).catch(() => null);
-      if (isCancelled || requestId !== loadRequestRef.current) {
-        console.log(
-          "---------------> getDicomDetails & getMaskingDetails cancelled",
-        );
+      let decimate_count = optionsDecimate;
+      const requestedDecimateCount =
+        decimate_count === 0
+          ? 2000 // Maximum number of frames to load if decimate is set to 0 (no decimation)
+          : decimate_count;
+
+      let volumeId = `dicom-review-${iec}-decimate-${decimate_count}`;
+      let segmentationId = `dicom-review-${iec}-seg`;
+
+      // These go out together, so the load below starts one round trip after
+      // navigation rather than three.
+      const detailsRequest = getDicomDetails(iec);
+      let isKnownSeg = false;
+      // The PHI check starts on these frames as soon as they're in. A SEG shows
+      // other frames, so its scan starts further down instead.
+      const ownFrames = requestOwnFrames(
+        iec,
+        requestedDecimateCount,
+        ({ frames, frameCounts }) => {
+          if (isStale() || isKnownSeg) return;
+          scanExamForPhi(`iec:${iec}`, {
+            imageIds: frames,
+            frameCounts,
+            examFacts: detailsRequest.then((details) =>
+              details.modality === "SEG"
+                ? null
+                : {
+                    volumeId: details.volumetric ? volumeId : undefined,
+                    bodyPart: details.body_part_examined,
+                  },
+            ),
+          });
+        },
+      );
+      // Auxiliary to this route (it only feeds the details rows), so nothing
+      // waits for it, and a masking-endpoint failure must not take down the
+      // review of the exam itself. The submitted-mask overlay is deliberately
+      // NOT mounted here: it belongs to the mask and mask-review routes only.
+      getMaskingDetails(iec)
+        .then((found) => {
+          if (!isStale()) setMaskingDetails(found);
+        })
+        .catch((error) => {
+          console.warn(
+            "[DicomReviewIEC] no masking details:",
+            error?.name,
+            error?.status,
+          );
+        });
+
+      const details = await detailsRequest;
+      if (isStale()) {
+        console.log("---------------> getDicomDetails cancelled");
         return;
       }
-      setMaskingDetails(maskingDetails);
       let { modality, volumetric } = details;
+      isKnownSeg = modality === "SEG";
+      // Shown as soon as they're in: the Details panel, and the PHI check of its
+      // rows, don't need the frames.
+      setIsSeg(isKnownSeg);
+      showDetails(details);
 
       let isSeg = false;
       let iecList = null;
@@ -266,14 +363,15 @@ export default function DicomReviewIEC({
       if (modality === "SEG") {
         isSeg = true;
         iecList = await getOtherIECsForFOR(iec);
+        if (isStale()) return;
         if (iecList.length > 0) {
           segBaseIEC = iecList[0].image_equivalence_class_id;
           segBaseDetails = await getDicomDetails(segBaseIEC);
+          if (isStale()) return;
           volumetric = segBaseDetails.volumetric;
           segBaseModality = segBaseDetails.modality;
         }
       }
-      setIsSeg(isSeg);
 
       // A SEG is rendered as a volume with its mask overlaid whenever we have
       // a base image series to attach it to — regardless of that series'
@@ -293,42 +391,16 @@ export default function DicomReviewIEC({
       //  volumetric = false; // force stack view
       //}
 
-      const finalDetails = { ...details };
       if (isSeg && segBaseDetails) {
-        finalDetails.segBaseModality = segBaseModality;
+        showDetails({ ...details, segBaseModality });
       }
-
-      setDetails(finalDetails);
-      dispatch(
-        setTitleDetail(
-          [
-            iec,
-            finalDetails.segBaseModality || details.modality,
-            details.series_description,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        ),
-      );
-
-      let decimate_count = optionsDecimate;
-      const requestedDecimateCount =
-        decimate_count === 0
-          ? 2000 // Maximum number of frames to load if decimate is set to 0 (no decimation)
-          : decimate_count;
-
-      setIsErrored(false);
-      let volumeId = `dicom-review-${iec}-decimate-${decimate_count}`;
-      let segmentationId = `dicom-review-${iec}-seg`;
 
       // Load the base image series' frames for a SEG with a base; otherwise
       // (plain series, or a SEG without a base) load the IEC's own frames.
-      const framesIEC = segBaseIEC ?? iec;
-      const { frames, frameCounts } = await getIECInfo(
-        framesIEC,
-        false,
-        requestedDecimateCount,
-      );
+      const framesInfo =
+        segBaseIEC != null
+          ? await getIECInfo(segBaseIEC, false, requestedDecimateCount)
+          : await ownFrames;
       // A run superseded by fast navigation must stop before the load below:
       // makeRoomForExam stamps this exam as most-recently-used and evicts to
       // fit it, so an abandoned run resuming here can evict the volume the
@@ -337,16 +409,20 @@ export default function DicomReviewIEC({
         console.log("---------------> getIECInfo cancelled");
         return;
       }
+      if (framesInfo.failure) throw framesInfo.failure;
+      const { frames, frameCounts } = framesInfo;
 
       let imageIds = frames;
       setImageIds(imageIds);
       setFrameCounts(frameCounts);
-      scanExamForPhi(`iec:${iec}`, {
-        imageIds,
-        volumeId: renderAsVolume ? volumeId : undefined,
-        frameCounts,
-        bodyPart: details.body_part_examined,
-      });
+      if (isSeg) {
+        scanExamForPhi(`iec:${iec}`, {
+          imageIds,
+          volumeId: renderAsVolume ? volumeId : undefined,
+          frameCounts,
+          bodyPart: details.body_part_examined,
+        });
+      }
 
       setVolumeId(volumeId);
       setVolumetric(renderAsVolume); // still update state
@@ -365,19 +441,33 @@ export default function DicomReviewIEC({
       } else {
         dispatch(setTitle("DICOM Stack Review"));
         dispatch(setStackConfig());
-        dispatch(setOption({ key: "view", value: Enums.ViewOptions.STACK }));
+        const offerTomo = isTomoStack(details.modality, imageIds.length);
+        if (offerTomo) dispatch(setTomoConfig());
+        dispatch(
+          setOption({
+            key: "view",
+            value:
+              offerTomo && tomoPreferred
+                ? Enums.ViewOptions.TOMO
+                : Enums.ViewOptions.STACK,
+          }),
+        );
       }
-      dispatch(
-        setOption({
-          key: "leftClick",
-          value: Enums.LeftClickOptions.WINDOW_LEVEL,
-        }),
-      );
-      dispatch(
-        setOption({ key: "rightClick", value: Enums.RightClickOptions.ZOOM }),
-      );
+      // Only for a new exam: its tool groups are new. Reloading this one, or changing
+      // Decimate, keeps the tools the curator has chosen.
+      if (toolOptionsExamRef.current !== iec) {
+        toolOptionsExamRef.current = iec;
+        dispatch(
+          setOption({
+            key: "leftClick",
+            value: Enums.LeftClickOptions.WINDOW_LEVEL,
+          }),
+        );
+        dispatch(
+          setOption({ key: "rightClick", value: Enums.RightClickOptions.ZOOM }),
+        );
+      }
 
-      let segLoadingId;
       try {
         if (renderAsVolume) {
           if (!isSeg) {
@@ -398,25 +488,32 @@ export default function DicomReviewIEC({
             // this doens't work because segMetadata is being passed
             // to some components and it will break without it.
             await loadVolumeAsync(imageIds, volumeId, segmentationId);
+            if (isStale()) return;
 
             const segFileIds = await getFiles(iec);
+            if (isStale()) return;
             if (segFileIds.length > 1) {
-              throw new Error(messages.errors.multipleSegImages(iec));
+              const error = new Error(messages.errors.multipleSegImages(iec));
+              // Toasts show a detail the app wrote, never an error's message.
+              error.userDetail = error.message;
+              throw error;
             }
 
             const data = await fetchFileAsArrayBuffer(segFileIds[0]);
+            if (isStale()) return;
 
             const segSegments = await loadSEGSegmentation(
               data,
               imageIds,
               segmentationId,
             );
+            if (isStale()) return;
             // NOTE: At some point down in the bowels, the values
             // in the segment list are used for React keys, so make sure
             // the segmentIndex is unique (handled in loadSEGSegmentation)
             setSegMetadata(segSegments.segments);
 
-            notify.dismiss(segLoadingId);
+            dismissSegLoading();
           }
         } else {
           // Register the frames (pinned wadouri images) so the exam-LRU
@@ -431,8 +528,8 @@ export default function DicomReviewIEC({
           });
         }
       } catch (error) {
-        console.error(error);
-        notify.dismiss(segLoadingId);
+        console.error(describeError(error));
+        dismissSegLoading();
         // A load abandoned by navigation may fail against torn-down state, or
         // lose a cache reservation the live exam has since taken — that's
         // expected, and must not flag the exam now on screen as errored.
@@ -461,7 +558,7 @@ export default function DicomReviewIEC({
     // clean viewport instead of an unhandled promise rejection.
     initialize().catch((error) => {
       if (isCancelled || requestId !== loadRequestRef.current) return;
-      console.error(error);
+      console.error(describeError(error));
       notify.error(error, messages.errors.loadImage);
       setIsErrored(true);
       dispatch(setLoading(false));
@@ -471,6 +568,7 @@ export default function DicomReviewIEC({
     // so we don't try to draw the next volume before it's loaded!
     return () => {
       isCancelled = true;
+      dismissSegLoading();
       // Leaving the exam: hold the rest of its download until it is
       // loaded again, so it doesn't compete with the next exam's.
       pauseExamDownloads();
@@ -498,14 +596,17 @@ export default function DicomReviewIEC({
   usePhiCheck(
     iec ? `iec:${iec}` : null,
     details ? transformDetails(details, maskingDetails) : null,
+    isErrored,
   );
 
-  useHotkeys("g", () => handleOperationsAction("good"));
-  useHotkeys("b", () => handleOperationsAction("bad"));
-  useHotkeys("l", () => handleOperationsAction("blank"));
-  useHotkeys("s", () => handleOperationsAction("scout"));
-  useHotkeys("o", () => handleOperationsAction("other"));
-  useHotkeys("f", () => handleOperationsAction("flag"));
+  const runExamAction = useExamAction(iec);
+
+  useHotkeys("g", () => handleOperationsAction("good"), ONE_PRESS);
+  useHotkeys("b", () => handleOperationsAction("bad"), ONE_PRESS);
+  useHotkeys("l", () => handleOperationsAction("blank"), ONE_PRESS);
+  useHotkeys("s", () => handleOperationsAction("scout"), ONE_PRESS);
+  useHotkeys("o", () => handleOperationsAction("other"), ONE_PRESS);
+  useHotkeys("f", () => handleOperationsAction("flag"), ONE_PRESS);
 
   const DICOM_STATUS_LABELS = {
     good: "Good",
@@ -515,25 +616,35 @@ export default function DicomReviewIEC({
     other: "Other",
   };
 
-  async function handleOperationsAction(action) {
-    try {
-      if (action === "flag") {
-        await setDicomStatus(iec, "Flagged");
-        await setMaskingFlag(iec);
-        notify.success(messages.status.flaggedForMasking);
-      } else {
-        const label = DICOM_STATUS_LABELS[action];
-        if (!label) {
-          console.warn("Unknown action:", action);
-          return;
-        }
-        await setDicomStatus(iec, label);
-        notify.success(messages.status.set(label));
-      }
-      onNext();
-    } catch (error) {
-      notify.error(error, messages.errors.saveStatus);
+  async function saveOperation(action) {
+    if (action === "flag") {
+      await setDicomStatus(iec, "Flagged");
+      await setMaskingFlag(iec);
+      notify.success(messages.status.flaggedForMasking);
+      return;
     }
+    const label = DICOM_STATUS_LABELS[action];
+    await setDicomStatus(iec, label);
+    notify.success(messages.status.set(label));
+  }
+
+  async function handleOperationsAction(action) {
+    if (action !== "flag" && !DICOM_STATUS_LABELS[action]) {
+      console.warn("Unknown action:", action);
+      return;
+    }
+    if (isErrored && action === "good") {
+      notify.info(messages.errors.imagesNotSeen);
+      return;
+    }
+    await runExamAction(async (isStillHere) => {
+      try {
+        await saveOperation(action);
+        if (isStillHere()) onNext();
+      } catch (error) {
+        notify.error(error, messages.errors.saveStatus);
+      }
+    });
   }
 
   async function handleFilterAction({
@@ -545,44 +656,39 @@ export default function DicomReviewIEC({
     );
   }
 
-  // Load failures are surfaced as a toast; keep the viewport itself clean
-  // with a neutral placeholder rather than an error card.
-  if (isErrored) {
-    return (
-      <ViewportPlaceholder
-        action={{ label: "Reload Image", onClick: handleReload }}
-      />
-    );
-  }
   // When IEC is not selected yet, render full app with controls and message
   if (!iec) {
     return (
       <RouteLayout
         routeName={routeName}
-        leftPanel={
-          <>
-            {vr && (
-              <NavigationPanel
-                onNext={onNext}
-                onPrevious={onPrevious}
-                hasNext={hasNext}
-                hasPrevious={hasPrevious}
-                currentId={iec}
-                idLabel="IEC"
-              />
-            )}
-            {toolGroup && (
-              <ToolsPanel
-                toolGroup={toolGroup}
-                toolGroup3d={toolGroup3d}
-                preset3d={preset3d}
-                onPresetChange={(value) =>
-                  dispatch(setOption({ key: "preset", value }))
-                }
-              />
-            )}
-          </>
-        }
+        panels={{
+          navigation: vr && (
+            <NavigationPanel
+              onNext={onNext}
+              onPrevious={onPrevious}
+              hasNext={hasNext}
+              hasPrevious={hasPrevious}
+              currentId={iec}
+              idLabel="IEC"
+            />
+          ),
+          explorer: vr && <IecExplorer />,
+          tools: toolGroup && (
+            <ToolsPanel
+              toolGroup={toolGroup}
+              toolGroup3d={toolGroup3d}
+              preset3d={preset3d}
+              onPresetChange={(value) =>
+                dispatch(setOption({ key: "preset", value }))
+              }
+            />
+          ),
+          details: (
+            <div className="side-panel">
+              <div className="wrapper" />
+            </div>
+          ),
+        }}
         middlePanel={
           <>
             {vr && (
@@ -613,11 +719,6 @@ export default function DicomReviewIEC({
             )}
           </>
         }
-        rightPanel={
-          <div className="side-panel">
-            <div className="wrapper" />
-          </div>
-        }
         showLeftPanel={showLeftPanel}
         showRightPanel={true}
       />
@@ -628,7 +729,15 @@ export default function DicomReviewIEC({
   // before the detail fetches and the image load — with the app-wide spinner
   // floating above it, exactly like MaskIEC. The viewer mounts once the
   // volume shell / frame list exists and its panes fill in as images stream.
-  if (isInitialized) {
+  if (isErrored) {
+    // Load failures are surfaced as a toast; keep the viewport itself clean
+    // with a neutral placeholder, and the page around it so navigation works.
+    viewer = (
+      <ViewportPlaceholder
+        action={{ label: "Reload Image", onClick: handleReload }}
+      />
+    );
+  } else if (isInitialized) {
     if (volumetric) {
       viewer = (
         <VolumeView
@@ -642,11 +751,20 @@ export default function DicomReviewIEC({
           onToggleRightPanel={handleToggleRight}
         />
       );
+    } else if (optionsView === Enums.ViewOptions.TOMO) {
+      viewer = (
+        <TomoView
+          toolGroup={toolGroup}
+          frames={imageIds}
+          initialImageId={currentImageId}
+        />
+      );
     } else {
       viewer = (
         <StackView
           toolGroup={toolGroup}
           frames={imageIds}
+          initialImageId={currentImageId}
           onToggleLeftPanel={handleToggleLeft}
           onToggleRightPanel={handleToggleRight}
         />
@@ -670,33 +788,57 @@ export default function DicomReviewIEC({
       //   // : null
       // }
       routeName={routeName}
-      leftPanel={
-        // showLeftPanel ?
-        <>
-          {vr && (
-            <NavigationPanel
-              onNext={onNext}
-              onPrevious={onPrevious}
-              hasNext={hasNext}
-              hasPrevious={hasPrevious}
-              currentId={iec}
-              idLabel="IEC"
-            />
-          )}
-          {toolGroup && (
-            <ToolsPanel
-              toolGroup={toolGroup}
-              toolGroup3d={toolGroup3d}
-              preset3d={preset3d}
-              frameCounts={frameCounts}
-              onPresetChange={
-                (value) => dispatch(setOption({ key: "preset", value })) // ← dispatch changes
-              }
-            />
-          )}
-        </>
-        // : null
-      }
+      panels={{
+        navigation: vr && (
+          <NavigationPanel
+            onNext={onNext}
+            onPrevious={onPrevious}
+            hasNext={hasNext}
+            hasPrevious={hasPrevious}
+            currentId={iec}
+            idLabel="IEC"
+          />
+        ),
+        explorer: vr && <IecExplorer />,
+        // Until the tool groups exist, an empty card holds Tools' place, so
+        // its column doesn't shut for a moment.
+        tools: toolGroup ? (
+          <ToolsPanel
+            toolGroup={toolGroup}
+            toolGroup3d={toolGroup3d}
+            preset3d={preset3d}
+            frameCounts={frameCounts}
+            onPresetChange={
+              (value) => dispatch(setOption({ key: "preset", value })) // ← dispatch changes
+            }
+          >
+            {optionsView === Enums.ViewOptions.TOMO && imageIds && (
+              <TomoControls
+                iec={iec}
+                details={details}
+                sliceCount={imageIds.length}
+              />
+            )}
+          </ToolsPanel>
+        ) : (
+          <div className="side-panel">
+            <div className="wrapper" />
+          </div>
+        ),
+        seg: details && isSeg && (
+          <SegPanel segments={segMetadata} segmentationId={segmentationId} />
+        ),
+        details: details ? (
+          <DetailsPanel
+            details={transformDetails(details, maskingDetails, currentImageId)}
+            onReload={handleReload}
+          />
+        ) : (
+          <div className="side-panel">
+            <div className="wrapper" />
+          </div>
+        ),
+      }}
       middlePanel={
         <>
           {vr && (
@@ -711,32 +853,6 @@ export default function DicomReviewIEC({
           {viewer}
           <OperationsPanel onAction={handleOperationsAction} />
         </>
-      }
-      rightPanel={
-        // showRightPanel ?
-        details ? (
-          <>
-            {isSeg && (
-              <SegPanel
-                segments={segMetadata}
-                segmentationId={segmentationId}
-              />
-            )}
-            <DetailsPanel
-              details={transformDetails(
-                details,
-                maskingDetails,
-                currentImageId,
-              )}
-              onReload={handleReload}
-            />
-          </>
-        ) : (
-          <div className="side-panel">
-            <div className="wrapper" />
-          </div>
-        )
-        // : null
       }
       showLeftPanel={showLeftPanel}
       showRightPanel={showRightPanel}

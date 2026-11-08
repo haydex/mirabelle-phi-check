@@ -3,6 +3,7 @@ import * as cornerstoneTools from "@cornerstonejs/tools";
 const { segmentation } = cornerstoneTools;
 import { useSelector } from "react-redux";
 
+import { describeError } from "@/lib/describeError";
 import "./SegPanel.css";
 
 export default function SegPanel({ segments }) {
@@ -80,7 +81,7 @@ export default function SegPanel({ segments }) {
           );
         } catch (error) {
           // just keep on keeping on
-          console.warn(error);
+          console.warn(describeError(error));
         }
       }
     }

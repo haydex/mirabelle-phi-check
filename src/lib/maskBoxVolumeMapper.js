@@ -57,6 +57,8 @@ import vtkVolumeMapper from "@kitware/vtk.js/Rendering/Core/VolumeMapper";
 import vtkStreamingOpenGLVolumeMapper from "../../node_modules/@cornerstonejs/core/dist/esm/RenderingEngine/vtkClasses/vtkStreamingOpenGLVolumeMapper";
 import { registerOverride } from "../../node_modules/@cornerstonejs/core/dist/esm/RenderingEngine/vtkClasses/vtkStreamingOpenGLViewNodeFactory";
 
+import { describeError } from "@/lib/describeError";
+
 const RENDERABLE_CLASS = "vtkMaskBoxVolumeMapper";
 
 // Everything off; also what getMaskBoxParams reports before any box is set.
@@ -327,7 +329,7 @@ function vtkMaskBoxOpenGLVolumeMapperClass(publicAPI, model) {
         "[maskBoxVolumeMapper] patched volume shader failed to build — " +
           "rendering without the 3D box fill. The vtk compile error above " +
           "has the shader line that failed.",
-        error,
+        describeError(error),
       );
       // Outdate the cell's shader source time so the retry actually rebuilds
       // (now unpatched, via the maskBoxCompileFailed gate above).

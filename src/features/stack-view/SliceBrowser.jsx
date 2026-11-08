@@ -5,14 +5,22 @@
  * and kept in view, so the column follows the wheel, the keys and cine alike.
  * Dragging the strip on its left edge resizes the column.
  */
-import React, { memo, useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Enums } from "@cornerstonejs/core";
+import { Enums, metaData } from "@cornerstonejs/core";
 import { utilities as toolsUtilities } from "@cornerstonejs/tools";
 
 import MaterialIcon from "@/components/MaterialIcon";
 import { setOption } from "@/features/optionSlice";
-import { usePhiSnapshot } from "@/features/phi";
+import { DECISION, usePhiSnapshot } from "@/features/phi";
+import { describeError } from "@/lib/describeError";
 import { messages } from "@/lib/messages";
 import { renderImageToCanvas } from "@/lib/renderImageToCanvas";
 
@@ -27,12 +35,34 @@ const DEFAULT_CINE_SPEED = 5;
 
 // Thumbnails are drawn once they come within this distance of the column's
 // visible part, so a long stack only draws what the curator scrolls to.
-const DRAW_AHEAD_MARGIN = "300px 0px";
+const DRAW_AHEAD_MARGIN = "300px";
 
 // Range of thumbnail height/width ratios, so an unusually tall or wide image
 // still gets a usable thumbnail.
 const MIN_ASPECT = 0.5;
 const MAX_ASPECT = 1.6;
+
+// The PHI marks' colours, as phiMarks.css has them: a canvas can't read its
+// custom properties.
+const PHI_TONE_COLORS = {
+  likely: "#fb7185",
+  possible: "#fdba74",
+  note: "#7dd3fc",
+};
+
+// Each slice's flagged text, as boxes in the slice's own pixels, with how
+// strongly each was flagged. What the curator ruled out isn't marked.
+function textBoxesBySlice(findings) {
+  const bySlice = new Map();
+  for (const finding of findings) {
+    if (!finding.sliceBoxes || finding.decision === DECISION.NOT_PHI) continue;
+    finding.sliceBoxes.forEach((box, slice) => {
+      if (!bySlice.has(slice)) bySlice.set(slice, []);
+      bySlice.get(slice).push({ box, severity: finding.severity });
+    });
+  }
+  return bySlice;
+}
 
 export default function SliceBrowser({ viewport, frames }) {
   const browserRef = useRef(null);
@@ -43,9 +73,12 @@ export default function SliceBrowser({ viewport, frames }) {
   // Stored, as this component is remounted for every exam.
   const width = useSelector((state) => state.options.sliceBrowserWidth);
   const [activeIndex, setActiveIndex] = useState(0);
+  const activeIndexRef = useRef(activeIndex);
+  const [thumbnailLayout, setThumbnailLayout] = useState("");
   const [isPlaying, setIsPlaying] = useState(false);
   const [framesPerSecond, setFramesPerSecond] = useState(DEFAULT_CINE_SPEED);
-  const { sliceFlags, sliceOfImage, marksVisible } = usePhiSnapshot();
+  const { sliceFlags, sliceOfImage, marksVisible, findings } = usePhiSnapshot();
+  const boxesBySlice = useMemo(() => textBoxesBySlice(findings), [findings]);
 
   // Follow the slice on screen, whatever changed it.
   useEffect(() => {
@@ -59,9 +92,29 @@ export default function SliceBrowser({ viewport, frames }) {
   }, [viewport]);
 
   useEffect(() => {
+    activeIndexRef.current = activeIndex;
     const list = listRef.current;
     keepInView(list, list?.children[activeIndex]);
   }, [activeIndex]);
+
+  // Orientation changes switch between a side column and a bottom filmstrip.
+  // Keep the selected slice visible and redraw canvases for their new shape.
+  useEffect(() => {
+    const list = listRef.current;
+    const onResize = () => {
+      keepInView(list, list.children[activeIndexRef.current]);
+      const thumbnail = list.firstElementChild;
+      if (thumbnail) {
+        setThumbnailLayout(
+          `${thumbnail.clientWidth}x${thumbnail.clientHeight}`,
+        );
+      }
+    };
+    const observer = new ResizeObserver(onResize);
+    observer.observe(list);
+    onResize();
+    return () => observer.disconnect();
+  }, [viewport]);
 
   // Play while isPlaying, restarting at a new speed. Stopped on pause and on
   // unmount; the viewport id finds the clip even if the viewport was disabled
@@ -119,7 +172,12 @@ export default function SliceBrowser({ viewport, frames }) {
   };
 
   return (
-    <div ref={browserRef} className="slice-browser" style={{ width }}>
+    <div
+      ref={browserRef}
+      className="slice-browser"
+      style={{ width }}
+      data-curator-target="slices"
+    >
       <div
         className="slice-browser-resizer"
         role="separator"
@@ -171,11 +229,16 @@ export default function SliceBrowser({ viewport, frames }) {
               index={index}
               active={index === activeIndex}
               listRef={listRef}
-              columnWidth={width}
+              columnWidth={`${width}:${thumbnailLayout}`}
               onSelect={showSlice}
               phiFlag={
                 marksVisible
                   ? sliceFlags.get(sliceOfImage.get(imageId))
+                  : undefined
+              }
+              phiBoxes={
+                marksVisible
+                  ? boxesBySlice.get(sliceOfImage.get(imageId))
                   : undefined
               }
             />
@@ -195,10 +258,16 @@ const SliceThumbnail = memo(function SliceThumbnail({
   columnWidth,
   onSelect,
   phiFlag,
+  phiBoxes,
 }) {
   const buttonRef = useRef(null);
   const canvasRef = useRef(null);
   const lastDrawRef = useRef(Promise.resolve());
+  // The slice as drawn, kept so the boxes can be painted again without
+  // rendering it again.
+  const pictureRef = useRef(null);
+  const boxesRef = useRef(phiBoxes);
+  boxesRef.current = phiBoxes;
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -207,15 +276,26 @@ const SliceThumbnail = memo(function SliceThumbnail({
         observer.disconnect();
         const canvas = canvasRef.current;
         // One at a time; drawThumbnail says why.
-        lastDrawRef.current = lastDrawRef.current.then(() =>
-          drawThumbnail(canvas, imageId),
-        );
+        lastDrawRef.current = lastDrawRef.current.then(async () => {
+          const picture = await drawThumbnail(canvas, imageId);
+          if (!picture) return;
+          pictureRef.current = picture;
+          paintThumbnail(canvas, picture, boxesRef.current);
+        });
       },
       { root: listRef.current, rootMargin: DRAW_AHEAD_MARGIN },
     );
     observer.observe(buttonRef.current);
     return () => observer.disconnect();
   }, [imageId, listRef, columnWidth]);
+
+  // The scan's results come in after the slice is drawn, and the curator's
+  // decisions change them.
+  useEffect(() => {
+    if (pictureRef.current) {
+      paintThumbnail(canvasRef.current, pictureRef.current, phiBoxes);
+    }
+  }, [phiBoxes]);
 
   return (
     <button
@@ -247,33 +327,68 @@ const SliceThumbnail = memo(function SliceThumbnail({
   );
 });
 
-// Draw `imageId` into `canvas` at the canvas's laid-out size, with the
-// image's own window/level. It goes through the image cache, so a frame the
-// stack already loaded (or is loading) isn't fetched again. A canvas with
-// enough pixels already is left alone: a narrower column only scales it down.
+// Draw `imageId` off screen at the canvas's laid-out size, with the image's
+// own window/level, for paintThumbnail. It goes through the image cache, so a
+// frame the stack already loaded (or is loading) isn't fetched again. A canvas
+// with enough pixels already is left alone (null): a narrower column only
+// scales it down.
 async function drawThumbnail(canvas, imageId) {
   const { width, height } = canvas.getBoundingClientRect();
   const pixelWidth = Math.round(width * devicePixelRatio);
-  if (canvas.width >= pixelWidth) return;
+  const pixelHeight = Math.round(height * devicePixelRatio);
+  if (pixelWidth < 1 || pixelHeight < 1) return null;
+  const sameAspect =
+    Math.abs(canvas.width / canvas.height - pixelWidth / pixelHeight) < 0.01;
+  if (canvas.width >= pixelWidth && sameAspect) return null;
 
   // Drawn off screen, so the thumbnail keeps its picture until the new one is
   // ready instead of flashing black.
   const drawing = document.createElement("canvas");
   drawing.width = pixelWidth;
-  drawing.height = Math.round(height * devicePixelRatio);
+  drawing.height = pixelHeight;
+  let picture = null;
   try {
     await renderImageToCanvas(drawing, imageId);
-    canvas.width = drawing.width;
-    canvas.height = drawing.height;
-    canvas.getContext("2d").drawImage(drawing, 0, 0);
+    const { rows, columns } = metaData.get("imagePixelModule", imageId) ?? {};
+    picture = { drawing, rows, columns };
   } catch (error) {
-    console.warn("[SliceBrowser] couldn't draw thumbnail", imageId, error);
+    console.warn(
+      "[SliceBrowser] couldn't draw thumbnail",
+      describeError(error),
+    );
   }
 
   // renderToCanvasGPU keys a temporary viewport on the image id and removes it
   // in a timeout. A second draw of this slice before then would join the dying
   // viewport and never finish, so the next draw waits for that timeout to pass.
   await new Promise((resolve) => setTimeout(resolve));
+  return picture;
+}
+
+// The slice as drawn, and a box round each piece of its flagged text. The
+// slice fills the canvas as far as its shape allows, centred, as it was drawn.
+function paintThumbnail(canvas, { drawing, rows, columns }, boxes) {
+  if (canvas.width !== drawing.width || canvas.height !== drawing.height) {
+    canvas.width = drawing.width;
+    canvas.height = drawing.height;
+  }
+  const context = canvas.getContext("2d");
+  context.drawImage(drawing, 0, 0);
+  if (!boxes?.length || !rows || !columns) return;
+  const scale = Math.min(canvas.width / columns, canvas.height / rows);
+  const left = (canvas.width - columns * scale) / 2;
+  const top = (canvas.height - rows * scale) / 2;
+  const line = Math.max(1.5, 1.5 * devicePixelRatio);
+  context.lineWidth = line;
+  for (const { box, severity } of boxes) {
+    context.strokeStyle = PHI_TONE_COLORS[severity] ?? PHI_TONE_COLORS.possible;
+    context.strokeRect(
+      left + box.x * scale - line,
+      top + box.y * scale - line,
+      box.width * scale + 2 * line,
+      box.height * scale + 2 * line,
+    );
+  }
 }
 
 // Height/width of the thumbnails, from the slice on screen (a stack's slices
@@ -295,5 +410,14 @@ function keepInView(list, item) {
     list.scrollTop = top;
   } else if (bottom > list.scrollTop + list.clientHeight) {
     list.scrollTop = bottom - list.clientHeight;
+  }
+  // On portrait phones and smaller tablets the list runs below the image.
+  // Keep cine, wheel and keyboard navigation in view in that direction too.
+  const left = item.offsetLeft;
+  const right = left + item.offsetWidth;
+  if (left < list.scrollLeft) {
+    list.scrollLeft = left;
+  } else if (right > list.scrollLeft + list.clientWidth) {
+    list.scrollLeft = right - list.clientWidth;
   }
 }

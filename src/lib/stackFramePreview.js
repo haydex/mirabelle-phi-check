@@ -15,6 +15,7 @@ import * as dicomParser from "dicom-parser";
 import { cache, Enums, utilities } from "@cornerstonejs/core";
 import { wadouri } from "@cornerstonejs/dicom-image-loader";
 
+import { describeError } from "@/lib/describeError";
 import { watchDicomFile } from "@/lib/dicomFileStreams";
 
 const PREVIEW_CLASS = "stack-frame-preview";
@@ -181,9 +182,9 @@ function previewFrame(viewport, previewCanvas, imageId, initialZoom) {
       realFrameShown = true;
       if (download && !layout && headerError) {
         console.warn(
-          "[stackFramePreview] couldn't read the header of",
-          url,
-          headerError,
+          "[stackFramePreview] couldn't read the header of slice",
+          viewport.getCurrentImageIdIndex(),
+          describeError(headerError),
         );
       }
     },

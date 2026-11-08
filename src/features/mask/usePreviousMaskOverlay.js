@@ -26,6 +26,7 @@ import {
   PREVIOUS_EDGE_COLOR,
   PREVIOUS_FILL_COLOR,
 } from "@/lib/maskBox";
+import { fromSeriesSlices } from "@/lib/maskDrafts";
 import { maskingParametersToBounds } from "@/lib/maskingParameters";
 import {
   addPreviousMaskBox2D,
@@ -242,19 +243,37 @@ export function watchViewportVolumeAttach(draw) {
  * submitted state instead of an empty box). Null when the exam has no usable
  * masking record, or when the volume/first frame isn't loaded yet.
  */
-export function resolveSubmittedMaskBounds({
-  volumetric,
-  volumeId,
-  imageIds,
-  maskingDetails,
-}) {
+export function resolveSubmittedMaskBounds(exam) {
+  return resolveBounds(exam).bounds;
+}
+
+// A stack's stored box numbers its frames through the whole series, while Decimate
+// may be showing only some of them.
+function boundsOnShownFrames(parameters, geometry, sourceIndices) {
+  if (!sourceIndices?.length) {
+    return maskingParametersToBounds(parameters, geometry);
+  }
+  const [columns, rows] = geometry.dimensions;
+  const bounds = maskingParametersToBounds(parameters, {
+    ...geometry,
+    dimensions: [columns, rows, sourceIndices.at(-1) + 1],
+  });
+  return bounds && fromSeriesSlices(bounds, sourceIndices);
+}
+
+function resolveBounds(
+  { volumetric, volumeId, imageIds, sourceIndices, maskingDetails },
+  justLoadedImage,
+) {
   const geometry = volumetric
     ? loadedVolumeGeometry(volumeId)
-    : loadedStackGeometry(imageIds);
-  return maskingParametersToBounds(
-    maskingDetails?.masking_parameters,
-    geometry,
-  );
+    : loadedStackGeometry(imageIds, justLoadedImage);
+  const parameters = maskingDetails?.masking_parameters;
+  const bounds =
+    volumetric || !geometry
+      ? maskingParametersToBounds(parameters, geometry)
+      : boundsOnShownFrames(parameters, geometry, sourceIndices);
+  return { geometry, bounds };
 }
 
 /**
@@ -267,6 +286,8 @@ export function resolveSubmittedMaskBounds({
  * @param {boolean} args.volumetric Volume (4-pane) vs stack (single image).
  * @param {string} [args.volumeId] Cache id of the loaded volume (volumetric).
  * @param {string[]} [args.imageIds] The loaded frames (stack).
+ * @param {number[]} [args.sourceIndices] Each loaded frame's place in the whole
+ *   series (from getIECInfo).
  * @param {object} args.maskingDetails The getMaskingDetails(iec) response,
  *   whose masking_parameters this overlay draws.
  */
@@ -275,6 +296,7 @@ export function usePreviousMaskOverlay({
   volumetric,
   volumeId,
   imageIds,
+  sourceIndices,
   maskingDetails,
 }) {
   const dispatch = useDispatch();
@@ -304,13 +326,14 @@ export function usePreviousMaskOverlay({
       dispatch(setOption({ key: "prevMaskAvailable", value: false }));
       return undefined;
     }
-    const geometry = volumetric
-      ? loadedVolumeGeometry(volumeId)
-      : loadedStackGeometry(imageIds);
-    const bounds = maskingParametersToBounds(
-      maskingDetails?.masking_parameters,
-      geometry,
-    );
+    const exam = {
+      volumetric,
+      volumeId,
+      imageIds,
+      sourceIndices,
+      maskingDetails,
+    };
+    const { geometry, bounds } = resolveBounds(exam);
     setPreviousBounds(bounds);
     dispatch(setOption({ key: "prevMaskAvailable", value: Boolean(bounds) }));
 
@@ -321,17 +344,14 @@ export function usePreviousMaskOverlay({
     // geometry is available from volume creation.
     if (geometry) return undefined;
     const retry = (evt) => {
-      const retryGeometry = volumetric
-        ? loadedVolumeGeometry(volumeId)
-        : loadedStackGeometry(imageIds, evt?.detail?.image);
+      const { geometry: retryGeometry, bounds: retryBounds } = resolveBounds(
+        exam,
+        evt?.detail?.image,
+      );
       if (!retryGeometry) return;
       cornerstone.eventTarget.removeEventListener(
         cornerstone.Enums.Events.IMAGE_LOADED,
         retry,
-      );
-      const retryBounds = maskingParametersToBounds(
-        maskingDetails?.masking_parameters,
-        retryGeometry,
       );
       setPreviousBounds(retryBounds);
       dispatch(
@@ -348,7 +368,15 @@ export function usePreviousMaskOverlay({
         retry,
       );
     };
-  }, [isInitialized, maskingDetails, volumeId, volumetric, imageIds, dispatch]);
+  }, [
+    isInitialized,
+    maskingDetails,
+    volumeId,
+    volumetric,
+    imageIds,
+    sourceIndices,
+    dispatch,
+  ]);
 
   // Draw (or tear down) the box. Kept separate from any selection-box effects
   // the host route runs: this box is a read-only reference that never moves,

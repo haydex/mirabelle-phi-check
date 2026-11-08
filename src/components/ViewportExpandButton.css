@@ -12,8 +12,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: calc(26px * var(--ui-scale, 1));
+  height: calc(26px * var(--ui-scale, 1));
   padding: 0;
   border: none;
   border-radius: 5px;
@@ -36,6 +36,13 @@
 }
 
 .viewport-expand-button .material-symbols-rounded {
-  font-size: 18px;
+  font-size: calc(18px * var(--ui-scale, 1));
   line-height: 1;
+}
+
+@media (pointer: coarse) {
+  .viewport-expand-button {
+    width: 44px;
+    height: 44px;
+  }
 }

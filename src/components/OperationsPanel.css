@@ -1,44 +1,115 @@
 #operations-panel {
-  @apply flex
-		gap-2
-		w-full
-		justify-center
-		bg-blue-100
-		dark:bg-blue-900
-		rounded-lg
-		p-2;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: calc(8px * var(--ui-scale, 1));
+  width: 100%;
+  padding: calc(12px * var(--ui-scale, 1)) calc(14px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-separator);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-panel);
+  box-shadow: var(--ui-panel-shadow);
 }
 
-#operations-panel #accept-mask,
-#operations-panel #flag-for-masking {
-  @apply text-white
-		bg-blue-700
-		hover:bg-blue-800;
+.operations-context {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale, 1));
+  min-width: 28px;
+  color: var(--ui-muted);
+  font-size: calc(12px * var(--ui-scale, 1));
+  white-space: nowrap;
 }
 
-#operations-panel #reject-mask {
-  @apply text-white 
-	bg-red-700 
-	hover:bg-red-800;
+.operations-context .material-symbols-rounded {
+  color: var(--ui-accent-ink);
 }
 
-#operations-panel #skip-mask,
-#operations-panel #nonmaskable {
-  @apply text-white
-	bg-slate-500
-	hover:bg-red-800;
+#operations-panel .material-symbols-rounded {
+  font-size: calc(17px * var(--ui-scale, 1));
 }
 
-#operations-panel #mark-good {
-  @apply text-white bg-green-700 hover:bg-green-800;
+#operations-panel button {
+  min-height: calc(34px * var(--ui-scale, 1));
+  padding: calc(8px * var(--ui-scale, 1)) calc(12px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-selected);
+  color: var(--ui-text);
+  box-shadow: var(--ui-control-shadow);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 500;
+  white-space: nowrap;
 }
 
-#operations-panel #mark-bad {
-  @apply text-white bg-red-700 hover:bg-red-800;
+#operations-panel button:hover {
+  border-color: var(--ui-border-strong);
 }
 
-#operations-panel #mark-blank,
-#operations-panel #mark-scout,
-#operations-panel #mark-other {
-  @apply text-white bg-yellow-700 hover:bg-yellow-800;
+#operations-panel button.operation-primary {
+  border-color: var(--ui-accent);
+  background: var(--ui-action-bg);
+  color: var(--ui-action-text);
+  font-weight: 600;
+}
+
+#operations-panel button.operation-primary:hover {
+  background: var(--ui-action-hover);
+}
+#operations-panel button.operation-danger {
+  color: var(--ui-danger-ink);
+}
+#operations-panel button.operation-danger:hover {
+  border-color: var(--ui-danger-ink);
+}
+
+@media (max-width: 1440px) {
+  .operations-context span {
+    display: none;
+  }
+  #operations-panel button {
+    padding-inline: calc(10px * var(--ui-scale, 1));
+    font-size: calc(11.5px * var(--ui-scale, 1));
+  }
+}
+
+@media (max-width: 1100px) {
+  .operations-context {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  #operations-panel {
+    padding: calc(6px * var(--ui-scale, 1));
+    gap: calc(6px * var(--ui-scale, 1));
+  }
+  #operations-panel button {
+    flex: 1 1 auto;
+    min-height: calc(44px * var(--ui-scale, 1));
+    font-size: calc(12px * var(--ui-scale, 1));
+  }
+}
+
+@media (any-pointer: coarse) {
+  #operations-panel button {
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+}
+
+/* Keep review decisions within reach without consuming the image in landscape. */
+@media (max-width: 1100px) and (max-height: 600px) {
+  #operations-panel {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 6px;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+
+  #operations-panel button {
+    flex: 0 0 auto;
+  }
 }

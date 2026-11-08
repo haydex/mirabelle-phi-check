@@ -76,6 +76,9 @@ export default function VolumeView({
         {
           mouseButton: MouseBindings.Primary,
         },
+        {
+          numTouchPoints: 1,
+        },
       ],
     });
 

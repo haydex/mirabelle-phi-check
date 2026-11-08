@@ -1,92 +1,42 @@
 #volume-view {
-  @apply relative
-    w-full
-    h-full
-    rounded-lg
-    overflow-visible
-    grid
-    grid-cols-[1fr,1fr]
-    grid-rows-[1fr,1fr]
-    gap-2;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: visible;
+}
+
+@media (max-width: 1100px) and (max-height: 600px) {
+  #volume-view:not(.expanded) {
+    grid-template-rows: repeat(2, minmax(180px, 1fr));
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    padding-right: 14px;
+    scrollbar-width: thin;
+    scrollbar-gutter: stable;
+  }
 }
 
 #volume-view.expanded {
-  @apply grid-cols-[1fr] grid-rows-[1fr] gap-0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0;
 }
 
-/* #volume-view #axial2d {
-  @apply row-start-1 col-start-1;
+@media (max-width: 600px) and (orientation: portrait) {
+  #volume-view:not(.expanded) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(4, minmax(220px, 52dvh));
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    /* Leave a clear strip to scroll without starting an imaging gesture. */
+    padding-right: 14px;
+    scrollbar-width: thin;
+    scrollbar-gutter: stable;
+  }
 }
-
-#volume-view #coronal3d {
-  @apply row-start-1 col-start-2;
-}
-
-#volume-view #coronal2d {
-  @apply row-start-2 col-start-1;
-}
-
-#volume-view #sagittal2d {
-  @apply row-start-2 col-start-2;
-} */
-
-/* 
-
-#volume-view {
-  @apply
-    block
-}
-#volume-view #main {
-  @apply
-    h-full
-    w-full
-    grid
-    grid-cols-[18rem,1fr,0rem]
-    rounded-lg
-    gap-2
-    transition-all
-    duration-200
-    overflow-hidden;
-}
-
-#volume-view #left-panel {
-  @apply
-    relative
-    w-full
-    h-full
-    rounded-lg
-    overflow-hidden;
-}
-
-#volume-view #middle-panel {
-  @apply
-    rounded-lg
-    border-4
-    border-blue-500
-    p-2;
-}
-
-#volume-view #viewer-panel {
-  @apply
-    w-full
-    h-full
-    rounded-lg
-    overflow-hidden
-    grid
-    grid-rows-[1fr,auto]
-    gap-2;
-}
-
-#volume-view #viewports-panel {
-  @apply
-    w-full
-    h-full
-    rounded-lg
-    overflow-hidden
-    grid
-    grid-cols-[1fr,1fr]
-    grid-rows-[1fr,1fr]
-    gap-2;
-}
-
-*/

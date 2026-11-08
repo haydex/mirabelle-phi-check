@@ -1,68 +1,191 @@
-/* This file contains the CSS styles for the DetailsPanel component */
-
-#details-panel button {
-  @apply text-white 
-        bg-green-700 
-        hover:bg-green-800;
+#details-panel {
+  min-height: 0;
 }
 
-#details-panel button.reload-button {
-  @apply bg-blue-700 hover:bg-blue-800;
+#details-panel .wrapper {
+  flex: 1;
+  gap: calc(20px * var(--ui-scale, 1));
+  min-height: 0;
+}
+
+#details-panel .details-section h3 {
+  margin: 0 0 8px;
+  padding-inline: calc(2px * var(--ui-scale, 1));
+  color: var(--ui-muted);
+  font-size: calc(11.5px * var(--ui-scale, 1));
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.5;
+}
+
+#details-panel .details-section dl {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--ui-separator);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ui-input) 65%, transparent);
 }
 
 #details-panel .detail-item {
-  @apply break-words
-        /*border-b 
-        border-gray-300*/;
+  display: flex;
+  flex-direction: column;
+  gap: calc(3px * var(--ui-scale, 1));
+  margin-inline: 10px;
+  padding-block: calc(9px * var(--ui-scale, 1));
+  border-bottom: 1px solid var(--ui-separator);
+  white-space: normal;
 }
 
-#details-panel p#key {
-  @apply font-bold;
+#details-panel .detail-item:last-child {
+  border-bottom: 0;
 }
 
-#details-panel p#value {
-  @apply bg-white
-    dark:bg-slate-900/20
-    bg-opacity-100
-    min-h-[1.3lh]
-    dark:bg-opacity-5
-    pr-2
-    pt-2
-    pb-2
-    pl-2
-    rounded-lg
-    text-wrap;
+#details-panel .detail-item dt {
+  color: var(--ui-muted);
+  font-size: calc(11.5px * var(--ui-scale, 1));
+  font-weight: 400;
+  line-height: 1.5;
 }
 
-/* Quince button */
+#details-panel .detail-item dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--ui-text);
+  font-size: calc(12px * var(--ui-scale, 1));
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
 
-#details-panel p.detail-value-with-action {
+#details-panel .detail-item--compact {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale, 1));
+}
+
+#details-panel .detail-item--compact dt {
+  flex-shrink: 0;
+}
+
+#details-panel .detail-item--compact dd {
+  text-align: right;
+}
+
+#details-panel .detail-empty {
+  color: var(--ui-muted);
+}
+
+#details-panel .detail-iec-value {
+  color: var(--ui-accent-ink);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+#details-panel .detail-status {
+  display: inline-block;
+  max-width: 100%;
+  padding: calc(2px * var(--ui-scale, 1)) calc(7px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-separator);
+  border-radius: 6px;
+  color: var(--ui-text);
+  background: var(--ui-selected);
+  font-size: calc(10px * var(--ui-scale, 1));
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+#details-panel .detail-status--good {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--ui-success) 11%, transparent);
+  color: var(--ui-success-ink);
+}
+
+#details-panel .detail-value-with-action {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-#details-panel span.detail-iec-value {
-  overflow: hidden;
+  justify-content: flex-end;
+  gap: calc(7px * var(--ui-scale, 1));
 }
 
 #details-panel button.quince-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0px;
-  border: none;
-  background-color: transparent;
+  flex-shrink: 0;
+  width: 25px;
+  height: 25px;
+  padding: calc(3px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-border);
+  border-radius: 7px;
+  background: var(--ui-selected);
 }
 
-#details-panel button.quince-button:focus,
-#details-panel button.quince-button:focus-visible {
-  outline: none;
-  box-shadow: none;
+#details-panel button.quince-button:hover {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft);
 }
 
 #details-panel button.quince-button img {
-  width: 25px;
-  height: 25px;
+  width: 17px;
+  height: 17px;
+}
+
+#details-panel .details-actions {
+  display: flex;
+  gap: calc(8px * var(--ui-scale, 1));
+  margin-top: 2px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ui-separator);
+}
+
+#details-panel .details-actions button {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: calc(5px * var(--ui-scale, 1));
+  min-width: 0;
+  height: 34px;
+  padding: 0 calc(7px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-selected);
+  color: var(--ui-text);
+  box-shadow: var(--ui-control-shadow);
+  font-size: calc(11.5px * var(--ui-scale, 1));
+  white-space: nowrap;
+}
+
+#details-panel .details-actions button:hover {
+  border-color: var(--ui-border);
+  background: var(--ui-panel-raised);
+}
+
+#details-panel .details-actions button > span {
+  display: flex;
+}
+
+#details-panel .details-actions .material-symbols-rounded {
+  color: var(--ui-muted);
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+
+@media (max-width: 380px) {
+  #details-panel .details-actions {
+    flex-direction: column;
+  }
+  #details-panel .detail-item--compact {
+    flex-wrap: wrap;
+  }
+}
+
+@media (any-pointer: coarse) {
+  #details-panel button.quince-button {
+    width: 44px;
+    height: 44px;
+  }
+  #details-panel .details-actions button {
+    min-height: 44px;
+    height: auto;
+    white-space: normal;
+  }
 }

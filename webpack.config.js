@@ -84,6 +84,11 @@ module.exports = (env, argv) => {
     module: {
       rules: [
         {
+          test: /\.glb$/i,
+          type: "asset/resource",
+          generator: { filename: "models/[name].[contenthash][ext]" },
+        },
+        {
           test: /\.(js|jsx)$/,
           exclude: /node_modules/,
           use: {
@@ -97,6 +102,14 @@ module.exports = (env, argv) => {
         {
           test: /\.wasm/,
           type: "asset/resource",
+        },
+        {
+          // The PHI check's text reader (src/features/phi/textReading.js): its
+          // engine, core and English data, under fixed names so the engine finds
+          // the data beside them. After the .wasm rule, so its file names win.
+          test: /[\\/]node_modules[\\/](tesseract\.js[\\/]dist[\\/]worker\.min\.js|tesseract\.js-core[\\/]tesseract-core-simd-lstm\.wasm\.js|@tesseract\.js-data[\\/]eng[\\/]4\.0\.0_best_int[\\/]eng\.traineddata\.gz)$/,
+          type: "asset/resource",
+          generator: { filename: "ocr/[name][ext]" },
         },
         {
           test: /\.(png|jpe?g|gif|svg)$/i,
@@ -113,6 +126,9 @@ module.exports = (env, argv) => {
       ],
     },
     devServer: {
+      // This computer only. The proxies below add the API token, so anyone who
+      // could reach this port from the network could read exams without one.
+      host: "localhost",
       open: ["/mira/"],
       client: {
         overlay: {

@@ -8,6 +8,16 @@
   @apply flex-1 min-w-0;
 }
 
+/* Preserve the full image width when a portrait screen needs a bottom rail. */
+@media (max-width: 900px) and (orientation: portrait) {
+  #stack-view {
+    flex-direction: column;
+  }
+  #stack-view > .stack-viewport {
+    min-height: 0;
+  }
+}
+
 /* #stack-view #viewer-resizer {
   @apply flex absolute top-[50%] translate-y-[-50%] justify-between left-[-1.4rem] right-[-1.4rem] z-50 pointer-events-none;
 }

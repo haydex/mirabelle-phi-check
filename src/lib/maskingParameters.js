@@ -12,6 +12,8 @@
  * projection-radiograph masks (see maskingParametersToBounds).
  */
 
+import { describeError } from "@/lib/describeError";
+
 const SEPARATOR = " ● ";
 
 // Keys rendered by a dedicated row below; anything else falls through to
@@ -40,7 +42,10 @@ export function parseMaskingParameters(raw) {
   try {
     return JSON.parse(raw);
   } catch (error) {
-    console.warn("[maskingParameters] unparseable masking_parameters:", error);
+    console.warn(
+      "[maskingParameters] unparseable masking_parameters:",
+      describeError(error),
+    );
     return null;
   }
 }

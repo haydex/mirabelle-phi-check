@@ -4,6 +4,7 @@
   @apply relative
         w-full
         h-full;
+  touch-action: none;
 }
 
 .volume-viewport.expanded {
@@ -37,6 +38,7 @@
   background: rgba(74, 222, 128, 0.18);
   border-radius: 6px;
   z-index: 11;
+  touch-action: none;
 }
 
 /* Slice-position scrollbar down the right edge of a 2D viewport. The track
@@ -53,6 +55,8 @@
   background: rgba(255, 255, 255, 0.06);
   pointer-events: auto;
   cursor: pointer;
+  touch-action: none;
+  user-select: none;
   transition:
     width 0.12s ease,
     background 0.12s ease;
@@ -60,7 +64,8 @@
 }
 
 .viewport-slice-scrollbar:hover,
-.viewport-slice-scrollbar.dragging {
+.viewport-slice-scrollbar.dragging,
+.viewport-slice-scrollbar:focus-visible {
   width: 10px;
   background: rgba(255, 255, 255, 0.1);
 }
@@ -86,6 +91,21 @@
   background: rgba(147, 197, 253, 1);
 }
 
+/* "Viewport background: Blend" in light mode puts the scrollbar on a light
+   pane, where the white track and pale thumb don't show. Mid gray and the
+   accent show on that pane and on a black image alike. */
+:root[data-viewport-background="blend"][data-theme="light"]
+  .viewport-slice-scrollbar-thumb {
+  background: var(--ui-accent);
+}
+
+@media (pointer: fine) {
+  :root[data-viewport-background="blend"][data-theme="light"]
+    .viewport-slice-scrollbar {
+    background: rgba(128, 128, 128, 0.25);
+  }
+}
+
 /* Slice counter, shown beside the thumb while hovering/scrubbing. */
 .viewport-slice-scrollbar-label {
   position: absolute;
@@ -96,7 +116,7 @@
   border-radius: 4px;
   background: rgba(15, 23, 42, 0.85);
   color: rgba(226, 232, 240, 0.95);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-scale, 1));
   line-height: 1.4;
   white-space: nowrap;
   pointer-events: none;
@@ -105,8 +125,30 @@
 }
 
 .viewport-slice-scrollbar:hover .viewport-slice-scrollbar-label,
-.viewport-slice-scrollbar.dragging .viewport-slice-scrollbar-label {
+.viewport-slice-scrollbar.dragging .viewport-slice-scrollbar-label,
+.viewport-slice-scrollbar:focus-visible .viewport-slice-scrollbar-label {
   opacity: 1;
+}
+
+@media (pointer: coarse) {
+  .viewport-slice-scrollbar,
+  .viewport-slice-scrollbar:hover,
+  .viewport-slice-scrollbar.dragging {
+    top: 54px;
+    width: 32px;
+    background: transparent;
+  }
+  .viewport-slice-scrollbar::before {
+    content: "";
+    position: absolute;
+    inset: 0 10px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .viewport-slice-scrollbar-thumb {
+    left: 10px;
+    right: 10px;
+  }
 }
 
 /* Outline of the previously submitted mask, in amber (see lib/maskBox's
@@ -141,4 +183,23 @@
   border-radius: 2px;
   pointer-events: auto;
   z-index: 12;
+  touch-action: none;
+}
+
+@media (pointer: coarse) {
+  .viewport-mask-box-handle {
+    width: 28px;
+    height: 28px;
+    border: 0;
+    background: transparent;
+  }
+  .viewport-mask-box-handle::after {
+    content: "";
+    position: absolute;
+    inset: 7px;
+    border: 1px solid rgba(0, 0, 0, 0.55);
+    border-radius: 2px;
+    background: rgba(74, 222, 128, 0.95);
+    pointer-events: none;
+  }
 }

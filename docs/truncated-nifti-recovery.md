@@ -214,7 +214,8 @@ On the app side, [niftiFileRead.js](../src/features/nifti-review/niftiFileRead.j
 passes the outcome to `NiftiReviewFile`, which shows one toast and the neutral
 placeholder instead of a black viewer.
 The headline is `errors.niftiTooLarge` for a `NiftiTooLargeError`, and
-`errors.loadImage` otherwise. The loader's message is the detail line.
+`errors.loadImage` otherwise. Only a `NiftiTooLargeError`'s message is the
+detail line, passed on as `userDetail`: toasts show no error's own message.
 `notify` remembers which error objects it has shown. The event fires before
 the frames reject, so the global unhandled-rejection handler skips them and
 doesn't add a second, generic toast. A revisit removes the failed volume from
@@ -254,8 +255,9 @@ records each damaged URL in a module-level `Map`:
   arrives for that URL. It returns an unsubscribe function.
 - `truncationError(detail, userMessage)` builds an `Error` whose `userMessage`
   is the friendly text and whose `message` is
-  `"<reason> · <n>% of image data recovered"`. `notify.error` shows the first
-  as the toast text and the second as the muted detail line.
+  `"<reason> · <n>% of image data recovered"`, copied to `userDetail`.
+  `notify.error` shows the first as the toast text and `userDetail` as the
+  muted detail line.
 - The percentage **rounds down** to one decimal place, so a file missing even a
   sliver never claims 100%.
 

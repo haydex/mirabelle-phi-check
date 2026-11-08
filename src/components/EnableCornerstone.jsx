@@ -15,8 +15,11 @@ import * as cornerstoneDicomImageLoader from "@cornerstonejs/dicom-image-loader"
 import { cornerstoneNiftiImageLoader } from "@cornerstonejs/nifti-volume-loader";
 import * as polySeg from "@cornerstonejs/polymorphic-segmentation";
 
+import { ViewerFailedState } from "@/components/ErrorState";
 import configureCacheSize from "@/lib/cacheSizing";
+import { describeError } from "@/lib/describeError";
 import { openDicomRequest, uncapImageLoadPool } from "@/lib/examDownloads";
+import { watchViewportBackgrounds } from "@/lib/viewportBackground";
 
 import "./EnableCornerstone.css";
 
@@ -24,6 +27,7 @@ volumeLoader.registerUnknownVolumeLoader(cornerstoneStreamingImageVolumeLoader);
 
 function EnableCornerstone({ children }) {
   const [isInitialized, setIsInitialized] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const initialize = async () => {
@@ -57,12 +61,24 @@ function EnableCornerstone({ children }) {
       window.cornerstoneDicomImageLoader = cornerstoneDicomImageLoader;
 
       new cornerstone.RenderingEngine("re1");
+      // Viewports repaint around their images when the theme or the
+      // "Viewport background" option changes.
+      watchViewportBackgrounds();
 
       setIsInitialized(true);
     };
 
-    initialize();
+    // Nothing else is on screen yet, not even the toasts, so a failure here
+    // has to replace the page or it would read "Loading..." forever.
+    initialize().catch((error) => {
+      console.error("[EnableCornerstone]", describeError(error));
+      setFailed(true);
+    });
   }, []); // passing no value causes this to run ONLY ONCE during mount
+
+  if (failed) {
+    return <ViewerFailedState />;
+  }
 
   // short-circuit if Cornerstone hasn't loaded yet
   if (!isInitialized) {

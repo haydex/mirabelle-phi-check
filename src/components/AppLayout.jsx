@@ -1,7 +1,8 @@
 import React from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
 import Header from "./Header";
+import ConnectionNotice from "./ConnectionNotice";
 
 import "./AppLayout.css";
 import "./notifications.css";
@@ -9,8 +10,10 @@ import ErrorBoundary from "./ErrorBoundary";
 import TestError from "./TestError";
 import useDecimateInUrl from "@/hooks/useDecimateInUrl";
 import useErrorsPerImage from "@/hooks/useErrorsPerImage";
+import CuratorAssistant from "@/features/curator-assistant/CuratorAssistant";
 
 export default function AppLayout() {
+  const { pathname } = useLocation();
   useDecimateInUrl();
   useErrorsPerImage();
 
@@ -18,6 +21,7 @@ export default function AppLayout() {
     <div id="app">
       <Toaster
         position="top-center"
+        containerClassName="app-toaster"
         toastOptions={{
           // Base look. Colors come from CSS variables that flip with the OS
           // color scheme (see notifications.css). Per-type accents are added
@@ -48,7 +52,13 @@ export default function AppLayout() {
         }}
       />
       <Header />
-      <Outlet />
+      <ConnectionNotice />
+      {/* A page that crashes shows its error under the header, so the curator
+          can still go elsewhere, and leaving the page clears it. */}
+      <ErrorBoundary resetKey={pathname}>
+        <Outlet />
+      </ErrorBoundary>
+      <CuratorAssistant />
     </div>
   );
 }

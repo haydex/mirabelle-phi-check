@@ -1,18 +1,61 @@
-/* ViewerResizer.css */
 #viewer-resizer {
-  @apply absolute inset-0 pointer-events-none z-50;
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
 }
-/* The buttons (32px) straddle the viewer border but stop at the viewer's
-   8px padding, so they never cover the slice scrollbar on a pane's edge. */
+
+#viewer-resizer .left-btn,
+#viewer-resizer .right-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: auto;
+}
+
 #viewer-resizer .left-btn {
-  @apply absolute left-[-1.5rem] top-1/2 transform -translate-y-1/2 pointer-events-auto;
+  left: -15px;
 }
 #viewer-resizer .right-btn {
-  @apply absolute right-[-1.5rem] top-1/2 transform -translate-y-1/2 pointer-events-auto;
+  right: -15px;
 }
+
 #viewer-resizer button {
-  @apply bg-blue-500 text-white p-1 rounded-full transition-transform duration-300 ease-in-out;
+  width: calc(24px * var(--ui-scale, 1));
+  height: calc(36px * var(--ui-scale, 1));
+  padding: 0;
+  border: 1px solid var(--ui-separator);
+  border-radius: 10px;
+  background: var(--ui-selected);
+  box-shadow: var(--ui-control-shadow);
+  color: var(--ui-muted);
+  font-size: calc(20px * var(--ui-scale, 1));
 }
+
+#viewer-resizer button:hover {
+  border-color: var(--ui-accent);
+  color: var(--ui-accent);
+}
+
 #viewer-resizer button.flipped {
   transform: translateY(-50%) rotateZ(180deg);
+}
+
+@media (max-width: 1100px) {
+  #viewer-resizer {
+    display: none;
+  }
+}
+
+@media (min-width: 1101px) and (pointer: coarse) {
+  #viewer-resizer button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  #viewer-resizer .left-btn {
+    left: -10px;
+  }
+  #viewer-resizer .right-btn {
+    right: -10px;
+  }
 }

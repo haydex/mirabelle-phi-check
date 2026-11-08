@@ -6,7 +6,8 @@ import createImageIdsAndCacheMetaData from "./lib/createImageIdsAndCacheMetaData
 import { eventTarget, triggerEvent } from "@cornerstonejs/core";
 import { useSearchParams } from "react-router-dom";
 
-import { requestJSON } from "@/lib/http";
+import { describeError } from "@/lib/describeError";
+import { ApiError, requestJSON } from "@/lib/http";
 import { messages } from "@/lib/messages";
 import { notify } from "@/lib/notify";
 import { startLoadingProgress, toPercent } from "@/lib/loadingProgress";
@@ -168,34 +169,37 @@ export async function getFiles(iec) {
 /**
  * Get the file list for an IEC, or the reviewfiles list
  */
+async function fetchFrameList(iec, mask_review) {
+  const url = mask_review
+    ? `/papi/v1/masking/${iec}/reviewfiles`
+    : `/papi/v1/iecs/${iec}/frames`;
+  try {
+    return await requestJSON(url, undefined, {
+      errorMessage: messages.errors.loadImage,
+    });
+  } catch (error) {
+    // No masked images yet is a normal state for an exam, not a failure.
+    if (mask_review && error.status === 404) return { frames: [] };
+    throw error;
+  }
+}
+
 export async function getIECInfo(
   iec,
   mask_review = false,
   decimate_count = 2000,
 ) {
-  let response;
-
-  if (mask_review) {
-    response = await fetch(`/papi/v1/masking/${iec}/reviewfiles`);
-  } else {
-    response = await fetch(`/papi/v1/iecs/${iec}/frames`);
-  }
-
-  let volumetric;
+  const fileInfo = await fetchFrameList(iec, mask_review);
+  const { volumetric } = fileInfo;
   let frames = [];
 
-  if (response && response.ok) {
-    let fileInfo = await response.json();
-    volumetric = fileInfo.volumetric;
-
-    for (let file of fileInfo.frames) {
-      for (let i = 0; i < file.num_of_frames; i++) {
-        if (file.num_of_frames > 1) {
-          // The DICOM loader numbers frames from 1 (see its parseImageId).
-          frames.push(`wadouri:/files/${file.path}?frame=${i + 1}`);
-        } else {
-          frames.push(`wadouri:/files/${file.path}`);
-        }
+  for (let file of fileInfo.frames) {
+    for (let i = 0; i < file.num_of_frames; i++) {
+      if (file.num_of_frames > 1) {
+        // The DICOM loader numbers frames from 1 (see its parseImageId).
+        frames.push(`wadouri:/files/${file.path}?frame=${i + 1}`);
+      } else {
+        frames.push(`wadouri:/files/${file.path}`);
       }
     }
   }
@@ -215,7 +219,7 @@ export async function getIECInfo(
 function decimateFrames(imageIds, maxFrames = 2000) {
   // Decimate Z if too many frames
   let usedImageIds = imageIds;
-  if (Array.isArray(imageIds) && imageIds.length > maxFrames) {
+  if (Array.isArray(imageIds) && maxFrames > 0 && imageIds.length > maxFrames) {
     const step = Math.ceil(imageIds.length / maxFrames);
     const decimated = [];
     for (let i = 0; i < imageIds.length; i += step) {
@@ -277,7 +281,8 @@ export async function getFilteredIECsForDicomVR(
       },
       body: JSON.stringify(payload),
     },
-    { errorMessage: messages.filters.loadFailed },
+    // A POST only to send the filter: it saves nothing.
+    { errorMessage: messages.filters.loadFailed, savesChanges: false },
   );
 }
 
@@ -316,7 +321,8 @@ export async function getFilteredIECsForMaskVR(
       },
       body: JSON.stringify(payload),
     },
-    { errorMessage: messages.filters.loadFailed },
+    // A POST only to send the filter: it saves nothing.
+    { errorMessage: messages.filters.loadFailed, savesChanges: false },
   );
 }
 
@@ -365,7 +371,7 @@ export async function loadIECVolumeAndSegmentation(
       wadoRsRoot: "/papi/v1/wadors",
     });
   } catch (error) {
-    console.log(error);
+    console.log(describeError(error));
     return;
   }
 
@@ -545,6 +551,10 @@ export function makeRoomForStackExam(imageIds) {
   // Every stack exam load starts here, before its first image request:
   // resume this exam's downloads and hold the others'.
   focusExamDownloads(imageIds);
+  registerStackExam(imageIds, []);
+}
+
+function registerStackExam(imageIds, otherKeepKeys) {
   const examKey = stackExamKey(imageIds);
   examLastVisited.set(examKey, Date.now());
   const sourceAlreadyCached =
@@ -552,7 +562,25 @@ export function makeRoomForStackExam(imageIds) {
     Boolean(cornerstone.cache.getImage(imageIds[0])) &&
     Boolean(cornerstone.cache.getImage(imageIds[imageIds.length - 1]));
   stackExamImageIds.set(examKey, imageIds);
-  makeRoom(estimateExamBytes(imageIds, sourceAlreadyCached), [examKey]);
+  makeRoom(estimateExamBytes(imageIds, sourceAlreadyCached), [
+    examKey,
+    ...otherKeepKeys,
+  ]);
+}
+
+/**
+ * Load a second stack to show beside the exam on screen (the Tomo view's linked
+ * series). Unlike the exam's own load, it leaves that exam's downloads running,
+ * can't evict it to make room, and leaves the loading indicator to it.
+ *
+ * @param {string[]} imageIds the second stack
+ * @param {string[]} onScreenImageIds the exam on screen
+ * @returns {Promise<PromiseSettledResult[]>}
+ */
+export function loadStackAlongside(imageIds, onScreenImageIds) {
+  focusExamDownloads([...onScreenImageIds, ...imageIds]);
+  registerStackExam(imageIds, [stackExamKey(onScreenImageIds)]);
+  return Promise.allSettled(imageIds.map(loadStreamedStackImage));
 }
 
 // Monotonic token for the most recent exam load. Rapid navigation abandons
@@ -607,6 +635,31 @@ function backfillMissingFrameMetadata(imageIds) {
       }
     });
   });
+}
+
+/**
+ * An empty labelmap for a volume, needing only its geometry, so it can be made
+ * before the volume's pixels have arrived.
+ *
+ * @param {object} volume the volume it labels
+ * @param {string} segmentationId
+ * @returns {object} the labelmap volume
+ */
+export function createEmptyLabelmap(volume, segmentationId) {
+  const labelmap = volumeLoader.createLocalLabelmapVolume(
+    {
+      metadata: volume.metadata,
+      dimensions: volume.dimensions,
+      spacing: volume.spacing,
+      origin: volume.origin,
+      direction: volume.direction,
+    },
+    segmentationId,
+  );
+  // Parity with the derived-labelmap path, which stamps the reference back to
+  // the source volume — some segmentation code paths read it.
+  labelmap.referencedVolumeId = volume.volumeId;
+  return labelmap;
 }
 
 /**
@@ -674,22 +727,9 @@ export async function loadVolumeAndSegmentation(
   // local version needs only dimensions/spacing/origin/direction, all known
   // the moment the volume object exists — which is what makes this pre-load
   // creation possible at all.
-  const labelmap = volumeLoader.createLocalLabelmapVolume(
-    {
-      metadata: volume.metadata,
-      dimensions: volume.dimensions,
-      spacing: volume.spacing,
-      origin: volume.origin,
-      direction: volume.direction,
-    },
-    segmentationId,
-  );
-  // Parity with the derived-labelmap path, which stamps the reference back to
-  // the source volume — some segmentation code paths read it.
-  labelmap.referencedVolumeId = volumeId;
+  createEmptyLabelmap(volume, segmentationId);
 
-  csToolsSegmentation.addSegmentations([
-    {
+  csToolsSegmentation.addSegmentations([    {
       segmentationId,
       representation: {
         // The type of segmentation
@@ -734,7 +774,11 @@ export async function loadVolumeAndSegmentation(
 
       console.log("Volume loaded:", volumeId);
     } catch (error) {
-      console.error("Failed to finish loading volume", volumeId, error);
+      console.error(
+        "Failed to finish loading volume",
+        volumeId,
+        describeError(error),
+      );
       notify.error(error, messages.errors.loadImage);
       // "VolumeReallyLoaded" won't fire for this exam, so anything gated on it
       // (scissors enablement, the 3D glass fill) waits forever with no way to
@@ -760,10 +804,10 @@ export function loadVolumeAsync(
   segmentationId,
   callback = null,
 ) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     loadVolume(imageIds, volumeId, segmentationId, (result) => {
       resolve(result);
-    });
+    }).catch(reject);
   });
 }
 
@@ -1035,8 +1079,8 @@ export async function loadSEGSegmentation(
       'createFromDICOMSegBuffer'
     );
   } catch (err) {
-    // Surface a clean error to the user, log the raw one for yourself
-    console.error('SEG load failed or timed out:', err);
+    // Surface a clean error to the user, and log its kind (not its contents)
+    console.error("SEG load failed or timed out:", describeError(err));
     notify.imageError(messages.errors.segLoadError);
 
     // Return an empty segmentation object to avoid breaking the app
@@ -1111,7 +1155,7 @@ export async function getImageIdsFromIEC(iec) {
       wadoRsRoot: "/papi/v1/wadors",
     });
   } catch (error) {
-    console.log(error);
+    console.log(describeError(error));
     return;
   }
 
@@ -1129,11 +1173,15 @@ export function toAbsoluteURL(relative_url) {
 }
 
 export async function getDicomDump(file_id) {
-  const response = await fetch(`/papi/v1/dump/${file_id}`);
-
-  const dump = await response.text();
-
-  return dump;
+  const url = `/papi/v1/dump/${file_id}`;
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new ApiError(messages.errors.loadDump, {
+      status: response.status,
+      url,
+    });
+  }
+  return response.text();
 }
 
 export function get3dViewports(renderingEngine) {

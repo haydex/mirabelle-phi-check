@@ -29,11 +29,7 @@ export default function ViewportPlaceholder({
       </span>
       <p className="viewport-placeholder__message">{message}</p>
       {action && (
-        <button
-          type="button"
-          className="mt-4 px-4 py-2 rounded-lg text-white bg-blue-700 hover:bg-blue-800"
-          onClick={action.onClick}
-        >
+        <button type="button" className="mt-4" onClick={action.onClick}>
           {action.label}
         </button>
       )}

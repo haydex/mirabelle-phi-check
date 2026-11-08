@@ -1,17 +1,18 @@
-/* DecimationNotice.css */
 .decimation-notice {
   @apply mt-2 flex items-start gap-2 px-3 py-2 rounded-lg whitespace-normal;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-panel-raised);
+  color: var(--ui-text);
 }
 
 .decimation-notice.is-skipping {
-  @apply bg-amber-400 text-amber-950;
+  border-color: color-mix(in srgb, var(--ui-warning) 45%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-warning) 12%, var(--ui-panel));
 }
 
-/* Calm on purpose: nothing is hidden, so it shouldn't compete with the warning.
-   Opaque and light in both themes because it floats over the tools below. */
-.decimation-notice.is-off,
-.decimation-notice.is-all-shown {
-  @apply bg-white text-slate-700 border border-slate-300;
+.decimation-notice.is-skipping .material-symbols-rounded,
+.decimation-notice.is-skipping .decimation-notice-title {
+  color: var(--ui-warning-ink);
 }
 
 .decimation-notice .material-symbols-rounded {
@@ -28,4 +29,5 @@
 
 .decimation-notice-detail {
   @apply text-xs leading-snug;
+  color: var(--ui-muted);
 }

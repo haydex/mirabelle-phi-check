@@ -1,195 +1,260 @@
-/* This file contains the CSS styles for the ToolsPanel component */
-
-#tools-panel select {
-  @apply w-full cursor-pointer text-black dark:text-white border border-gray-300 dark:bg-slate-900 rounded-lg p-4 pr-8;
+#tools-panel .wrapper {
+  gap: 0;
 }
 
-#tools-panel div.mask-filters {
-  @apply flex gap-2;
+#tools-panel .touch-tool-label,
+#tools-panel .touch-tool-hint {
+  display: none;
 }
 
-#tools-panel div.mask-filters input {
-  @apply w-full;
+#tools-panel .tools-section {
+  display: flex;
+  flex-direction: column;
+  gap: calc(11px * var(--ui-scale, 1));
+  padding: calc(16px * var(--ui-scale, 1)) 0;
+  border-top: 1px solid var(--ui-separator, var(--ui-border));
 }
 
-.mask-filters .noise-control,
-.mask-filters .fill-control {
-  @apply flex flex-wrap items-center flex-1 min-w-0;
+#tools-panel .tools-section:first-child {
+  padding-top: 2px;
+  border-top: 0;
 }
 
-#tools-panel div.opacity-control input {
-  @apply w-full;
+#tools-panel .tools-section:last-child {
+  padding-bottom: 2px;
 }
 
-.mask-control-row {
+#tools-panel .tools-section h3 {
+  margin: 0 0 2px;
+  color: var(--ui-secondary-ink);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+}
+
+#tools-panel .tool-control-label {
+  display: block;
+  margin: 0 0 6px;
+  color: var(--ui-muted);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 400;
+  line-height: 1.3;
+}
+
+#tools-panel .value-label {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: space-between;
+  gap: calc(8px * var(--ui-scale, 1));
+  margin-bottom: 3px;
 }
 
-/* The slider takes the rest of the row; min-w-0 lets it shrink inside the
-   flex row rather than forcing the panel wider on narrow layouts. */
-.mask-control-row input[type="range"] {
-  @apply flex-1 min-w-0;
+#tools-panel .value-label span {
+  color: var(--ui-text);
+  font-size: calc(11.5px * var(--ui-scale, 1));
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
-.mask-control-row input[type="range"]:disabled {
-  @apply opacity-40 cursor-not-allowed;
+#tools-panel select,
+#tools-panel .decimate-input {
+  width: 100%;
+  min-width: 0;
+  height: calc(36px * var(--ui-scale, 1));
+  padding: 0 calc(11px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-separator, var(--ui-border));
+  border-radius: var(--ui-radius-control, 9px);
+  background: var(--ui-input);
+  color: var(--ui-text);
+  font: inherit;
+  font-size: calc(12px * var(--ui-scale, 1));
 }
 
-.mask-visibility-btn {
-  @apply inline-flex items-center justify-center w-14 h-14 p-0 shrink-0 rounded-lg border border-slate-300 bg-white text-slate-700 cursor-pointer box-border dark:border-slate-700 dark:bg-slate-900 dark:text-white;
+#tools-panel select {
+  padding-right: 24px;
+  cursor: pointer;
 }
 
-.mask-visibility-btn.is-active {
-  @apply bg-blue-500 border-blue-500 text-white;
+#tools-panel select:hover,
+#tools-panel .decimate-input:hover {
+  border-color: var(--ui-border);
 }
 
-/* Matches the sliders' disabled treatment, so a row with nothing to control
-   reads as unavailable rather than broken. */
-.mask-visibility-btn:disabled {
-  @apply opacity-40 cursor-not-allowed;
+#tools-panel select:focus-visible,
+#tools-panel .decimate-input:focus-visible {
+  border-color: var(--ui-accent);
+  outline: 3px solid var(--ui-accent-soft);
+  outline-offset: 1px;
 }
 
-/* The submitted mask's control is tinted with the amber its box is drawn in
-   (lib/maskBox PREVIOUS_EDGE_COLOR), so which row drives which box on screen
-   is obvious without reading the labels. */
-.prev-mask-control .mask-visibility-btn.is-active {
-  @apply bg-amber-500 border-amber-500 text-white;
+#tools-panel .mask-filters {
+  display: flex;
+  gap: calc(16px * var(--ui-scale, 1));
 }
 
-.prev-mask-control input[type="range"] {
-  accent-color: rgb(251, 191, 36);
+#tools-panel .noise-control,
+#tools-panel .fill-control {
+  flex: 1;
+  min-width: 0;
 }
 
-.mask-visibility-btn:focus-visible {
-  outline: 2px solid #60a5fa;
+#tools-panel input[type="range"] {
+  width: 100%;
+}
+
+#tools-panel .mask-control-row,
+#tools-panel .decimate-control-row {
+  display: flex;
+  align-items: center;
+  gap: calc(9px * var(--ui-scale, 1));
+}
+
+#tools-panel .mask-control-row input[type="range"] {
+  flex: 1;
+  min-width: 0;
+}
+
+#tools-panel .mask-visibility-btn,
+#tools-panel .decimate-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: calc(32px * var(--ui-scale, 1));
+  height: calc(32px * var(--ui-scale, 1));
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-control, 9px);
+  background: var(--ui-panel-raised);
+  color: var(--ui-muted);
+}
+
+#tools-panel .mask-visibility-btn .material-symbols-rounded,
+#tools-panel .mask-visibility-btn .material-symbols-outlined {
+  font-size: calc(18px * var(--ui-scale, 1));
+}
+
+#tools-panel .mask-visibility-btn:hover,
+#tools-panel .decimate-action-btn:hover {
+  border-color: transparent;
+  background: var(--ui-selected, var(--ui-panel));
+  color: var(--ui-text);
+  box-shadow: var(--ui-control-shadow, 0 1px 3px rgba(0, 0, 0, 0.12));
+}
+
+#tools-panel .mask-visibility-btn.is-active,
+#tools-panel .persistent-btn.is-active {
+  border-color: var(--ui-active-button-border);
+  background: var(--ui-active-button-bg);
+  color: var(--ui-active-button-text);
+}
+
+#tools-panel .mask-visibility-btn:disabled,
+#tools-panel input[type="range"]:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+#tools-panel .prev-mask-control .mask-visibility-btn.is-active {
+  border-color: var(--ui-warning-ink);
+  background: color-mix(in srgb, var(--ui-warning) 12%, transparent);
+  color: var(--ui-warning-ink);
+}
+
+#tools-panel .prev-mask-control input[type="range"] {
+  accent-color: var(--ui-warning-ink);
+}
+
+#tools-panel .mask-visibility-btn:focus-visible,
+#tools-panel .decimate-action-btn:focus-visible {
+  outline: 2px solid var(--ui-accent);
   outline-offset: 2px;
 }
 
-.mask-visibility-btn:focus {
-  outline: none;
+#tools-panel .decimate-input.is-decimating {
+  border-color: var(--ui-warning-ink);
 }
 
-.preset-dropdown-container {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.preset-dropdown-container label {
-  font-size: 0.9rem;
-  color: #666;
-}
-
-.preset-select {
-  padding: 0.5rem;
-  border: 1px solid #ccc;
-  border-radius: 4px;
-  background-color: white;
-  font-size: 0.9rem;
-  min-width: 120px;
-}
-
-.preset-select:focus {
-  outline: none;
-  border-color: #2196f3;
-  box-shadow: 0 0 0 2px rgba(33, 150, 243, 0.1);
-}
-
-.decimate-input {
-  @apply h-14 px-4 py-0 rounded-lg w-full border border-slate-300 bg-white text-slate-900 placeholder:text-slate-500 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-400;
-}
-
-/* Decimation stays on across exams (persistent + URL), so keep it visible */
-.decimate-input.is-decimating {
-  @apply border-2 border-amber-400;
-}
-
-.decimate-control-row {
+#tools-panel .decimate-control-row {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
 }
 
-/* The decimation notice floats under the row, only while the input is hovered */
-.decimate-control-row .decimation-notice {
-  @apply hidden absolute left-0 right-0 top-full z-20 shadow-lg;
+#tools-panel .decimate-control-row .decimation-notice {
+  display: none;
+  position: absolute;
+  inset: 100% 0 auto;
+  z-index: 20;
+  white-space: normal;
+  box-shadow: var(--ui-shadow);
 }
 
-.decimate-control-row:not(.is-notice-dismissed)
+#tools-panel
+  .decimate-control-row:not(.is-notice-dismissed)
   .decimate-input:hover
   ~ .decimation-notice {
-  @apply flex;
+  display: flex;
 }
 
-.decimate-control-row .decimate-input {
+#tools-panel .decimate-control-row .decimate-input {
   flex: 1;
 }
 
-.decimate-action-btn {
-  @apply relative inline-flex items-center justify-center w-14 h-14 p-0 rounded-lg border border-slate-300 bg-white text-slate-700 cursor-pointer box-border dark:border-slate-700 dark:bg-slate-900 dark:text-white;
+#tools-panel .decimate-action-btn {
+  position: relative;
 }
 
-.persistent-btn {
-  @apply border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-white;
-}
-
-.persistent-btn.is-active {
-  @apply bg-blue-500 border-blue-500 text-white;
-}
-
-.refresh-btn {
-  @apply border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-white;
-}
-
-.decimate-btn-icon {
+#tools-panel .decimate-btn-icon {
   color: inherit;
-  font-size: 1.75rem;
+  font-size: calc(20px * var(--ui-scale, 1));
   line-height: 1;
 }
 
-.decimate-tooltip {
+#tools-panel .decimate-tooltip {
   position: absolute;
-  left: 50%;
-  bottom: -2.8rem;
-  transform: translateX(-50%);
-  background: #000000;
-  color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  border-radius: 12px;
-  padding: 0.35rem 0.65rem;
-  font-size: 0.9rem;
-  white-space: nowrap;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition: opacity 0.15s ease;
+  top: calc(100% + 6px);
+  right: 0;
   z-index: 20;
+  padding: calc(7px * var(--ui-scale, 1)) calc(10px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-separator, var(--ui-border));
+  border-radius: 8px;
+  background: var(--ui-panel-raised);
+  color: var(--ui-text);
+  box-shadow: var(--ui-control-shadow);
+  font-size: calc(11px * var(--ui-scale, 1));
+  line-height: 1.4;
+  white-space: nowrap;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
 }
 
-.decimate-tooltip::before {
-  content: "";
-  position: absolute;
-  top: -6px;
-  left: 50%;
-  transform: translateX(-50%);
-  border-left: 6px solid transparent;
-  border-right: 6px solid transparent;
-  border-bottom: 6px solid #000000;
-}
-
-.decimate-action-btn:hover .decimate-tooltip {
-  opacity: 1;
+#tools-panel .decimate-action-btn:hover .decimate-tooltip,
+#tools-panel .decimate-action-btn:focus-visible .decimate-tooltip {
   visibility: visible;
+  opacity: 1;
 }
 
-.decimate-action-btn:focus-visible {
-  outline: 2px solid #60a5fa;
-  outline-offset: 2px;
-}
+@media (any-pointer: coarse) {
+  #tools-panel .mouse-tool-label {
+    display: none;
+  }
 
-.decimate-action-btn:focus {
-  outline: none;
+  #tools-panel .touch-tool-label,
+  #tools-panel .touch-tool-hint {
+    display: block;
+  }
+
+  #tools-panel .touch-tool-hint {
+    margin: 8px 0 0;
+    color: var(--ui-muted);
+    font-size: calc(11px * var(--ui-scale, 1));
+    line-height: 1.5;
+  }
+
+  #tools-panel .mask-visibility-btn,
+  #tools-panel .decimate-action-btn {
+    width: 44px;
+    height: 44px;
+  }
 }

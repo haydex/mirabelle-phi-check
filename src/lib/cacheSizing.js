@@ -15,6 +15,8 @@
 
 import * as cornerstone from "@cornerstonejs/core";
 
+import { describeError } from "@/lib/describeError";
+
 const ONE_GB = 1024 ** 3;
 const OVERRIDE_KEY = "mirabelle.cacheGB";
 const MIN_GB = 0.5;
@@ -27,7 +29,10 @@ function readOverrideGb() {
     raw = window.localStorage?.getItem(OVERRIDE_KEY);
   } catch (error) {
     // Storage can be unavailable (e.g. privacy mode); fall back to auto.
-    console.warn("[cacheSizing] localStorage unavailable:", error);
+    console.warn(
+      "[cacheSizing] localStorage unavailable:",
+      describeError(error),
+    );
     return null;
   }
   if (!raw) return null;

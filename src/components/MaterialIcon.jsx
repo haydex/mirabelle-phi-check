@@ -10,7 +10,9 @@ function MaterialIcon({ icon, className, title }) {
     <span
       className={`material-symbols-rounded${className ? ` ${className}` : ""}`}
       title={title}
-      readOnly
+      role={title ? "img" : undefined}
+      aria-label={title}
+      aria-hidden={title ? undefined : true}
     >
       {icon}
     </span>

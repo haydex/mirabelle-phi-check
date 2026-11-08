@@ -3,6 +3,7 @@ import React from "react";
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { useHotkeys } from "react-hotkeys-hook";
+import { ONE_PRESS, useExamAction } from "@/hooks/useExamAction";
 import { useNavigate } from "react-router-dom";
 
 import {
@@ -21,15 +22,16 @@ import {
   setLoading,
   setOption,
 } from "@/features/optionSlice";
+import { describeError } from "@/lib/describeError";
 import { notify } from "@/lib/notify";
 import { pauseExamDownloads } from "@/lib/examDownloads";
 import { messages } from "@/lib/messages";
 
 import createImageIdsAndCacheMetaData from "@/lib/createImageIdsAndCacheMetaData";
-import { volumeLoader } from "@cornerstonejs/core";
 import * as cornerstone from "@cornerstonejs/core";
 import * as cornerstoneTools from "@cornerstonejs/tools";
 import {
+  createEmptyLabelmap,
   getCoordsForStackSeg,
   getLabelmapBounds,
   loadIECVolumeAndSegmentation,
@@ -61,11 +63,13 @@ import {
 } from "@/features/mask/usePreviousMaskOverlay";
 import {
   MASK_DRAW_START_EVENT,
+  MASK_DRAW_CANCEL_EVENT,
   MASK_LIVE_DRAW_EVENT,
 } from "@/lib/clampedRectangleScissors";
 import {
   applyMaskSelection,
   forgetMaskDraft,
+  toSeriesSlices,
   rememberMaskSelection,
   restoreMaskSelection,
   selectionMatchesBounds,
@@ -78,9 +82,10 @@ import { StackView } from "@/features/stack-view";
 import { ToolsPanel } from "@/features/tools";
 import OperationsPanel from "@/components/OperationsPanel";
 import NavigationPanel from "@/components/NavigationPanel";
+import IecExplorer from "@/components/IecExplorer";
 import FilterPanel from "@/components/FilterPanel";
 import { DetailsPanel } from "@/features/details";
-import { scanExamForPhi, usePhiCheck } from "@/features/phi";
+import { beginPhiCheck, scanExamForPhi, usePhiCheck } from "@/features/phi";
 
 import RouteLayout from "@/components/RouteLayout";
 import ViewportPlaceholder from "@/components/ViewportPlaceholder";
@@ -180,6 +185,12 @@ function transformDetails(details, maskingDetails) {
   };
 }
 
+function clearPaintedVoxels(labelmap) {
+  labelmap.imageIds.forEach((imageId) => {
+    cornerstone.cache.getImage(imageId)?.getPixelData()?.fill(0);
+  });
+}
+
 export default function MaskIEC({
   iec,
   vr,
@@ -268,6 +279,12 @@ export default function MaskIEC({
   // has been dropped, re-fetching any slices that failed to download.
   const [reloadToken, setReloadToken] = useState(0);
   const loadRequestRef = useRef(0);
+  // The volume id of the load under way. The details, and their Reload button,
+  // show before its frames are in, and until then the volume and frames in
+  // state are an earlier exam's.
+  const loadingVolumeIdRef = useRef(null);
+  const toolOptionsExamRef = useRef(null);
+  const chosenMaskingRef = useRef(null);
   // The loaded frames' indices in the full series (from getIECInfo). Drafts
   // are saved and restored through it so a selection keeps its slices when
   // Decimate changes.
@@ -295,7 +312,10 @@ export default function MaskIEC({
   }, [showLeftPanel, showRightPanel]);
 
   useEffect(() => {
-    const callback = () => {
+    const callback = (evt) => {
+      // StackView fires a detail-less VolumeReallyLoaded on mount, before there's a
+      // segmentation to draw on.
+      if (!evt.detail?.volumeId && !evt.detail?.segmentationId) return;
       // trigger a new event, to enable segmentation drawing
       console.log("[callback] AllowSegmentationDrawing firing...");
       cornerstone.triggerEvent(
@@ -325,6 +345,8 @@ export default function MaskIEC({
     // ignored: StackView fires one on mount, before anything has loaded.
     const clearLoading = (evt) => {
       if (!evt.detail?.volumeId && !evt.detail?.segmentationId) return;
+      // Clear swaps in a new selection whether or not the images are in yet.
+      if (evt.detail.isFreshSelection) return;
       dispatch(setLoading(false));
     };
     cornerstone.eventTarget.addEventListener(
@@ -461,6 +483,7 @@ export default function MaskIEC({
 
     const initialize = async () => {
       setIsInitialized(false);
+      setIsErrored(false);
       // Don't show the previous exam's details (or its context beside the
       // title) while the new ones are fetched — the shell stays mounted
       // across IEC navigation now.
@@ -471,6 +494,7 @@ export default function MaskIEC({
       // underneath it immediately, and it stays up (click-through) until the
       // exam's images have actually loaded (see the clearLoading listener).
       dispatch(setLoading(true));
+      beginPhiCheck(`iec:${iec}`);
 
       let decimate_count = optionsDecimate;
       const requestedDecimateCount =
@@ -478,29 +502,54 @@ export default function MaskIEC({
           ? 2000 // Maximum number of frames to load if decimate is set to 0 (no decimation)
           : decimate_count;
 
-      // Independent lookups — fetch them together instead of serially.
+      let volumeId = `mask-${iec}-decimate-${decimate_count}`;
+      loadingVolumeIdRef.current = volumeId;
+
+      // Independent lookups — fetch them together instead of serially. The
+      // details are shown as soon as they're in: the Details panel, and the PHI
+      // check of its rows, don't need the rest.
+      const detailsRequest = getDicomDetails(iec).then((details) => {
+        if (isCurrentRequest()) {
+          setDetails(details);
+          dispatch(
+            setTitleDetail(
+              [iec, details.modality, details.series_description]
+                .filter(Boolean)
+                .join(" · "),
+            ),
+          );
+        }
+        return details;
+      });
+      // The PHI check starts on the frames as soon as they're in, and learns from
+      // the details what they are.
+      const framesRequest = getIECInfo(iec, false, requestedDecimateCount).then(
+        (info) => {
+          if (isCurrentRequest()) {
+            scanExamForPhi(`iec:${iec}`, {
+              imageIds: info.frames,
+              frameCounts: info.frameCounts,
+              examFacts: detailsRequest.then((details) => ({
+                volumeId: details.volumetric ? volumeId : undefined,
+                bodyPart: details.body_part_examined,
+              })),
+            });
+          }
+          return info;
+        },
+      );
       const [details, maskingDetails, iecInfo] = await Promise.all([
-        getDicomDetails(iec),
+        detailsRequest,
         getMaskingDetails(iec),
-        getIECInfo(iec, false, requestedDecimateCount),
+        framesRequest,
       ]);
       if (isCancelled || requestId !== loadRequestRef.current) {
         console.log("---------------> detail/info fetches cancelled");
         return;
       }
       const { volumetric } = details;
-      setDetails(details);
       setMaskingDetails(maskingDetails);
-      dispatch(
-        setTitleDetail(
-          [iec, details.modality, details.series_description]
-            .filter(Boolean)
-            .join(" · "),
-        ),
-      );
 
-      setIsErrored(false);
-      let volumeId = `mask-${iec}-decimate-${decimate_count}`;
       // append a random number
       let segmentationId = `mask-${iec}-seg-${Math.floor(Math.random() * 10000)}`;
 
@@ -509,18 +558,18 @@ export default function MaskIEC({
       setImageIds(imageIds);
       setFrameCounts(iecInfo.frameCounts);
       sourceIndicesRef.current = iecInfo.sourceIndices;
-      scanExamForPhi(`iec:${iec}`, {
-        imageIds,
-        volumeId: volumetric ? volumeId : undefined,
-        frameCounts: iecInfo.frameCounts,
-        bodyPart: details.body_part_examined,
-      });
 
       setVolumeId(volumeId);
       setVolumetric(volumetric); // still update state
       setSegmentationId(segmentationId);
       activeSegmentationIdRef.current = segmentationId;
-      seedContext = { volumetric, volumeId, imageIds, maskingDetails };
+      seedContext = {
+        volumetric,
+        volumeId,
+        imageIds,
+        sourceIndices: iecInfo.sourceIndices,
+        maskingDetails,
+      };
 
       // Configure the UI for this exam type NOW — as soon as we know whether
       // it's a volume or a stack, and before the (slow) image load. This is
@@ -532,24 +581,47 @@ export default function MaskIEC({
         dispatch(setTitle("Mask Volume"));
         dispatch(setVolumeConfig());
         dispatch(setOption({ key: "view", value: Enums.ViewOptions.VOLUME }));
+        if (chosenMaskingRef.current) {
+          dispatch(
+            setOption({
+              key: "function",
+              value: chosenMaskingRef.current.function,
+            }),
+          );
+          dispatch(
+            setOption({ key: "form", value: chosenMaskingRef.current.form }),
+          );
+          chosenMaskingRef.current = null;
+        }
       } else {
         dispatch(setTitle("Mask Stack"));
         dispatch(setStackConfig());
         dispatch(setOption({ key: "view", value: Enums.ViewOptions.STACK }));
+        // A stack can only black out a box. That's its limit, not the curator's
+        // choice, which is back for the next volume.
+        chosenMaskingRef.current ??= {
+          function: optionsFunction,
+          form: optionsForm,
+        };
         dispatch(
           setOption({ key: "function", value: Enums.FunctionOptions.BLACKOUT }),
         );
         dispatch(setOption({ key: "form", value: Enums.FormOptions.CUBOID }));
       }
-      dispatch(
-        setOption({
-          key: "leftClick",
-          value: Enums.LeftClickOptions.SELECTION,
-        }),
-      );
-      dispatch(
-        setOption({ key: "rightClick", value: Enums.RightClickOptions.ZOOM }),
-      );
+      // Only for a new exam: its tool groups are new. Reloading this one, or changing
+      // Decimate, keeps the tools the curator has chosen.
+      if (toolOptionsExamRef.current !== iec) {
+        toolOptionsExamRef.current = iec;
+        dispatch(
+          setOption({
+            key: "leftClick",
+            value: Enums.LeftClickOptions.SELECTION,
+          }),
+        );
+        dispatch(
+          setOption({ key: "rightClick", value: Enums.RightClickOptions.ZOOM }),
+        );
+      }
 
       try {
         if (volumetric) {
@@ -573,14 +645,14 @@ export default function MaskIEC({
           // the download + segmentation off in the background and mount now.
           loadStackSegmentation(imageIds, segmentationId).catch((error) => {
             if (isCancelled || requestId !== loadRequestRef.current) return;
-            console.error(error);
+            console.error(describeError(error));
             notify.error(error, messages.errors.loadImage);
             setIsErrored(true);
             dispatch(setLoading(false));
           });
         }
       } catch (error) {
-        console.error(error);
+        console.error(describeError(error));
         // A load abandoned by navigation may fail against torn-down state, or
         // lose a cache reservation the live exam has since taken — that's
         // expected, and must not flag the exam now on screen as errored.
@@ -630,7 +702,7 @@ export default function MaskIEC({
     // clean viewport instead of an unhandled promise rejection.
     initialize().catch((error) => {
       if (isCancelled || requestId !== loadRequestRef.current) return;
-      console.error(error);
+      console.error(describeError(error));
       notify.error(error, messages.errors.loadImage);
       setIsErrored(true);
       dispatch(setLoading(false));
@@ -710,9 +782,10 @@ export default function MaskIEC({
   // response), so the re-load genuinely retries the missing slices against the
   // server.
   function handleReload() {
-    if (volumetric && volumeId) {
+    const isThisLoadsExam = volumeId === loadingVolumeIdRef.current;
+    if (isThisLoadsExam && volumetric && volumeId) {
       decacheVolume(volumeId);
-    } else if (imageIds?.length) {
+    } else if (isThisLoadsExam && imageIds?.length) {
       removeCachedImages(imageIds);
     }
     setReloadToken((token) => token + 1);
@@ -738,13 +811,16 @@ export default function MaskIEC({
 
   usePhiCheck(
     iec ? `iec:${iec}` : null,
-    details && maskingDetails ? transformDetails(details, maskingDetails) : null,
+    details ? transformDetails(details, maskingDetails) : null,
+    isErrored,
   );
 
-  useHotkeys("c", () => handleOperationAction("clear"));
-  useHotkeys("a", () => handleOperationAction("accept"));
-  useHotkeys("s", () => handleOperationAction("skip mask"));
-  useHotkeys("n", () => handleOperationAction("nonmaskable mask"));
+  const runExamAction = useExamAction(iec);
+
+  useHotkeys("c", () => handleOperationAction("clear"), ONE_PRESS);
+  useHotkeys("a", () => handleOperationAction("accept"), ONE_PRESS);
+  useHotkeys("s", () => handleOperationAction("skip mask"), ONE_PRESS);
+  useHotkeys("n", () => handleOperationAction("nonmaskable mask"), ONE_PRESS);
 
   // Volume mode: the selection is the bounding box of whatever has been drawn.
   // We hide the raw labelmap (the individual drawn rectangles) and instead show
@@ -975,6 +1051,10 @@ export default function MaskIEC({
       const commitResize = (newCoords) => {
         const segVolume = cornerstone.cache.getVolume(segmentationId);
         if (!segVolume?.voxelManager) return;
+        // The scissors skips voxels already painted, and only grows the box from
+        // what it paints: anything left painted past the new edge could never be
+        // drawn back into the box.
+        clearPaintedVoxels(segVolume);
         segVolume.voxelManager.setBounds([
           [newCoords.i.min, newCoords.i.max],
           [newCoords.j.min, newCoords.j.max],
@@ -1055,6 +1135,7 @@ export default function MaskIEC({
             // the other 2D orthographic panes) while dragging so they track the
             // resize live.
             onLiveResize: schedulePreview,
+            onCancelResize: refreshSelectionBoxes,
           });
         }
       });
@@ -1078,6 +1159,7 @@ export default function MaskIEC({
       MASK_DRAW_START_EVENT,
       handleDrawStart,
     );
+    cornerstone.eventTarget.addEventListener(MASK_DRAW_CANCEL_EVENT, handler);
 
     // Draw as early as the panes can carry the box. A draft or seed applies
     // the moment the empty labelmap exists — before the anatomy has streamed
@@ -1117,6 +1199,10 @@ export default function MaskIEC({
       cornerstone.eventTarget.removeEventListener(
         MASK_DRAW_START_EVENT,
         handleDrawStart,
+      );
+      cornerstone.eventTarget.removeEventListener(
+        MASK_DRAW_CANCEL_EVENT,
+        handler,
       );
       if (previewRaf) cancelAnimationFrame(previewRaf);
       // A drag that was still waiting on its 3D render when the exam changed
@@ -1192,6 +1278,7 @@ export default function MaskIEC({
     volumetric,
     volumeId,
     imageIds,
+    sourceIndices: sourceIndicesRef.current,
     maskingDetails,
   });
 
@@ -1284,36 +1371,47 @@ export default function MaskIEC({
         handleClear();
         break;
       case "accept":
-        // Only advance when the mask was actually submitted.
-        if (await handleAccept()) {
-          // Submitted — this is no longer a pending draft. Drop it (and tell
-          // the cleanup not to re-save from the still-drawn box) so its queue
-          // row stops being flagged as an active selection.
-          forgetMaskDraft(iec);
-          skipDraftSaveRef.current = true;
-          finishExam(messages.mask.submitted);
-        }
+        await runExamAction(async (isStillHere) => {
+          // Only advance when the mask was actually submitted.
+          if (await handleAccept()) {
+            concludeExam(messages.mask.submitted, isStillHere);
+          }
+        });
         break;
       case "skip mask":
       case "nonmaskable mask":
-        try {
-          await setMaskingStatus(iec, action);
-          // Terminal decision on this exam — discard any draft so it isn't
-          // left flagged as having a pending selection.
-          forgetMaskDraft(iec);
-          skipDraftSaveRef.current = true;
-          finishExam(
-            action === "skip mask"
-              ? messages.mask.skipped
-              : messages.mask.notMaskable,
-          );
-        } catch (error) {
-          notify.error(error, messages.errors.saveStatus);
-        }
+        await runExamAction(async (isStillHere) => {
+          try {
+            await setMaskingStatus(iec, action);
+            concludeExam(
+              action === "skip mask"
+                ? messages.mask.skipped
+                : messages.mask.notMaskable,
+              isStillHere,
+            );
+          } catch (error) {
+            notify.error(error, messages.errors.saveStatus);
+          }
+        });
         break;
       default:
         console.warn("Unknown action:", action);
     }
+  }
+
+  // A terminal decision on this exam: it's no longer a pending draft. Drop it so its
+  // queue row stops being flagged as an active selection. If the curator is still
+  // here, tell the cleanup not to re-save it from the still-drawn box, and move on.
+  // If they've left, that cleanup has already run, and the flag would wrongly stop
+  // the next exam's draft from being saved.
+  function concludeExam(confirmation, isStillHere) {
+    forgetMaskDraft(iec);
+    if (!isStillHere()) {
+      notify.success(confirmation);
+      return;
+    }
+    skipDraftSaveRef.current = true;
+    finishExam(confirmation);
   }
 
   // Confirm a decision on this exam and move on to the next one. On the last
@@ -1342,11 +1440,19 @@ export default function MaskIEC({
         setMaskingDetails(updated);
       }
     } catch (error) {
-      console.error("Failed to refresh masking details:", error);
+      console.error("Failed to refresh masking details:", describeError(error));
     }
   }
 
+  // Before the load has made one, or if it failed, there's no selection to act on.
+  const hasSegmentation = () =>
+    !isErrored &&
+    Boolean(
+      cornerstoneTools.segmentation.state.getSegmentation(segmentationId),
+    );
+
   function handleClear() {
+    if (!hasSegmentation()) return;
     // Nothing is selected anymore — unflag this exam's queue row now. (The
     // volumetric branch below swaps in a fresh, empty segmentation without
     // firing a data-modified event, so the live listener wouldn't catch it.)
@@ -1376,9 +1482,12 @@ export default function MaskIEC({
       decacheVolume(segmentationId);
       let newSegmentationId = `mask-${iec}-seg-${Math.floor(Math.random() * 10000)}`;
 
-      volumeLoader.createAndCacheDerivedLabelmapVolume(volumeId, {
-        volumeId: newSegmentationId,
-      });
+      // Not a derived labelmap: that reads every frame's metadata, which frames
+      // still streaming in don't have yet.
+      createEmptyLabelmap(
+        cornerstone.cache.getVolume(volumeId),
+        newSegmentationId,
+      );
 
       cornerstoneTools.segmentation.addSegmentations([
         {
@@ -1400,6 +1509,7 @@ export default function MaskIEC({
       cornerstone.triggerEvent(cornerstone.eventTarget, "VolumeReallyLoaded", {
         volumeId,
         segmentationId: newSegmentationId,
+        isFreshSelection: true,
       });
 
       setSegmentationId(newSegmentationId);
@@ -1420,6 +1530,10 @@ export default function MaskIEC({
   }
 
   async function handleAccept() {
+    if (!hasSegmentation()) {
+      notify.info(messages.maskValidation.emptySelection);
+      return false;
+    }
     let finalCoords = coords;
     let selectedForm = optionsForm;
     let selectedFunction = optionsFunction;
@@ -1451,8 +1565,13 @@ export default function MaskIEC({
       const imageIds = segmentation.getLabelmapImageIds(segmentationId);
       // A stack has no Expand step, so always read the selection from what is
       // currently drawn rather than reusing coords from an earlier accept.
-      finalCoords = getCoordsForStackSeg(imageIds);
-      setCoords(finalCoords);
+      const drawn = getCoordsForStackSeg(imageIds);
+      if (!drawn) {
+        notify.info(messages.maskValidation.emptySelection);
+        return false;
+      }
+      setCoords(drawn);
+      finalCoords = toSeriesSlices(drawn, sourceIndicesRef.current);
       const image = cornerstone.cache.getImage(imageIds[0]);
       spacing = [image.columnPixelSpacing ?? 1, image.rowPixelSpacing ?? 1, 1];
     }
@@ -1481,16 +1600,24 @@ export default function MaskIEC({
     return (
       <RouteLayout
         routeName="mask-vr"
-        leftPanel={
-          <NavigationPanel
-            onNext={onNext}
-            onPrevious={onPrevious}
-            hasNext={hasNext}
-            hasPrevious={hasPrevious}
-            currentId={iec}
-            idLabel="IEC"
-          />
-        }
+        panels={{
+          navigation: (
+            <NavigationPanel
+              onNext={onNext}
+              onPrevious={onPrevious}
+              hasNext={hasNext}
+              hasPrevious={hasPrevious}
+              currentId={iec}
+              idLabel="IEC"
+            />
+          ),
+          explorer: <IecExplorer />,
+          details: (
+            <div className="side-panel">
+              <div className="wrapper" />
+            </div>
+          ),
+        }}
         middlePanel={
           <>
             {showFilterPanel && vr && (
@@ -1509,32 +1636,26 @@ export default function MaskIEC({
             )}
           </>
         }
-        rightPanel={
-          <div className="side-panel">
-            <div className="wrapper" />
-          </div>
-        }
         showLeftPanel={showLeftPanel}
         showRightPanel={true}
       />
     );
   }
 
-  // Load failures are surfaced as a toast; keep the viewport itself clean
-  // with a neutral placeholder rather than an error card.
-  if (isErrored) {
-    return (
-      <ViewportPlaceholder
-        action={{ label: "Reload Image", onClick: handleReload }}
-      />
-    );
-  }
   // The layout shell (tool panels, operations bar) renders immediately —
   // before the detail fetches and the image load — with the app-wide spinner
   // floating above it. The viewer mounts as soon as the volume shell / frame
   // list exists (isInitialized) and its panes fill in as the images stream;
   // the spinner comes down on the load-completion event (see clearLoading).
-  if (isInitialized) {
+  if (isErrored) {
+    // Load failures are surfaced as a toast; keep the viewport itself clean
+    // with a neutral placeholder, and the page around it so navigation works.
+    viewer = (
+      <ViewportPlaceholder
+        action={{ label: "Reload Image", onClick: handleReload }}
+      />
+    );
+  } else if (isInitialized) {
     if (volumetric) {
       console.log(">>>>> about to pass volumeId=", volumeId);
       viewer = (
@@ -1571,20 +1692,22 @@ export default function MaskIEC({
   return (
     <RouteLayout
       routeName={vr ? "mask-vr" : undefined}
-      leftPanel={
-        // showLeftPanel ?
-        <>
-          {vr && (
-            <NavigationPanel
-              onNext={onNext}
-              onPrevious={onPrevious}
-              hasNext={hasNext}
-              hasPrevious={hasPrevious}
-              currentId={iec}
-              idLabel="IEC"
-            />
-          )}
-          {toolGroup && toolGroup3d && (
+      panels={{
+        navigation: vr && (
+          <NavigationPanel
+            onNext={onNext}
+            onPrevious={onPrevious}
+            hasNext={hasNext}
+            hasPrevious={hasPrevious}
+            currentId={iec}
+            idLabel="IEC"
+          />
+        ),
+        explorer: vr && <IecExplorer />,
+        // Until the tool groups exist, an empty card holds Tools' place, so
+        // its column doesn't shut for a moment.
+        tools:
+          toolGroup && toolGroup3d ? (
             // Key on iec so the panel remounts per exam. Its
             // "AllowSegmentationDrawing" listener captures the tool manager at
             // mount; IEC navigation destroys and recreates the tool groups, so
@@ -1602,10 +1725,22 @@ export default function MaskIEC({
               renderingEngine={renderingEngine}
               // onApplyDecimate={handleApplyDecimate}
             />
-          )}
-        </>
-        // : null
-      }
+          ) : (
+            <div className="side-panel">
+              <div className="wrapper" />
+            </div>
+          ),
+        details: details ? (
+          <DetailsPanel
+            details={transformDetails(details, maskingDetails)}
+            onReload={handleReload}
+          />
+        ) : (
+          <div className="side-panel">
+            <div className="wrapper" />
+          </div>
+        ),
+      }}
       middlePanel={
         <>
           {showFilterPanel && vr && (
@@ -1620,20 +1755,6 @@ export default function MaskIEC({
           {viewer}
           <OperationsPanel onAction={handleOperationAction} />
         </>
-      }
-      rightPanel={
-        // showRightPanel ?
-        details && maskingDetails ? (
-          <DetailsPanel
-            details={transformDetails(details, maskingDetails)}
-            onReload={handleReload}
-          />
-        ) : (
-          <div className="side-panel">
-            <div className="wrapper" />
-          </div>
-        )
-        // : null
       }
       showLeftPanel={showLeftPanel}
       showRightPanel={showRightPanel}

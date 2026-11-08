@@ -1,5 +1,6 @@
 import { createSlice } from "@reduxjs/toolkit";
 import { Enums } from "@/features/presentationSlice";
+import { DEFAULT_TOMO_SETTINGS } from "@/features/tomo-view/tomoOptions";
 import { THRESHOLD_OFF } from "@/lib/volumePresets";
 
 const initialState = {
@@ -47,12 +48,20 @@ const initialState = {
   // unknown. Cleared whenever `loading` changes, so a stale percentage never
   // shows on the next load.
   loadingProgress: null,
-  // Compact "what am I looking at" line shown beside the header title (e.g.
-  // "1117932 · CT · AXIAL LUNG"). Set by the exam routes when details load.
+  // Legacy exam context set by viewers. The application header deliberately
+  // ignores this field: identifiers and free-text metadata must not become
+  // page headings or browser-tab titles.
   titleDetail: null,
   // Width of the stack's slice browser in px once dragged. Null until then,
   // which leaves it at the stylesheet's default.
   sliceBrowserWidth: null,
+  // Whether the curator last chose the Tomo view over the Stack view, so the next
+  // DBT exam in the queue opens the same way.
+  tomoPreferred: false,
+  // The Tomo view's layout, slab and overview choices.
+  tomo: DEFAULT_TOMO_SETTINGS,
+  // The series shown beside the exam on screen in the Tomo view's linked layout.
+  tomoLinkedIec: null,
 };
 
 // Options navigation must NOT reset:
@@ -86,8 +95,10 @@ const PRESERVED_ON_RESET = new Set([
   // so resetting here took it straight back down and hid the whole load.
   "loading",
   "loadingProgress",
-  // A layout choice, which carries across the queue.
+  // Layout choices, which carry across the queue.
   "sliceBrowserWidth",
+  "tomoPreferred",
+  "tomo",
 ]);
 // `?decimate=N` in the URL. Read here, when the store is created, so the very
 // first exam load already uses it — applying it later from an effect would

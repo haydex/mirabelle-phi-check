@@ -116,17 +116,24 @@ undefined before load.
 
 ## 5. The header line
 
-The title now carries what exam you are on. `TitleContent` in
-[Header.jsx](../src/components/Header.jsx) rewrites the word "Volume" or
-"Stack" in the existing title into the matching glyph (`deployed_code` /
-`layers`, with a tooltip); a title containing neither word renders untouched.
-`MaterialIcon` grew `className` and `title` props to allow it.
+The header uses one layout across Home, masking, mask review, DICOM/NIfTI review,
+metadata inspection, and developer pages. [pageHeader.js](../src/lib/pageHeader.js)
+provides authored workflow names and subtitles. View badges retain readable
+labels beside their icons: 3D volume, 2D stack, MIP, MinIP, and Tomosynthesis.
+The PHI status area keeps its place when no exam is selected.
+Header sizing, logo proportions, and version spacing are owned by the shared
+`Header.css`; Home does not override them.
 
-Beside it sits `titleDetail`, a new `optionSlice` field holding a compact
-`IEC · modality · series description` line that each exam route sets when its
-details land and clears at the start of the next load. The title span is
-`flex-none` and the detail truncates, so a long series description shortens
-itself rather than pushing the title off-screen.
+The header does not read `options.title` or `options.titleDetail`, or fetch an
+account name. Identifiers, series descriptions, paths, and other exam text never
+become header content, attributes, or browser-tab titles. Route changes select a
+new fixed workflow label immediately, including empty worklists and developer
+pages, so a previous page's title or exam description cannot linger.
+
+Safe Screenshot permits the fixed subtitle and view-badge labels. The legacy
+`.header-title-detail` masking rules remain as a defense for older UI. Regression
+tests inject synthetic sensitive values and navigate between workflows to check
+that they do not reach the header or the browser-tab title.
 
 ## 6. Showing the UI while images load
 

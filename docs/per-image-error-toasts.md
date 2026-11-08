@@ -92,9 +92,10 @@ read with `useSyncExternalStore`.
 
 ## 6. Limitations
 
-- **In memory only.** A refresh forgets the saved errors and the clears. This is on
-  purpose: a server's text can end up in an error's detail, and that shouldn't be
-  written to the browser's storage.
+- **In memory only.** A refresh forgets the saved errors and the clears. A
+  toast's detail is never a server's reply, only the HTTP status (with its
+  status text when the error has one) or wording the app writes itself
+  (`error.userDetail`).
 - **A late error lands on the image on screen.** Load errors are guarded against
   this by the pages' stale checks, but a save that fails after the curator has moved
   on is saved with the next image.

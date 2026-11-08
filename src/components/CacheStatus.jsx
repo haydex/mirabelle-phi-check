@@ -20,9 +20,9 @@ function formatGb(bytes) {
 }
 
 function utilizationBarColor(fraction) {
-  if (fraction > 0.9) return "bg-red-500";
-  if (fraction > 0.75) return "bg-amber-500";
-  return "bg-green-500";
+  if (fraction > 0.9) return "var(--ui-danger)";
+  if (fraction > 0.75) return "var(--ui-warning)";
+  return "var(--ui-success)";
 }
 
 function CacheStatus() {
@@ -51,15 +51,27 @@ function CacheStatus() {
     <div
       id="cache-status"
       title={`Cornerstone image cache: ${Math.round(fraction * 100)}% used`}
-      className="mx-4 text-right"
     >
-      <div className="text-xs leading-tight whitespace-nowrap">
-        Cache {formatGb(usage.used)} / {formatGb(usage.max)} GB
+      <div className="cache-usage-label">
+        <span>Cache</span>
+        <span>
+          {formatGb(usage.used)} / {formatGb(usage.max)} GB
+        </span>
       </div>
-      <div className="h-1 w-full rounded bg-blue-200 dark:bg-blue-950 overflow-hidden">
+      <div
+        className="cache-usage-track"
+        role="progressbar"
+        aria-label="Image cache usage"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(fraction * 100)}
+      >
         <div
-          className={`h-full rounded ${utilizationBarColor(fraction)}`}
-          style={{ width: `${fraction * 100}%` }}
+          className="h-full rounded"
+          style={{
+            width: `${fraction * 100}%`,
+            backgroundColor: utilizationBarColor(fraction),
+          }}
         />
       </div>
     </div>

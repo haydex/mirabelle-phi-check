@@ -8,6 +8,8 @@ import { RenderingEngine, Enums, volumeLoader } from "@cornerstonejs/core";
 import { useSelector, useDispatch } from "react-redux";
 import { setPresets } from "@/features/presentationSlice";
 import { setOption } from "@/features/optionSlice";
+import { describeError } from "@/lib/describeError";
+import { getViewportBackground } from "@/lib/viewportBackground";
 import { toggleViewportExpanded } from "@/lib/viewportView";
 import { thresholdedOpacityCurve } from "@/lib/volumePresets";
 import ViewportLabel from "@/components/ViewportLabel";
@@ -61,6 +63,37 @@ function applyVolumeOpacity(viewport, opacity, threshold) {
   viewport.render();
 }
 
+// Enough voxels to tell what kind of values a volume holds.
+const MAX_SAMPLED_VOXELS = 200_000;
+
+function sampledVoxels(volume) {
+  const [columns, rows, slices] = volume.dimensions;
+  const voxels = columns * rows * slices;
+  const stride = Math.max(1, Math.ceil(Math.cbrt(voxels / MAX_SAMPLED_VOXELS)));
+  const values = [];
+  for (let k = 0; k < slices; k += stride) {
+    for (let j = 0; j < rows; j += stride) {
+      for (let i = 0; i < columns; i += stride) {
+        values.push(volume.voxelManager.getAtIJK(i, j, k));
+      }
+    }
+  }
+  return values;
+}
+
+function whenVolumeLoaded(volumeId, onLoaded) {
+  const completedEvent = Enums.Events.IMAGE_VOLUME_LOADING_COMPLETED;
+  const stopListening = () =>
+    cornerstone.eventTarget.removeEventListener(completedEvent, onCompleted);
+  const onCompleted = (evt) => {
+    if (evt.detail?.volumeId !== volumeId) return;
+    stopListening();
+    onLoaded();
+  };
+  cornerstone.eventTarget.addEventListener(completedEvent, onCompleted);
+  return stopListening;
+}
+
 function VolumeViewport3d({
   viewportId,
   renderingEngine,
@@ -72,6 +105,9 @@ function VolumeViewport3d({
 }) {
   const dispatch = useDispatch();
   const elementRef = useRef(null);
+  // Setup runs once per volume, and has to see a choice made since it started.
+  const presetRef = useRef(preset3d);
+  presetRef.current = preset3d;
   const [expanded, setExpanded] = useState(false);
   const phiMarksDetachRef = useRef(null);
 
@@ -201,7 +237,10 @@ function VolumeViewport3d({
         return "MR";
       }
     } catch (error) {
-      console.warn("Error analyzing image data for modality detection:", error);
+      console.warn(
+        "Error analyzing image data for modality detection:",
+        describeError(error),
+      );
       return "MR"; // Safe default
     }
   };
@@ -237,6 +276,8 @@ function VolumeViewport3d({
     const superseded = (viewport) =>
       cancelled || renderingEngine.getViewport(viewportId) !== viewport;
 
+    let stopWaitingForValues = () => {};
+
     const setup = async () => {
       const viewportInputArray = {
         viewportId,
@@ -244,6 +285,8 @@ function VolumeViewport3d({
         element: elementRef.current,
         defaultOptions: {
           orientation: realOrientation,
+          // Black in every theme: see .viewport--3d in RouteLayout.css.
+          background: getViewportBackground(elementRef.current),
         },
       };
 
@@ -264,31 +307,21 @@ function VolumeViewport3d({
 
       if (superseded(viewport)) return;
 
-      // Detect modality if not provided (for any volume type)
+      // With no modality to go on (a NIfTI file), the values have to say, and they
+      // can't until the volume has loaded. Until then it opens as MR.
+      const volume = cornerstone.cache.getVolume(volumeId);
+      const isLoaded = Boolean(volume?.loadStatus?.loaded);
       let effectiveModality = modality;
       if (!effectiveModality) {
-        try {
-          const volume = cornerstone.cache.getVolume(volumeId);
-          if (volume) {
-            const scalarData = volume.getScalarData();
-            effectiveModality = detectModalityFromImageData(scalarData);
-            console.log(
-              `Auto-detected modality for preset selection: ${effectiveModality}`,
-            );
-          }
-        } catch (error) {
-          console.warn(
-            "Error detecting modality for preset, using default:",
-            error,
-          );
-          effectiveModality = "MR";
-        }
+        effectiveModality = isLoaded
+          ? detectModalityFromImageData(sampledVoxels(volume))
+          : "MR";
       }
 
       // Set default preset based on modality
       const defaultPreset = getDefaultPresetForModality(
         effectiveModality,
-        preset3d,
+        presetRef.current,
       );
       console.log(
         `Setting preset: ${defaultPreset} for modality: ${effectiveModality}`,
@@ -301,8 +334,27 @@ function VolumeViewport3d({
       if (superseded(viewport)) return;
 
       // Notify parent if preset was auto-selected and differs from current
-      if (defaultPreset !== preset3d) {
+      if (defaultPreset !== presetRef.current) {
         dispatch(setOption({ key: "preset", value: defaultPreset }));
+      }
+
+      if (!modality && !isLoaded && volume) {
+        stopWaitingForValues = whenVolumeLoaded(volumeId, async () => {
+          // The curator's own choice, made while it loaded, stands.
+          const isOurs = [null, undefined, defaultPreset].includes(
+            presetRef.current,
+          );
+          if (!isOurs || superseded(viewport)) return;
+          const preset = getDefaultPresetForModality(
+            detectModalityFromImageData(sampledVoxels(volume)),
+            null,
+          );
+          if (preset === defaultPreset) return;
+          await viewport.setProperties({ preset });
+          if (superseded(viewport)) return;
+          dispatch(setOption({ key: "preset", value: preset }));
+          viewport.render();
+        });
       }
 
       // // Apply all active segmentations to the viewport
@@ -324,14 +376,20 @@ function VolumeViewport3d({
       viewport.render();
 
       phiMarksDetachRef.current?.();
-      phiMarksDetachRef.current = attachPhi3dMarks(viewport, elementRef.current);
+      phiMarksDetachRef.current = attachPhi3dMarks(
+        viewport,
+        elementRef.current,
+      );
     };
 
     setup().catch((error) => {
       if (cancelled) {
         // Torn down mid-setup by navigation; the library call it was awaiting
         // failed against the dead viewport. Expected — don't toast it.
-        console.log("[VolumeViewport3d] setup aborted by navigation", error);
+        console.log(
+          "[VolumeViewport3d] setup aborted by navigation",
+          describeError(error),
+        );
         return;
       }
       throw error;
@@ -347,6 +405,7 @@ function VolumeViewport3d({
     // leaving the scissors with "No active segmentation detected".
     return () => {
       cancelled = true;
+      stopWaitingForValues();
     };
   }, [elementRef, volumeId]);
 
@@ -362,7 +421,10 @@ function VolumeViewport3d({
       try {
         renderingEngine?.disableElement(viewportId);
       } catch (error) {
-        console.warn("[VolumeViewport3d] disableElement failed", error);
+        console.warn(
+          "[VolumeViewport3d] disableElement failed",
+          describeError(error),
+        );
       }
     };
   }, []);
@@ -396,10 +458,10 @@ function VolumeViewport3d({
       id={viewportId}
       ref={elementRef}
       onContextMenu={(e) => e.preventDefault()}
-      onMouseDownCapture={() =>
+      onPointerDownCapture={() =>
         dispatch(setOption({ key: "viewport", value: viewportId }))
       }
-      className={`volume-viewport viewport${
+      className={`volume-viewport viewport viewport--3d${
         activeViewport === viewportId ? " active" : ""
       }`}
     >

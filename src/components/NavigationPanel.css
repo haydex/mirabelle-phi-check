@@ -1,9 +1,43 @@
-/* NavigationPanel.css */
-
 #navigation-panel {
-  @apply flex-none;
+  flex: none;
 }
 
-#navigation-panel ul {
-  @apply flex flex-row;
+#navigation-panel h2 .material-symbols-rounded {
+  color: var(--ui-accent-ink);
+  font-size: calc(18px * var(--ui-scale, 1));
+}
+
+#navigation-panel .navigation-id {
+  overflow: hidden;
+  max-width: 45%;
+  margin-left: auto;
+  color: var(--ui-muted);
+  font-size: calc(10.5px * var(--ui-scale, 1));
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#navigation-panel .material-button-set {
+  border-color: transparent;
+}
+
+#navigation-panel .material-button-set.has-labels button {
+  flex-direction: row;
+  min-height: calc(32px * var(--ui-scale, 1));
+  gap: calc(7px * var(--ui-scale, 1));
+}
+
+#navigation-panel .material-button-set button .material-symbols-rounded {
+  font-size: calc(17px * var(--ui-scale, 1));
+}
+
+#navigation-panel .material-button-set li:last-child button {
+  flex-direction: row-reverse;
+}
+
+@media (any-pointer: coarse) {
+  #navigation-panel .material-button-set.has-labels button {
+    min-height: 44px;
+  }
 }

@@ -26,6 +26,13 @@ export default function ViewerResizer() {
     <div id="viewer-resizer">
       {leftPanelVisibility && (
         <button
+          type="button"
+          title={showLeft ? "Hide the left panels" : "Show the left panels"}
+          aria-label={
+            showLeft ? "Hide the left panels" : "Show the left panels"
+          }
+          aria-expanded={showLeft}
+          aria-controls="left-panel"
           className={`material-symbols-rounded left-btn ${!showLeft ? "flipped" : ""}`}
           onClick={() => dispatch(toggleLeftPanel())}
         >
@@ -34,6 +41,13 @@ export default function ViewerResizer() {
       )}
       {rightPanelVisibility && (
         <button
+          type="button"
+          title={showRight ? "Hide the right panels" : "Show the right panels"}
+          aria-label={
+            showRight ? "Hide the right panels" : "Show the right panels"
+          }
+          aria-expanded={showRight}
+          aria-controls="right-panel"
           className={`material-symbols-rounded right-btn ${!showRight ? "flipped" : ""}`}
           onClick={() => dispatch(toggleRightPanel())}
         >

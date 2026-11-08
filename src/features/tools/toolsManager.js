@@ -105,7 +105,10 @@ export default function useToolsManager({
     dispatch(setOption({ key: "leftClick", value: new_mode }));
 
     toolGroup.setToolActive(newTool.toolName, {
-      bindings: [{ mouseButton: csToolsEnums.MouseBindings.Primary }],
+      bindings: [
+        { mouseButton: csToolsEnums.MouseBindings.Primary },
+        { numTouchPoints: 1 },
+      ],
     });
   };
 
@@ -131,12 +134,29 @@ export default function useToolsManager({
         break;
     }
 
+    if (newTool === undefined) {
+      console.error("Right Click mode was invalid: ", new_mode);
+      return;
+    }
+
+    dispatch(setOption({ key: "rightClick", value: new_mode }));
+
     toolGroup.setToolActive(newTool.toolName, {
-      bindings: [{ mouseButton: csToolsEnums.MouseBindings.Secondary }],
+      bindings: [
+        { mouseButton: csToolsEnums.MouseBindings.Secondary },
+        { numTouchPoints: 2 },
+      ],
     });
     if (toolGroup3d) {
       toolGroup3d.setToolActive(newTool.toolName, {
-        bindings: [{ mouseButton: csToolsEnums.MouseBindings.Secondary }],
+        bindings: [
+          { mouseButton: csToolsEnums.MouseBindings.Secondary },
+          { numTouchPoints: 2 },
+        ],
+      });
+      // Disabling Zoom above took its wheel binding with it.
+      toolGroup3d.setToolActive(ZoomTool.toolName, {
+        bindings: [{ mouseButton: csToolsEnums.MouseBindings.Wheel }],
       });
     }
   };

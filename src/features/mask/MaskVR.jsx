@@ -1,5 +1,6 @@
 import React from "react";
 import { useHotkeys } from "react-hotkeys-hook";
+import { NEXT_EXAM_TAB } from "@/hooks/useExamAction";
 import MaskIEC from "@/features/mask/MaskIEC";
 
 import "./MaskVR.css";
@@ -18,7 +19,7 @@ export default function MaskVR({
 }) {
   // Tool options are reset by the route, and only when it actually moves to
   // another exam (see RouteMaskVR).
-  useHotkeys("tab", onNext);
+  useHotkeys("tab", onNext, NEXT_EXAM_TAB);
   useHotkeys("right", onNext);
   useHotkeys("left", onPrevious);
 

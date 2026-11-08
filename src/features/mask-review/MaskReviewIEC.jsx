@@ -21,6 +21,8 @@ import {
   setOption,
 } from "@/features/optionSlice";
 import { useHotkeys } from "react-hotkeys-hook";
+import { ONE_PRESS, useExamAction } from "@/hooks/useExamAction";
+import { describeError } from "@/lib/describeError";
 import { notify } from "@/lib/notify";
 import { pauseExamDownloads } from "@/lib/examDownloads";
 import { messages } from "@/lib/messages";
@@ -50,9 +52,10 @@ import { StackView } from "@/features/stack-view";
 import { ToolsPanel } from "@/features/tools";
 import OperationsPanel from "@/components/OperationsPanel";
 import NavigationPanel from "@/components/NavigationPanel";
+import IecExplorer from "@/components/IecExplorer";
 import FilterPanel from "@/components/FilterPanel";
 import { DetailsPanel } from "@/features/details";
-import { scanExamForPhi, usePhiCheck } from "@/features/phi";
+import { beginPhiCheck, scanExamForPhi, usePhiCheck } from "@/features/phi";
 
 import RouteLayout from "@/components/RouteLayout";
 import ViewportPlaceholder from "@/components/ViewportPlaceholder";
@@ -85,6 +88,9 @@ function transformDetails(details, maskingDetails) {
     download_name: `mask_review_${details.image_equivalence_class_id}.zip`,
   };
 }
+
+const isSameList = (a, b) =>
+  a.length === b.length && a.every((item, index) => item === b[index]);
 
 export default function MaskReviewIEC({
   iec,
@@ -153,6 +159,8 @@ export default function MaskReviewIEC({
   // has been dropped, re-fetching any slices that failed to download.
   const [reloadToken, setReloadToken] = useState(0);
   const loadRequestRef = useRef(0);
+  const toolOptionsExamRef = useRef(null);
+  const sourceIndicesRef = useRef(null);
 
   // The submitted mask's amber overlay — the box these already-masked images
   // were masked with, drawn from the same masking_parameters the details
@@ -163,6 +171,7 @@ export default function MaskReviewIEC({
     volumetric,
     volumeId,
     imageIds,
+    sourceIndices: sourceIndicesRef.current,
     maskingDetails,
   });
 
@@ -210,11 +219,13 @@ export default function MaskReviewIEC({
     console.log("MaskReviewIEC useEffect[iec]:", iec);
     const requestId = ++loadRequestRef.current;
     let isCancelled = false;
+    const isStale = () => isCancelled || requestId !== loadRequestRef.current;
 
     const initialize = async () => {
       // Don't show the previous exam's details (or its context beside the
       // title) while the new ones are fetched — the layout shell stays
       // mounted across IEC navigation.
+      setIsErrored(false);
       setDetails(null);
       setMaskingDetails(null);
       dispatch(setTitleDetail(null));
@@ -222,26 +233,7 @@ export default function MaskReviewIEC({
       // IEC navigation, but the single-exam route doesn't set it at all —
       // and either way the load below is what takes it down.
       dispatch(setLoading(true));
-
-      const details = await getDicomDetails(iec);
-      const maskingDetails = await getMaskingDetails(iec);
-      if (isCancelled || requestId !== loadRequestRef.current) {
-        console.log(
-          "---------------> getDicomDetails & getMaskingDetails cancelled",
-        );
-        return;
-      }
-
-      const { volumetric } = details;
-      setDetails(details);
-      setMaskingDetails(maskingDetails);
-      dispatch(
-        setTitleDetail(
-          [iec, details.modality, details.series_description]
-            .filter(Boolean)
-            .join(" · "),
-        ),
-      );
+      beginPhiCheck(`iec-masked:${iec}`);
 
       let decimate_count = optionsDecimate;
       const requestedDecimateCount =
@@ -249,29 +241,66 @@ export default function MaskReviewIEC({
           ? 2000 // Maximum number of frames to load if decimate is set to 0 (no decimation)
           : decimate_count;
 
-      setIsErrored(false);
       let volumeId = `mask-review-${iec}-decimate-${decimate_count}`;
       //let segmentationId = `mask-review-${iec}-seg`;
 
-      const { frames, frameCounts } = await getIECInfo(
-        iec,
-        true,
-        requestedDecimateCount,
+      // These go out together, so the load below starts one round trip after
+      // navigation rather than three. The details are shown as soon as they're
+      // in: the Details panel, and the PHI check of its rows, don't need the rest.
+      const detailsRequest = getDicomDetails(iec).then((details) => {
+        if (!isStale()) {
+          setDetails(details);
+          dispatch(
+            setTitleDetail(
+              [iec, details.modality, details.series_description]
+                .filter(Boolean)
+                .join(" · "),
+            ),
+          );
+        }
+        return details;
+      });
+      // The PHI check starts on the frames as soon as they're in, and learns from
+      // the details what they are.
+      const framesRequest = getIECInfo(iec, true, requestedDecimateCount).then(
+        (info) => {
+          if (!isStale()) {
+            scanExamForPhi(`iec-masked:${iec}`, {
+              imageIds: info.frames,
+              frameCounts: info.frameCounts,
+              examFacts: detailsRequest.then((details) => ({
+                volumeId: details.volumetric ? volumeId : undefined,
+                bodyPart: details.body_part_examined,
+              })),
+            });
+          }
+          return info;
+        },
       );
-      if (isCancelled || requestId !== loadRequestRef.current) {
-        console.log("---------------> getIECInfo cancelled");
+      // The masked images load without the masking details, which only feed the
+      // overlay and the details rows, so the load doesn't wait for them. A
+      // failure is held, so it's never left unhandled, and still stops the
+      // review once the load is under way, as it always has.
+      const maskingRequest = getMaskingDetails(iec).then(
+        (found) => ({ found }),
+        (failure) => ({ failure }),
+      );
+      const showMaskingDetails = async () => {
+        const { found, failure } = await maskingRequest;
+        if (failure) throw failure;
+        if (!isStale()) setMaskingDetails(found);
+      };
+      const [details, { frames, frameCounts, sourceIndices }] =
+        await Promise.all([detailsRequest, framesRequest]);
+      if (isStale()) {
+        console.log("---------------> detail/info fetches cancelled");
         return;
       }
+
+      const { volumetric } = details;
+      sourceIndicesRef.current = sourceIndices;
       setImageIds(frames);
       setFrameCounts(frameCounts);
-      if (frames.length > 0) {
-        scanExamForPhi(`iec-masked:${iec}`, {
-          imageIds: frames,
-          volumeId: volumetric ? volumeId : undefined,
-          frameCounts,
-          bodyPart: details.body_part_examined,
-        });
-      }
 
       setVolumeId(volumeId);
       setVolumetric(volumetric); // still update state
@@ -292,21 +321,28 @@ export default function MaskReviewIEC({
         dispatch(setStackConfig());
         dispatch(setOption({ key: "view", value: Enums.ViewOptions.STACK }));
       }
-      dispatch(
-        setOption({
-          key: "leftClick",
-          value: Enums.LeftClickOptions.WINDOW_LEVEL,
-        }),
-      );
-      dispatch(
-        setOption({ key: "rightClick", value: Enums.RightClickOptions.ZOOM }),
-      );
+      // Only for a new exam: its tool groups are new. Reloading this one, or changing
+      // Decimate, keeps the tools the curator has chosen.
+      if (toolOptionsExamRef.current !== iec) {
+        toolOptionsExamRef.current = iec;
+        dispatch(
+          setOption({
+            key: "leftClick",
+            value: Enums.LeftClickOptions.WINDOW_LEVEL,
+          }),
+        );
+        dispatch(
+          setOption({ key: "rightClick", value: Enums.RightClickOptions.ZOOM }),
+        );
+      }
 
       // An exam that was never masked has no review files, so reviewfiles
       // comes back empty. There is nothing to load: sizing the cache for zero
       // frames reads an undefined imageId, and the viewer would mount on a
       // volume that was never created. Show an empty state instead.
       if (frames.length === 0) {
+        await showMaskingDetails();
+        if (isStale()) return;
         setHasNoFrames(true);
         dispatch(setLoading(false));
         return;
@@ -318,6 +354,12 @@ export default function MaskReviewIEC({
           // Keep previously visited exams cached (instant back-navigation),
           // but evict the least-recently-viewed ones if this one wouldn't fit.
           makeRoomForExam(frames, [volumeId]);
+          // A new mask makes new masked images. A volume cached from an earlier
+          // visit would go on showing the old ones.
+          const cached = cornerstone.cache.getVolume(volumeId);
+          if (cached && !isSameList(cached.imageIds, frames)) {
+            decacheVolume(volumeId);
+          }
           const volume = await cornerstone.volumeLoader.createAndCacheVolume(
             volumeId,
             {
@@ -349,7 +391,7 @@ export default function MaskReviewIEC({
         }
         // throw new Error("This is a test error");
       } catch (error) {
-        console.error(error);
+        console.error(describeError(error));
         // A load abandoned by navigation may fail against torn-down state, or
         // lose a cache reservation the live exam has since taken — that's
         // expected, and must not flag the exam now on screen as errored.
@@ -369,6 +411,7 @@ export default function MaskReviewIEC({
       // Volume and stack exams both take the spinner down once their frames
       // have streamed in (callbacks above).
       setIsInitialized(true);
+      await showMaskingDetails();
     };
 
     setIsInitialized(false);
@@ -378,7 +421,7 @@ export default function MaskReviewIEC({
     // clean viewport instead of an unhandled promise rejection.
     initialize().catch((error) => {
       if (isCancelled || requestId !== loadRequestRef.current) return;
-      console.error(error);
+      console.error(describeError(error));
       notify.error(error, messages.errors.loadImage);
       setIsErrored(true);
       dispatch(setLoading(false));
@@ -420,13 +463,16 @@ export default function MaskReviewIEC({
   // this has its own flags, and anything flagged here survived the mask.
   usePhiCheck(
     iec ? `iec-masked:${iec}` : null,
-    details && maskingDetails ? transformDetails(details, maskingDetails) : null,
+    details ? transformDetails(details, maskingDetails) : null,
+    isErrored,
   );
 
-  useHotkeys("a", () => handleOperationAction("accept mask"));
-  useHotkeys("r", () => handleOperationAction("reject mask"));
-  useHotkeys("s", () => handleOperationAction("skip mask"));
-  useHotkeys("n", () => handleOperationAction("nonmaskable mask"));
+  const runExamAction = useExamAction(iec);
+
+  useHotkeys("a", () => handleOperationAction("accept mask"), ONE_PRESS);
+  useHotkeys("r", () => handleOperationAction("reject mask"), ONE_PRESS);
+  useHotkeys("s", () => handleOperationAction("skip mask"), ONE_PRESS);
+  useHotkeys("n", () => handleOperationAction("nonmaskable mask"), ONE_PRESS);
 
   const MASK_REVIEW_MESSAGES = {
     "accept mask": messages.mask.accepted,
@@ -441,29 +487,43 @@ export default function MaskReviewIEC({
       console.warn(`Unknown action: ${action}`);
       return;
     }
-    try {
-      await setMaskingStatus(iec, action);
-      notify.success(successMessage);
-      onNext();
-    } catch (error) {
-      notify.error(error, messages.errors.saveStatus);
+    if (isErrored && action === "accept mask") {
+      notify.info(messages.errors.imagesNotSeen);
+      return;
     }
+    await runExamAction(async (isStillHere) => {
+      try {
+        await setMaskingStatus(iec, action);
+        notify.success(successMessage);
+        if (isStillHere()) onNext();
+      } catch (error) {
+        notify.error(error, messages.errors.saveStatus);
+      }
+    });
   }
 
   if (!iec) {
     return (
       <RouteLayout
         routeName="mask-review-vr"
-        leftPanel={
-          <NavigationPanel
-            onNext={onNext}
-            onPrevious={onPrevious}
-            hasNext={hasNext}
-            hasPrevious={hasPrevious}
-            currentId={iec}
-            idLabel="IEC"
-          />
-        }
+        panels={{
+          navigation: (
+            <NavigationPanel
+              onNext={onNext}
+              onPrevious={onPrevious}
+              hasNext={hasNext}
+              hasPrevious={hasPrevious}
+              currentId={iec}
+              idLabel="IEC"
+            />
+          ),
+          explorer: <IecExplorer />,
+          details: (
+            <div className="side-panel">
+              <div className="wrapper" />
+            </div>
+          ),
+        }}
         middlePanel={
           <>
             {showFilterPanel && vr && (
@@ -482,11 +542,6 @@ export default function MaskReviewIEC({
             )}
           </>
         }
-        rightPanel={
-          <div className="side-panel">
-            <div className="wrapper" />
-          </div>
-        }
         showLeftPanel={showLeftPanel}
         showRightPanel={true}
       />
@@ -500,7 +555,11 @@ export default function MaskReviewIEC({
   if (isErrored) {
     // Load failures are surfaced as a toast; keep the viewport itself clean
     // with a neutral placeholder so navigation still works.
-    viewer = <ViewportPlaceholder />;
+    viewer = (
+      <ViewportPlaceholder
+        action={{ label: "Reload Image", onClick: handleReload }}
+      />
+    );
   } else if (hasNoFrames) {
     viewer = <ViewportPlaceholder message={messages.viewport.noMaskedImages} />;
   } else if (isInitialized) {
@@ -538,23 +597,24 @@ export default function MaskReviewIEC({
   return (
     <RouteLayout
       routeName={vr ? "mask-review-vr" : undefined}
-      leftPanel={
-        // showLeftPanel ?
-        <>
-          {vr && (
-            <NavigationPanel
-              onNext={onNext}
-              onPrevious={onPrevious}
-              hasNext={hasNext}
-              hasPrevious={hasPrevious}
-              currentId={iec}
-              idLabel="IEC"
-            />
-          )}
-          {/* The shell renders before the effect that creates the tool
-              groups has run — ToolsPanel calls toolGroup.addTool on mount,
-              so it must not mount until they exist. */}
-          {toolGroup && toolGroup3d && (
+      panels={{
+        navigation: vr && (
+          <NavigationPanel
+            onNext={onNext}
+            onPrevious={onPrevious}
+            hasNext={hasNext}
+            hasPrevious={hasPrevious}
+            currentId={iec}
+            idLabel="IEC"
+          />
+        ),
+        explorer: vr && <IecExplorer />,
+        // The shell renders before the effect that creates the tool groups
+        // has run — ToolsPanel calls toolGroup.addTool on mount, so it must
+        // not mount until they exist. Until then an empty card holds its
+        // place, so its column doesn't shut for a moment.
+        tools:
+          toolGroup && toolGroup3d ? (
             <ToolsPanel
               toolGroup={toolGroup}
               toolGroup3d={toolGroup3d}
@@ -564,10 +624,22 @@ export default function MaskReviewIEC({
                 (value) => dispatch(setOption({ key: "preset", value })) // ← dispatch changes
               }
             />
-          )}
-        </>
-        // : null
-      }
+          ) : (
+            <div className="side-panel">
+              <div className="wrapper" />
+            </div>
+          ),
+        details: details ? (
+          <DetailsPanel
+            details={transformDetails(details, maskingDetails)}
+            onReload={handleReload}
+          />
+        ) : (
+          <div className="side-panel">
+            <div className="wrapper" />
+          </div>
+        ),
+      }}
       middlePanel={
         <>
           {showFilterPanel && vr && (
@@ -582,20 +654,6 @@ export default function MaskReviewIEC({
           {viewer}
           <OperationsPanel onAction={handleOperationAction} />
         </>
-      }
-      rightPanel={
-        // showRightPanel ?
-        details && maskingDetails ? (
-          <DetailsPanel
-            details={transformDetails(details, maskingDetails)}
-            onReload={handleReload}
-          />
-        ) : (
-          <div className="side-panel">
-            <div className="wrapper" />
-          </div>
-        )
-        // : null
       }
       showLeftPanel={showLeftPanel}
       showRightPanel={showRightPanel}

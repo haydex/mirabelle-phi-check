@@ -10,6 +10,7 @@ import store from "./store";
 import { Provider } from "react-redux";
 
 import installGlobalErrorHandlers from "@/lib/installGlobalErrorHandlers";
+import { initializeAppearance } from "@/lib/appearance";
 
 import EnableCornerstone from "@/components/EnableCornerstone";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -17,9 +18,11 @@ import LoadingOverlay from "@/components/LoadingOverlay";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 
 import AppLayout from "@/components/AppLayout";
+import { NotFoundState } from "@/components/ErrorState";
 
 import ErrorPage from "./error-page";
 import "./index.css";
+import "./motion.css";
 
 import { LoadingPage } from "@/components/LoadingSpinner";
 
@@ -201,6 +204,12 @@ const router = createBrowserRouter(
           element: <RouteMessagesPlayground />,
           HydrateFallback: LoadingPage,
         },
+        {
+          // Any other address: "Page not found", under the header like
+          // every other page.
+          path: "*",
+          element: <NotFoundState />,
+        },
       ],
     },
   ],
@@ -209,6 +218,8 @@ const router = createBrowserRouter(
   },
 );
 
+// Resolve saved preferences before the interface first paints.
+initializeAppearance();
 const root = ReactDOM.createRoot(document.getElementById("root"));
 
 // Catch errors that escape component-level handling (e.g. async failures deep

@@ -36,6 +36,10 @@ export const PAGE_PARTS = {
 
 const union = (...lists) => [...new Set(lists.flat())];
 
+// A safe screenshot keeps what's showing as it was when it opened.
+const isPageFrozen = () =>
+  document.documentElement.dataset.safeShot !== undefined;
+
 function edgesNear(x, y) {
   const near = {
     top: y < EDGE,
@@ -93,6 +97,7 @@ function track(
   // Show at once; hide after a pause, so brushing past doesn't flicker. The
   // pause isn't restarted by every move, or moving would keep things shown.
   const refresh = () => {
+    if (isPageFrozen()) return;
     const keys = wanted();
     if (keys.some((key) => !shown.includes(key))) {
       show(single ? keys : union(shown, keys));
@@ -104,7 +109,7 @@ function track(
     } else if (!hideTimer) {
       hideTimer = setTimeout(() => {
         hideTimer = 0;
-        show(wanted());
+        if (!isPageFrozen()) show(wanted());
       }, HIDE_DELAY);
     }
   };

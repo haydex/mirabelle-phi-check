@@ -332,6 +332,26 @@ html[data-safe-shot="hidden"] .phi-marks {
   visibility: hidden !important;
 }
 
+/* A black-out the curator lifted to edit, or took off, for this picture. */
+html[data-safe-shot] [data-safe-shot-removed] {
+  display: none !important;
+}
+
+/* While editing: where each box ends, as they overlap and are all black. Off for
+   the capture, so it's never in the picture. */
+html:not([data-safe-shot-capturing]):has(.safe-shot-edit-layer) .phi-mark {
+  outline: 1px dashed #fff !important;
+  outline-offset: 6px;
+}
+
+html:not([data-safe-shot-capturing]):has(.safe-shot-edit-layer)
+  .phi-box3d-front {
+  opacity: 1 !important;
+  stroke: #fff !important;
+  stroke-width: 1 !important;
+  stroke-dasharray: 4 3 !important;
+}
+
 html[data-safe-shot]:not([data-safe-shot-edges]) .phi-edge-band {
   display: none !important;
 }
@@ -340,15 +360,24 @@ html[data-safe-shot] .phi-mark-label {
   display: none !important;
 }
 
-/* A card's crop and value, taking up no room: a long name makes a taller card. */
+/* A card's crop and value. They keep their room, so the list doesn't move, but a
+   value is held to one line: a long name would make a taller card. */
 html[data-safe-shot] :is(.phi-card-sensitive, .phi-card-value-row) {
-  display: none !important;
+  visibility: hidden !important;
+}
+
+html[data-safe-shot] .phi-card-value {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
 }
 
 /* ---------- Everything else that could speak out of turn ---------- */
 
 /* Hidden and Blurred: the check's own signs say where PHI is. Toasts' text can come
-   from the server, and there's a link back to the record. */
+   from the server, and there's a link back to the record. These keep their room, as
+   taking them out resizes the panes and moves the panels around them. */
 html[data-safe-shot]:not([data-safe-shot="everything"])
   :is(
     #phi-panel,
@@ -362,7 +391,7 @@ html[data-safe-shot]:not([data-safe-shot="everything"])
     .quince-button,
     .app-toaster
   ) {
-  display: none !important;
+  visibility: hidden !important;
 }
 
 html[data-safe-shot]:not([data-safe-shot="everything"])
@@ -385,7 +414,7 @@ html[data-safe-shot]:not([data-safe-shot="everything"])
 
 /* A marked value would show as a highlight the length of the name. */
 html[data-safe-shot] .phi-value-mark {
-  display: none !important;
+  visibility: hidden !important;
 }
 
 /* What the scan of the page's text found, wherever it is. No bar here: one the size

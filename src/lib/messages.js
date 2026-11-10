@@ -81,12 +81,11 @@ export const messages = {
       everything: "Everything",
     },
     notes: {
-      hidden:
-        "All patient details and images are hidden. The page is frozen until you exit.",
+      hidden: "All patient details and images are hidden.",
       blurred:
-        "All patient details are hidden and images are blurred. Very large text could stay readable, so check the picture. Thumbnails and 3D views stay hidden.",
+        "Patient details are hidden and images are blurred. Very large text can stay readable, so check the picture.",
       everything:
-        "Every panel and image stays in the picture. Patient IDs, paths and series names are hidden, and faces and text found on images are blacked out. Detection misses some, so look through all of it.",
+        "IDs, paths and series names are hidden, and faces and text found on images are blacked out. Detection misses some, so check the picture.",
     },
     images: {
       waiting: "Images stay blurred until the PHI check finishes.",
@@ -101,6 +100,17 @@ export const messages = {
         "A 3D view can show a face. Where one was found it's blacked out: make sure it's covered, or exit and turn the face away first.",
     },
     blackOutEdges: "Also black out image edges",
+    moveBar: "Drag to move this bar",
+    tools: {
+      draw: "Draw boxes",
+      edit: "Edit boxes",
+    },
+    toolHints: {
+      draw: "Drag on the page to cover something in black. Click a box you drew to move it, resize it or press Delete.",
+      edit: "Click any black box, including automatic ones, to move it, resize it or press Delete. Whatever a box stops covering will be in the picture.",
+    },
+    deleteBox: "Delete box",
+    undo: "Undo",
     take: "Take screenshot",
     exit: "Exit",
     noTabCapture:
@@ -114,11 +124,15 @@ export const messages = {
     reviewTitle: "Check this picture before sharing it",
     reviewBody:
       "This is exactly what will be saved. Automatic checks miss PHI, so look through all of it, corners included.",
+    reviewDraw:
+      "Missed something? Drag on the picture to cover it. Click a box you drew to move it, resize it or press Delete.",
     reviewConfirm: "I've looked through this picture and I don't see any PHI",
     reviewBack: "Back",
     reviewCopy: "Copy",
     reviewSave: "Save PNG",
     copyFailed: "Couldn't copy the picture. You can save it instead.",
+    saveFailed: "Couldn't save the picture. Try again, or copy it instead.",
+    pictureFailed: "Couldn't open the picture. Go back and take it again.",
     saved: "Screenshot saved.",
     copied: "Screenshot copied.",
   },

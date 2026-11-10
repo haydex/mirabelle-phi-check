@@ -18,6 +18,10 @@ measured on TCIA's public benchmark. Not yet tried on real exams. See [§6](#6-t
 | [safeScreenshotMasks.css](../src/features/safe-screenshot/safeScreenshotMasks.css) | What's hidden. The file to read before changing anything here |
 | [pageTextScan.js](../src/features/safe-screenshot/pageTextScan.js) | Looks for PHI in all of the page's text |
 | [captureThisTab.js](../src/features/safe-screenshot/captureThisTab.js) | Gets one picture of this tab from the browser |
+| [usePictureBoxes.js](../src/features/safe-screenshot/usePictureBoxes.js) | The same on the picture under review, painted into what's saved |
+| [useBlackoutRemoval.js](../src/features/safe-screenshot/useBlackoutRemoval.js) | Lifts automatic black-outs off the page, to be edited as boxes |
+| [usePageBoxes.js](../src/features/safe-screenshot/usePageBoxes.js) | Black boxes on the page: drawing, moving, resizing, deleting |
+| [boxGeometry.js](../src/features/safe-screenshot/boxGeometry.js) | The arithmetic of moving and resizing, for page and picture |
 | [SafeScreenshot.css](../src/features/safe-screenshot/SafeScreenshot.css) | How the button, bar and review look |
 
 ---
@@ -27,12 +31,19 @@ measured on TCIA's public benchmark. Not yet tried on real exams. See [§6](#6-t
 1. **Set up the view first.** Go to the slice, zoom and panels you want. Once the mode
    is open the page is frozen, so to change the view, exit and come back.
 2. Click the **camera button** in the header.
-3. Choose what to show (below). **Hide all** is where it starts.
-4. Click **Take screenshot**. The browser asks to share this tab; allow it. The sharing
+3. Choose what to show (below). **Everything** is where it starts.
+4. **Draw boxes** is on from the start. Drag anywhere on the page to cover something in
+   black. Click a box to select it, then drag it to move it, pull a handle to resize it,
+   or press **Delete**. Drag the bar by its title to get at what's under it.
+5. In Everything, **Edit boxes** does the same for the automatic black boxes: click one
+   and it becomes yours to move, resize or delete. **Undo** steps back through every
+   edit. It all only applies to this screenshot.
+6. Click **Take screenshot**. The browser asks to share this tab; allow it. The sharing
    ends as soon as the picture's taken.
-5. **Look through the picture.** With images on, you confirm that you have before Save
-   and Copy work.
-6. **Save PNG** or **Copy**. The file is named with the time only.
+7. **Look through the picture.** Anything you missed can still be covered: drag on it.
+   Boxes drawn here can be moved, resized and deleted the same way. With images on, you confirm you've looked
+   before Save and Copy work.
+8. **Save PNG** or **Copy**. The file is named with the time only.
 
 | | Hide all | Blur images | Everything |
 |---|---|---|---|
@@ -66,7 +77,7 @@ the address bar, which shows the exam's number.
 | Header | Uses only fixed workflow/subtitle/view labels and a generic curator label; exam identifiers, series descriptions, paths, and account names are not rendered. Legacy sensitive-title masking rules remain in place |
 | Details | Patient ID, series description, Series Instance UID, paths and file names become bars of one size. So does any row the PHI check flagged |
 | Flags on images | Solid black, with no label. That includes flags the curator ruled out or hid with M |
-| PHI Check | Its crops and values are gone, along with the room they took up |
+| PHI Check | Its crops and values are gone. Cards keep their room, with a value held to one line |
 | DICOM dump | All of it: the page is raw header values, and a tag's value isn't always marked |
 | Series pickers, a linked pane's label | Hidden: they hold series names |
 | Text anywhere matching the PHI patterns | Hidden: dates, labelled IDs, names after an honorific, emails and so on |
@@ -154,6 +165,15 @@ costs little here.
 sideways and 1 up and down, in the box's own line height, because the detector can drop a
 letter from the end of a line. A face zone grows by 15% each way, since it's an estimate.
 
+**Left as it was.** The curator's scrolled lists and open panels are part of what they
+want to show, so opening this moves nothing. Masks that hide a panel keep its room
+(`visibility`, not `display: none`), because taking it out resizes the panes and clamps
+every scrolled list. `holdScrollPositions` puts back anything that scrolls anyway while
+the page is frozen, such as the slice browser jumping to its current item when the
+sharing bar resizes it. Focus mode's hover menus stop reacting until it closes. A value
+in a PHI card is held to one line, so a long name doesn't make a taller card. A crop
+keeps its height, which hints at the shape of what was found and nothing more.
+
 **Frozen.** `#root` is `inert`, so nothing can be clicked or focused, and a capturing
 listener on `window` stops keys before the app's shortcuts see them. Good and Accept
 shouldn't be reachable mid-screenshot. Rendering carries on, so a pane that's still
@@ -181,6 +201,24 @@ still asking, a late yes is thrown away.
 
 **The file.** A canvas export holds no metadata, and its name holds only the time. The
 picture is in memory until it's saved or discarded.
+
+**Boxes.** A box drawn on the page ([usePageBoxes.js](../src/features/safe-screenshot/usePageBoxes.js))
+is a page element, so it's in the capture. The sharing bar makes the page shorter after
+it's drawn, and panes redraw at a new size, so each corner is tied to what's under it:
+world coordinates on an image pane, an offset from the element anywhere else. A frame
+loop moves the box with them. A box left at its screen position would slide off its
+target. A box drawn on the review picture is simpler: it's painted into the canvas that's
+saved.
+
+Automatic black-outs can only be edited before the capture, because afterwards they're
+already pixels, and capturing an unmasked page to restore them would hold PHI in memory.
+Pressing one lifts everything under the pointer and puts one editable box in its place,
+covering the same area, because one piece of text gets several boxes nested and all
+black. Lifting marks the elements and does nothing to the PHI check, so a mark that's
+drawn afresh comes back covered.
+
+Handles and outlines are for whoever's editing. On the page they're off for the capture,
+and on the review picture the canvas is repainted without them before it's exported.
 
 ## 5. Changing the app
 

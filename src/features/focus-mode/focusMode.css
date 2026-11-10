@@ -462,7 +462,11 @@ html:not(:has(.slice-browser)) [data-focus-part="slices"] {
       border-color 0.18s ease;
   }
 
-  html[data-focus-mode="icons"] #app > #header:not(:hover) {
+  /* A safe screenshot is opened from this header, so it counts as pointed at. The
+     frozen page can't be hovered. */
+  html[data-focus-mode="icons"]:not([data-safe-shot])
+    #app
+    > #header:not(:hover) {
     border-color: transparent;
     background-color: transparent;
     box-shadow: none;
@@ -471,7 +475,7 @@ html:not(:has(.slice-browser)) [data-focus-part="slices"] {
     pointer-events: none;
   }
 
-  html[data-focus-mode="icons"]
+  html[data-focus-mode="icons"]:not([data-safe-shot])
     #app
     > #header:not(:hover)
     :is(#title, .header-version, #username, #cache-status) {

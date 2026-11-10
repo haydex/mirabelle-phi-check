@@ -1,5 +1,5 @@
-/* The header button, the bar and the review. What hides the PHI is in
-   safeScreenshotMasks.css. */
+/* The header button, the bar, the drawing tools and the review. What hides the PHI
+   is in safeScreenshotMasks.css. */
 .safe-shot-trigger {
   flex: none;
   width: calc(32px * var(--ui-scale, 1));
@@ -18,6 +18,8 @@
   font-size: calc(17px * var(--ui-scale, 1));
 }
 
+/* ---------- The bar ---------- */
+
 .safe-shot-bar {
   position: fixed;
   top: 10px;
@@ -25,37 +27,68 @@
   z-index: 10000;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  width: min(760px, calc(100vw - 24px));
-  padding: 10px 12px;
+  width: min(900px, calc(100vw - 24px));
+  overflow: hidden;
   border: 1px solid var(--ui-border-strong);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--ui-panel);
   color: var(--ui-text);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.5),
+    0 2px 6px rgba(0, 0, 0, 0.3);
   font-size: calc(12px * var(--ui-scale, 1));
   transform: translateX(-50%);
 }
 
-.safe-shot-bar-controls {
+/* Out of the way while a box is drawn under it. */
+.safe-shot-ui:has(.safe-shot-draft) .safe-shot-bar {
+  opacity: 0.12;
+  pointer-events: none;
+}
+
+.safe-shot-bar .material-symbols-rounded {
+  font-size: calc(17px * var(--ui-scale, 1));
+}
+
+.safe-shot-bar-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+.safe-shot-tools {
+  border-top: 1px solid var(--ui-border);
+  background: var(--ui-input);
 }
 
 .safe-shot-title {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   margin-right: auto;
+  padding-right: 8px;
   font-size: calc(13px * var(--ui-scale, 1));
   font-weight: 600;
+  white-space: nowrap;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
 }
 
-.safe-shot-title .material-symbols-rounded {
+.safe-shot-title:active {
+  cursor: grabbing;
+}
+
+.safe-shot-bar .safe-shot-grip {
+  margin-left: -4px;
+  color: var(--ui-muted);
+}
+
+.safe-shot-bar .safe-shot-camera {
+  margin-right: 2px;
   color: var(--ui-accent-ink);
-  font-size: calc(18px * var(--ui-scale, 1));
 }
 
 .safe-shot-modes {
@@ -76,12 +109,20 @@
   opacity: 0;
 }
 
-.safe-shot-mode span {
-  display: block;
-  padding: 4px 10px;
+.safe-shot-mode span:not(.material-symbols-rounded) {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: calc(26px * var(--ui-scale, 1));
+  padding: 0 10px;
   border-radius: calc(var(--ui-radius-control) - 2px);
-  color: var(--ui-text);
+  color: var(--ui-muted);
+  white-space: nowrap;
   cursor: pointer;
+}
+
+.safe-shot-mode span:not(.material-symbols-rounded):hover {
+  color: var(--ui-text);
 }
 
 .safe-shot-mode input:checked + span {
@@ -95,19 +136,20 @@
   outline-offset: 1px;
 }
 
-.safe-shot-mode input:disabled + span {
-  color: var(--ui-muted);
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
 .safe-shot-actions {
   display: flex;
   gap: 6px;
 }
 
-.safe-shot-actions button {
-  padding: 6px 12px;
+.safe-shot-actions button,
+.safe-shot-tool,
+.safe-shot-review-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: calc(32px * var(--ui-scale, 1));
+  padding: 0 12px;
+  white-space: nowrap;
 }
 
 .safe-shot-actions button.safe-shot-primary,
@@ -115,6 +157,13 @@
   border-color: var(--ui-accent);
   background: var(--ui-accent);
   color: var(--ui-on-accent);
+  font-weight: 600;
+}
+
+.safe-shot-actions button.safe-shot-primary:hover:not(:disabled),
+.safe-shot-review-actions button.safe-shot-primary:hover:not(:disabled) {
+  border-color: var(--ui-accent-hover);
+  background: var(--ui-accent-hover);
 }
 
 .safe-shot-actions button.safe-shot-primary:disabled,
@@ -122,14 +171,34 @@
   opacity: 0.5;
 }
 
-.safe-shot-note {
-  margin: 0;
-  color: var(--ui-muted);
-  line-height: 1.4;
+.safe-shot-tool {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ui-text);
+  box-shadow: none;
 }
 
-.safe-shot-note.is-warning {
-  color: var(--ui-warning);
+.safe-shot-tool:hover:not(:disabled) {
+  border-color: var(--ui-border);
+  background: var(--ui-panel);
+}
+
+.safe-shot-tool:disabled {
+  color: var(--ui-muted);
+  opacity: 0.55;
+}
+
+.safe-shot-tool.is-active,
+.safe-shot-tool.is-active:hover:not(:disabled) {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-selected);
+  color: var(--ui-accent-ink);
+  font-weight: 600;
+}
+
+.safe-shot-tools .safe-shot-check {
+  margin-left: auto;
+  padding-right: 4px;
 }
 
 .safe-shot-check {
@@ -138,6 +207,160 @@
   gap: 6px;
   cursor: pointer;
 }
+
+.safe-shot-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 12px 9px;
+  border-top: 1px solid var(--ui-border);
+}
+
+.safe-shot-note {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  color: var(--ui-muted);
+  line-height: 1.4;
+}
+
+.safe-shot-note .material-symbols-rounded {
+  flex: none;
+  font-size: calc(15px * var(--ui-scale, 1));
+  line-height: 1.15;
+}
+
+.safe-shot-note.is-warning .material-symbols-rounded {
+  color: var(--ui-warning);
+}
+
+.safe-shot-review .safe-shot-note.is-warning {
+  color: var(--ui-warning);
+}
+
+/* ---------- Drawing on the page ---------- */
+
+.safe-shot-draw-layer,
+.safe-shot-edit-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+}
+
+.safe-shot-draw-layer {
+  cursor: crosshair;
+  touch-action: none;
+}
+
+/* Takes the presses that pick up black-outs, since the page under it is inert. */
+.safe-shot-edit-layer {
+  cursor: pointer;
+}
+
+.safe-shot-boxes {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+}
+
+.safe-shot-box,
+.safe-shot-draft {
+  position: fixed;
+  background: #000;
+}
+
+/* A black box can't be seen on a black scan without an edge. None in the picture. */
+.safe-shot-box {
+  outline: 1px dashed rgba(255, 255, 255, 0.75);
+  cursor: move;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.safe-shot-box:hover {
+  outline: 1px solid #fff;
+}
+
+.safe-shot-box.is-selected {
+  outline: 2px solid var(--ui-accent);
+}
+
+.safe-shot-handle {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  margin: -5.5px 0 0 -5.5px;
+  border: 1px solid #000;
+  border-radius: 2px;
+  background: #fff;
+  touch-action: none;
+}
+
+.safe-shot-handle[data-handle="nw"] {
+  top: 0;
+  left: 0;
+  cursor: nwse-resize;
+}
+
+.safe-shot-handle[data-handle="n"] {
+  top: 0;
+  left: 50%;
+  cursor: ns-resize;
+}
+
+.safe-shot-handle[data-handle="ne"] {
+  top: 0;
+  left: 100%;
+  cursor: nesw-resize;
+}
+
+.safe-shot-handle[data-handle="e"] {
+  top: 50%;
+  left: 100%;
+  cursor: ew-resize;
+}
+
+.safe-shot-handle[data-handle="se"] {
+  top: 100%;
+  left: 100%;
+  cursor: nwse-resize;
+}
+
+.safe-shot-handle[data-handle="s"] {
+  top: 100%;
+  left: 50%;
+  cursor: ns-resize;
+}
+
+.safe-shot-handle[data-handle="sw"] {
+  top: 100%;
+  left: 0;
+  cursor: nesw-resize;
+}
+
+.safe-shot-handle[data-handle="w"] {
+  top: 50%;
+  left: 0;
+  cursor: ew-resize;
+}
+
+html[data-safe-shot-capturing] .safe-shot-handle {
+  display: none;
+}
+
+html[data-safe-shot-capturing] .safe-shot-box {
+  outline: none;
+  pointer-events: none;
+}
+
+.safe-shot-draft {
+  z-index: 9999;
+  outline: 1px solid #fff;
+  pointer-events: none;
+}
+
+/* ---------- The review ---------- */
 
 .safe-shot-backdrop {
   position: fixed;
@@ -157,9 +380,10 @@
   max-height: 100%;
   padding: 14px;
   border: 1px solid var(--ui-border-strong);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--ui-panel);
   color: var(--ui-text);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
   font-size: calc(12px * var(--ui-scale, 1));
 }
 
@@ -169,13 +393,41 @@
   font-weight: 600;
 }
 
+.safe-shot-review .material-symbols-rounded {
+  font-size: calc(17px * var(--ui-scale, 1));
+}
+
+.safe-shot-review-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-input);
+}
+
+.safe-shot-review-toolbar p {
+  flex: 1;
+  min-width: 200px;
+  margin: 0;
+  color: var(--ui-text);
+}
+
+.safe-shot-review-toolbar > .material-symbols-rounded {
+  color: var(--ui-accent-ink);
+}
+
 .safe-shot-review-picture {
   min-height: 0;
   max-width: 100%;
-  max-height: calc(100dvh - 190px);
+  max-height: calc(100dvh - 230px);
   border: 1px solid var(--ui-border);
   border-radius: 6px;
   object-fit: contain;
+  cursor: crosshair;
+  touch-action: none;
 }
 
 .safe-shot-review-footer {
@@ -190,8 +442,4 @@
   display: flex;
   gap: 6px;
   margin-left: auto;
-}
-
-.safe-shot-review-actions button {
-  padding: 6px 12px;
 }

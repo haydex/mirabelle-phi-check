@@ -6,17 +6,22 @@ import { setBlackingOut, usePhiSnapshot } from "@/features/phi";
 import { messages } from "@/lib/messages";
 import { notify } from "@/lib/notify";
 
+import { HANDLES } from "./boxGeometry";
 import {
   captureThisTab,
   NotThisTabError,
   PageWontSettleError,
 } from "./captureThisTab";
+import { holdScrollPositions } from "./holdScrollPositions";
 import { usePageTextScan } from "./pageTextScan";
+import SafeShotBar from "./SafeShotBar";
+import { useBlackoutRemoval } from "./useBlackoutRemoval";
+import { usePageBoxes } from "./usePageBoxes";
+import { usePictureBoxes } from "./usePictureBoxes";
 
 import "./safeScreenshotMasks.css";
 import "./SafeScreenshot.css";
 
-const MODES = ["hidden", "blurred", "everything"];
 const KEY_EVENTS = ["keydown", "keypress", "keyup"];
 // Headers saying an exam's images are a photograph, a document or show the patient.
 // Black-outs are for labels on scans, not for these.
@@ -82,32 +87,25 @@ function downloadPng(url) {
 
 // Puts the page behind its masks, and freezes it: a click or a shortcut mustn't
 // reach Good or Accept on an exam nobody can see, or show what's behind a mask.
-function useFrozenMaskedPage({ mode, panesBlurred, blackOutEdges, onEscape }) {
-  const escapeRef = useRef(onEscape);
+function useFrozenMaskedPage({ mode, panesBlurred, blackOutEdges, onKeyDown }) {
+  const keyDownRef = useRef(onKeyDown);
   useLayoutEffect(() => {
-    escapeRef.current = onEscape;
+    keyDownRef.current = onKeyDown;
   });
-
-  useLayoutEffect(() => {
-    const page = document.documentElement;
-    page.dataset.safeShot = mode;
-    page.toggleAttribute("data-safe-shot-panes-blurred", panesBlurred);
-    page.toggleAttribute("data-safe-shot-edges", blackOutEdges);
-  }, [mode, panesBlurred, blackOutEdges]);
 
   useLayoutEffect(() => {
     const page = document.documentElement;
     const app = document.getElementById("root");
     const previousFocus = document.activeElement;
+    // Before the masks go on, so it's the page as the curator left it.
+    const letGoOfScroll = holdScrollPositions(app);
     app.inert = true;
     setBlackingOut(true);
     // The app's shortcuts listen on the document. Stopping a key on its way down
     // keeps it from them, and the browser still does its usual thing with it.
     const keepKeyFromApp = (event) => {
       event.stopPropagation();
-      if (event.type === "keydown" && event.key === "Escape") {
-        escapeRef.current();
-      }
+      if (event.type === "keydown") keyDownRef.current(event.key);
     };
     KEY_EVENTS.forEach((type) =>
       window.addEventListener(type, keepKeyFromApp, true),
@@ -122,127 +120,62 @@ function useFrozenMaskedPage({ mode, panesBlurred, blackOutEdges, onEscape }) {
       delete page.dataset.safeShotCapturing;
       page.removeAttribute("data-safe-shot-panes-blurred");
       page.removeAttribute("data-safe-shot-edges");
-      if (previousFocus?.isConnected) previousFocus.focus();
+      letGoOfScroll();
+      if (previousFocus?.isConnected) {
+        previousFocus.focus({ preventScroll: true });
+      }
     };
   }, []);
+
+  useLayoutEffect(() => {
+    const page = document.documentElement;
+    page.dataset.safeShot = mode;
+    page.toggleAttribute("data-safe-shot-panes-blurred", panesBlurred);
+    page.toggleAttribute("data-safe-shot-edges", blackOutEdges);
+  }, [mode, panesBlurred, blackOutEdges]);
 }
 
-function ModePicker({ mode, onChange }) {
-  return (
-    <div
-      className="safe-shot-modes"
-      role="radiogroup"
-      aria-label={text.modesLabel}
-    >
-      {MODES.map((id) => (
-        <label key={id} className="safe-shot-mode">
-          <input
-            type="radio"
-            name="safe-shot-mode"
-            value={id}
-            checked={mode === id}
-            onChange={() => onChange(id)}
-          />
-          <span>{text.modes[id]}</span>
-        </label>
-      ))}
-    </div>
-  );
-}
-
-function CheckboxOption({ label, checked, onChange }) {
-  return (
-    <label className="safe-shot-check">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-      {label}
-    </label>
-  );
-}
-
-function ControlBar({
-  mode,
-  onModeChange,
-  blackOutEdges,
-  onBlackOutEdgesChange,
-  notes,
-  isWarning,
-  inert,
-  canTake,
-  onTake,
-  onExit,
-}) {
-  const takeRef = useRef(null);
-  useEffect(() => {
-    if (!inert) takeRef.current?.focus();
-  }, [inert]);
-  return (
-    <div
-      className="safe-shot-bar"
-      role="dialog"
-      aria-modal="true"
-      aria-label={text.title}
-      inert={inert}
-    >
-      <div className="safe-shot-bar-controls">
-        <span className="safe-shot-title">
-          <MaterialIcon icon="photo_camera" />
-          {text.title}
-        </span>
-        <ModePicker mode={mode} onChange={onModeChange} />
-        {mode === "everything" && (
-          <CheckboxOption
-            label={text.blackOutEdges}
-            checked={blackOutEdges}
-            onChange={onBlackOutEdgesChange}
-          />
-        )}
-        <div className="safe-shot-actions">
-          <button type="button" onClick={onExit}>
-            {text.exit}
-          </button>
-          <button
-            type="button"
-            className="safe-shot-primary"
-            ref={takeRef}
-            disabled={!canTake}
-            onClick={onTake}
-          >
-            {text.take}
-          </button>
-        </div>
-      </div>
-      <div role="status">
-        {notes.map((note, index) => (
-          <p
-            key={note}
-            className={`safe-shot-note${isWarning && index === 0 ? " is-warning" : ""}`}
-          >
-            {note}
-          </p>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function ReviewDialog({ picture, onBack, onDone }) {
+function ReviewDialog({ picture, boxesRef, onBack, onDone }) {
   const { needsConfirmation } = picture;
   const [confirmed, setConfirmed] = useState(!needsConfirmation);
-  const [copyFailed, setCopyFailed] = useState(false);
+  const [problem, setProblem] = useState(null);
+  const boxes = usePictureBoxes(picture.blob, (error) => {
+    console.error("[SafeScreenshot] couldn't open the picture", error);
+    setProblem(text.pictureFailed);
+  });
+  const { canvasRef, isReady, handlers, exportPng } = boxes;
+  const canShare = confirmed && isReady;
+
+  // The keys are heard up in SafeShotMode, for the page and this alike.
+  useLayoutEffect(() => {
+    boxesRef.current = boxes;
+    return () => {
+      boxesRef.current = null;
+    };
+  });
 
   const handleCopy = async () => {
     try {
+      // Given as a promise, so the browser still counts this as part of the click.
       await navigator.clipboard.write([
-        new ClipboardItem({ "image/png": picture.blob }),
+        new ClipboardItem({ "image/png": exportPng() }),
       ]);
       onDone(text.copied);
     } catch (error) {
       console.warn("[SafeScreenshot] couldn't copy the picture", error);
-      setCopyFailed(true);
+      setProblem(text.copyFailed);
+    }
+  };
+
+  const handleSave = async () => {
+    try {
+      const url = URL.createObjectURL(await exportPng());
+      downloadPng(url);
+      URL.revokeObjectURL(url);
+      onDone(text.saved);
+    } catch (error) {
+      console.error("[SafeScreenshot] couldn't save the picture", error);
+      setProblem(text.saveFailed);
     }
   };
 
@@ -256,10 +189,36 @@ function ReviewDialog({ picture, onBack, onDone }) {
       >
         <h2 id="safe-shot-review-title">{text.reviewTitle}</h2>
         <p className="safe-shot-note">{text.reviewBody}</p>
-        <img className="safe-shot-review-picture" src={picture.url} alt="" />
-        {copyFailed && (
+        <div className="safe-shot-review-toolbar">
+          <MaterialIcon icon="rectangle" />
+          <p>{text.reviewDraw}</p>
+          <button
+            type="button"
+            className="safe-shot-tool"
+            disabled={!boxes.hasSelection}
+            onClick={boxes.deleteSelected}
+          >
+            <MaterialIcon icon="delete" />
+            {text.deleteBox}
+          </button>
+          <button
+            type="button"
+            className="safe-shot-tool"
+            disabled={!boxes.canUndo}
+            onClick={boxes.undo}
+          >
+            <MaterialIcon icon="undo" />
+            {text.undo}
+          </button>
+        </div>
+        <canvas
+          className="safe-shot-review-picture"
+          ref={canvasRef}
+          {...handlers}
+        />
+        {problem && (
           <p className="safe-shot-note is-warning" role="alert">
-            {text.copyFailed}
+            {problem}
           </p>
         )}
         <div className="safe-shot-review-footer">
@@ -275,20 +234,20 @@ function ReviewDialog({ picture, onBack, onDone }) {
           )}
           <div className="safe-shot-review-actions">
             <button type="button" onClick={onBack} autoFocus>
+              <MaterialIcon icon="arrow_back" />
               {text.reviewBack}
             </button>
-            <button type="button" disabled={!confirmed} onClick={handleCopy}>
+            <button type="button" disabled={!canShare} onClick={handleCopy}>
+              <MaterialIcon icon="content_copy" />
               {text.reviewCopy}
             </button>
             <button
               type="button"
               className="safe-shot-primary"
-              disabled={!confirmed}
-              onClick={() => {
-                downloadPng(picture.url);
-                onDone(text.saved);
-              }}
+              disabled={!canShare}
+              onClick={handleSave}
             >
+              <MaterialIcon icon="download" />
               {text.reviewSave}
             </button>
           </div>
@@ -298,26 +257,82 @@ function ReviewDialog({ picture, onBack, onDone }) {
   );
 }
 
-function notesFor({ problem, mode, reasonImagesBlurred, has3dView }) {
-  if (problem) return [problem];
-  const notes = [text.notes[mode]];
+function notesFor({ problem, mode, tool, reasonImagesBlurred, has3dView }) {
+  if (problem) return [{ note: problem, icon: "error", isWarning: true }];
+  const isChecking = mode !== "hidden";
+  const notes = [
+    { note: text.toolHints[tool], icon: "touch_app" },
+    {
+      note: text.notes[mode],
+      icon: isChecking ? "warning" : "info",
+      isWarning: isChecking,
+    },
+  ];
   if (mode === "everything") {
-    if (reasonImagesBlurred) notes.push(reasonImagesBlurred);
-    else if (has3dView) notes.push(text.images.faceIn3d);
+    const extra =
+      reasonImagesBlurred ?? (has3dView ? text.images.faceIn3d : null);
+    if (extra) notes.push({ note: extra, icon: "info" });
   }
   return notes;
+}
+
+// Boxes the curator can edit. On the page, so they're in the picture.
+function PageBoxes({
+  boxes,
+  selectedId,
+  setBoxElement,
+  boxHandlers,
+  pressHandle,
+}) {
+  return (
+    <div className="safe-shot-boxes">
+      {boxes.map((box) => (
+        <div
+          key={box.id}
+          className={`safe-shot-box${box.id === selectedId ? " is-selected" : ""}`}
+          ref={(element) => setBoxElement(box.id, element)}
+          {...boxHandlers(box)}
+        >
+          {box.id === selectedId &&
+            HANDLES.map((handle) => (
+              <span
+                key={handle}
+                className="safe-shot-handle"
+                data-handle={handle}
+                onPointerDown={(event) => pressHandle(event, box, handle)}
+              />
+            ))}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function SafeShotMode({ onExit }) {
   const snapshot = usePhiSnapshot();
   usePageTextScan(snapshot.findings);
-  const [mode, setMode] = useState("hidden");
+  const [mode, setMode] = useState("everything");
   const [blackOutEdges, setBlackOutEdges] = useState(false);
   const [problem, setProblem] = useState(null);
   // "asking" while the browser asks, which can be left. "capturing" from its yes
   // until the picture's taken, when nothing can change or close.
   const [capture, setCapture] = useState("idle");
   const [picture, setPicture] = useState(null);
+  const [chosenTool, setChosenTool] = useState("draw");
+  // Only Everything has automatic black-outs to edit.
+  const tool = mode === "everything" ? chosenTool : "draw";
+  const [undoSteps, setUndoSteps] = useState([]);
+  const rememberUndo = (undo) => setUndoSteps((steps) => [...steps, undo]);
+  const undoLastEdit = () => {
+    undoSteps.at(-1)();
+    setUndoSteps(undoSteps.slice(0, -1));
+  };
+  const liftBlackoutsAt = useBlackoutRemoval();
+  const pageBoxes = usePageBoxes(rememberUndo, {
+    canDraw: tool === "draw",
+    liftBlackoutsAt,
+  });
+  const reviewBoxesRef = useRef(null);
   // The page is frozen, so what's on it now is what's on it until this closes.
   const [{ hasPanes, has3dView }] = useState(() => ({
     hasPanes: document.querySelector(".viewport") !== null,
@@ -333,18 +348,20 @@ function SafeShotMode({ onExit }) {
     modeRef.current = mode;
   });
 
-  const discardPicture = () => {
-    if (picture) URL.revokeObjectURL(picture.url);
-    setPicture(null);
-  };
+  const discardPicture = () => setPicture(null);
 
   useFrozenMaskedPage({
     mode,
     panesBlurred: Boolean(reasonImagesBlurred),
     blackOutEdges: mode === "everything" && blackOutEdges,
-    onEscape: () => {
+    onKeyDown: (key) => {
       if (capture === "capturing") return;
-      if (picture) discardPicture();
+      const boxesInUse = reviewBoxesRef.current ?? pageBoxes;
+      if (key === "Delete" || key === "Backspace") boxesInUse.deleteSelected();
+      if (key !== "Escape") return;
+      if (boxesInUse.hasSelection) boxesInUse.deselect();
+      else if (picture) discardPicture();
+      else if (tool === "edit") setChosenTool("draw");
       else onExit();
     },
   });
@@ -365,11 +382,7 @@ function SafeShotMode({ onExit }) {
           needsConfirmation = modeRef.current !== "hidden";
         },
       });
-      setPicture({
-        blob,
-        url: URL.createObjectURL(blob),
-        needsConfirmation,
-      });
+      setPicture({ blob, needsConfirmation });
     } catch (error) {
       if (error.name === "AbortError") return;
       setProblem(messageForCaptureError(error));
@@ -386,27 +399,57 @@ function SafeShotMode({ onExit }) {
   };
 
   return createPortal(
-    <div className="safe-shot-ui">
-      <ControlBar
-        mode={mode}
-        onModeChange={setMode}
-        blackOutEdges={blackOutEdges}
-        onBlackOutEdgesChange={setBlackOutEdges}
-        notes={notesFor({ problem, mode, reasonImagesBlurred, has3dView })}
-        isWarning={Boolean(problem) || mode !== "hidden"}
-        inert={capture === "capturing" || Boolean(picture)}
-        canTake={capture === "idle"}
-        onTake={handleTake}
-        onExit={onExit}
+    <>
+      <PageBoxes
+        boxes={pageBoxes.boxes}
+        selectedId={pageBoxes.selectedId}
+        setBoxElement={pageBoxes.setBoxElement}
+        boxHandlers={pageBoxes.boxHandlers}
+        pressHandle={pageBoxes.pressHandle}
       />
-      {picture && (
-        <ReviewDialog
-          picture={picture}
-          onBack={discardPicture}
-          onDone={handleDone}
+      <div className="safe-shot-ui">
+        <div
+          className={
+            tool === "draw" ? "safe-shot-draw-layer" : "safe-shot-edit-layer"
+          }
+          {...pageBoxes.pageHandlers}
         />
-      )}
-    </div>,
+        {pageBoxes.boxBeingDrawn && (
+          <div className="safe-shot-draft" style={pageBoxes.boxBeingDrawn} />
+        )}
+        <SafeShotBar
+          mode={mode}
+          onModeChange={setMode}
+          tool={tool}
+          onToolChange={setChosenTool}
+          canDelete={pageBoxes.hasSelection}
+          onDelete={pageBoxes.deleteSelected}
+          canUndo={undoSteps.length > 0}
+          onUndo={undoLastEdit}
+          blackOutEdges={blackOutEdges}
+          onBlackOutEdgesChange={setBlackOutEdges}
+          notes={notesFor({
+            problem,
+            mode,
+            tool,
+            reasonImagesBlurred,
+            has3dView,
+          })}
+          inert={capture === "capturing" || Boolean(picture)}
+          canTake={capture === "idle"}
+          onTake={handleTake}
+          onExit={onExit}
+        />
+        {picture && (
+          <ReviewDialog
+            picture={picture}
+            boxesRef={reviewBoxesRef}
+            onBack={discardPicture}
+            onDone={handleDone}
+          />
+        )}
+      </div>
+    </>,
     document.body,
   );
 }

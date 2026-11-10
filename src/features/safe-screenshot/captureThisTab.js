@@ -146,18 +146,23 @@ function waitForFrameOfThePageNow(video) {
   });
 }
 
+/** @returns {Promise<Blob>} the canvas as a PNG, which holds no metadata */
+export function canvasToPng(canvas) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) =>
+        blob ? resolve(blob) : reject(new Error("The canvas was empty")),
+      "image/png",
+    );
+  });
+}
+
 function frameToPng(video) {
   const canvas = document.createElement("canvas");
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;
   canvas.getContext("2d").drawImage(video, 0, 0);
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) =>
-        blob ? resolve(blob) : reject(new Error("The frame was empty")),
-      "image/png",
-    );
-  });
+  return canvasToPng(canvas);
 }
 
 /**

@@ -298,15 +298,15 @@ html[data-safe-shot="everything"][data-safe-shot-panes-blurred]
   filter: blur(4vmin) !important;
 }
 
-/* ---------- Flags, as solid black ---------- */
+/* ---------- Flags, as solid boxes ---------- */
 
 /* Boxes have their margin already, in the image's scale: see blackoutBox. This small
    one is for what's on screen only, a hit from checking the 3D pane. */
 html[data-safe-shot] .phi-mark {
   border-radius: 0 !important;
   outline: none !important;
-  background: #000 !important;
-  box-shadow: 0 0 0 6px #000 !important;
+  background: var(--safe-shot-box-color, #000) !important;
+  box-shadow: 0 0 0 6px var(--safe-shot-box-color, #000) !important;
   filter: none !important;
 }
 
@@ -315,15 +315,15 @@ html[data-safe-shot] .phi-box3d {
 }
 
 html[data-safe-shot] .phi-box3d-fill {
-  fill: #000 !important;
-  stroke: #000 !important;
+  fill: var(--safe-shot-box-color, #000) !important;
+  stroke: var(--safe-shot-box-color, #000) !important;
   stroke-width: 12 !important;
   stroke-linejoin: round;
 }
 
 html[data-safe-shot] :is(.phi-box3d-front, .phi-box3d-back) {
   opacity: 1 !important;
-  stroke: #000 !important;
+  stroke: var(--safe-shot-box-color, #000) !important;
   stroke-dasharray: none !important;
   animation: none !important;
 }
@@ -337,7 +337,7 @@ html[data-safe-shot] [data-safe-shot-removed] {
   display: none !important;
 }
 
-/* While editing: where each box ends, as they overlap and are all black. Off for
+/* While editing: where each box ends, as they overlap and are all one colour. Off for
    the capture, so it's never in the picture. */
 html:not([data-safe-shot-capturing]):has(.safe-shot-edit-layer) .phi-mark {
   outline: 1px dashed #fff !important;
@@ -352,8 +352,11 @@ html:not([data-safe-shot-capturing]):has(.safe-shot-edit-layer)
   stroke-dasharray: 4 3 !important;
 }
 
-html[data-safe-shot]:not([data-safe-shot-edges]) .phi-edge-band {
-  display: none !important;
+/* Hidden to look under them, and never for the capture, whatever the button says:
+   the picture has to have every box in it. */
+html[data-safe-shot-boxes-hidden]:not([data-safe-shot-capturing])
+  :is(.phi-mark, .phi-box3d, .safe-shot-box) {
+  visibility: hidden !important;
 }
 
 html[data-safe-shot] .phi-mark-label {
@@ -386,6 +389,7 @@ html[data-safe-shot]:not([data-safe-shot="everything"])
     .phi-pane-notes,
     .phi-scrollbar-ticks,
     .slice-thumbnail-phi,
+    .slice-browser-phi-filter,
     .phi-dump-summary,
     .detail-item.has-phi dt .material-symbols-rounded,
     .quince-button,

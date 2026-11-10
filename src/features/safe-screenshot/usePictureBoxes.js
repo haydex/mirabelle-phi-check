@@ -112,10 +112,17 @@ function paintEditingMarks(canvas, context, boxBeingDrawn, selectedBox) {
   });
 }
 
-function paintPicture(canvas, bitmap, boxes, boxBeingDrawn, selectedBox) {
+function paintPicture(
+  canvas,
+  bitmap,
+  boxColor,
+  boxes,
+  boxBeingDrawn,
+  selectedBox,
+) {
   const context = canvas.getContext("2d");
   context.drawImage(bitmap, 0, 0);
-  context.fillStyle = "#000";
+  context.fillStyle = boxColor;
   boxes.forEach((box) => paintBox(context, box));
   if (boxBeingDrawn) paintBox(context, boxBeingDrawn);
   paintEditingMarks(canvas, context, boxBeingDrawn, selectedBox);
@@ -123,17 +130,19 @@ function paintPicture(canvas, bitmap, boxes, boxBeingDrawn, selectedBox) {
 
 /**
  * @param {Blob} blob the captured picture
+ * @param {string} boxColor what boxes are painted in, opaque
  * @param {(error: Error) => void} onFailed the picture couldn't be decoded
  * @returns {object} `canvasRef` and `handlers` for a canvas, `exportPng()` once
- *   `isReady`, and the selection and undo controls
+ *   `isReady`, and the selection, undo and redo controls
  */
-export function usePictureBoxes(blob, onFailed) {
+export function usePictureBoxes(blob, boxColor, onFailed) {
   const canvasRef = useRef(null);
   const gestureRef = useRef(null);
   const nextIdRef = useRef(1);
   const [bitmap, setBitmap] = useState(null);
   const [boxes, setBoxes] = useState([]);
   const [earlierBoxes, setEarlierBoxes] = useState([]);
+  const [laterBoxes, setLaterBoxes] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [boxBeingDrawn, setBoxBeingDrawn] = useState(null);
   const [boxBeingEdited, setBoxBeingEdited] = useState(null);
@@ -176,6 +185,7 @@ export function usePictureBoxes(blob, onFailed) {
     paintPicture(
       canvasRef.current,
       bitmap,
+      boxColor,
       shownBoxes,
       boxBeingDrawn,
       selectedBox,
@@ -184,6 +194,7 @@ export function usePictureBoxes(blob, onFailed) {
 
   const commitBoxes = (next) => {
     setEarlierBoxes((earlier) => [...earlier, boxes]);
+    setLaterBoxes([]);
     setBoxes(next);
   };
 
@@ -278,13 +289,22 @@ export function usePictureBoxes(blob, onFailed) {
   };
 
   const undo = () => {
+    if (earlierBoxes.length === 0) return;
+    setLaterBoxes([...laterBoxes, boxes]);
     setBoxes(earlierBoxes.at(-1));
     setEarlierBoxes(earlierBoxes.slice(0, -1));
   };
 
+  const redo = () => {
+    if (laterBoxes.length === 0) return;
+    setEarlierBoxes([...earlierBoxes, boxes]);
+    setBoxes(laterBoxes.at(-1));
+    setLaterBoxes(laterBoxes.slice(0, -1));
+  };
+
   // Repainted first, so the handles of a selected box aren't in the file.
   const exportPng = () => {
-    paintPicture(canvasRef.current, bitmap, boxes, null, null);
+    paintPicture(canvasRef.current, bitmap, boxColor, boxes, null, null);
     return canvasToPng(canvasRef.current);
   };
 
@@ -300,8 +320,11 @@ export function usePictureBoxes(blob, onFailed) {
     exportPng,
     canUndo: earlierBoxes.length > 0,
     undo,
+    canRedo: laterBoxes.length > 0,
+    redo,
     hasSelection: selectedBox !== null,
     deselect: () => setSelectedId(null),
     deleteSelected,
+    isMidGesture: () => gestureRef.current !== null,
   };
 }

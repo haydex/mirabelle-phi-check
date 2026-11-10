@@ -109,7 +109,8 @@ const hasMoved = (from, to) =>
   Math.hypot(to.x - from.x, to.y - from.y) >= MIN_DRAG_PX;
 
 /**
- * @param {(undo: () => void) => void} onEdit told how to undo each change
+ * @param {(edit: {undo: () => void, redo: () => void}) => void} onEdit told how to
+ *   undo and redo each change
  * @param {object} options
  * @param {boolean} options.canDraw whether a drag on the page draws a box
  * @param {(x: number, y: number) => object | null} options.liftBlackoutsAt when not
@@ -157,13 +158,26 @@ export function usePageBoxes(onEdit, { canDraw, liftBlackoutsAt }) {
     );
   };
 
-  const addBox = (rect, afterUndo = () => {}) => {
+  const showBox = (box) => setBoxes((current) => [...current, box]);
+
+  const hideBox = (box) => {
+    setBoxes((current) => current.filter(({ id }) => id !== box.id));
+  };
+
+  // `lifted` is the automatic black-outs this box stands in for, if any.
+  const addBox = (rect, lifted) => {
     const box = { id: nextIdRef.current++, ...cornersOf(rect) };
-    setBoxes((current) => [...current, box]);
+    showBox(box);
     setSelectedId(box.id);
-    onEdit(() => {
-      setBoxes((current) => current.filter(({ id }) => id !== box.id));
-      afterUndo();
+    onEdit({
+      undo: () => {
+        hideBox(box);
+        lifted?.putBack();
+      },
+      redo: () => {
+        showBox(box);
+        lifted?.liftAgain();
+      },
     });
     return box;
   };
@@ -171,9 +185,9 @@ export function usePageBoxes(onEdit, { canDraw, liftBlackoutsAt }) {
   const deleteSelected = () => {
     if (!selectedBox) return;
     const box = selectedBox;
-    setBoxes((current) => current.filter(({ id }) => id !== box.id));
+    hideBox(box);
     setSelectedId(null);
-    onEdit(() => setBoxes((current) => [...current, box]));
+    onEdit({ undo: () => showBox(box), redo: () => hideBox(box) });
   };
 
   const startGesture = (event, gesture) => {
@@ -195,8 +209,7 @@ export function usePageBoxes(onEdit, { canDraw, liftBlackoutsAt }) {
     }
     const { x, y } = pointerPoint(event);
     const lifted = liftBlackoutsAt(x, y);
-    if (lifted)
-      startEditing(event, addBox(lifted.rect, lifted.putBack), "move");
+    if (lifted) startEditing(event, addBox(lifted.rect, lifted), "move");
   };
 
   const pressBox = (event, box) => {
@@ -238,8 +251,9 @@ export function usePageBoxes(onEdit, { canDraw, liftBlackoutsAt }) {
   };
 
   const finishEdit = ({ box, rect }) => {
-    replaceBox({ ...box, ...cornersOf(rect) });
-    onEdit(() => replaceBox(box));
+    const edited = { ...box, ...cornersOf(rect) };
+    replaceBox(edited);
+    onEdit({ undo: () => replaceBox(box), redo: () => replaceBox(edited) });
   };
 
   const finishDrawing = (press, release) => {
@@ -279,5 +293,6 @@ export function usePageBoxes(onEdit, { canDraw, liftBlackoutsAt }) {
     hasSelection: selectedBox !== null,
     deselect: () => setSelectedId(null),
     deleteSelected,
+    isMidGesture: () => gestureRef.current !== null,
   };
 }

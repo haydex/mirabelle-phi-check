@@ -27,7 +27,8 @@
   z-index: 10000;
   display: flex;
   flex-direction: column;
-  width: min(900px, calc(100vw - 24px));
+  width: max-content;
+  max-width: calc(100vw - 24px);
   overflow: hidden;
   border: 1px solid var(--ui-border-strong);
   border-radius: 14px;
@@ -54,24 +55,22 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: 2px;
+  padding: 5px 6px;
 }
 
-.safe-shot-tools {
-  border-top: 1px solid var(--ui-border);
-  background: var(--ui-input);
+.safe-shot-divider {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--ui-border);
 }
 
 .safe-shot-title {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  margin-right: auto;
-  padding-right: 8px;
-  font-size: calc(13px * var(--ui-scale, 1));
-  font-weight: 600;
-  white-space: nowrap;
+  margin-right: 4px;
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -82,13 +81,7 @@
 }
 
 .safe-shot-bar .safe-shot-grip {
-  margin-left: -4px;
   color: var(--ui-muted);
-}
-
-.safe-shot-bar .safe-shot-camera {
-  margin-right: 2px;
-  color: var(--ui-accent-ink);
 }
 
 .safe-shot-modes {
@@ -112,9 +105,8 @@
 .safe-shot-mode span:not(.material-symbols-rounded) {
   display: flex;
   align-items: center;
-  gap: 5px;
   height: calc(26px * var(--ui-scale, 1));
-  padding: 0 10px;
+  padding: 0 6px;
   border-radius: calc(var(--ui-radius-control) - 2px);
   color: var(--ui-muted);
   white-space: nowrap;
@@ -138,7 +130,7 @@
 
 .safe-shot-actions {
   display: flex;
-  gap: 6px;
+  gap: 2px;
 }
 
 .safe-shot-actions button,
@@ -188,6 +180,15 @@
   opacity: 0.55;
 }
 
+/* Icons only on the bar. The review's tools keep their words. */
+.safe-shot-bar .safe-shot-tool,
+.safe-shot-bar .safe-shot-actions button {
+  justify-content: center;
+  width: calc(30px * var(--ui-scale, 1));
+  height: calc(30px * var(--ui-scale, 1));
+  padding: 0;
+}
+
 .safe-shot-tool.is-active,
 .safe-shot-tool.is-active:hover:not(:disabled) {
   border-color: var(--ui-accent);
@@ -196,9 +197,20 @@
   font-weight: 600;
 }
 
-.safe-shot-tools .safe-shot-check {
-  margin-left: auto;
-  padding-right: 4px;
+.safe-shot-color {
+  display: flex;
+  align-items: center;
+  margin: 0 4px;
+}
+
+.safe-shot-color input[type="color"] {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
 }
 
 .safe-shot-check {
@@ -208,12 +220,20 @@
   cursor: pointer;
 }
 
+/* As wide as the buttons, however long the note. */
 .safe-shot-notes {
   display: flex;
+  box-sizing: border-box;
   flex-direction: column;
   gap: 3px;
-  padding: 8px 12px 9px;
+  width: 0;
+  min-width: 100%;
+  padding: 6px 10px 7px;
   border-top: 1px solid var(--ui-border);
+}
+
+.safe-shot-notes:empty {
+  display: none;
 }
 
 .safe-shot-note {
@@ -267,10 +287,10 @@
 .safe-shot-box,
 .safe-shot-draft {
   position: fixed;
-  background: #000;
+  background: var(--safe-shot-box-color, #000);
 }
 
-/* A black box can't be seen on a black scan without an edge. None in the picture. */
+/* A box can't be seen on a scan of its own colour without an edge. None in the picture. */
 .safe-shot-box {
   outline: 1px dashed rgba(255, 255, 255, 0.75);
   cursor: move;
@@ -283,7 +303,7 @@
 }
 
 .safe-shot-box.is-selected {
-  outline: 2px solid var(--ui-accent);
+  outline: 2px solid #fff;
 }
 
 .safe-shot-handle {

@@ -32,18 +32,27 @@ measured on TCIA's public benchmark. Not yet tried on real exams. See [§6](#6-t
    is open the page is frozen, so to change the view, exit and come back.
 2. Click the **camera button** in the header.
 3. Choose what to show (below). **Everything** is where it starts.
-4. **Draw boxes** is on from the start. Drag anywhere on the page to cover something in
-   black. Click a box to select it, then drag it to move it, pull a handle to resize it,
-   or press **Delete**. Drag the bar by its title to get at what's under it.
-5. In Everything, **Edit boxes** does the same for the automatic black boxes: click one
-   and it becomes yours to move, resize or delete. **Undo** steps back through every
-   edit. It all only applies to this screenshot.
+4. **Draw boxes** is on from the start. Drag anywhere on the page to cover something.
+   Boxes take the theme's accent color; **Box color** changes it, and **Match theme**
+   goes back. Click a box to select it, then drag it to move it, pull a handle to resize it,
+   or press **Delete**. Drag the bar by its grip to get at what's under it. The bar's
+   buttons are icons, named by their tooltips, and the **ⓘ** button opens its help.
+5. In Everything, **Edit boxes** does the same for the automatic boxes: click one
+   and it becomes yours to move, resize or delete. **Undo** (Cmd+Z) steps back through
+   every edit and **Redo** (Cmd+Y or Cmd+Shift+Z) steps forward again; on Windows and
+   Linux use Ctrl. It all only applies to this screenshot.
 6. Click **Take screenshot**. The browser asks to share this tab; allow it. The sharing
    ends as soon as the picture's taken.
 7. **Look through the picture.** Anything you missed can still be covered: drag on it.
    Boxes drawn here can be moved, resized and deleted the same way. With images on, you confirm you've looked
    before Save and Copy work.
 8. **Save PNG** or **Copy**. The file is named with the time only.
+
+To copy without the review, press the **copy icon** on the bar or **Cmd+C** (Ctrl+C on
+Windows and Linux). The browser still asks to share the tab, then the picture goes
+straight to the clipboard, with no check of the picture and no tick, so look at it
+before pasting it anywhere. If the clipboard refuses, the review opens instead. While
+the review is open, the same shortcut is its Copy button and still needs the tick.
 
 | | Hide all | Blur images | Everything |
 |---|---|---|---|
@@ -61,8 +70,9 @@ then sharpen by themselves. They stay blurred if the check couldn't finish, if t
 header says it's a photograph or a document or that the patient is recognizable, or
 on a head exam where the face couldn't be placed: the bar says which.
 
-**Also black out image edges** adds a band a tenth of the image's size on each side,
-whatever was found. Labels usually sit there, so tick it when in doubt.
+**Hide boxes** takes every box off your screen so you can look under them, and locks
+editing until you press **Show boxes**. It's for looking only: **Take screenshot**
+puts them all back first.
 
 If the browser can't capture the tab (see [§3](#3-what-it-cant-promise)), the page
 stays masked, so your system's screenshot tool can take the picture instead. Leave out

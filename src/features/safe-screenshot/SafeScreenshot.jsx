@@ -62,6 +62,7 @@ function messageForCaptureError(error) {
   if (error instanceof NotThisTabError) return text.noTabCapture;
   if (error instanceof PageWontSettleError) return text.wontSettle;
   if (error.name === "NotAllowedError") return text.declined;
+  if (error.name === "InvalidStateError") return text.clickToCapture;
   console.error("[SafeScreenshot] couldn't take the screenshot", error);
   return text.failed;
 }
@@ -85,9 +86,98 @@ function downloadPng(url) {
   document.body.removeChild(link);
 }
 
+// The theme's accent as #rrggbb, drawn over black first. A see-through theme colour
+// must not make a see-through box, and if it can't be read the box stays black.
+function themeBoxColor() {
+  const accent = getComputedStyle(document.documentElement)
+    .getPropertyValue("--ui-accent")
+    .trim();
+  const context = Object.assign(document.createElement("canvas"), {
+    width: 1,
+    height: 1,
+  }).getContext("2d");
+  context.fillStyle = "#000";
+  context.fillRect(0, 0, 1, 1);
+  context.fillStyle = accent;
+  context.fillRect(0, 0, 1, 1);
+  const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+  const hex = [red, green, blue].map((part) =>
+    part.toString(16).padStart(2, "0"),
+  );
+  return `#${hex.join("")}`;
+}
+
+// Cmd on a Mac and Ctrl elsewhere. Either works on both: Ctrl+Z means nothing else
+// here, and Y and Shift+Z are the two habits people have for redo.
+function shortcutFor({ key, metaKey, ctrlKey, shiftKey, altKey }) {
+  if (!(metaKey || ctrlKey) || altKey) return null;
+  const letter = key.toLowerCase();
+  if (letter === "z") return shiftKey ? "redo" : "undo";
+  if (shiftKey) return null;
+  if (letter === "y") return "redo";
+  return letter === "c" ? "copy" : null;
+}
+
+// Started straight from the press, while the browser still counts it as one, and
+// given the picture when that's ready. Says whether it worked instead of throwing,
+// so a failed copy can't lose the picture.
+async function copyPictureWhenReady(png) {
+  // Whoever's waiting for the picture is the one who reports not getting it.
+  png.catch(() => {});
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+    return true;
+  } catch (error) {
+    console.warn("[SafeScreenshot] couldn't copy the picture", error);
+    return false;
+  }
+}
+
+// Every box edit on the page, each of which knows how to reverse itself. A new edit
+// ends the way forward, because what was undone no longer follows from it.
+function useEditHistory() {
+  const [undoSteps, setUndoSteps] = useState([]);
+  const [redoSteps, setRedoSteps] = useState([]);
+
+  const remember = (step) => {
+    setUndoSteps((steps) => [...steps, step]);
+    setRedoSteps([]);
+  };
+
+  const undo = () => {
+    const step = undoSteps.at(-1);
+    if (!step) return;
+    step.undo();
+    setUndoSteps(undoSteps.slice(0, -1));
+    setRedoSteps([...redoSteps, step]);
+  };
+
+  const redo = () => {
+    const step = redoSteps.at(-1);
+    if (!step) return;
+    step.redo();
+    setRedoSteps(redoSteps.slice(0, -1));
+    setUndoSteps([...undoSteps, step]);
+  };
+
+  return {
+    remember,
+    undo,
+    redo,
+    canUndo: undoSteps.length > 0,
+    canRedo: redoSteps.length > 0,
+  };
+}
+
 // Puts the page behind its masks, and freezes it: a click or a shortcut mustn't
 // reach Good or Accept on an exam nobody can see, or show what's behind a mask.
-function useFrozenMaskedPage({ mode, panesBlurred, blackOutEdges, onKeyDown }) {
+function useFrozenMaskedPage({
+  mode,
+  panesBlurred,
+  boxesHidden,
+  boxColor,
+  onKeyDown,
+}) {
   const keyDownRef = useRef(onKeyDown);
   useLayoutEffect(() => {
     keyDownRef.current = onKeyDown;
@@ -105,7 +195,7 @@ function useFrozenMaskedPage({ mode, panesBlurred, blackOutEdges, onKeyDown }) {
     // keeps it from them, and the browser still does its usual thing with it.
     const keepKeyFromApp = (event) => {
       event.stopPropagation();
-      if (event.type === "keydown") keyDownRef.current(event.key);
+      if (event.type === "keydown") keyDownRef.current(event);
     };
     KEY_EVENTS.forEach((type) =>
       window.addEventListener(type, keepKeyFromApp, true),
@@ -119,7 +209,8 @@ function useFrozenMaskedPage({ mode, panesBlurred, blackOutEdges, onKeyDown }) {
       delete page.dataset.safeShot;
       delete page.dataset.safeShotCapturing;
       page.removeAttribute("data-safe-shot-panes-blurred");
-      page.removeAttribute("data-safe-shot-edges");
+      page.removeAttribute("data-safe-shot-boxes-hidden");
+      page.style.removeProperty("--safe-shot-box-color");
       letGoOfScroll();
       if (previousFocus?.isConnected) {
         previousFocus.focus({ preventScroll: true });
@@ -131,24 +222,31 @@ function useFrozenMaskedPage({ mode, panesBlurred, blackOutEdges, onKeyDown }) {
     const page = document.documentElement;
     page.dataset.safeShot = mode;
     page.toggleAttribute("data-safe-shot-panes-blurred", panesBlurred);
-    page.toggleAttribute("data-safe-shot-edges", blackOutEdges);
-  }, [mode, panesBlurred, blackOutEdges]);
+    page.toggleAttribute("data-safe-shot-boxes-hidden", boxesHidden);
+    page.style.setProperty("--safe-shot-box-color", boxColor);
+  }, [mode, panesBlurred, boxesHidden, boxColor]);
 }
 
-function ReviewDialog({ picture, boxesRef, onBack, onDone }) {
-  const { needsConfirmation } = picture;
+function ReviewDialog({ picture, boxColor, boxesRef, onBack, onDone }) {
+  const { needsConfirmation, note } = picture;
   const [confirmed, setConfirmed] = useState(!needsConfirmation);
-  const [problem, setProblem] = useState(null);
-  const boxes = usePictureBoxes(picture.blob, (error) => {
+  const [wasAskedToConfirm, setWasAskedToConfirm] = useState(false);
+  const [problem, setProblem] = useState(note ?? null);
+  const boxes = usePictureBoxes(picture.blob, boxColor, (error) => {
     console.error("[SafeScreenshot] couldn't open the picture", error);
     setProblem(text.pictureFailed);
   });
   const { canvasRef, isReady, handlers, exportPng } = boxes;
   const canShare = confirmed && isReady;
 
+  const copyFromKeyboard = () => {
+    if (canShare) handleCopy();
+    else if (!confirmed) setWasAskedToConfirm(true);
+  };
+
   // The keys are heard up in SafeShotMode, for the page and this alike.
   useLayoutEffect(() => {
-    boxesRef.current = boxes;
+    boxesRef.current = { ...boxes, copy: copyFromKeyboard };
     return () => {
       boxesRef.current = null;
     };
@@ -210,6 +308,15 @@ function ReviewDialog({ picture, boxesRef, onBack, onDone }) {
             <MaterialIcon icon="undo" />
             {text.undo}
           </button>
+          <button
+            type="button"
+            className="safe-shot-tool"
+            disabled={!boxes.canRedo}
+            onClick={boxes.redo}
+          >
+            <MaterialIcon icon="redo" />
+            {text.redo}
+          </button>
         </div>
         <canvas
           className="safe-shot-review-picture"
@@ -219,6 +326,11 @@ function ReviewDialog({ picture, boxesRef, onBack, onDone }) {
         {problem && (
           <p className="safe-shot-note is-warning" role="alert">
             {problem}
+          </p>
+        )}
+        {wasAskedToConfirm && !confirmed && (
+          <p className="safe-shot-note is-warning" role="alert">
+            {text.confirmBeforeCopy}
           </p>
         )}
         <div className="safe-shot-review-footer">
@@ -237,7 +349,12 @@ function ReviewDialog({ picture, boxesRef, onBack, onDone }) {
               <MaterialIcon icon="arrow_back" />
               {text.reviewBack}
             </button>
-            <button type="button" disabled={!canShare} onClick={handleCopy}>
+            <button
+              type="button"
+              title={text.copyKeys}
+              disabled={!canShare}
+              onClick={handleCopy}
+            >
               <MaterialIcon icon="content_copy" />
               {text.reviewCopy}
             </button>
@@ -257,15 +374,28 @@ function ReviewDialog({ picture, boxesRef, onBack, onDone }) {
   );
 }
 
-function notesFor({ problem, mode, tool, reasonImagesBlurred, has3dView }) {
+function notesFor({
+  problem,
+  boxesHidden,
+  mode,
+  tool,
+  reasonImagesBlurred,
+  has3dView,
+}) {
   if (problem) return [{ note: problem, icon: "error", isWarning: true }];
+  if (boxesHidden) {
+    return [
+      { note: text.boxesHiddenNote, icon: "visibility_off", isWarning: true },
+    ];
+  }
   const isChecking = mode !== "hidden";
   const notes = [
-    { note: text.toolHints[tool], icon: "touch_app" },
+    { note: text.toolHints[tool], icon: "touch_app", isHint: true },
     {
       note: text.notes[mode],
       icon: isChecking ? "warning" : "info",
       isWarning: isChecking,
+      isHint: true,
     },
   ];
   if (mode === "everything") {
@@ -312,7 +442,10 @@ function SafeShotMode({ onExit }) {
   const snapshot = usePhiSnapshot();
   usePageTextScan(snapshot.findings);
   const [mode, setMode] = useState("everything");
-  const [blackOutEdges, setBlackOutEdges] = useState(false);
+  const [boxesHidden, setBoxesHidden] = useState(false);
+  const [themeColor] = useState(themeBoxColor);
+  const [chosenColor, setChosenColor] = useState(null);
+  const boxColor = chosenColor ?? themeColor;
   const [problem, setProblem] = useState(null);
   // "asking" while the browser asks, which can be left. "capturing" from its yes
   // until the picture's taken, when nothing can change or close.
@@ -321,14 +454,9 @@ function SafeShotMode({ onExit }) {
   const [chosenTool, setChosenTool] = useState("draw");
   // Only Everything has automatic black-outs to edit.
   const tool = mode === "everything" ? chosenTool : "draw";
-  const [undoSteps, setUndoSteps] = useState([]);
-  const rememberUndo = (undo) => setUndoSteps((steps) => [...steps, undo]);
-  const undoLastEdit = () => {
-    undoSteps.at(-1)();
-    setUndoSteps(undoSteps.slice(0, -1));
-  };
+  const pageHistory = useEditHistory();
   const liftBlackoutsAt = useBlackoutRemoval();
-  const pageBoxes = usePageBoxes(rememberUndo, {
+  const pageBoxes = usePageBoxes(pageHistory.remember, {
     canDraw: tool === "draw",
     liftBlackoutsAt,
   });
@@ -353,10 +481,30 @@ function SafeShotMode({ onExit }) {
   useFrozenMaskedPage({
     mode,
     panesBlurred: Boolean(reasonImagesBlurred),
-    blackOutEdges: mode === "everything" && blackOutEdges,
-    onKeyDown: (key) => {
+    boxesHidden,
+    boxColor,
+    onKeyDown: (event) => {
+      const { key } = event;
+      const shortcut = shortcutFor(event);
+      // Even with nothing to do: Cmd+Y would open the browser's history, and Cmd+C
+      // would copy any text that was selected before the page froze.
+      if (shortcut) event.preventDefault();
       if (capture === "capturing") return;
-      const boxesInUse = reviewBoxesRef.current ?? pageBoxes;
+      const boxesInUse = reviewBoxesRef.current ?? {
+        ...pageBoxes,
+        ...pageHistory,
+      };
+      if (shortcut === "copy") {
+        if (!event.repeat && !boxesInUse.isMidGesture()) copyFromKeyboard();
+        return;
+      }
+      if (shortcut) {
+        // While they're hidden, an edit would change what can't be seen.
+        if (!boxesHidden && !boxesInUse.isMidGesture()) {
+          boxesInUse[shortcut]();
+        }
+        return;
+      }
       if (key === "Delete" || key === "Backspace") boxesInUse.deleteSelected();
       if (key !== "Escape") return;
       if (boxesInUse.hasSelection) boxesInUse.deselect();
@@ -366,7 +514,13 @@ function SafeShotMode({ onExit }) {
     },
   });
 
-  const handleTake = async () => {
+  const toggleBoxes = () => {
+    pageBoxes.deselect();
+    setBoxesHidden((hidden) => !hidden);
+  };
+
+  const capturePicture = async () => {
+    setBoxesHidden(false);
     setProblem(null);
     setCapture("asking");
     const page = document.documentElement;
@@ -382,20 +536,53 @@ function SafeShotMode({ onExit }) {
           needsConfirmation = modeRef.current !== "hidden";
         },
       });
-      setPicture({ blob, needsConfirmation });
-    } catch (error) {
-      if (error.name === "AbortError") return;
-      setProblem(messageForCaptureError(error));
+      return { blob, needsConfirmation };
     } finally {
       delete page.dataset.safeShotCapturing;
       setCapture("idle");
     }
   };
 
+  const reportCaptureProblem = (error) => {
+    if (error.name !== "AbortError") setProblem(messageForCaptureError(error));
+  };
+
   const handleDone = (message) => {
     discardPicture();
     onExit();
     notify.success(message);
+  };
+
+  const handleTake = async () => {
+    try {
+      setPicture(await capturePicture());
+    } catch (error) {
+      reportCaptureProblem(error);
+    }
+  };
+
+  // Straight to the clipboard, with no review. If the clipboard says no, the review
+  // opens instead, so the picture isn't lost.
+  const handleQuickCopy = async () => {
+    const capturing = capturePicture();
+    const copying = copyPictureWhenReady(capturing.then(({ blob }) => blob));
+    try {
+      const captured = await capturing;
+      if (await copying) {
+        handleDone(
+          captured.needsConfirmation ? text.copiedUnchecked : text.copied,
+        );
+      } else {
+        setPicture({ ...captured, note: text.quickCopyFailed });
+      }
+    } catch (error) {
+      reportCaptureProblem(error);
+    }
+  };
+
+  const copyFromKeyboard = () => {
+    if (reviewBoxesRef.current) reviewBoxesRef.current.copy();
+    else if (capture === "idle") handleQuickCopy();
   };
 
   return createPortal(
@@ -408,12 +595,14 @@ function SafeShotMode({ onExit }) {
         pressHandle={pageBoxes.pressHandle}
       />
       <div className="safe-shot-ui">
-        <div
-          className={
-            tool === "draw" ? "safe-shot-draw-layer" : "safe-shot-edit-layer"
-          }
-          {...pageBoxes.pageHandlers}
-        />
+        {!boxesHidden && (
+          <div
+            className={
+              tool === "draw" ? "safe-shot-draw-layer" : "safe-shot-edit-layer"
+            }
+            {...pageBoxes.pageHandlers}
+          />
+        )}
         {pageBoxes.boxBeingDrawn && (
           <div className="safe-shot-draft" style={pageBoxes.boxBeingDrawn} />
         )}
@@ -424,12 +613,20 @@ function SafeShotMode({ onExit }) {
           onToolChange={setChosenTool}
           canDelete={pageBoxes.hasSelection}
           onDelete={pageBoxes.deleteSelected}
-          canUndo={undoSteps.length > 0}
-          onUndo={undoLastEdit}
-          blackOutEdges={blackOutEdges}
-          onBlackOutEdgesChange={setBlackOutEdges}
+          canUndo={pageHistory.canUndo && !boxesHidden}
+          onUndo={pageHistory.undo}
+          canRedo={pageHistory.canRedo && !boxesHidden}
+          onRedo={pageHistory.redo}
+          boxesHidden={boxesHidden}
+          canToggleBoxes={capture === "idle"}
+          onToggleBoxes={toggleBoxes}
+          boxColor={boxColor}
+          isThemeColor={chosenColor === null}
+          onBoxColorChange={setChosenColor}
+          onMatchTheme={() => setChosenColor(null)}
           notes={notesFor({
             problem,
+            boxesHidden,
             mode,
             tool,
             reasonImagesBlurred,
@@ -438,11 +635,13 @@ function SafeShotMode({ onExit }) {
           inert={capture === "capturing" || Boolean(picture)}
           canTake={capture === "idle"}
           onTake={handleTake}
+          onQuickCopy={handleQuickCopy}
           onExit={onExit}
         />
         {picture && (
           <ReviewDialog
             picture={picture}
+            boxColor={boxColor}
             boxesRef={reviewBoxesRef}
             onBack={discardPicture}
             onDone={handleDone}

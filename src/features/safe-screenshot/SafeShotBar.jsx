@@ -66,17 +66,17 @@ function ModePicker({ mode, onChange }) {
       aria-label={text.modesLabel}
     >
       {MODES.map(({ id, icon }) => (
-        <label key={id} className="safe-shot-mode">
+        <label key={id} className="safe-shot-mode" title={text.modes[id]}>
           <input
             type="radio"
             name="safe-shot-mode"
             value={id}
+            aria-label={text.modes[id]}
             checked={mode === id}
             onChange={() => onChange(id)}
           />
           <span>
             <MaterialIcon icon={icon} />
-            {text.modes[id]}
           </span>
         </label>
       ))}
@@ -84,31 +84,54 @@ function ModePicker({ mode, onChange }) {
   );
 }
 
-function ToolButton({ tool, activeTool, onSelect }) {
-  const isActive = tool === activeTool;
+// An icon, named by its tooltip: the bar sits on the page it's picturing, so the
+// less of it there is, the more of the page can be seen and drawn on.
+function BarButton({ icon, label, isActive = false, ...buttonProps }) {
   return (
     <button
       type="button"
       className={`safe-shot-tool${isActive ? " is-active" : ""}`}
-      aria-pressed={isActive}
-      onClick={() => onSelect(tool)}
+      title={label}
+      aria-label={label}
+      {...buttonProps}
     >
-      <MaterialIcon icon={TOOL_ICONS[tool]} />
-      {text.tools[tool]}
+      <MaterialIcon icon={icon} />
     </button>
   );
 }
 
-function EdgesOption({ checked, onChange }) {
+function ToolButton({ tool, activeTool, onSelect }) {
+  const isActive = tool === activeTool;
   return (
-    <label className="safe-shot-check">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-      {text.blackOutEdges}
-    </label>
+    <BarButton
+      icon={TOOL_ICONS[tool]}
+      label={text.tools[tool]}
+      isActive={isActive}
+      aria-pressed={isActive}
+      onClick={() => onSelect(tool)}
+    />
+  );
+}
+
+function BoxColorOption({ color, isThemeColor, onChange, onMatchTheme }) {
+  return (
+    <>
+      <label className="safe-shot-color" title={text.boxColor}>
+        <input
+          type="color"
+          aria-label={text.boxColor}
+          value={color}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      </label>
+      {!isThemeColor && (
+        <BarButton
+          icon="format_color_reset"
+          label={text.matchTheme}
+          onClick={onMatchTheme}
+        />
+      )}
+    </>
   );
 }
 
@@ -138,18 +161,29 @@ export default function SafeShotBar({
   onDelete,
   canUndo,
   onUndo,
-  blackOutEdges,
-  onBlackOutEdgesChange,
+  canRedo,
+  onRedo,
+  boxesHidden,
+  canToggleBoxes,
+  onToggleBoxes,
+  boxColor,
+  isThemeColor,
+  onBoxColorChange,
+  onMatchTheme,
   notes,
   inert,
   canTake,
   onTake,
+  onQuickCopy,
   onExit,
 }) {
   const barRef = useRef(null);
   const takeRef = useRef(null);
   const { offset, gripHandlers } = useMovableBar(barRef);
+  const [hintsOpen, setHintsOpen] = useState(false);
   const isEverything = mode === "everything";
+  const hasHints = notes.some(({ isHint }) => isHint);
+  const shownNotes = hintsOpen ? notes : notes.filter(({ isHint }) => !isHint);
 
   useEffect(() => {
     if (!inert) takeRef.current?.focus();
@@ -168,57 +202,76 @@ export default function SafeShotBar({
       <div className="safe-shot-bar-row">
         <div className="safe-shot-title" title={text.moveBar} {...gripHandlers}>
           <MaterialIcon icon="drag_indicator" className="safe-shot-grip" />
-          <MaterialIcon icon="photo_camera" className="safe-shot-camera" />
-          {text.title}
         </div>
         <ModePicker mode={mode} onChange={onModeChange} />
-        <div className="safe-shot-actions">
-          <button type="button" onClick={onExit}>
-            {text.exit}
-          </button>
-          <button
-            type="button"
-            className="safe-shot-primary"
-            ref={takeRef}
-            disabled={!canTake}
-            onClick={onTake}
-          >
-            <MaterialIcon icon="photo_camera" />
-            {text.take}
-          </button>
-        </div>
-      </div>
-      <div className="safe-shot-bar-row safe-shot-tools">
+        <span className="safe-shot-divider" />
         <ToolButton tool="draw" activeTool={tool} onSelect={onToolChange} />
         {isEverything && (
           <ToolButton tool="edit" activeTool={tool} onSelect={onToolChange} />
         )}
-        <button
-          type="button"
-          className="safe-shot-tool"
+        <BarButton
+          icon="delete"
+          label={text.deleteBox}
           disabled={!canDelete}
           onClick={onDelete}
-        >
-          <MaterialIcon icon="delete" />
-          {text.deleteBox}
-        </button>
-        <button
-          type="button"
-          className="safe-shot-tool"
+        />
+        <BarButton
+          icon="undo"
+          label={text.undo}
           disabled={!canUndo}
           onClick={onUndo}
-        >
-          <MaterialIcon icon="undo" />
-          {text.undo}
-        </button>
-        {isEverything && (
-          <EdgesOption
-            checked={blackOutEdges}
-            onChange={onBlackOutEdgesChange}
+        />
+        <BarButton
+          icon="redo"
+          label={text.redo}
+          disabled={!canRedo}
+          onClick={onRedo}
+        />
+        <BarButton
+          icon={boxesHidden ? "layers" : "layers_clear"}
+          label={boxesHidden ? text.showBoxes : text.hideBoxes}
+          isActive={boxesHidden}
+          aria-pressed={boxesHidden}
+          disabled={!canToggleBoxes}
+          onClick={onToggleBoxes}
+        />
+        <BoxColorOption
+          color={boxColor}
+          isThemeColor={isThemeColor}
+          onChange={onBoxColorChange}
+          onMatchTheme={onMatchTheme}
+        />
+        <span className="safe-shot-divider" />
+        <BarButton
+          icon="info"
+          label={text.hints}
+          isActive={hintsOpen && hasHints}
+          aria-pressed={hintsOpen}
+          disabled={!hasHints}
+          onClick={() => setHintsOpen((open) => !open)}
+        />
+        <div className="safe-shot-actions">
+          <BarButton icon="close" label={text.exit} onClick={onExit} />
+          <BarButton
+            icon="content_copy"
+            label={text.quickCopy}
+            disabled={!canTake}
+            onClick={onQuickCopy}
           />
-        )}
+          <button
+            type="button"
+            className="safe-shot-primary"
+            ref={takeRef}
+            title={text.take}
+            aria-label={text.take}
+            disabled={!canTake}
+            onClick={onTake}
+          >
+            <MaterialIcon icon="photo_camera" />
+          </button>
+        </div>
       </div>
-      <BarNotes notes={notes} />
+      <BarNotes notes={shownNotes} />
     </div>
   );
 }

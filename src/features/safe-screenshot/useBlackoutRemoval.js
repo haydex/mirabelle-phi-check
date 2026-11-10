@@ -74,9 +74,14 @@ function putBack(elements) {
   elements.forEach((element) => element.removeAttribute(REMOVED));
 }
 
+function lift(elements) {
+  elements.forEach((element) => element.setAttribute(REMOVED, ""));
+}
+
 /**
- * @returns {(x: number, y: number) => ({rect: object, putBack: () => void} | null)}
- *   hides the black-outs at a point, and says what area they covered
+ * @returns {(x: number, y: number) => (
+ *   {rect: object, putBack: () => void, liftAgain: () => void} | null
+ * )} hides the black-outs at a point, and says what area they covered
  */
 export function useBlackoutRemoval() {
   useEffect(() => () => putBack(document.querySelectorAll(`[${REMOVED}]`)), []);
@@ -85,7 +90,11 @@ export function useBlackoutRemoval() {
     const found = blackoutsAt(x, y);
     if (found.length === 0) return null;
     const rect = rectAround(found.map(shownRect));
-    found.forEach((element) => element.setAttribute(REMOVED, ""));
-    return { rect, putBack: () => putBack(found) };
+    lift(found);
+    return {
+      rect,
+      putBack: () => putBack(found),
+      liftAgain: () => lift(found),
+    };
   };
 }

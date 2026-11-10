@@ -13,6 +13,8 @@ export default function useToolsConfigs({ manager, selectionReady = true }) {
   const viewGroupButtonConfig = [
     ...maybe(globalToolsConfig.viewToolGroup.visibility.volume, {
       name: "Volume",
+      shortcut: "view.volume",
+      tip: "Volume: the 3D rendering beside the three planes",
       icon: "deployed_code",
       action: () =>
         dispatch(
@@ -24,6 +26,8 @@ export default function useToolsConfigs({ manager, selectionReady = true }) {
     }),
     ...maybe(globalToolsConfig.viewToolGroup.visibility.projection, {
       name: "Maximum Intensity Projection",
+      shortcut: "view.mip",
+      tip: "MIP: the brightest value along each line of sight",
       icon: "light_mode",
       action: () =>
         dispatch(
@@ -35,6 +39,8 @@ export default function useToolsConfigs({ manager, selectionReady = true }) {
     }),
     ...maybe(globalToolsConfig.viewToolGroup.visibility.minProjection, {
       name: "Minimum Intensity Projection",
+      shortcut: "view.minip",
+      tip: "MinIP: the darkest value along each line of sight",
       icon: "dark_mode",
       action: () =>
         dispatch(
@@ -46,6 +52,8 @@ export default function useToolsConfigs({ manager, selectionReady = true }) {
     }),
     ...maybe(globalToolsConfig.viewToolGroup.visibility.stack, {
       name: "Stack",
+      shortcut: "view.stack",
+      tip: "Stack: one slice at a time",
       icon: "stacks",
       action: () => {
         dispatch(
@@ -63,6 +71,8 @@ export default function useToolsConfigs({ manager, selectionReady = true }) {
     }),
     ...maybe(globalToolsConfig.viewToolGroup.visibility.tomo, {
       name: "Tomo",
+      shortcut: "view.tomo",
+      tip: "Tomo: the tomosynthesis viewer, with slabs and an overview",
       icon: "layers",
       action: () => {
         dispatch(
@@ -111,12 +121,16 @@ export default function useToolsConfigs({ manager, selectionReady = true }) {
   const leftClickGroupButtonConfig = [
     ...maybe(globalToolsConfig.leftClickToolGroup.visibility.windowLevel, {
       name: "Window Level",
+      shortcut: "tool.window",
+      tip: "Window: drag on an image to change brightness and contrast",
       icon: "exposure",
       action: () =>
         manager.switchLeftClickMode(Enums.LeftClickOptions.WINDOW_LEVEL),
     }),
     ...maybe(globalToolsConfig.leftClickToolGroup.visibility.crossHairs, {
       name: "Crosshairs",
+      shortcut: "tool.crosshair",
+      tip: "Crosshair: click a point to line the three planes up on it",
       icon: "point_scan",
       action: () =>
         manager.switchLeftClickMode(Enums.LeftClickOptions.CROSSHAIRS),
@@ -125,6 +139,8 @@ export default function useToolsConfigs({ manager, selectionReady = true }) {
       globalToolsConfig.leftClickToolGroup.visibility.rectangleScissors,
       {
         name: "Selection",
+        shortcut: "tool.select",
+        tip: "Select: drag on an image to draw the region to mask",
         icon: "gesture_select",
         // Disabled until the image finishes loading and its segmentation is
         // active (AllowSegmentationDrawing). Clicking earlier would throw "No
@@ -139,11 +155,15 @@ export default function useToolsConfigs({ manager, selectionReady = true }) {
   const rightClickGroupButtonConfig = [
     ...maybe(globalToolsConfig.rightClickToolGroup.visibility.zoom, {
       name: "Zoom",
+      shortcut: "tool.zoom",
+      tip: "Zoom: drag up or down with the right button",
       icon: "search",
       action: () => manager.switchRightClickMode(Enums.RightClickOptions.ZOOM),
     }),
     ...maybe(globalToolsConfig.rightClickToolGroup.visibility.pan, {
       name: "Pan",
+      shortcut: "tool.pan",
+      tip: "Pan: drag with the right button to move the image",
       icon: "pan_tool",
       action: () => manager.switchRightClickMode(Enums.RightClickOptions.PAN),
     }),

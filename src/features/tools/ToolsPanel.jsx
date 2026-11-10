@@ -17,6 +17,8 @@ import DecimationNotice from "@/components/DecimationNotice";
 
 import useToolsManager from "./toolsManager";
 import useToolsConfigs from "./toolsConfig";
+import ToolsSection from "./ToolsSection";
+import ViewResetControls from "./ViewResetControls";
 
 import "./ToolsPanel.css";
 
@@ -58,6 +60,9 @@ export default function ToolsPanel({
   const dispatch = useDispatch();
 
   const presets = useSelector((state) => state.presentation.presets);
+  const resetVisible = useSelector(
+    (state) => state.presentation.panelConfig.visibility.reset,
+  );
   const globalToolsConfig = useSelector(
     (state) => state.presentation.toolsConfig,
   );
@@ -273,8 +278,11 @@ export default function ToolsPanel({
         {(globalToolsConfig.viewToolGroup.visible ||
           globalToolsConfig.leftClickToolGroup.visible ||
           globalToolsConfig.rightClickToolGroup.visible) && (
-          <section className="tools-section" aria-label="Interaction tools">
-            <h3>Interaction</h3>
+          <ToolsSection
+            id="interaction"
+            title="Interaction"
+            label="Interaction tools"
+          >
             {globalToolsConfig.viewToolGroup.visible && (
               <div data-curator-target="views">
                 <p className="tool-control-label">View mode</p>
@@ -318,134 +326,23 @@ export default function ToolsPanel({
                 </p>
               </div>
             )}
-          </section>
+          </ToolsSection>
+        )}
+        {resetVisible && (
+          <ViewResetControls
+            manager={manager}
+            selectionReady={selectionReady}
+          />
         )}
         {children}
-        {(decimateToolGroup.visible ||
-          globalToolsConfig.presetToolGroup.visible ||
-          opacityToolGroup.visible) && (
-          <section className="tools-section" aria-label="Display settings">
-            <h3>Display</h3>
-            {decimateToolGroup.visible && (
-              <div
-                className="decimate-control"
-                data-curator-target="decimation"
-              >
-                <label htmlFor="decimate-input" className="tool-control-label">
-                  Decimation
-                </label>
-                <div
-                  className={`decimate-control-row ${isNoticeDismissed ? "is-notice-dismissed" : ""}`}
-                >
-                  <input
-                    type="text"
-                    id="decimate-input"
-                    inputMode="numeric"
-                    value={appliedDecimate}
-                    onChange={handleDecimateChange}
-                    onKeyDown={handleDecimateInputKeyDown}
-                    onMouseEnter={() => setNoticeDismissed(false)}
-                    className={`decimate-input ${decimate > 0 ? "is-decimating" : ""}`}
-                    placeholder="300"
-                  />
-                  {/* Shown under the row only while the input is hovered */}
-                  <DecimationNotice frameCounts={frameCounts} />
-                  <button
-                    type="button"
-                    title="Persistent"
-                    className={`decimate-action-btn persistent-btn ${persistent ? "is-active" : ""}`}
-                    aria-label="Persistent"
-                    aria-pressed={persistent}
-                    onClick={handlePersistentToggle}
-                  >
-                    <span className="decimate-btn-icon">✓</span>
-                    <span className="decimate-tooltip">Persistent</span>
-                  </button>
-                  <button
-                    type="button"
-                    title="Refresh"
-                    className="decimate-action-btn refresh-btn"
-                    aria-label="Refresh"
-                    onClick={handleDecimateApply}
-                  >
-                    <span className="decimate-btn-icon">↻</span>
-                    <span className="decimate-tooltip">Refresh</span>
-                  </button>
-                </div>
-              </div>
-            )}
-            {globalToolsConfig.presetToolGroup.visible && (
-              <div>
-                <label htmlFor="preset-select" className="tool-control-label">
-                  Rendering preset
-                </label>
-                <div className="preset-dropdown-container">
-                  {/* <label htmlFor="preset-select">Preset:</label> */}
-                  <select
-                    id="preset-select"
-                    value={preset3d}
-                    onChange={handlePresetChange}
-                    className="preset-select"
-                  >
-                    {presets.map((preset) => (
-                      <option key={preset} value={preset}>
-                        {preset}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            )}
-            {opacityToolGroup.visible && (
-              <div className="opacity-control">
-                <label
-                  htmlFor="volume-opacity"
-                  className="tool-control-label value-label"
-                >
-                  Volume opacity <span>{Math.round(opacity * 100)}%</span>
-                </label>
-                <input
-                  type="range"
-                  id="volume-opacity"
-                  min={opacityToolGroup.min}
-                  max={opacityToolGroup.max}
-                  step={opacityToolGroup.step}
-                  value={opacity}
-                  onChange={handleOpacityChange}
-                />
-              </div>
-            )}
-            {opacityToolGroup.visible && (
-              <div className="opacity-control">
-                <label
-                  htmlFor="volume-threshold"
-                  className="tool-control-label value-label"
-                >
-                  Threshold
-                  <span>
-                    {volumeThreshold <= THRESHOLD_OFF ? "Off" : volumeThreshold}
-                  </span>
-                </label>
-                <input
-                  id="volume-threshold"
-                  type="range"
-                  min={THRESHOLD_OFF}
-                  max={THRESHOLD_MAX}
-                  step={THRESHOLD_STEP}
-                  value={volumeThreshold}
-                  onChange={handleVolumeThresholdChange}
-                />
-              </div>
-            )}
-          </section>
-        )}
+        {/* Mask before Display: on the mask pages it is the work in hand,
+            and Display holds the settings a curator changes least. */}
         {(globalToolsConfig.functionToolGroup.visible ||
           globalToolsConfig.formToolGroup.visible ||
           maskToolGroup.visible ||
           prevMaskToolGroup.visible ||
           globalToolsConfig.filterToolGroup.visible) && (
-          <section className="tools-section" aria-label="Mask settings">
-            <h3>Mask</h3>
+          <ToolsSection id="mask" title="Mask" label="Mask settings">
             {globalToolsConfig.functionToolGroup.visible && (
               <div>
                 <p className="tool-control-label">Function</p>
@@ -605,7 +502,124 @@ export default function ToolsPanel({
                 </div>
               </div>
             )}
-          </section>
+          </ToolsSection>
+        )}
+        {(decimateToolGroup.visible ||
+          globalToolsConfig.presetToolGroup.visible ||
+          opacityToolGroup.visible) && (
+          <ToolsSection id="display" title="Display" label="Display settings">
+            {decimateToolGroup.visible && (
+              <div
+                className="decimate-control"
+                data-curator-target="decimation"
+              >
+                <label htmlFor="decimate-input" className="tool-control-label">
+                  Decimation
+                </label>
+                <div
+                  className={`decimate-control-row ${isNoticeDismissed ? "is-notice-dismissed" : ""}`}
+                >
+                  <input
+                    type="text"
+                    id="decimate-input"
+                    inputMode="numeric"
+                    value={appliedDecimate}
+                    onChange={handleDecimateChange}
+                    onKeyDown={handleDecimateInputKeyDown}
+                    onMouseEnter={() => setNoticeDismissed(false)}
+                    className={`decimate-input ${decimate > 0 ? "is-decimating" : ""}`}
+                    placeholder="300"
+                  />
+                  {/* Shown under the row only while the input is hovered */}
+                  <DecimationNotice frameCounts={frameCounts} />
+                  <button
+                    type="button"
+                    title="Persistent"
+                    className={`decimate-action-btn persistent-btn ${persistent ? "is-active" : ""}`}
+                    aria-label="Persistent"
+                    aria-pressed={persistent}
+                    onClick={handlePersistentToggle}
+                  >
+                    <span className="decimate-btn-icon">✓</span>
+                    <span className="decimate-tooltip">Persistent</span>
+                  </button>
+                  <button
+                    type="button"
+                    title="Refresh"
+                    className="decimate-action-btn refresh-btn"
+                    aria-label="Refresh"
+                    onClick={handleDecimateApply}
+                  >
+                    <span className="decimate-btn-icon">↻</span>
+                    <span className="decimate-tooltip">Refresh</span>
+                  </button>
+                </div>
+              </div>
+            )}
+            {globalToolsConfig.presetToolGroup.visible && (
+              <div>
+                <label htmlFor="preset-select" className="tool-control-label">
+                  Rendering preset
+                </label>
+                <div className="preset-dropdown-container">
+                  {/* <label htmlFor="preset-select">Preset:</label> */}
+                  <select
+                    id="preset-select"
+                    value={preset3d}
+                    onChange={handlePresetChange}
+                    className="preset-select"
+                  >
+                    {presets.map((preset) => (
+                      <option key={preset} value={preset}>
+                        {preset}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+            {opacityToolGroup.visible && (
+              <div className="opacity-control">
+                <label
+                  htmlFor="volume-opacity"
+                  className="tool-control-label value-label"
+                >
+                  Volume opacity <span>{Math.round(opacity * 100)}%</span>
+                </label>
+                <input
+                  type="range"
+                  id="volume-opacity"
+                  min={opacityToolGroup.min}
+                  max={opacityToolGroup.max}
+                  step={opacityToolGroup.step}
+                  value={opacity}
+                  onChange={handleOpacityChange}
+                />
+              </div>
+            )}
+            {opacityToolGroup.visible && (
+              <div className="opacity-control">
+                <label
+                  htmlFor="volume-threshold"
+                  className="tool-control-label value-label"
+                >
+                  Threshold
+                  <span>
+                    {volumeThreshold <= THRESHOLD_OFF ? "Off" : volumeThreshold}
+                  </span>
+                </label>
+                <input
+                  id="volume-threshold"
+                  type="range"
+                  min={THRESHOLD_OFF}
+                  max={THRESHOLD_MAX}
+                  step={THRESHOLD_STEP}
+                  value={volumeThreshold}
+                  onChange={handleVolumeThresholdChange}
+                />
+              </div>
+            )}
+          </ToolsSection>
         )}
       </div>
     </div>

@@ -33,6 +33,62 @@
   line-height: 1.4;
 }
 
+/* A section's heading folds it away (ToolsSection). The whole row is the
+   button, with a chevron that turns when the section is shut. */
+#tools-panel .tools-section-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(6px * var(--ui-scale, 1));
+  width: 100%;
+  min-height: 0;
+  padding: calc(2px * var(--ui-scale, 1)) 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  text-align: left;
+}
+
+#tools-panel .tools-section-toggle .material-symbols-rounded {
+  color: var(--ui-muted);
+  font-size: calc(18px * var(--ui-scale, 1));
+}
+
+#tools-panel .tools-section-toggle:hover .material-symbols-rounded {
+  color: var(--ui-text);
+}
+
+#tools-panel
+  .tools-section.is-folded
+  .tools-section-toggle
+  .material-symbols-rounded {
+  rotate: -90deg;
+}
+
+#tools-panel .tools-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: calc(11px * var(--ui-scale, 1));
+}
+
+#tools-panel .tools-section-body[hidden] {
+  display: none;
+}
+
+/* A shut section is only its heading. */
+#tools-panel .tools-section.is-folded {
+  gap: 0;
+  padding-block: calc(9px * var(--ui-scale, 1));
+}
+
+#tools-panel .tools-section.is-folded h3 {
+  margin: 0;
+}
+
 #tools-panel .tool-control-label {
   display: block;
   margin: 0 0 6px;
@@ -229,11 +285,9 @@
   pointer-events: none;
 }
 
-#tools-panel .decimate-action-btn:hover .decimate-tooltip,
-#tools-panel .decimate-action-btn:focus-visible .decimate-tooltip {
-  visibility: visible;
-  opacity: 1;
-}
+/* The app's own tooltips (features/shortcuts/tooltips.js) name these two
+   buttons now, from their titles, so this label stays hidden rather than
+   showing the same words twice. */
 
 @media (any-pointer: coarse) {
   #tools-panel .mouse-tool-label {

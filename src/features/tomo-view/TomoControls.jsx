@@ -9,6 +9,7 @@ import { useDispatch, useSelector } from "react-redux";
 import MaterialButtonSet from "@/components/MaterialButtonSet";
 import MaterialIcon from "@/components/MaterialIcon";
 import { setOption } from "@/features/optionSlice";
+import ToolsSection from "@/features/tools/ToolsSection";
 import { messages } from "@/lib/messages";
 import { notify } from "@/lib/notify";
 
@@ -226,8 +227,11 @@ export default function TomoControls({ iec, details, sliceCount }) {
   };
 
   return (
-    <section className="tools-section" aria-label="Tomosynthesis settings">
-      <h3>Tomosynthesis</h3>
+    <ToolsSection
+      id="tomo"
+      title="Tomosynthesis"
+      label="Tomosynthesis settings"
+    >
       <div>
         <p className="tool-control-label">Layout</p>
         <MaterialButtonSet
@@ -299,6 +303,6 @@ export default function TomoControls({ iec, details, sliceCount }) {
           onLinkedScroll={(linkedScroll) => update({ linkedScroll })}
         />
       )}
-    </section>
+    </ToolsSection>
   );
 }

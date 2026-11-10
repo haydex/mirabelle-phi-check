@@ -14,7 +14,12 @@ import { describeError } from "@/lib/describeError";
 import { messages } from "@/lib/messages";
 
 import { scanDicomHeader } from "./dicomHeaderRules";
-import { findFaceZone, headFromBodyPart, sampleVolume } from "./headZone";
+import {
+  evenedStack,
+  findFaceZone,
+  headFromBodyPart,
+  sampleVolume,
+} from "./headZone";
 import { scanNiftiHeader } from "./nameFieldRules";
 import {
   addHeaderFindings,
@@ -408,22 +413,28 @@ function attenuationCorrectedOf(imageId) {
 // overrule it. The skull check reads the slices again, more finely than the
 // grid, and is left out when the header already says it's a head. The modality
 // is the volume's, or else its first image's: a NIfTI has none, a DICOM series
-// its own. A PET, or a volume with no modality, is searched a second time when
-// its field of view is a PET's, and from its brain too when it isn't
-// attenuation-corrected.
+// its own. A PET, or a volume with no modality whose field of view is a PET's, is
+// searched a second time, and from its brain too when it isn't
+// attenuation-corrected. A stack whose slices lie much closer than its pixels is
+// read about a pixel apart (see evenedStack), and the box put back on its slices.
 function lookForFace(examKey, volume, bodyPart) {
   const { dimensions, spacing, direction, imageIds } = volume;
   const modality =
     volume.metadata?.Modality ??
     metaData.get("generalSeriesModule", imageIds[0])?.modality;
   const bodyPartSays = headFromBodyPart(bodyPart);
-  const grid = sampleVolume(volumeSampler(imageIds, dimensions[0]), dimensions);
+  const stack = evenedStack({ dimensions, spacing, direction, modality });
+  const stackReader = () => {
+    const readVoxel = volumeSampler(imageIds, dimensions[0]);
+    return (i, j, k) => readVoxel(i, j, stack.sliceAt(k));
+  };
+  const grid = sampleVolume(stackReader(), stack.dimensions);
   const zone = findFaceZone({
     grid,
-    dimensions,
-    spacing,
+    dimensions: stack.dimensions,
+    spacing: stack.spacing,
     direction,
-    valueAt: volumeSampler(imageIds, dimensions[0]),
+    valueAt: stackReader(),
     lookForSkull: bodyPartSays !== "head",
     modality,
     attenuationCorrected:
@@ -431,10 +442,14 @@ function lookForFace(examKey, volume, bodyPart) {
   });
   setFaceResult(
     examKey,
-    faceFinding(zone, bodyPartSays, {
-      isNifti: examKey.startsWith("nifti:"),
-      isCt: modality === "CT",
-    }),
+    faceFinding(
+      zone && { ...zone, box: stack.boxInVolume(zone.box) },
+      bodyPartSays,
+      {
+        isNifti: examKey.startsWith("nifti:"),
+        isCt: modality === "CT",
+      },
+    ),
   );
 }
 

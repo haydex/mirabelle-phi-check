@@ -56,9 +56,9 @@ const FACE_BOTTOM_BELOW_CROWN_MM = 240;
 const GRID_SIDE = 96;
 const CT_AIR_CUTOFF = -300;
 // A PET is looked at again when that finds no head, cut at the body's typical
-// uptake (see petUptake). A PET is reconstructed across the scanner's bore, at
-// least this wide each way; an MR rarely is, and a CT shows its air. A volume
-// with no modality (a NIfTI's) is looked at again too when it's this wide.
+// uptake (see petUptake). A volume with no modality (a NIfTI's) is looked at again
+// too when it's at least this wide each way, as a PET is across the scanner's
+// bore: an MR rarely is, and a CT shows its air.
 const MIN_PET_FIELD_MM = 500;
 // The typical uptake is read from about this many of the grid's cells, spread
 // evenly, so a fine grid costs no more than a coarse one.
@@ -186,10 +186,76 @@ const PALATE_HALF_WIDTH_MM = 30;
 // across everything on the levels within this far of the top of the body, where a
 // head lies however it's bent.
 const BENT_HEAD_SEARCH_MM = 300;
+// Read from the front or the side, a head more than that: a skull low in the search
+// mustn't be cut open by the end of what's read.
+const TURNED_SEARCH_MM = BENT_HEAD_SEARCH_MM + 150;
+// Those reads cover the whole body, so they take levels further apart to keep
+// their cells fine: a skull's ring is lost between coarse cells.
+const TURNED_LEVEL_MM = 10;
+const MAX_TURNED_SAMPLES = 4e6;
+// A scan can cut the skull off altogether, above the jaw of a head bent forward, and
+// still show a face. Teeth are the one part of a face that's unmistakable without
+// the rest. Thin dense bone (a rib's or a collarbone's edge) reads as dense as a
+// tooth, so what counts is solid: dense all the way across, SOLID_REACH_MM each way.
+const TEETH_READ = { levelMm: 2.5, cellMm: 2, maxSamples: 8e6 };
+// A stack cut left to right or front to back can have its slices this far apart
+// across the body.
+const MAX_TEETH_PIXEL_MM = 3;
+// Across the body coarser than this, a thin plate of bone can read as solid: lumps as
+// long and thin as these aren't teeth. And a scan cutting off the skull has its
+// teeth near its top, so the search there goes less deep.
+const COARSE_TEETH_PIXEL_MM = 2;
+const COARSE_THIN_LONGEST_MM = 15;
+const COARSE_THIN_SECOND_MM = 6;
+const COARSE_TEETH_SEARCH_MM = 160;
+// Teeth count where the body is no wider than this, a head or a neck: at its top, as
+// when a scan cuts a head off, or across the teeth themselves, for a head bent down
+// between shoulders that reach the top of the scan. A chest holds rib and collarbone
+// that can pass for an arch. Across the teeth, the body is read over rows this far
+// either way, and goes on over gaps of air up to a mouth's width.
+const MAX_TEETH_TOP_WIDTH_MM = 240;
+const TEETH_WIDTH_ROWS_MM = 35;
+const TEETH_MOUTH_GAP_MM = 30;
+// A tooth's density, tried from the highest: enamel reads lower on a smooth low-dose
+// CT, and at the lower limits more of the bones nearby pass for teeth and can hide
+// them in a larger group.
+const TOOTH_PEAKS_HU = [TOOTH_HU, 1500, 1300];
+// Under a top wider than a head the bones nearby are more of a risk: not the lowest.
+const WIDE_TOP_TOOTH_PEAKS_HU = [TOOTH_HU, 1500];
+const SOLID_HU = 1000;
+const SOLID_REACH_MM = 2;
+// A lump counts when it reaches a tooth's density and is no bigger than a tooth or
+// a row of them under a bridge (longest, then the next two sides). Larger is a
+// pacemaker, a joint or a clump of contrast.
+const TOOTH_LUMP_MAX_MM = [70, 30, 25];
+// Larger than this in all is a joint or a large implant, even when it fits those
+// sides. Long and thin is the edge of a bone or a shell of metal.
+const MAX_TOOTH_LUMP_MM3 = 8000;
+const MAX_THIN_LUMP_LONGEST_MM = 30;
+const MIN_LONG_LUMP_SECOND_MM = 10;
+// At least this many lumps of at least this many solid cells on the read's lattice:
+// real teeth. A few specks round one big piece of metal aren't.
+const MIN_TOOTH_LUMPS = 4;
+const MIN_LUMP_CORES = 4;
+// Lumps belong together across this gap: a jaw's two sides, with the front gone.
+const TEETH_LINK_MM = 45;
+// A lump's place in the arch: one point for each cell of this size it fills.
+const TEETH_POINT_MM = 10;
+const MIN_TEETH_POINTS = 4;
+// The points' spread along their three main directions, standard deviations in mm:
+// long, some width, thin.
+const TEETH_LONGEST_MM = [12, 40];
+const TEETH_MIDDLE_MM = [6, 30];
+const MAX_TEETH_SHORTEST_MM = 16;
+// An arch is hollow: its centre is the mouth, this far from any of its points.
+const MIN_TEETH_HOLLOW_MM = 8;
 // A face is within this far of a skull's inside each way across, however the
 // head is bent, and from this far above its top ring down to
 // FACE_BOTTOM_BELOW_CROWN_MM below it.
 const FACE_ROUND_BRAIN_MM = 60;
+// Wider when the skull was found read from the front or the side: the head could
+// be lying any way round.
+const FACE_ROUND_TURNED_BRAIN_MM = 130;
 
 // DICOM body parts that can't include a face. Anything else, or nothing, stays
 // open: this field is often wrong or empty.
@@ -329,11 +395,12 @@ function petUptake(grid) {
   return { body, typical };
 }
 
-// Whether a volume off the CT path is a PET: its header doesn't name another
-// modality, and its field of view is a PET's across both of its axes in the
-// patient's cross-section.
+// Whether a volume off the CT path is a PET: its header says so, or it names no
+// modality and its field of view is a PET's across both of its axes in the
+// patient's cross-section. A PET cut front to back can be shallower than that.
 function isPet(modality, dimensions, spacing, axes) {
-  if (modality && modality !== "PT") return false;
+  if (modality === "PT") return true;
+  if (modality) return false;
   const fieldMm = (axis) => dimensions[axis] * spacing[axis];
   return (
     fieldMm(axes.left.axis) >= MIN_PET_FIELD_MM &&
@@ -1058,12 +1125,26 @@ function gridSkullPlan(run, grid, axes, spacing) {
 // The same box in voxels, read about SKULL_CELL_MM apart and every SKULL_LEVEL_MM
 // down the run (never further apart than the grid's levels), whatever the grid's
 // stride. A very large box is read a little more coarsely, to bound the time.
-function voxelSkullPlan(run, grid, axes, spacing, dimensions, valueAt) {
+function voxelSkullPlan(
+  run,
+  grid,
+  axes,
+  spacing,
+  dimensions,
+  valueAt,
+  {
+    levelMm = null,
+    cellMm = SKULL_CELL_MM,
+    maxSamples = MAX_SKULL_SAMPLES,
+  } = {},
+) {
   const { superior, posterior, left } = axes;
   const { x0, x1, y0, y1 } = runBounds(run.readings);
   const { stride } = grid;
   const stepFor = (mm, axis) => Math.max(1, Math.round(mm / spacing[axis]));
-  const levelStep = Math.min(stride, stepFor(SKULL_LEVEL_MM, superior.axis));
+  const levelStep = levelMm
+    ? stepFor(levelMm, superior.axis)
+    : Math.min(stride, stepFor(SKULL_LEVEL_MM, superior.axis));
   const levels = stepsBetween(
     run.readings[0].level * stride,
     run.readings[run.readings.length - 1].level * stride,
@@ -1073,13 +1154,13 @@ function voxelSkullPlan(run, grid, axes, spacing, dimensions, valueAt) {
   const yTo = clampTo((y1 + 1) * stride, dimensions[posterior.axis]);
   const xFrom = clampTo((x0 - 1) * stride, dimensions[left.axis]);
   const xTo = clampTo((x1 + 1) * stride, dimensions[left.axis]);
-  let yStep = stepFor(SKULL_CELL_MM, posterior.axis);
-  let xStep = stepFor(SKULL_CELL_MM, left.axis);
+  let yStep = stepFor(cellMm, posterior.axis);
+  let xStep = stepFor(cellMm, left.axis);
   const samples = () =>
     levels.length *
     (Math.floor((yTo - yFrom) / yStep) + 1) *
     (Math.floor((xTo - xFrom) / xStep) + 1);
-  while (samples() > MAX_SKULL_SAMPLES) {
+  while (samples() > maxSamples) {
     yStep += 1;
     xStep += 1;
   }
@@ -2053,7 +2134,7 @@ function faceBox(run, grid, axes, dimensions) {
 // outline is everything denser than air on them (a head bent onto the chest is
 // part of the chest's outline, or beside it): the skull plans read a run's first
 // and last level and its outline. Null without a body.
-function bentHeadSpan(grid, axes, threshold, spacing) {
+function bentHeadSpan(grid, axes, threshold, spacing, searchMm) {
   const levelCount = grid.size[axes.superior.axis];
   const levelFromTop = (n) => (axes.superior.sign > 0 ? levelCount - 1 - n : n);
   const levelMm = spacing[axes.superior.axis] * grid.stride;
@@ -2073,7 +2154,7 @@ function bentHeadSpan(grid, axes, threshold, spacing) {
   if (topStep === levelCount) return null;
   const lastStep = Math.min(
     levelCount - 1,
-    topStep + Math.floor(BENT_HEAD_SEARCH_MM / levelMm),
+    topStep + Math.floor(searchMm / levelMm),
   );
   const outline = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
   for (let step = topStep; step <= lastStep; step += 1) {
@@ -2112,7 +2193,10 @@ function boxRoundSkull(plan, stretch, axes, spacing, dimensions) {
   }
   const voxelsFor = (mm, axis) => Math.round(mm / spacing[axis]);
   const around = (from, to, axis) => {
-    const margin = voxelsFor(FACE_ROUND_BRAIN_MM, axis);
+    const margin = voxelsFor(
+      plan.faceEitherWay ? FACE_ROUND_TURNED_BRAIN_MM : FACE_ROUND_BRAIN_MM,
+      axis,
+    );
     return {
       min: clampTo(Math.min(from, to) - margin, dimensions[axis]),
       max: clampTo(Math.max(from, to) + margin, dimensions[axis]),
@@ -2120,6 +2204,7 @@ function boxRoundSkull(plan, stretch, axes, spacing, dimensions) {
   };
   const { superior, posterior, left } = axes;
   const top = plan.levels[stretch.first];
+  const end = plan.levels[stretch.last];
   const up = superior.sign;
   const ranges = [null, null, null];
   ranges[left.axis] = around(plan.xs[brain.x0], plan.xs[brain.x1], left.axis);
@@ -2128,8 +2213,15 @@ function boxRoundSkull(plan, stretch, axes, spacing, dimensions) {
     plan.ys[brain.y1],
     posterior.axis,
   );
-  const above = top + up * voxelsFor(FACE_ROUND_BRAIN_MM, superior.axis);
-  const below = top - up * voxelsFor(FACE_BOTTOM_BELOW_CROWN_MM, superior.axis);
+  const faceReach = voxelsFor(FACE_BOTTOM_BELOW_CROWN_MM, superior.axis);
+  // Read across the body, down is down. Read from the front or the side, the face
+  // could lie either way along the levels.
+  const above = plan.faceEitherWay
+    ? Math.min(top, end) - faceReach
+    : top + up * voxelsFor(FACE_ROUND_BRAIN_MM, superior.axis);
+  const below = plan.faceEitherWay
+    ? Math.max(top, end) + faceReach
+    : top - up * faceReach;
   ranges[superior.axis] = {
     min: clampTo(Math.min(above, below), dimensions[superior.axis]),
     max: clampTo(Math.max(above, below), dimensions[superior.axis]),
@@ -2137,15 +2229,71 @@ function boxRoundSkull(plan, stretch, axes, spacing, dimensions) {
   return { i: ranges[0], j: ranges[1], k: ranges[2] };
 }
 
-// A CT's skull anywhere near the top of its body, read from the voxels, and the
-// zone round it. Null when there's none.
-function findBentHead(volume, grid, axes, threshold) {
+// The search's span and axes as read from the front. A head bent so far over, or
+// carried so far forward that it runs off the front of the image, shows no closed
+// ring across the body: its ring is whole when it's cut this way or from the side.
+function spanFromFront({ readings: [top, bottom] }, axes) {
+  const sides = {
+    x0: top.x0,
+    x1: top.x1,
+    y0: Math.min(top.level, bottom.level),
+    y1: Math.max(top.level, bottom.level),
+  };
+  return {
+    span: {
+      readings: [
+        { ...sides, level: top.y0 },
+        { ...sides, level: top.y1 },
+      ],
+    },
+    axes: {
+      superior: axes.posterior,
+      posterior: axes.superior,
+      left: axes.left,
+    },
+  };
+}
+
+// The same, as read from the side: for a head lying over on its side.
+function spanFromSide({ readings: [top, bottom] }, axes) {
+  const sides = {
+    x0: Math.min(top.level, bottom.level),
+    x1: Math.max(top.level, bottom.level),
+    y0: top.y0,
+    y1: top.y1,
+  };
+  return {
+    span: {
+      readings: [
+        { ...sides, level: top.x0 },
+        { ...sides, level: top.x1 },
+      ],
+    },
+    axes: {
+      superior: axes.left,
+      posterior: axes.posterior,
+      left: axes.superior,
+    },
+  };
+}
+
+// The zone round a skull found in a span read along the given axes, or null.
+function skullZoneIn(span, axes, volume, grid, faceEitherWay) {
   const { spacing, dimensions, valueAt } = volume;
-  const span = bentHeadSpan(grid, axes, threshold, spacing);
-  if (!span) return null;
   const plan = {
-    ...voxelSkullPlan(span, grid, axes, spacing, dimensions, valueAt),
+    ...voxelSkullPlan(
+      span,
+      grid,
+      axes,
+      spacing,
+      dimensions,
+      valueAt,
+      faceEitherWay
+        ? { levelMm: TURNED_LEVEL_MM, maxSamples: MAX_TURNED_SAMPLES }
+        : {},
+    ),
     testEveryStretch: true,
+    faceEitherWay,
   };
   const stretch = skullStretch(plan, axes);
   if (!stretch) return null;
@@ -2154,6 +2302,476 @@ function findBentHead(volume, grid, axes, threshold) {
     crownInView: false,
     skullInView: true,
     faceInView: false,
+  };
+}
+
+const CELL_KEY_BASE = 4096;
+const cellKey = ([x, y, z]) => x + CELL_KEY_BASE * (y + CELL_KEY_BASE * z);
+
+// The eight voxel steps round a voxel, within its slice, SOLID_REACH_MM away.
+function solidOffsets(axes, spacing) {
+  const leftSteps = Math.max(
+    1,
+    Math.round(SOLID_REACH_MM / spacing[axes.left.axis]),
+  );
+  const backSteps = Math.max(
+    1,
+    Math.round(SOLID_REACH_MM / spacing[axes.posterior.axis]),
+  );
+  const directions = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+    [0.7, 0.7],
+    [0.7, -0.7],
+    [-0.7, 0.7],
+    [-0.7, -0.7],
+  ];
+  return directions.map(([across, back]) => {
+    const offset = [0, 0, 0];
+    offset[axes.left.axis] = Math.round(across * leftSteps);
+    offset[axes.posterior.axis] = Math.round(back * backSteps);
+    return offset;
+  });
+}
+
+// Whether every voxel at the offsets round (i, j, k) is solid too, inside the volume.
+function isSolidAround(plan, dimensions, offsets, i, j, k) {
+  for (const [a, b, c] of offsets) {
+    const [x, y, z] = [i + a, j + b, k + c];
+    const inside =
+      x >= 0 &&
+      y >= 0 &&
+      z >= 0 &&
+      x < dimensions[0] &&
+      y < dimensions[1] &&
+      z < dimensions[2];
+    if (!inside || !(plan.valueAt(x, y, z) > SOLID_HU)) return false;
+  }
+  return true;
+}
+
+// The plan's voxels that are solid all round, by their place on the read's lattice.
+function solidCores(plan, axes, spacing, dimensions) {
+  const along = [];
+  along[axes.superior.axis] = plan.levels;
+  along[axes.posterior.axis] = plan.ys;
+  along[axes.left.axis] = plan.xs;
+  const [is, js, ks] = along;
+  const stepOf = (list) => (list.length > 1 ? Math.abs(list[1] - list[0]) : 1);
+  const steps = [stepOf(is), stepOf(js), stepOf(ks)];
+  const offsets = solidOffsets(axes, spacing);
+  const cores = new Map();
+  for (const k of ks) {
+    for (const j of js) {
+      for (const i of is) {
+        const value = plan.valueAt(i, j, k);
+        if (!(value > SOLID_HU)) continue;
+        if (!isSolidAround(plan, dimensions, offsets, i, j, k)) continue;
+        const voxel = [i, j, k];
+        const at = voxel.map((v, axis) => Math.round(v / steps[axis]));
+        cores.set(cellKey(at), {
+          at,
+          voxel,
+          value,
+          mm: voxel.map((v, axis) => v * spacing[axis]),
+        });
+      }
+    }
+  }
+  return cores;
+}
+
+// The cells next to one (and itself), keys only.
+function neighbourKeys([x, y, z]) {
+  const keys = [];
+  for (let dz = -1; dz <= 1; dz += 1) {
+    for (let dy = -1; dy <= 1; dy += 1) {
+      for (let dx = -1; dx <= 1; dx += 1) {
+        if (x + dx >= 0 && y + dy >= 0 && z + dz >= 0) {
+          keys.push(cellKey([x + dx, y + dy, z + dz]));
+        }
+      }
+    }
+  }
+  return keys;
+}
+
+// The cores in lumps, each joined to the next through touching cells of the lattice.
+function lumpsOf(cores) {
+  const seen = new Set();
+  const lumps = [];
+  for (const [key, start] of cores) {
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const lump = [];
+    const queue = [start];
+    while (queue.length > 0) {
+      const next = queue.pop();
+      lump.push(next);
+      for (const near of neighbourKeys(next.at)) {
+        if (cores.has(near) && !seen.has(near)) {
+          seen.add(near);
+          queue.push(cores.get(near));
+        }
+      }
+    }
+    lumps.push(lump);
+  }
+  return lumps;
+}
+
+// The lowest and highest of a value over a list.
+function extentOf(list, valueOf) {
+  let [low, high] = [Infinity, -Infinity];
+  for (const item of list) {
+    const value = valueOf(item);
+    if (value < low) low = value;
+    if (value > high) high = value;
+  }
+  return [low, high];
+}
+
+// A lump's sides in mm along the volume's axes, longest first.
+function lumpSides(lump) {
+  return [0, 1, 2]
+    .map((axis) => {
+      const [low, high] = extentOf(lump, (core) => core.mm[axis]);
+      return high - low;
+    })
+    .sort((a, b) => b - a);
+}
+
+// Whether a lump reaches a density and has a size and shape that teeth can have.
+function isToothLump(lump, peakHu, coreMm3) {
+  if (lump.length * coreMm3 > MAX_TOOTH_LUMP_MM3) return false;
+  if (!lump.some((core) => core.value > peakHu)) return false;
+  const sides = lumpSides(lump);
+  const isLongAndThin =
+    sides[0] > MAX_THIN_LUMP_LONGEST_MM && sides[1] < MIN_LONG_LUMP_SECOND_MM;
+  return (
+    !isLongAndThin && sides.every((side, n) => side <= TOOTH_LUMP_MAX_MM[n])
+  );
+}
+
+// A lump's mean position in each TEETH_POINT_MM cell it fills.
+function lumpPoints(lump) {
+  const cells = new Map();
+  for (const { mm } of lump) {
+    const key = cellKey(mm.map((v) => Math.floor(v / TEETH_POINT_MM)));
+    if (!cells.has(key)) cells.set(key, { sum: [0, 0, 0], count: 0 });
+    const cell = cells.get(key);
+    mm.forEach((v, axis) => {
+      cell.sum[axis] += v;
+    });
+    cell.count += 1;
+  }
+  return [...cells.values()].map(({ sum, count }) => ({
+    mm: sum.map((v) => v / count),
+  }));
+}
+
+const distanceMm = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+// The lumps in groups, each within TEETH_LINK_MM of another in its group.
+function linkedLumps(lumps) {
+  const centres = lumps.map((lump) => shapeOfPoints(lump).centre);
+  const seen = new Set();
+  const groups = [];
+  for (let first = 0; first < lumps.length; first += 1) {
+    if (seen.has(first)) continue;
+    seen.add(first);
+    const members = [];
+    const queue = [first];
+    while (queue.length > 0) {
+      const next = queue.pop();
+      members.push(lumps[next]);
+      for (let other = 0; other < lumps.length; other += 1) {
+        if (
+          !seen.has(other) &&
+          distanceMm(centres[next], centres[other]) <= TEETH_LINK_MM
+        ) {
+          seen.add(other);
+          queue.push(other);
+        }
+      }
+    }
+    groups.push(members);
+  }
+  return groups;
+}
+
+// The eigenvalues of a symmetric 3x3 matrix, largest first.
+function symmetricEigenvalues(a, b, c, d, e, f) {
+  // [[a, b, c], [b, d, e], [c, e, f]]
+  const off = b * b + c * c + e * e;
+  const q = (a + d + f) / 3;
+  const p = Math.sqrt(
+    ((a - q) ** 2 + (d - q) ** 2 + (f - q) ** 2 + 2 * off) / 6,
+  );
+  if (p === 0) return [q, q, q];
+  const [aa, dd, ff] = [(a - q) / p, (d - q) / p, (f - q) / p];
+  const [bb, cc, ee] = [b / p, c / p, e / p];
+  const det =
+    aa * (dd * ff - ee * ee) -
+    bb * (bb * ff - ee * cc) +
+    cc * (bb * ee - dd * cc);
+  const angle = Math.acos(Math.min(1, Math.max(-1, det / 2))) / 3;
+  const largest = q + 2 * p * Math.cos(angle);
+  const smallest = q + 2 * p * Math.cos(angle + (2 * Math.PI) / 3);
+  return [largest, 3 * q - largest - smallest, smallest];
+}
+
+// A set of points' centre, and their spread in mm along their main directions.
+function shapeOfPoints(points) {
+  const centre = [0, 1, 2].map(
+    (axis) =>
+      points.reduce((sum, point) => sum + point.mm[axis], 0) / points.length,
+  );
+  const m = [0, 0, 0, 0, 0, 0];
+  for (const { mm } of points) {
+    const [x, y, z] = mm.map((v, axis) => v - centre[axis]);
+    m[0] += x * x;
+    m[1] += x * y;
+    m[2] += x * z;
+    m[3] += y * y;
+    m[4] += y * z;
+    m[5] += z * z;
+  }
+  const spreads = symmetricEigenvalues(...m.map((v) => v / points.length)).map(
+    (value) => Math.sqrt(Math.max(0, value)),
+  );
+  return { centre, spreads };
+}
+
+const within = (value, [low, high]) => value >= low && value <= high;
+
+// Whether points lie like the teeth of a dental arch: enough of them, long, with
+// some width, thin, and with nothing at the centre, where the mouth is.
+function liesLikeAnArch(points) {
+  if (points.length < MIN_TEETH_POINTS) return false;
+  const { centre, spreads } = shapeOfPoints(points);
+  const [longest, middle, shortest] = spreads;
+  return (
+    within(longest, TEETH_LONGEST_MM) &&
+    within(middle, TEETH_MIDDLE_MM) &&
+    shortest <= MAX_TEETH_SHORTEST_MM &&
+    points.every(({ mm }) => distanceMm(mm, centre) >= MIN_TEETH_HOLLOW_MM)
+  );
+}
+
+// Whether a group of lumps has enough of a real tooth's size.
+const hasEnoughTeeth = (group) =>
+  group.filter((lump) => lump.length >= MIN_LUMP_CORES).length >=
+  MIN_TOOTH_LUMPS;
+
+// Where a face could be round teeth: their extent, as much larger each way as round
+// a skull found with the head any way round.
+function zoneRoundTeeth(group, spacing, dimensions) {
+  const cores = group.flat();
+  const rangeAlong = (axis) => {
+    const [low, high] = extentOf(cores, (core) => core.voxel[axis]);
+    const margin = Math.round(FACE_ROUND_TURNED_BRAIN_MM / spacing[axis]);
+    return {
+      min: clampTo(low - margin, dimensions[axis]),
+      max: clampTo(high + margin, dimensions[axis]),
+    };
+  };
+  return {
+    box: { i: rangeAlong(0), j: rangeAlong(1), k: rangeAlong(2) },
+    crownInView: false,
+    skullInView: false,
+    faceInView: true,
+  };
+}
+
+// Whether the top of the body is no wider than a head or a neck. A body reaching
+// both sides of the image is wider than it shows: a field of view set on the spine.
+function topOfBodyIsNarrow(span, grid, axes, threshold, spacing) {
+  const { level } = span.readings[0];
+  const top = readLevel(grid, axes, level, threshold, spacing);
+  if (!top) return false;
+  const lastCell = grid.size[axes.left.axis] - 1;
+  if (top.x0 === 0 && top.x1 === lastCell) return false;
+  const cellMm = spacing[axes.left.axis] * grid.stride;
+  return (top.x1 - top.x0 + 1) * cellMm <= MAX_TEETH_TOP_WIDTH_MM;
+}
+
+// How far the body reaches along a row of the grid from `from`, one way, going on
+// over gaps of air up to `maxGap` cells.
+function bodyEdgeFrom(isBody, from, direction, length, maxGap) {
+  let edge = from;
+  let gap = 0;
+  for (let x = from + direction; x >= 0 && x < length; x += direction) {
+    if (isBody(x)) {
+      edge = x;
+      gap = 0;
+    } else {
+      gap += 1;
+      if (gap > maxGap) break;
+    }
+  }
+  return edge;
+}
+
+// Whether the body is no wider than a head across some teeth, on every row near
+// their middle: a head bent down between the shoulders is, and a chest or a hip isn't,
+// even near its front or back edge, where one row alone would read short.
+function isHeadSizedAcross(points, grid, axes, threshold, spacing) {
+  const { centre } = shapeOfPoints(points);
+  const cellOn = (axis) =>
+    Math.round(centre[axis] / (spacing[axis] * grid.stride));
+  const { mask, width, height } = crossSectionMask(
+    grid,
+    axes,
+    cellOn(axes.superior.axis),
+    threshold,
+  );
+  const cellMm = spacing[axes.left.axis] * grid.stride;
+  const maxGap = Math.round(TEETH_MOUTH_GAP_MM / cellMm);
+  const rowReach = Math.round(
+    TEETH_WIDTH_ROWS_MM / (spacing[axes.posterior.axis] * grid.stride),
+  );
+  const middle = cellOn(axes.left.axis);
+  const centreRow = cellOn(axes.posterior.axis);
+  const lastRow = Math.min(height - 1, centreRow + rowReach);
+  for (let row = Math.max(0, centreRow - rowReach); row <= lastRow; row += 1) {
+    const isBody = (x) => mask[row * width + x] === 1;
+    const low = bodyEdgeFrom(isBody, middle, -1, width, maxGap);
+    const high = bodyEdgeFrom(isBody, middle, 1, width, maxGap);
+    const reachesBothSides = low === 0 && high === width - 1;
+    const tooWide = (high - low + 1) * cellMm > MAX_TEETH_TOP_WIDTH_MM;
+    if (reachesBothSides || tooWide) return false;
+  }
+  return true;
+}
+
+// Whether a lump is too long and thin for a tooth, on a coarse read.
+function isThinPlate(lump) {
+  const [longest, second] = lumpSides(lump);
+  return longest > COARSE_THIN_LONGEST_MM && second < COARSE_THIN_SECOND_MM;
+}
+
+// The group of lumps at a density limit that lies like an arch of teeth, in a place
+// `fitsHead` allows, if any.
+function teethAtPeak(lumps, peakHu, coreMm3, fitsHead) {
+  const toothLumps = lumps.filter((lump) => isToothLump(lump, peakHu, coreMm3));
+  return linkedLumps(toothLumps).find((group) => {
+    if (!hasEnoughTeeth(group)) return false;
+    const points = group.flatMap(lumpPoints);
+    return liesLikeAnArch(points) && fitsHead(points);
+  });
+}
+
+// Teeth near the top of a CT with no skull to be found, and the zone round them.
+// Null when there are none, when the body is wider than a head or a neck both at its
+// top and across them, or when its pixels are too coarse to tell.
+function findLooseTeeth(span, axes, volume, grid, threshold) {
+  const { spacing, dimensions, valueAt } = volume;
+  const pixelOver = (mm) =>
+    spacing[axes.left.axis] > mm || spacing[axes.posterior.axis] > mm;
+  if (pixelOver(MAX_TEETH_PIXEL_MM)) return null;
+  const coarse = pixelOver(COARSE_TEETH_PIXEL_MM);
+  const searched = coarse
+    ? bentHeadSpan(grid, axes, threshold, spacing, COARSE_TEETH_SEARCH_MM)
+    : span;
+  const plan = voxelSkullPlan(
+    searched,
+    grid,
+    axes,
+    spacing,
+    dimensions,
+    valueAt,
+    TEETH_READ,
+  );
+  const solidLumps = lumpsOf(solidCores(plan, axes, spacing, dimensions));
+  const lumps = coarse
+    ? solidLumps.filter((lump) => !isThinPlate(lump))
+    : solidLumps;
+  const coreMm3 = plan.cellWidthMm * plan.cellDepthMm * plan.levelMm;
+  const narrowTop = topOfBodyIsNarrow(span, grid, axes, threshold, spacing);
+  const fitsHead = (points) =>
+    narrowTop || isHeadSizedAcross(points, grid, axes, threshold, spacing);
+  const peaks = narrowTop ? TOOTH_PEAKS_HU : WIDE_TOP_TOOTH_PEAKS_HU;
+  for (const peakHu of peaks) {
+    const teeth = teethAtPeak(lumps, peakHu, coreMm3, fitsHead);
+    if (teeth) return zoneRoundTeeth(teeth, spacing, dimensions);
+  }
+  return null;
+}
+
+// A CT's skull anywhere near the top of its body, read from the voxels across the
+// body, then from the front and from the side, or else its teeth, and the zone
+// round them. Null when there's neither.
+function findBentHead(volume, grid, axes, threshold) {
+  const { spacing } = volume;
+  const span = bentHeadSpan(
+    grid,
+    axes,
+    threshold,
+    spacing,
+    BENT_HEAD_SEARCH_MM,
+  );
+  if (!span) return null;
+  const across = skullZoneIn(span, axes, volume, grid, false);
+  if (across) return across;
+  const deeper = bentHeadSpan(grid, axes, threshold, spacing, TURNED_SEARCH_MM);
+  for (const view of [
+    spanFromFront(deeper, axes),
+    spanFromSide(deeper, axes),
+  ]) {
+    const zone = skullZoneIn(view.span, view.axes, volume, grid, true);
+    if (zone) return zone;
+  }
+  return findLooseTeeth(span, axes, volume, grid, threshold);
+}
+
+// A stack that isn't cut head to foot can have slices much closer together than its
+// pixels, as PET reformats do. One stride over all three axes then gives long thin
+// cells, which the head search's outlines aren't made for: its opening hardly thins
+// them, so a head stays joined to the arms beside it. Its slices are read about a
+// pixel apart instead. CT reads well as it is, and head-to-foot stacks aren't touched.
+const MIN_UNEVEN_STACK = 1.5;
+
+/**
+ * The volume as the face check should read it.
+ *
+ * @param {object} volume
+ * @param {number[]} volume.dimensions
+ * @param {number[]} volume.spacing
+ * @param {number[]} volume.direction nine numbers, rows are the voxel axes
+ * @param {string} [volume.modality]
+ * @returns {{dimensions: number[], spacing: number[],
+ *   sliceAt: (k: number) => number, boxInVolume: (box: object) => object}}
+ *   `sliceAt` turns a slice of the returned stack into one of the volume, and
+ *   `boxInVolume` does that for a box findFaceZone found in the returned stack.
+ */
+export function evenedStack({ dimensions, spacing, direction, modality }) {
+  const unchanged = {
+    dimensions,
+    spacing,
+    sliceAt: (k) => k,
+    boxInVolume: (box) => box,
+  };
+  const axes = patientAxes(direction);
+  if (!axes || axes.superior.axis === 2 || modality === "CT") return unchanged;
+  const ratio = Math.max(spacing[0], spacing[1]) / spacing[2];
+  if (!(ratio >= MIN_UNEVEN_STACK)) return unchanged;
+  const lastSlice = dimensions[2] - 1;
+  const sliceAt = (k) => Math.min(lastSlice, Math.round(k * ratio));
+  return {
+    dimensions: [
+      dimensions[0],
+      dimensions[1],
+      Math.floor(lastSlice / ratio) + 1,
+    ],
+    spacing: [spacing[0], spacing[1], spacing[2] * ratio],
+    sliceAt,
+    boxInVolume: (box) => ({
+      ...box,
+      k: { min: sliceAt(box.k.min), max: sliceAt(box.k.max) },
+    }),
   };
 }
 
@@ -2184,8 +2802,8 @@ export function headFromBodyPart(bodyPart) {
  * @param {boolean} [volume.lookForSkull] false leaves the skull check out, when
  *   the header already says it's a head, and the face check with it
  * @param {string} [volume.modality] the series' DICOM modality, when known. A
- *   PET, or a volume with no modality, that the first search finds no head in is
- *   searched again when its field of view is a PET's; anything named otherwise
+ *   PET, or a volume with no modality whose field of view is a PET's, is searched
+ *   again when the first search finds no head in it; anything named otherwise
  *   isn't.
  * @param {boolean} [volume.attenuationCorrected] false for a PET that says it
  *   isn't attenuation-corrected (NAC): only that one is also searched from its

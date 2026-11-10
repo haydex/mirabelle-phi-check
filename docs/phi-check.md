@@ -175,7 +175,7 @@ width and depth of a head (90-230 mm wide, 100-280 mm deep), and marks the front
 it, below the forehead. Arms raised against the head are split off where they meet
 it.
 
-A PET, or a volume with no modality (a NIfTI's), at least 500 mm across, where that
+A PET, or a volume with no modality (a NIfTI's) at least 500 mm across, where that
 finds no head is searched again with its body cut at its typical uptake. Checks keep
 a chest, thighs or the edge of a trunk from passing for a head, and a hot brain has
 to be within 60 mm of the stretch's top. When the series says it isn't
@@ -184,6 +184,12 @@ is also looked for from its brain: the hot blob nearest the top, read only withi
 mm of it each side, so raised arms and the haze round the body drop out. An
 attenuation-corrected PET isn't searched that way, since there a hot liver, lesion or
 bladder below the scan's top can pass for a brain.
+
+A stack that isn't cut head to foot, on anything but CT, can have its slices much
+closer together than its pixels (a PET reformatted front to back, say). When they're
+1.5 times closer or more, its slices are read about a pixel apart: one stride over all
+three axes would give long thin cells, and the search's outlines would keep a head
+joined to the arms beside it. The box is put back on the stack's own slices.
 
 On CT it also looks for a skull, reading the volume itself every 2 mm across and
 about every 5 mm down: bone closing in an inside at least 85 mm wide, 70 mm deep and
@@ -215,7 +221,24 @@ no head (no stretch, or one with neither skull nor face), the same skull check i
 across everything within 300 mm of the top of the body; a skull found there gives a
 "likely" card, with a box 60 mm round the brain each way and down 240 mm. That search
 tests every stretch the bone closes in on a level, not only the largest, because a
-closed table or rib cage can be larger than the skull beside it. When
+closed table or rib cage can be larger than the skull beside it. If it finds nothing,
+the same check is read from the front and from the side, over 450 mm of the body: a
+head bent or carried so far forward that it runs off the front of the image has no
+closed ring across the body, but keeps one cut those ways. A skull found like that
+gets a wider box, 130 mm round the brain and 240 mm either way along the reading
+direction, since the head could be lying any way round. With no skull in the scan at
+all (cut off above the jaw of a head bent forward), teeth are looked for over the same
+300 mm. They count only where the body is no wider than 240 mm, since a chest holds
+rib and collarbone that can pass for an arch: at its top, without reaching both sides
+of the image, or across the teeth themselves, on every row within 35 mm of their
+middle, for a head bent down between shoulders that reach the top of the scan. Teeth
+here are solid lumps, over 1000 HU for 2 mm each way, reaching a tooth's density (2000
+HU, then 1500, then 1300, since enamel reads lower on a smooth low-dose CT, but not
+1300 under a wide top), no larger than a tooth or a bridge and not long and thin: at
+least four of a real size, lying in a hollow arch. A stack read more coarsely than 2
+mm across the body (slices up to 3 mm apart, on a CT cut left to right) is searched
+only 160 mm down, and lumps over 15 mm long and under 6 mm wide don't count there.
+They give a "likely" card, with a box 130 mm round them. When
 the header says head but no head-sized stretch is found, a note says a face could be
 visible, with no box. A NIfTI has no body part: a head-sized top with no dome, skull
 or face of its own gets that note too, with no box, since it could be anything.
@@ -734,6 +757,34 @@ they stay clear of the selection's green and the previous mask's dashed amber.
     needed. No other invented volume's card changed (121 without a head), nor any
     outcome on the public CTs (38 neck and chest, 36 MIDI-B). The search adds about
     20 ms to a CT with no head (46 ms at most on the MIDI-B CTs).
+  - **Severe spinal deformity.** On 40 invented whole-body CTs with the head bent 60°
+    to 120°, carried 90 to 250 mm forward, often running off the image, and some
+    lying on its side or cut by the top of the scan, 37 get a card (10 before reading
+    from the front and the side and looking for teeth). It hasn't been measured on a
+    real deformed spine. A CT with no head takes about 100 ms instead of 40 (180 ms at
+    most), and on whole-body CTs now read for teeth under a wide top, 115 ms instead
+    of 70 at the median.
+  - **A skull cut off above the jaw.** On 30 invented whole-body CTs starting above
+    the teeth, 28 get a card (7 before), and the 2 missed have their teeth outside the
+    image. With the teeth check alone on public CTs: 4 of 4 neck and head CTs with
+    teeth, 7 of 9 whole-body CTs with a face, and none of 82 with no face (31 starting
+    at the shoulders, 39 MIDI-B, 10 whole-body with no head, 2 unknown). Those rules
+    were set on these same scans, so there's no independent number. Of 247 other
+    invented volumes, 26 heads gain a card and one child abdomen with barium-coated
+    gas loops gets a false one. A jaw with no teeth of its own isn't found this way.
+    With the head bent down so that the teeth lie under shoulders reaching the top of
+    the scan, 23 of 24 invented CTs get a card (2 before).
+  - **Stacks not cut head to foot.** Two real exams showed what this breaks, known
+    from screenshots only: a CT cut left to right with slices about 2.5 mm apart, and a
+    PET cut front to back with slices about 2.7 mm apart and pixels about 7 mm. Public
+    scans re-cut to those shapes: PETs with a face 0 of 11 to 8 of 11, as many as head
+    to foot; PETs with no head keep the 3 of 10 false boxes they had (1 of 10 head to
+    foot). Whole-body CTs with a face 7 of 9 to 9 of 9; with no head, 2 of 10 get a box
+    before and after, none from teeth or a skull. Invented CTs cut left to right with
+    the skull gone and shoulders at the top, 0 of 24 to 24 of 24. Head-to-foot results
+    didn't change on 38 public head and neck CTs, 157 MIDI-B series or 21 whole-body
+    PET/CT CTs, and of 317 invented volumes only three deformed heads gained a card.
+    These rules too were set on these same scans, and neither exam has been measured.
   - **NIfTI.** With no body part to go on, a NIfTI's head-sized top gets a box only
     with the top of a head, a skull or a face's own anatomy in view, and a note
     otherwise. On invented NIfTI-like volumes that cut false boxes on non-heads from 34

@@ -17,7 +17,7 @@ import {
 import "./autoMask.css";
 
 // The selection box's fill at full opacity (see SELECTION_BOX_STYLE in MaskIEC).
-const FULL_FILL_ALPHA = 0.36;
+export const FULL_FILL_ALPHA = 0.36;
 
 function createRemoveButton(onRemove) {
   const button = document.createElement("button");

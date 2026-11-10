@@ -16,8 +16,10 @@ stores one mask per exam (see [§4](#4-what-saving-more-than-one-box-needs)).
 | Where | What |
 |---|---|
 | Review bar | **Auto PHI masks** turns the mode on and off. The choice is kept across exams and reloads |
+| DICOM review page | The same switch in the stack's slice column. The boxes are a preview there: shown, and removable with × or Not PHI, but not drawn, moved or saved ([§2.7 of the slice browser](stack-slice-browser.md#27-auto-mask-boxes)) |
 | Panes | A solid box for each flag, in the flag's colour, labelled Text box, Face box or Added box. The 3D pane shows them too, read-only |
 | Slice scrollbar | A tick for each box |
+| Stack's slice thumbnails | The same boxes, each on the slices its pane shows it on. [PHI?](stack-slice-browser.md#26-phi-filter) lists the flagged slices and any with a drawn box |
 | PHI Check panel | How many boxes there are, how many were removed, and the boxes the curator drew |
 
 | To | Do |
@@ -29,7 +31,8 @@ stores one mask per exam (see [§4](#4-what-saving-more-than-one-box-needs)).
 
 What gets a box: burned-in text, a face zone, and text found on the flattened views.
 Text that reads as a marker or caption gets none, and neither do a header's flags,
-which have no place on the image.
+which have no place on the image, or the objects on the patient (buttons, zips,
+jewelry), which are there to be looked at.
 
 ## 2. How a box is worked out
 
@@ -54,7 +57,7 @@ All in [src/features/auto-mask/](../src/features/auto-mask/):
 |---|---|
 | [autoMaskBoxes.js](../src/features/auto-mask/autoMaskBoxes.js) | From flags to boxes |
 | [autoMaskStore.js](../src/features/auto-mask/autoMaskStore.js) | Added and reshaped boxes, undo and redo, what Accept can do |
-| [useAutoMask.js](../src/features/auto-mask/useAutoMask.js) | Connects the Mask page, and turns drawn rectangles into boxes |
+| [useAutoMask.js](../src/features/auto-mask/useAutoMask.js) | `useAutoMaskBoxes` shows the boxes (the review page's preview uses it alone). `useAutoMask` adds the Mask page's drawing and Delete key |
 | [maskBoxControls.js](../src/features/auto-mask/maskBoxControls.js) | The × and the dragging on a box's mark |
 | [MaskBoxSummary.jsx](../src/features/auto-mask/MaskBoxSummary.jsx), [AutoMaskToggle.jsx](../src/features/auto-mask/AutoMaskToggle.jsx) | The summary in the PHI panel, and the switch |
 

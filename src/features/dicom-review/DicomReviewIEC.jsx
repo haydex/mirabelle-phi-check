@@ -71,6 +71,7 @@ import IecExplorer from "@/components/IecExplorer";
 import FilterPanel from "@/components/FilterPanel";
 import { DetailsPanel } from "@/features/details";
 import { beginPhiCheck, scanExamForPhi, usePhiCheck } from "@/features/phi";
+import { useAutoMaskBoxes } from "@/features/auto-mask/useAutoMask";
 import { SegPanel } from "@/features/seg";
 import ViewportPlaceholder from "@/components/ViewportPlaceholder";
 
@@ -208,6 +209,9 @@ export default function DicomReviewIEC({
   const [reloadToken, setReloadToken] = useState(0);
   const loadRequestRef = useRef(0);
   const toolOptionsExamRef = useRef(null);
+  // Each loaded frame's slice in the full series, for boxes added on the Mask
+  // page (see useAutoMaskBoxes below).
+  const sourceIndicesRef = useRef(null);
 
   // Factor out the idea of "force stack view" from options
   // so we can use it as a useEffect dependency, and it
@@ -410,9 +414,10 @@ export default function DicomReviewIEC({
         return;
       }
       if (framesInfo.failure) throw framesInfo.failure;
-      const { frames, frameCounts } = framesInfo;
+      const { frames, frameCounts, sourceIndices } = framesInfo;
 
       let imageIds = frames;
+      sourceIndicesRef.current = sourceIndices;
       setImageIds(imageIds);
       setFrameCounts(frameCounts);
       if (isSeg) {
@@ -599,6 +604,17 @@ export default function DicomReviewIEC({
     isErrored,
   );
 
+  // The auto-mask mode's boxes, as a preview: this page doesn't save masks. Its
+  // switch is in the stack view's slice column, so that's where they show.
+  const showsStackView = !volumetric && optionsView !== Enums.ViewOptions.TOMO;
+  useAutoMaskBoxes({
+    iec,
+    volumetric: false,
+    imageIds: showsStackView ? imageIds : undefined,
+    sourceIndices: sourceIndicesRef.current,
+    preview: true,
+  });
+
   const runExamAction = useExamAction(iec);
 
   useHotkeys("g", () => handleOperationsAction("good"), ONE_PRESS);
@@ -765,6 +781,7 @@ export default function DicomReviewIEC({
           toolGroup={toolGroup}
           frames={imageIds}
           initialImageId={currentImageId}
+          showAutoMaskToggle
           onToggleLeftPanel={handleToggleLeft}
           onToggleRightPanel={handleToggleRight}
         />

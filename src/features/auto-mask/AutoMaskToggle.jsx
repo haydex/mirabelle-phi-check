@@ -8,11 +8,20 @@ import { saveAutoMaskPreference } from "@/lib/maskViewPrefs";
 
 import "./autoMask.css";
 
-/** Turns the Mask page's auto-mask mode on and off, for this and later exams. */
-export default function AutoMaskToggle() {
+function toggleTitle(on, preview) {
+  const { toggleOn, toggleOff, previewOn, previewOff } = messages.autoMask;
+  if (preview) return on ? previewOn : previewOff;
+  return on ? toggleOn : toggleOff;
+}
+
+/**
+ * Turns the auto-mask mode on and off, for this and later exams. The Mask page
+ * has it in its review bar. A `preview` one is in the review page's slice
+ * column, where the boxes are only shown.
+ */
+export default function AutoMaskToggle({ preview = false }) {
   const dispatch = useDispatch();
   const on = useSelector((state) => state.options.autoMask);
-  const { toggle, toggleOn, toggleOff } = messages.autoMask;
   const flip = () => {
     saveAutoMaskPreference(!on);
     dispatch(setOption({ key: "autoMask", value: !on }));
@@ -23,11 +32,11 @@ export default function AutoMaskToggle() {
       type="button"
       className="auto-mask-toggle"
       aria-pressed={on}
-      title={on ? toggleOn : toggleOff}
+      title={toggleTitle(on, preview)}
       onClick={flip}
     >
       <MaterialIcon icon="auto_fix_high" />
-      {toggle}
+      {messages.autoMask.toggle}
     </button>
   );
 }

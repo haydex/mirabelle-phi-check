@@ -3,7 +3,10 @@
  * (Play/Pause and a speed) on top and a thumbnail of every slice below it.
  * Clicking a thumbnail shows that slice. The slice on screen is highlighted
  * and kept in view, so the column follows the wheel, the keys and cine alike.
- * Dragging the strip on its left edge resizes the column.
+ * Dragging the strip on its left edge resizes the column. A PHI? toggle, as in
+ * the IEC Explorer, narrows the list to the slices with possible PHI. It's there
+ * whenever the exam has a PHI check, greyed out while no slice is flagged, and
+ * the review page puts the Auto PHI masks switch beside it.
  */
 import React, {
   memo,
@@ -18,8 +21,13 @@ import { Enums, metaData } from "@cornerstonejs/core";
 import { utilities as toolsUtilities } from "@cornerstonejs/tools";
 
 import MaterialIcon from "@/components/MaterialIcon";
+import AutoMaskToggle from "@/features/auto-mask/AutoMaskToggle";
+import { BOX_KIND } from "@/features/auto-mask/autoMaskBoxes";
+import { FULL_FILL_ALPHA } from "@/features/auto-mask/maskBoxControls";
 import { setOption } from "@/features/optionSlice";
-import { DECISION, usePhiSnapshot } from "@/features/phi";
+import { usePhiSnapshot } from "@/features/phi";
+import { shownFindings } from "@/features/phi/phiMarkGeometry";
+import { checkStage, isCheckRunning } from "@/features/phi/phiStatus";
 import { describeError } from "@/lib/describeError";
 import { messages } from "@/lib/messages";
 import { renderImageToCanvas } from "@/lib/renderImageToCanvas";
@@ -42,29 +50,60 @@ const DRAW_AHEAD_MARGIN = "300px";
 const MIN_ASPECT = 0.5;
 const MAX_ASPECT = 1.6;
 
-// The PHI marks' colours, as phiMarks.css has them: a canvas can't read its
-// custom properties.
+// The PHI marks' colours, as phiMarks.css and autoMask.css have them: a canvas
+// can't read their custom properties.
 const PHI_TONE_COLORS = {
   likely: "#fb7185",
   possible: "#fdba74",
   note: "#7dd3fc",
+  added: "#4ade80",
 };
 
-// Each slice's flagged text, as boxes in the slice's own pixels, with how
-// strongly each was flagged. What the curator ruled out isn't marked.
-function textBoxesBySlice(findings) {
+// What each slice's thumbnail marks, the same as its pane: the flagged text, or
+// in the auto-mask mode the mask boxes, as boxes in the slice's own pixels. What
+// the curator ruled out isn't marked.
+function marksBySlice(snapshot) {
   const bySlice = new Map();
-  for (const finding of findings) {
-    if (!finding.sliceBoxes || finding.decision === DECISION.NOT_PHI) continue;
-    finding.sliceBoxes.forEach((box, slice) => {
+  for (const shown of shownFindings(snapshot)) {
+    shown.sliceBoxes?.forEach((box, slice) => {
       if (!bySlice.has(slice)) bySlice.set(slice, []);
-      bySlice.get(slice).push({ box, severity: finding.severity });
+      bySlice.get(slice).push({
+        box,
+        severity: shown.severity,
+        fillAlpha: shown.isMaskBox ? shown.fillOpacity * FULL_FILL_ALPHA : 0,
+      });
     });
   }
   return bySlice;
 }
 
-export default function SliceBrowser({ viewport, frames }) {
+// The slices the PHI? filter lists. As in the IEC Explorer, a marker or caption
+// (a "note") doesn't count. A box the curator drew does: they saw PHI there.
+function slicesToCheck(sliceFlags, maskBoxes) {
+  const slices = new Set();
+  sliceFlags.forEach((severity, slice) => {
+    if (severity !== "note") slices.add(slice);
+  });
+  for (const box of maskBoxes ?? []) {
+    if (box.kind === BOX_KIND.ADDED && !box.removed) {
+      box.sliceIndices?.forEach((slice) => slices.add(slice));
+    }
+  }
+  return slices;
+}
+
+// The filter's tooltip: what it lists, and how far a running check has got.
+function filterTitle(count, snapshot) {
+  const { thumbnail } = messages.phi;
+  const title = count > 0 ? thumbnail.filter(count) : thumbnail.filterNone;
+  return isCheckRunning(snapshot) ? `${title}\n${checkStage(snapshot)}` : title;
+}
+
+export default function SliceBrowser({
+  viewport,
+  frames,
+  showAutoMaskToggle = false,
+}) {
   const browserRef = useRef(null);
   const listRef = useRef(null);
   // Column edge relative to the pointer, so it doesn't jump on the first move.
@@ -77,8 +116,27 @@ export default function SliceBrowser({ viewport, frames }) {
   const [thumbnailLayout, setThumbnailLayout] = useState("");
   const [isPlaying, setIsPlaying] = useState(false);
   const [framesPerSecond, setFramesPerSecond] = useState(DEFAULT_CINE_SPEED);
-  const { sliceFlags, sliceOfImage, marksVisible, findings } = usePhiSnapshot();
-  const boxesBySlice = useMemo(() => textBoxesBySlice(findings), [findings]);
+  // Whether the list shows only the slices with possible PHI.
+  const [phiOnly, setPhiOnly] = useState(false);
+  const snapshot = usePhiSnapshot();
+  const { sliceFlags, sliceOfImage, marksVisible, maskBoxes } = snapshot;
+  const boxesBySlice = useMemo(() => marksBySlice(snapshot), [snapshot]);
+  const phiSlices = useMemo(
+    () => slicesToCheck(sliceFlags, maskBoxes),
+    [sliceFlags, maskBoxes],
+  );
+  const phiSliceCount = useMemo(
+    () =>
+      frames.filter((imageId) => phiSlices.has(sliceOfImage.get(imageId)))
+        .length,
+    [frames, phiSlices, sliceOfImage],
+  );
+
+  // When the last one is ruled out the button greys out, so the filter has to
+  // come off rather than leave an empty list.
+  useEffect(() => {
+    if (phiOnly && phiSliceCount === 0) setPhiOnly(false);
+  }, [phiOnly, phiSliceCount]);
 
   // Follow the slice on screen, whatever changed it.
   useEffect(() => {
@@ -95,7 +153,7 @@ export default function SliceBrowser({ viewport, frames }) {
     activeIndexRef.current = activeIndex;
     const list = listRef.current;
     keepInView(list, list?.children[activeIndex]);
-  }, [activeIndex]);
+  }, [activeIndex, phiOnly]);
 
   // Orientation changes switch between a side column and a bottom filmstrip.
   // Keep the selected slice visible and redraw canvases for their new shape.
@@ -103,7 +161,8 @@ export default function SliceBrowser({ viewport, frames }) {
     const list = listRef.current;
     const onResize = () => {
       keepInView(list, list.children[activeIndexRef.current]);
-      const thumbnail = list.firstElementChild;
+      // One the filter hasn't hidden: a hidden one measures nothing.
+      const thumbnail = list.querySelector(".slice-thumbnail:not([hidden])");
       if (thumbnail) {
         setThumbnailLayout(
           `${thumbnail.clientWidth}x${thumbnail.clientHeight}`,
@@ -214,6 +273,27 @@ export default function SliceBrowser({ viewport, frames }) {
           ))}
         </select>
       </div>
+      {snapshot.active && (
+        <div
+          className="slice-browser-phi"
+          role="group"
+          aria-label={messages.phi.thumbnail.tools}
+        >
+          <button
+            type="button"
+            className={`slice-browser-phi-filter${phiOnly ? " is-active" : ""}`}
+            aria-pressed={phiOnly}
+            disabled={phiSliceCount === 0}
+            title={filterTitle(phiSliceCount, snapshot)}
+            onClick={() => setPhiOnly((on) => !on)}
+          >
+            <MaterialIcon icon="priority_high" />
+            PHI? {phiSliceCount}
+            {isCheckRunning(snapshot) ? "…" : ""}
+          </button>
+          {showAutoMaskToggle && <AutoMaskToggle preview />}
+        </div>
+      )}
       <div
         ref={listRef}
         className="slice-browser-list"
@@ -231,6 +311,7 @@ export default function SliceBrowser({ viewport, frames }) {
               listRef={listRef}
               columnWidth={`${width}:${thumbnailLayout}`}
               onSelect={showSlice}
+              hidden={phiOnly && !phiSlices.has(sliceOfImage.get(imageId))}
               phiFlag={
                 marksVisible
                   ? sliceFlags.get(sliceOfImage.get(imageId))
@@ -249,7 +330,8 @@ export default function SliceBrowser({ viewport, frames }) {
 }
 
 // One slice's thumbnail, drawn once it nears the visible part of the list, and
-// again after the column settles at a new width.
+// again after the column settles at a new width. The filter hides it rather
+// than removing it, so it keeps its picture for when the filter comes off.
 const SliceThumbnail = memo(function SliceThumbnail({
   imageId,
   index,
@@ -257,6 +339,7 @@ const SliceThumbnail = memo(function SliceThumbnail({
   listRef,
   columnWidth,
   onSelect,
+  hidden,
   phiFlag,
   phiBoxes,
 }) {
@@ -302,6 +385,7 @@ const SliceThumbnail = memo(function SliceThumbnail({
       ref={buttonRef}
       type="button"
       className={`slice-thumbnail ${active ? "is-active" : ""}${phiFlag ? ` has-phi phi-tone-${phiFlag}` : ""}`}
+      hidden={hidden}
       onClick={() => onSelect(index)}
       title={
         phiFlag
@@ -365,8 +449,9 @@ async function drawThumbnail(canvas, imageId) {
   return picture;
 }
 
-// The slice as drawn, and a box round each piece of its flagged text. The
-// slice fills the canvas as far as its shape allows, centred, as it was drawn.
+// The slice as drawn, and a box round each piece of its flagged text, filled
+// when it's a mask box. The slice fills the canvas as far as its shape allows,
+// centred, as it was drawn.
 function paintThumbnail(canvas, { drawing, rows, columns }, boxes) {
   if (canvas.width !== drawing.width || canvas.height !== drawing.height) {
     canvas.width = drawing.width;
@@ -380,14 +465,22 @@ function paintThumbnail(canvas, { drawing, rows, columns }, boxes) {
   const top = (canvas.height - rows * scale) / 2;
   const line = Math.max(1.5, 1.5 * devicePixelRatio);
   context.lineWidth = line;
-  for (const { box, severity } of boxes) {
-    context.strokeStyle = PHI_TONE_COLORS[severity] ?? PHI_TONE_COLORS.possible;
-    context.strokeRect(
+  for (const { box, severity, fillAlpha } of boxes) {
+    const color = PHI_TONE_COLORS[severity] ?? PHI_TONE_COLORS.possible;
+    const outline = [
       left + box.x * scale - line,
       top + box.y * scale - line,
       box.width * scale + 2 * line,
       box.height * scale + 2 * line,
-    );
+    ];
+    if (fillAlpha > 0) {
+      context.globalAlpha = fillAlpha;
+      context.fillStyle = color;
+      context.fillRect(...outline);
+      context.globalAlpha = 1;
+    }
+    context.strokeStyle = color;
+    context.strokeRect(...outline);
   }
 }
 
@@ -403,7 +496,8 @@ function thumbnailAspect(viewport) {
 // Scroll `list` just enough to show `item`. scrollIntoView would also scroll
 // the overflow-hidden layout around the viewer.
 function keepInView(list, item) {
-  if (!list || !item) return;
+  // A slice the filter has hidden has no place in the list to scroll to.
+  if (!list || !item || item.hidden) return;
   const top = item.offsetTop;
   const bottom = top + item.offsetHeight;
   if (top < list.scrollTop) {

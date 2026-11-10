@@ -75,6 +75,73 @@
   color: var(--ui-text);
 }
 
+/* The PHI check's tools: the IEC Explorer's PHI? toggle, for the slices, and on
+   the review page the Auto PHI masks switch. They wrap in a narrow column. */
+.slice-browser-phi {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: calc(4px * var(--ui-scale, 1));
+}
+
+.slice-browser-phi-filter,
+.slice-browser-phi .auto-mask-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: calc(4px * var(--ui-scale, 1));
+  max-width: 100%;
+  padding: calc(3px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-separator);
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* Its label is the longest, so in a narrow column it takes two lines. */
+.slice-browser-phi .auto-mask-toggle {
+  flex-shrink: 1;
+  min-width: 0;
+  white-space: normal;
+  text-align: start;
+}
+
+.slice-browser-phi-filter:hover:not(:disabled),
+.slice-browser-phi .auto-mask-toggle:hover {
+  border-color: var(--ui-accent-border);
+  color: var(--ui-text);
+}
+
+.slice-browser-phi-filter.is-active,
+.slice-browser-phi .auto-mask-toggle[aria-pressed="true"] {
+  border-color: var(--ui-active-button-border);
+  background: var(--ui-active-button-bg);
+  color: var(--ui-active-button-text);
+}
+
+/* Nothing flagged yet: there, so curators know the check runs, but it can't
+   narrow the list to nothing. */
+.slice-browser-phi-filter:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.slice-browser-phi-filter .material-symbols-rounded,
+.slice-browser-phi .auto-mask-toggle .material-symbols-rounded {
+  flex: none;
+  font-size: calc(13px * var(--ui-scale, 1));
+}
+
+.slice-browser-phi-filter:not(.is-active):not(:disabled)
+  .material-symbols-rounded {
+  color: var(--ui-warning-ink);
+}
+
 /* Scrolls on its own. The zero flex basis keeps the thumbnails' total height
    out of the viewer's size, so the column is only as tall as the image pane.
    Positioned so the thumbnails' offsetTop is measured from it (keepInView). */
@@ -169,6 +236,10 @@
   .slice-browser-speed {
     font-size: 16px;
   }
+  .slice-browser-phi-filter,
+  .slice-browser-phi .auto-mask-toggle {
+    min-height: 44px;
+  }
 }
 
 /* A horizontal filmstrip leaves the image its full width on portrait screens.
@@ -199,6 +270,12 @@
   .slice-browser-resizer {
     display: none;
   }
+  .slice-browser-phi {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-self: center;
+    width: 96px;
+  }
   .slice-browser-list {
     flex-direction: row;
     min-width: 0;
@@ -217,4 +294,9 @@
     aspect-ratio: auto;
     object-fit: contain;
   }
+}
+
+/* Left out by the PHI? filter. The filmstrip's own display above can't undo it. */
+.slice-browser-list .slice-thumbnail[hidden] {
+  display: none;
 }

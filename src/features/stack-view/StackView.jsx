@@ -34,6 +34,8 @@ export default function StackView({
   toolGroup,
   // The slice to open on, when coming back from the Tomo view.
   initialImageId,
+  // Puts the Auto PHI masks switch in the slice column (see SliceBrowser).
+  showAutoMaskToggle = false,
   // onToggleLeftPanel,
   // onToggleRightPanel,
 }) {
@@ -120,7 +122,11 @@ export default function StackView({
       {/* Rendered from the start, before the viewport is ready, so the
           image pane is laid out at its final width. */}
       {frames?.length > 1 && (
-        <SliceBrowser viewport={viewport} frames={frames} />
+        <SliceBrowser
+          viewport={viewport}
+          frames={frames}
+          showAutoMaskToggle={showAutoMaskToggle}
+        />
       )}
     </div>
   );

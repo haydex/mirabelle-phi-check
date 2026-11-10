@@ -69,6 +69,53 @@ function useDrawnRectanglesAsBoxes({
 }
 
 /**
+ * Shows the auto-mask mode's boxes on an exam while the mode is on.
+ *
+ * A `preview` is the review page's: the boxes are shown but can't be moved, and
+ * they show even when the Mask page last hid its mask, as this page has no
+ * control to show it again.
+ *
+ * @param {object} exam
+ * @param {string} exam.iec
+ * @param {boolean} exam.volumetric
+ * @param {string[]} [exam.imageIds] a new list means a new load of the exam
+ * @param {number[]} [exam.sourceIndices]
+ * @param {boolean} [exam.preview]
+ * @returns {boolean} whether the mode is on
+ */
+export function useAutoMaskBoxes({
+  iec,
+  volumetric,
+  imageIds,
+  sourceIndices,
+  preview = false,
+}) {
+  const on = useSelector((state) => state.options.autoMask);
+  const leftClickTool = useSelector((state) => state.options.leftClick);
+  const maskVisible = useSelector((state) => state.options.maskVisible);
+  const maskOpacity = useSelector((state) => state.options.maskOpacity);
+
+  useEffect(() => {
+    if (!on || !iec || !imageIds) return undefined;
+    startAutoMask({ iec, volumetric, sourceIndices });
+    return stopAutoMask;
+    // sourceIndices changes only with imageIds, a new load of the exam.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on, iec, volumetric, imageIds]);
+
+  useEffect(() => {
+    if (!on) return;
+    setAutoMaskView({
+      visible: preview || maskVisible,
+      opacity: maskOpacity,
+      editable: !preview && leftClickTool === Enums.LeftClickOptions.SELECTION,
+    });
+  }, [on, preview, maskVisible, maskOpacity, leftClickTool]);
+
+  return on;
+}
+
+/**
  * Connects the Mask page to the auto-mask mode while it's on.
  *
  * @param {object} exam
@@ -90,28 +137,8 @@ export function useAutoMask({
   isInitialized,
   isUntouchedSeed,
 }) {
-  const on = useSelector((state) => state.options.autoMask);
-  const leftClickTool = useSelector((state) => state.options.leftClick);
-  const maskVisible = useSelector((state) => state.options.maskVisible);
-  const maskOpacity = useSelector((state) => state.options.maskOpacity);
+  const on = useAutoMaskBoxes({ iec, volumetric, imageIds, sourceIndices });
   const history = useAutoMaskHistory();
-
-  useEffect(() => {
-    if (!on || !iec || !imageIds) return undefined;
-    startAutoMask({ iec, volumetric, sourceIndices });
-    return stopAutoMask;
-    // sourceIndices changes only with imageIds, a new load of the exam.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, iec, volumetric, imageIds]);
-
-  useEffect(() => {
-    if (!on) return;
-    setAutoMaskView({
-      visible: maskVisible,
-      opacity: maskOpacity,
-      editable: leftClickTool === Enums.LeftClickOptions.SELECTION,
-    });
-  }, [on, maskVisible, maskOpacity, leftClickTool]);
 
   useDrawnRectanglesAsBoxes({
     on,

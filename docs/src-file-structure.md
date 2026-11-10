@@ -257,6 +257,7 @@ features/
 │   ├── textRegions.js               # Merges slices' text boxes into regions
 │   ├── textShapes.js                # The detector's first stage: pixels to shapes
 │   ├── usePhiCheck.js               # A route's connection to the check
+│   ├── viewHits.js                  # Which hits on the flattened views are text; objects on the patient
 │   └── volumeProjections.js         # Flattens a volume into views from three sides
 │
 ├── safe-screenshot/                 # Screenshots with PHI hidden; see docs/safe-screenshot.md
@@ -297,6 +298,7 @@ features/
 ├── tools/
 │   ├── ToolsPanel.css
 │   ├── ToolsPanel.jsx               # Tools panel UI
+│   ├── ViewResetControls.jsx        # Reset cameras and Reset everything buttons
 │   ├── index.js                     # Module exports
 │   ├── toolsConfig.js               # Tools configuration
 │   ├── toolsManager.js              # Tools management logic
@@ -305,7 +307,11 @@ features/
 └── volume-view/
     ├── VolumeView.css
     ├── VolumeView.jsx               # Volume viewing functionality
-    └── index.js                     # Module exports
+    ├── ViewportPanesControl.css
+    ├── ViewportPanesControl.jsx     # Title bar's Viewports button and layout menu
+    ├── index.js                     # Module exports
+    ├── useShownPanes.js             # Reads and changes that choice
+    └── viewportPanes.js             # The four viewports, ready-made layouts, saved choice
 ```
 
 ## hooks/
@@ -358,6 +364,7 @@ lib/
 ├── tilePhi.js                        # An IEC Explorer tile's PHI flag, from every source
 ├── viewportFrame.js                  # Data frames and editable mask-box overlays
 ├── viewportFrame.test.js             # Pointer movement, cancellation and gesture handoff
+├── viewportMemory.js                 # Each exam's saved pane views, and the view resets
 └── volumePresets.js                  # Extra 3D presets and the threshold slider's curve
 ```
 

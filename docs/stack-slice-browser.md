@@ -127,6 +127,42 @@ grow, and the 50% limit with it).
 `getRenderingEngines()[0]` is still the app's `re1` engine: Cornerstone sorts
 engines whose id starts with `_` last.
 
+### 2.6 PHI? filter
+
+A **PHI? N** toggle sits above the list whenever the exam has a PHI Check, as in
+the IEC Explorer. On, the list shows only slices with possible PHI, and clicking
+one goes to it. The wheel, the keys and cine still go through every slice. While
+the scan runs the count ends in "…", and its tooltip says how far it has got.
+Reading the text comes after the scan, so a caption can drop out of the count a
+moment later.
+
+- **What it counts.** The slices the PHI Check flags as likely or possible, and on
+  the Mask page any slice with a box the curator drew. Markers and captions don't
+  count, and neither does anything ruled out. A slice that isn't listed isn't
+  cleared.
+- **Nothing flagged.** At 0 the toggle is greyed out, so curators can see the check
+  ran. When the last flagged slice is ruled out the filter comes off and every
+  slice shows again. It starts off on each exam.
+- **Hidden, not removed.** A filtered-out thumbnail keeps its canvas and just stops
+  being displayed. Taking it out of the list would redraw it when the filter goes
+  off, and a redraw that overlaps the first one never finishes (§2.5).
+- **Safe Screenshot** hides the toggle except in Everything, with the check's other
+  signs. The Auto PHI masks switch beside it (§2.7) stays, as it does in the
+  Mask page's review bar.
+
+### 2.7 Auto-mask boxes
+
+While [Auto PHI masks](auto-mask.md) is on, each thumbnail shows the mask boxes its
+slice's pane shows, filled as on the pane at the Mask opacity slider's strength,
+following removals, undo and drags. Otherwise it outlines the flagged text.
+
+On the DICOM review page the **Auto PHI masks** switch sits beside PHI? (the Mask
+page has it in its review bar). There the boxes are a preview: they show on the
+pane and the thumbnails, and × or Not PHI removes one, but they can't be drawn,
+moved or saved. Masks are saved from the Mask page. The preview is for the stack
+view, where the switch is, so volume and Tomo views on that page still show the
+flags.
+
 ## 3. Not changed
 
 - Volume panes: no keys, counter, cine or thumbnails.

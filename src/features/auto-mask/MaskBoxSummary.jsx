@@ -1,4 +1,5 @@
 import React from "react";
+import { useSelector } from "react-redux";
 
 import MaterialIcon from "@/components/MaterialIcon";
 import { selectFinding } from "@/features/phi/phiStore";
@@ -33,12 +34,24 @@ function AddedBoxRow({ box }) {
   );
 }
 
+// What the curator can do with the boxes. Only the Mask page draws and saves them;
+// elsewhere they're a preview.
+function boxesHint(snapshot, savesMasks) {
+  const { autoMask } = messages;
+  if (isCheckRunning(snapshot)) return autoMask.scanning;
+  return savesMasks ? autoMask.hint : autoMask.previewHint;
+}
+
 /**
  * The mode's standing in the PHI panel: how many boxes there are, and the ones the
  * curator drew. Detected boxes are checked on the flags' own cards below it, which
  * show what was found.
  */
 export default function MaskBoxSummary({ snapshot }) {
+  // The page with Accept Selection is the one that saves a mask.
+  const savesMasks = useSelector(
+    (state) => state.presentation.buttonConfig.masker.visibility.accept,
+  );
   const { maskBoxes } = snapshot;
   if (!maskBoxes) return null;
   const { autoMask } = messages;
@@ -48,13 +61,11 @@ export default function MaskBoxSummary({ snapshot }) {
   return (
     <section className="auto-mask-summary" aria-label={autoMask.summaryLabel}>
       <p className="auto-mask-count">{autoMask.count(kept.length)}</p>
-      <p className="auto-mask-note">
-        {isCheckRunning(snapshot) ? autoMask.scanning : autoMask.hint}
-      </p>
+      <p className="auto-mask-note">{boxesHint(snapshot, savesMasks)}</p>
       {removedCount > 0 && (
         <p className="auto-mask-note">{autoMask.removed(removedCount)}</p>
       )}
-      {kept.length > 1 && (
+      {savesMasks && kept.length > 1 && (
         <p className="phi-warning">
           <MaterialIcon icon="save" />
           <span>{autoMask.oneBoxOnly(kept.length)}</span>

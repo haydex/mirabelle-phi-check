@@ -174,7 +174,7 @@ function showOnViewports(volumeId, range, shownRanges) {
   return true;
 }
 
-function sameRange(a, b) {
+export function sameRange(a, b) {
   const tolerance = 1e-6 * Math.max(1, Math.abs(a.upper - a.lower));
   return (
     Math.abs(a.lower - b.lower) <= tolerance &&

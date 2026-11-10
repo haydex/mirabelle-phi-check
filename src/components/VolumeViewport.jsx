@@ -9,6 +9,7 @@ import { describeError } from "@/lib/describeError";
 import { attachDataFrame, removeMaskBox2D } from "@/lib/viewportFrame";
 import { attachSliceScrollbar } from "@/lib/sliceScrollbar";
 import { getViewportBackground } from "@/lib/viewportBackground";
+import { attachViewMemory } from "@/lib/viewportMemory";
 import { attachPhiMarks } from "@/features/phi";
 import {
   acquisitionPaneOrientation,
@@ -84,6 +85,7 @@ function VolumeViewport({
   const frameDetachRef = useRef(null);
   const scrollbarDetachRef = useRef(null);
   const phiMarksDetachRef = useRef(null);
+  const viewMemoryDetachRef = useRef(null);
   const volumeLoadedListenerRef = useRef(null);
 
   window.re = renderingEngine;
@@ -309,6 +311,26 @@ function VolumeViewport({
       // frame) are visible inside the panel.
       viewport.setZoom(MARGIN_ZOOM, false);
 
+      // Open the way the curator left this pane on the last image. The
+      // wrapper is held here: React clears the ref before the teardown asks.
+      const paneWrapper = elementRef.current;
+      viewMemoryDetachRef.current = attachViewMemory(viewport, {
+        viewKey: viewportId,
+        marginZoom: MARGIN_ZOOM,
+        liveDefaultWindow: () => {
+          const volume = cornerstone.cache.getVolume(volumeId);
+          return volume ? niftiViewWindow(volume, "volume") : null;
+        },
+        isExpanded: () =>
+          Boolean(paneWrapper?.classList.contains("expanded")),
+        toggleExpanded: handleToggleExpand,
+        onResetEverything: () => {
+          if (elementRef.current?.classList.contains("expanded")) {
+            handleToggleExpand();
+          }
+        },
+      });
+
       // Render the image
       viewport.render();
 
@@ -354,6 +376,8 @@ function VolumeViewport({
 
     return () => {
       cancelled = true;
+      viewMemoryDetachRef.current?.();
+      viewMemoryDetachRef.current = null;
     };
   }, [elementRef, volumeId]);
 

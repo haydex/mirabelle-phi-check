@@ -14,6 +14,7 @@ import { attachDataFrame } from "@/lib/viewportFrame";
 import { attachFramePreview } from "@/lib/stackFramePreview";
 import { attachSliceScrollbar, attachSliceCounter } from "@/lib/sliceScrollbar";
 import { getViewportBackground } from "@/lib/viewportBackground";
+import { attachViewMemory, carriedSliceIndex } from "@/lib/viewportMemory";
 import { attachPhiMarks } from "@/features/phi";
 import { setOption } from "@/features/optionSlice";
 import ViewportLabel from "@/components/ViewportLabel";
@@ -68,6 +69,7 @@ function StackViewport({
   const scrollbarDetachRef = useRef(null);
   const counterDetachRef = useRef(null);
   const phiMarksDetachRef = useRef(null);
+  const viewMemoryDetachRef = useRef(null);
   const segReadyListenerRef = useRef(null);
   // The viewport once its stack is set, for the slice keys.
   const viewportRef = useRef(null);
@@ -232,13 +234,25 @@ function StackViewport({
         { initialZoom: MARGIN_ZOOM },
       );
 
-      await viewport.setStack(frames, initialImageIdIndex);
+      // A pane shown beside the exam under review isn't that exam's view.
+      const viewKey = companion ? undefined : viewportId;
+      // A slice carried over from the Stack or Tomo view is the newer one.
+      const openingSlice =
+        initialImageIdIndex || carriedSliceIndex(viewKey, frames.length);
+
+      await viewport.setStack(frames, openingSlice);
 
       if (superseded(viewport)) return;
 
       // Leave a margin around the image so its edges (and the data-boundary
       // frame) are visible inside the panel.
       viewport.setZoom(MARGIN_ZOOM, false);
+
+      // Open the way the curator left this pane on the last image.
+      viewMemoryDetachRef.current = attachViewMemory(viewport, {
+        viewKey,
+        marginZoom: MARGIN_ZOOM,
+      });
 
       // Render the image
       viewport.render();
@@ -292,6 +306,8 @@ function StackViewport({
 
     return () => {
       cancelled = true;
+      viewMemoryDetachRef.current?.();
+      viewMemoryDetachRef.current = null;
     };
   }, [elementRef, frames]);
 

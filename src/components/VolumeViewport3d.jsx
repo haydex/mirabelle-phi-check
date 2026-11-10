@@ -10,6 +10,7 @@ import { setPresets } from "@/features/presentationSlice";
 import { setOption } from "@/features/optionSlice";
 import { describeError } from "@/lib/describeError";
 import { getViewportBackground } from "@/lib/viewportBackground";
+import { attachViewMemory } from "@/lib/viewportMemory";
 import { toggleViewportExpanded } from "@/lib/viewportView";
 import { thresholdedOpacityCurve } from "@/lib/volumePresets";
 import ViewportLabel from "@/components/ViewportLabel";
@@ -110,6 +111,9 @@ function VolumeViewport3d({
   presetRef.current = preset3d;
   const [expanded, setExpanded] = useState(false);
   const phiMarksDetachRef = useRef(null);
+  const viewMemoryDetachRef = useRef(null);
+  // The preset this exam opens with, for Reset everything.
+  const openingPresetRef = useRef(null);
 
   const opacity = useSelector((state) => state.options.opacity);
   const threshold = useSelector((state) => state.options.volumeThreshold);
@@ -326,6 +330,10 @@ function VolumeViewport3d({
       console.log(
         `Setting preset: ${defaultPreset} for modality: ${effectiveModality}`,
       );
+      openingPresetRef.current = getDefaultPresetForModality(
+        effectiveModality,
+        null,
+      );
 
       await viewport.setProperties({
         preset: defaultPreset,
@@ -340,16 +348,17 @@ function VolumeViewport3d({
 
       if (!modality && !isLoaded && volume) {
         stopWaitingForValues = whenVolumeLoaded(volumeId, async () => {
-          // The curator's own choice, made while it loaded, stands.
-          const isOurs = [null, undefined, defaultPreset].includes(
-            presetRef.current,
-          );
-          if (!isOurs || superseded(viewport)) return;
+          if (superseded(viewport)) return;
           const preset = getDefaultPresetForModality(
             detectModalityFromImageData(sampledVoxels(volume)),
             null,
           );
-          if (preset === defaultPreset) return;
+          openingPresetRef.current = preset;
+          // The curator's own choice, made while it loaded, stands.
+          const isOurs = [null, undefined, defaultPreset].includes(
+            presetRef.current,
+          );
+          if (!isOurs || preset === defaultPreset) return;
           await viewport.setProperties({ preset });
           if (superseded(viewport)) return;
           dispatch(setOption({ key: "preset", value: preset }));
@@ -371,6 +380,24 @@ function VolumeViewport3d({
       //     })),
       //   );
       // }
+
+      // Open the way the curator left this pane on the last image. The
+      // wrapper is held here: React clears the ref before the teardown asks.
+      const paneWrapper = elementRef.current;
+      viewMemoryDetachRef.current = attachViewMemory(viewport, {
+        viewKey: viewportId,
+        isExpanded: () =>
+          Boolean(paneWrapper?.classList.contains("expanded")),
+        toggleExpanded: handleToggleExpand,
+        onResetEverything: () => {
+          if (elementRef.current?.classList.contains("expanded")) {
+            handleToggleExpand();
+          }
+          dispatch(
+            setOption({ key: "preset", value: openingPresetRef.current }),
+          );
+        },
+      });
 
       // Render the image
       viewport.render();
@@ -406,6 +433,8 @@ function VolumeViewport3d({
     return () => {
       cancelled = true;
       stopWaitingForValues();
+      viewMemoryDetachRef.current?.();
+      viewMemoryDetachRef.current = null;
     };
   }, [elementRef, volumeId]);
 

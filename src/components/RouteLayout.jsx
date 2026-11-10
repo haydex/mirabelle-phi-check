@@ -12,7 +12,14 @@ import {
   usePanelDock,
   usePanelNodes,
 } from "./PanelDock";
+import PanelRail from "./PanelRail";
 import MaterialIcon from "@/components/MaterialIcon";
+import {
+  RAIL_STYLES,
+  getFocusStyle,
+  subscribeFocusStyle,
+} from "@/features/focus-mode/focusStore";
+import useOpenPart from "@/features/focus-mode/useOpenPart";
 import { PhiPanel } from "@/features/phi";
 import { setCompactPanel } from "@/features/presentationSlice";
 import useMediaQuery from "@/hooks/useMediaQuery";
@@ -54,6 +61,16 @@ export default function RouteLayout({
   const activePanel = compact && visibility[compactPanel] ? compactPanel : null;
   const leftOpen = compact ? activePanel === "left" : showLeftPanel;
   const rightOpen = compact ? activePanel === "right" : showRightPanel;
+
+  // On wide screens a hidden column folds into a rail of icons, and two of
+  // Full screen's styles fold both. A panel then opens from its icon.
+  const focusStyle = useSyncExternalStore(subscribeFocusStyle, getFocusStyle);
+  const openPart = useOpenPart(!compact);
+  const foldsAll = RAIL_STYLES.has(focusStyle);
+  const isRail = {
+    left: !compact && (foldsAll || !leftOpen),
+    right: !compact && (foldsAll || !rightOpen),
+  };
 
   const layout = useSyncExternalStore(subscribePanelLayout, getPanelLayout);
   const nodeFor = usePanelNodes();
@@ -140,15 +157,17 @@ export default function RouteLayout({
       ? "main--2col-right"
       : "main--1col";
 
+  // A narrow screen's closed drawer is out of reach altogether. A wide
+  // screen's hidden column is a rail, and its icons stay in reach.
   const panelProps = (side, open, ref) => ({
     id: `${side}-panel`,
     ref,
-    className: `${open ? "" : "collapsed"} ${activePanel === side ? "compact-open" : ""}`,
+    className: `${open ? "" : "collapsed"} ${isRail[side] ? "is-rail" : ""} ${activePanel === side ? "compact-open" : ""}`,
     role: compact && open ? "dialog" : undefined,
     "aria-modal": compact && open ? true : undefined,
     "aria-label": side === "left" ? "Tools and navigation" : "Exam details",
-    "aria-hidden": !open,
-    inert: !open,
+    "aria-hidden": compact && !open,
+    inert: compact && !open,
   });
   const closeButton = (label) => (
     <div className="compact-panel-heading">
@@ -212,6 +231,7 @@ export default function RouteLayout({
       {visibility.left && (
         <div {...panelProps("left", leftOpen, leftRef)}>
           {closeButton("Tools")}
+          <PanelRail side="left" ids={placed.left} openPart={openPart} />
           {placed.left.map((id) => (
             <DockSlot key={id} node={nodeFor(id)} />
           ))}
@@ -227,6 +247,7 @@ export default function RouteLayout({
       {visibility.right && (
         <div {...panelProps("right", rightOpen, rightRef)}>
           {closeButton("Details")}
+          <PanelRail side="right" ids={placed.right} openPart={openPart} />
           {placed.right.map((id) => (
             <DockSlot key={id} node={nodeFor(id)} />
           ))}
@@ -242,6 +263,7 @@ export default function RouteLayout({
             fills={FILL_PANELS.has(id)}
             height={heights[id]}
             dragging={dock.drag?.id === id}
+            flownOut={openPart === id}
             dock={dock}
           >
             {panelElements[id]}

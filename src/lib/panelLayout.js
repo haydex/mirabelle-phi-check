@@ -22,6 +22,16 @@ export const PANEL_TITLES = Object.freeze({
   details: "Details",
 });
 
+/** The icon in each panel's title. Its button on a rail shows the same one. */
+export const PANEL_ICONS = Object.freeze({
+  navigation: "folder_open",
+  explorer: "photo_library",
+  tools: "tune",
+  phi: "shield",
+  seg: "segment",
+  details: "info",
+});
+
 /**
  * Where the panels sit until a curator moves them. Narrow screens always use
  * it, because their two drawers are named Tools and Details.

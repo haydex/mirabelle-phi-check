@@ -3,6 +3,7 @@ import * as cornerstoneTools from "@cornerstonejs/tools";
 const { segmentation } = cornerstoneTools;
 import { useSelector } from "react-redux";
 
+import MaterialIcon from "@/components/MaterialIcon";
 import { describeError } from "@/lib/describeError";
 import "./SegPanel.css";
 
@@ -98,7 +99,10 @@ export default function SegPanel({ segments }) {
 
   return (
     <div id="seg-panel" className="side-panel">
-      <h2 id="title">Segments</h2>
+      <h2 id="title">
+        <MaterialIcon icon="segment" />
+        <span>Segments</span>
+      </h2>
       {!displaySegments || displaySegments.length === 0 ? (
         <p>No segment data available.</p>
       ) : (

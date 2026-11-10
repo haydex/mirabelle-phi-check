@@ -1,21 +1,28 @@
 /**
- * Shows focus mode's controls on demand, for the two styles that hide them.
- * focusMode.css shows and hides from the attribute each one writes on <html>.
+ * Shows parts of the page on demand. The stylesheets show and hide from the
+ * attribute each tracker writes on <html>.
  *
- * - Auto-hide (revealEdges): a screen edge brings back that side's controls,
- *   as tokens in data-focus-show ("top left").
- * - Icons (revealParts): a part's icon, or the part itself, keeps that one
- *   part open, named in data-focus-open ("tools").
+ * - Edges (revealEdges, Full screen's auto-hide style): a screen edge brings
+ *   back that side's controls, as tokens in data-focus-show ("top left").
+ * - Parts (holdPartReveal): a part's icon, or the part itself, keeps that one
+ *   part open, named in data-open-part ("tools"). Side panels folded into a
+ *   rail open this way on every review page (components/PanelRail), and so do
+ *   the bars that Full screen folds into icons.
  *
- * Either way a part shows at once, stays while the pointer is on it, and
- * hides HIDE_DELAY ms after the pointer has gone. Keyboard focus that Tab
- * (or Enter and Space on an icon) puts in a part keeps it open too.
+ * A part stays while the pointer is on it and hides HIDE_DELAY ms after the
+ * pointer has gone. A click on its icon keeps it open until a click elsewhere,
+ * which is also how touch screens open one. Keyboard focus that Tab (or Enter
+ * and Space on an icon) puts in a part keeps it open too.
  */
 
 // How close to an edge the pointer has to come, in CSS pixels. Small, so the
 // viewports' own corner buttons stay reachable.
 const EDGE = 12;
 const HIDE_DELAY = 400;
+// How long the pointer rests on an icon before the first part opens, so that
+// crossing a rail on the way elsewhere opens nothing. With a part already
+// open, the next icon opens its part at once.
+const SHOW_DELAY = 110;
 
 // What each edge brings back.
 const EDGE_PARTS = {
@@ -26,13 +33,24 @@ const EDGE_PARTS = {
 };
 const EDGES = Object.keys(EDGE_PARTS);
 
-// The parts of the page outside the panel dock that get an icon of their own.
+// The parts of the page outside the panel dock that can fold into an icon.
 // Side panels are named by their dock frame's data-panel.
 export const PAGE_PARTS = {
   filters: "#filter-panel",
   actions: "#operations-panel",
   slices: ".slice-browser",
 };
+
+// Which of them each Full screen style folds. Anywhere else they are plain
+// parts of the page, and pointing at one opens nothing.
+const FOLDED_PARTS = {
+  icons: ["filters", "actions", "slices"],
+  clear: ["filters"],
+};
+
+// A field a curator is working in holds its part open however it got focus.
+const TEXT_ENTRY =
+  "select, textarea, input:not([type='range'], [type='checkbox'], [type='radio'], [type='button'], [type='color'])";
 
 const union = (...lists) => [...new Set(lists.flat())];
 
@@ -55,23 +73,24 @@ function edgesHolding(element) {
   return EDGES.filter((edge) => element.closest(EDGE_PARTS[edge]));
 }
 
-// The part an icon opens, or the part the element is in.
+// The part an icon opens, or the open part the element is in.
 function partHolding(element) {
   if (!(element instanceof Element)) return [];
-  const icon = element.closest("[data-focus-part]");
-  if (icon) return [icon.dataset.focusPart];
-  const frame = element.closest(".dock-frame[data-panel]");
+  const icon = element.closest("[data-part-icon]");
+  if (icon) return [icon.dataset.partIcon];
+  // A side panel counts only where it has flown out of a rail.
+  const frame = element.closest(".is-rail .dock-frame[data-panel]");
   if (frame) return [frame.dataset.panel];
-  const part = Object.keys(PAGE_PARTS).find((id) =>
-    element.closest(PAGE_PARTS[id]),
-  );
+  const folded = FOLDED_PARTS[document.documentElement.dataset.focusMode] ?? [];
+  const part = folded.find((id) => element.closest(PAGE_PARTS[id]));
   return part ? [part] : [];
 }
 
 /**
  * The shared timing. `pointerKeys` and `focusKeys` say what the pointer and
- * focus want shown. With `single`, one part at a time, and a new one
- * replaces the last at once. Returns the function that stops tracking.
+ * focus want shown. With `single`, one part at a time: a new one replaces the
+ * last at once, and a click on an icon pins its part. Returns the tracker's
+ * `stop` and `show`.
  */
 function track(
   root,
@@ -80,9 +99,14 @@ function track(
 ) {
   let fromPointer = start;
   let fromFocus = [];
+  let pinned = [];
+  // A part closed from under the pointer stays closed until the pointer has
+  // been somewhere else.
+  let dismissed = null;
   let shown = [];
   let keyboard = false;
   let hideTimer = 0;
+  let showTimer = 0;
 
   const show = (keys) => {
     shown = keys;
@@ -91,17 +115,34 @@ function track(
   };
   const wanted = () => {
     if (!single) return union(fromPointer, fromFocus);
-    return fromPointer.length ? fromPointer : fromFocus;
+    if (fromPointer.length) return fromPointer;
+    return pinned.length ? pinned : fromFocus;
+  };
+  const cancelTimers = () => {
+    clearTimeout(hideTimer);
+    clearTimeout(showTimer);
+    hideTimer = 0;
+    showTimer = 0;
   };
 
-  // Show at once; hide after a pause, so brushing past doesn't flicker. The
-  // pause isn't restarted by every move, or moving would keep things shown.
-  const refresh = () => {
+  // Show at once (after a short rest for the first part), hide after a pause,
+  // so brushing past doesn't flicker. The pause isn't restarted by every
+  // move, or moving would keep things shown.
+  const refresh = ({ atOnce = false } = {}) => {
     if (isPageFrozen()) return;
     const keys = wanted();
-    if (keys.some((key) => !shown.includes(key))) {
-      show(single ? keys : union(shown, keys));
+    const arriving = keys.some((key) => !shown.includes(key));
+    if (arriving && single && !atOnce && shown.length === 0) {
+      // Moving about on the icon doesn't start the wait again.
+      showTimer ||= setTimeout(() => {
+        showTimer = 0;
+        if (!isPageFrozen()) show(wanted());
+      }, SHOW_DELAY);
+      return;
     }
+    clearTimeout(showTimer);
+    showTimer = 0;
+    if (arriving) show(single ? keys : union(shown, keys));
     const leaving = shown.some((key) => !keys.includes(key));
     if (!leaving) {
       clearTimeout(hideTimer);
@@ -114,12 +155,26 @@ function track(
     }
   };
 
+  const closeNow = (underPointer) => {
+    pinned = [];
+    fromFocus = [];
+    fromPointer = [];
+    dismissed = underPointer ?? null;
+    cancelTimers();
+    show([]);
+  };
+
   // Also on pointerover: when a part slides in under a still pointer, the
   // browser reports the new element under it without a move.
   const onPointerMove = (event) => {
     // A drag on the image or on a slider keeps whatever is showing.
     if (event.buttons) return;
-    fromPointer = pointerKeys(event);
+    const keys = pointerKeys(event);
+    if (dismissed !== null) {
+      if (keys.includes(dismissed)) return;
+      dismissed = null;
+    }
+    fromPointer = keys;
     refresh();
   };
   // Out of the window altogether (no element to go to).
@@ -128,18 +183,47 @@ function track(
     fromPointer = [];
     refresh();
   };
+  const onPointerDown = (event) => {
+    keyboard = false;
+    // A press anywhere else lets go of a pinned part, at once.
+    if (pinned.length === 0) return;
+    const keys = pointerKeys(event);
+    if (keys.includes(pinned[0])) return;
+    pinned = [];
+    fromPointer = keys;
+    cancelTimers();
+    show(wanted());
+  };
+  // A mouse click or a tap on an icon pins its part open, and the next one
+  // lets it go. Enter and Space on an icon move focus into the part instead
+  // (PanelRail), and that focus holds it.
+  const onClick = (event) => {
+    if (!single || event.detail === 0) return;
+    if (!(event.target instanceof Element)) return;
+    const icon = event.target.closest("[data-part-icon]");
+    if (!icon) return;
+    const id = icon.dataset.partIcon;
+    if (pinned.includes(id)) {
+      closeNow(id);
+      return;
+    }
+    pinned = [id];
+    dismissed = null;
+    refresh({ atOnce: true });
+  };
   // Tab moves focus; Enter and Space on an icon move it into its part. A
   // click leaves focus on its button, and the curator's next key presses
   // (the review hotkeys) shouldn't hold that part on screen.
   const onKeyDown = (event) => {
     keyboard = ["Tab", "Enter", " "].includes(event.key);
-  };
-  const onPointerDown = () => {
-    keyboard = false;
+    if (single && event.key === "Escape" && shown.length > 0) {
+      closeNow(fromPointer[0]);
+    }
   };
   const onFocusIn = (event) => {
-    fromFocus = keyboard ? focusKeys(event.target) : [];
-    refresh();
+    const holds = keyboard || event.target.matches?.(TEXT_ENTRY);
+    fromFocus = holds ? focusKeys(event.target) : [];
+    refresh({ atOnce: true });
   };
   const onFocusOut = (event) => {
     if (event.relatedTarget) return;
@@ -153,6 +237,7 @@ function track(
     ["pointerover", onPointerMove],
     ["pointerout", onPointerOut],
     ["pointerdown", onPointerDown],
+    ["click", onClick],
     ["keydown", onKeyDown],
     ["focusin", onFocusIn],
     ["focusout", onFocusOut],
@@ -162,12 +247,20 @@ function track(
   }
   show(start);
 
-  return () => {
-    clearTimeout(hideTimer);
-    for (const [type, handler] of listeners) {
-      window.removeEventListener(type, handler, { capture: true });
-    }
-    delete root.dataset[attribute];
+  return {
+    show,
+    pin(id) {
+      pinned = [id];
+      dismissed = null;
+      refresh({ atOnce: true });
+    },
+    stop() {
+      cancelTimers();
+      for (const [type, handler] of listeners) {
+        window.removeEventListener(type, handler, { capture: true });
+      }
+      delete root.dataset[attribute];
+    },
   };
 }
 
@@ -182,16 +275,64 @@ export function revealEdges(root, start = []) {
     focusKeys: edgesHolding,
     single: false,
     start,
-  });
+  }).stop;
 }
 
-/** Icons: a part opens from its icon. `onChange` hears which one is open. */
-export function revealParts(root, onChange) {
-  return track(root, "focusOpen", {
-    pointerKeys: (event) => partHolding(event.target),
-    focusKeys: partHolding,
-    single: true,
-    start: [],
-    onChange: (keys) => onChange(keys[0] ?? null),
-  });
+// ————— The open part —————
+// One tracker for the page, shared by everything that shows icons: the rails
+// (RouteLayout) and Full screen's own icons.
+
+const partListeners = new Set();
+let openPart = null;
+let partTracker = null;
+let partUsers = 0;
+
+function setOpenPart(part) {
+  if (part === openPart) return;
+  openPart = part;
+  partListeners.forEach((listener) => listener());
+}
+
+/** The part that is open now ("tools", "filters"…), or null. */
+export function getOpenPart() {
+  return openPart;
+}
+
+export function subscribeOpenPart(listener) {
+  partListeners.add(listener);
+  return () => partListeners.delete(listener);
+}
+
+/**
+ * Follows the pointer for parts that open from an icon, for as long as
+ * anything on the page needs it. Returns the function that lets go.
+ */
+export function holdPartReveal() {
+  partUsers += 1;
+  if (partUsers === 1) {
+    partTracker = track(document.documentElement, "openPart", {
+      pointerKeys: (event) => partHolding(event.target),
+      focusKeys: partHolding,
+      single: true,
+      start: [],
+      onChange: (keys) => setOpenPart(keys[0] ?? null),
+    });
+  }
+  return () => {
+    partUsers -= 1;
+    if (partUsers > 0) return;
+    partTracker.stop();
+    partTracker = null;
+    setOpenPart(null);
+  };
+}
+
+/** Opens a part now, for a key press that is about to put focus in it. */
+export function showPartNow(id) {
+  partTracker?.show([id]);
+}
+
+/** Keeps a part open until a click elsewhere, as a click on its icon does. */
+export function pinPart(id) {
+  partTracker?.pin(id);
 }

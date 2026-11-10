@@ -102,7 +102,10 @@ export default function DetailsPanel({ details, onReload }) {
       className="side-panel"
       data-curator-target="details"
     >
-      <h2 id="title">Details</h2>
+      <h2 id="title">
+        <MaterialIcon icon="info" />
+        <span>Details</span>
+      </h2>
       <div className="wrapper">
         {groups
           .filter((group) => group.entries.length > 0)

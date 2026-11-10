@@ -33,7 +33,7 @@
   font-size: calc(19px * var(--ui-scale, 1));
 }
 
-/* The three styles, as one segmented control. */
+/* The four styles, as one segmented control. */
 .focus-mode-styles {
   display: flex;
   gap: 2px;
@@ -59,18 +59,119 @@
   font-size: calc(17px * var(--ui-scale, 1));
 }
 
-/* Auto-hide and icons work by hovering, so touch screens keep the controls
-   floating and get no choice. */
+/* Auto-hide and Icons work by hovering, so on a touch screen they fall back
+   to Floating. Clear works by tapping, so the choice is between those two. */
 @media (hover: none) {
-  .focus-mode-styles {
+  .focus-mode-styles button:is([aria-label="Auto-hide"], [aria-label="Icons"]) {
     display: none;
   }
 }
 
-/* Focus mode: the image viewer fills the screen and everything else floats
-   over it. One grid on #app places it all. #main, #middle-panel and
-   #stack-view become subgrids of it, so what's inside them uses the same
-   areas:
+html[data-focus-mode] {
+  --focus-gap: calc(10px * var(--ui-scale, 1));
+  --focus-icon: calc(40px * var(--ui-scale, 1));
+  --focus-glass: color-mix(in srgb, var(--ui-panel) 86%, transparent);
+  --focus-blur: blur(18px) saturate(1.2);
+}
+
+/* ————————————————————————————————————————————————————————————————
+   Clear: the normal page made compact. A slim header, a rail of icons in
+   place of each column of panels (RouteLayout folds them), tight gaps, and
+   the Filters bar behind an icon. Everything sits beside the images, so
+   nothing covers them until a panel is opened from its icon.
+   ———————————————————————————————————————————————————————————————— */
+
+@media (min-width: 761px) {
+  html[data-focus-mode="clear"] #app > #header {
+    gap: calc(10px * var(--ui-scale, 1));
+    min-height: calc(44px * var(--ui-scale, 1) + env(safe-area-inset-top, 0px));
+    padding-right: max(
+      calc(12px * var(--ui-scale, 1)),
+      env(safe-area-inset-right, 0px)
+    );
+    padding-left: max(
+      calc(12px * var(--ui-scale, 1)),
+      env(safe-area-inset-left, 0px)
+    );
+  }
+
+  html[data-focus-mode="clear"]
+    #header
+    :is(.header-version, .header-subtitle, #cache-status, #username) {
+    display: none;
+  }
+
+  html[data-focus-mode="clear"] #header #logo {
+    width: calc(104px * var(--ui-scale, 1));
+    min-height: 0;
+  }
+
+  html[data-focus-mode="clear"] #header #title {
+    padding-left: calc(12px * var(--ui-scale, 1));
+  }
+}
+
+html[data-focus-mode="clear"] #app > #main,
+html[data-focus-mode="clear"] #main #middle-panel {
+  gap: calc(8px * var(--ui-scale, 1));
+}
+
+html[data-focus-mode="clear"] #app > #main {
+  padding: calc(8px * var(--ui-scale, 1));
+}
+
+html[data-focus-mode="clear"] #operations-panel {
+  padding-block: calc(7px * var(--ui-scale, 1));
+}
+
+@media (min-width: 1101px) {
+  /* Both columns are rails here, so there is nothing to tuck away. */
+  html[data-focus-mode="clear"] #viewer-resizer {
+    display: none;
+  }
+
+  /* The Filters bar opens from its icon on the left rail, across the top of
+     the images, and takes no row of its own. */
+  html[data-focus-mode="clear"] #main #middle-panel {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  html[data-focus-mode="clear"] #middle-panel > #filter-panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    z-index: 60;
+    width: auto;
+    visibility: hidden;
+    opacity: 0;
+    translate: 0 calc(var(--motion-rise) * -1);
+    box-shadow: var(--ui-shadow);
+    transition:
+      opacity var(--motion-fast) var(--motion-ease-out),
+      translate var(--motion-fast) var(--motion-ease-out),
+      visibility 0s linear var(--motion-fast);
+  }
+
+  html[data-focus-mode="clear"][data-open-part="filters"]
+    #middle-panel
+    > #filter-panel {
+    visibility: visible;
+    opacity: 1;
+    translate: none;
+    transition-delay: 0s;
+  }
+
+  html[data-focus-mode="clear"] [data-part-icon="filters"] {
+    display: flex;
+  }
+}
+
+/* ————————————————————————————————————————————————————————————————
+   Floating, Auto-hide and Icons: the image viewer fills the screen and
+   everything else lies over it. One grid on #app places it all. #main,
+   #middle-panel and #stack-view become subgrids of it, so what's inside
+   them uses the same areas:
 
      header  header  header    the app header
      notice  notice  notice    the connection banner (empty normally)
@@ -81,16 +182,10 @@
 
    The viewer spans all of it. Auto rows and columns take the size of what
    they hold, so the panels clear the header at any width or interface size,
-   and tucking a panel away doesn't resize the viewer. */
+   and tucking a panel away doesn't resize the viewer.
+   ———————————————————————————————————————————————————————————————— */
 
-html[data-focus-mode] {
-  --focus-gap: calc(10px * var(--ui-scale, 1));
-  --focus-icon: calc(40px * var(--ui-scale, 1));
-  --focus-glass: color-mix(in srgb, var(--ui-panel) 86%, transparent);
-  --focus-blur: blur(18px) saturate(1.2);
-}
-
-html[data-focus-mode] #app {
+html[data-focus-overlay] #app {
   grid-template-areas:
     "header header  header"
     "notice notice  notice"
@@ -103,7 +198,7 @@ html[data-focus-mode] #app {
   padding-bottom: 0;
 }
 
-html[data-focus-mode] #app > #header {
+html[data-focus-overlay] #app > #header {
   grid-area: header;
   margin: var(--focus-gap) var(--focus-gap) 0;
   border: 1px solid var(--ui-separator);
@@ -112,13 +207,13 @@ html[data-focus-mode] #app > #header {
   box-shadow: var(--ui-shadow);
 }
 
-html[data-focus-mode] #app > .connection-notice-slot {
+html[data-focus-overlay] #app > .connection-notice-slot {
   grid-area: notice;
   z-index: 70;
 }
 
-html[data-focus-mode] #app > #main,
-html[data-focus-mode] #main > #middle-panel {
+html[data-focus-overlay] #app > #main,
+html[data-focus-overlay] #main > #middle-panel {
   grid-area: 1 / 1 / -1 / -1;
   grid-template-columns: subgrid;
   grid-template-rows: subgrid;
@@ -127,44 +222,44 @@ html[data-focus-mode] #main > #middle-panel {
 }
 
 /* The viewer, a placeholder or an error message fills the page. */
-html[data-focus-mode] #main > *,
-html[data-focus-mode] #middle-panel > * {
+html[data-focus-overlay] #main > *,
+html[data-focus-overlay] #middle-panel > * {
   grid-area: 1 / 1 / -1 / -1;
 }
 
-html[data-focus-mode] #middle-panel > .viewer {
+html[data-focus-overlay] #middle-panel > .viewer {
   padding: 0;
   border: 0;
   border-radius: 0;
   background: var(--ui-viewport-bg);
 }
 
-html[data-focus-mode] .viewer .viewport {
+html[data-focus-overlay] .viewer .viewport {
   border-radius: 0;
 }
 
-html[data-focus-mode] #middle-panel > .viewer-loading-indicator {
+html[data-focus-overlay] #middle-panel > .viewer-loading-indicator {
   grid-area: images;
 }
 
 /* What floats over the images is frosted, so they still show faintly behind. */
-html[data-focus-mode] #main > :is(#left-panel, #right-panel) .side-panel,
-html[data-focus-mode] #middle-panel > :is(#filter-panel, #operations-panel),
-html[data-focus-mode] #stack-view > .slice-browser,
-html[data-focus-mode] .workspace-mobile-toolbar button {
+html[data-focus-overlay] #main > :is(#left-panel, #right-panel) .side-panel,
+html[data-focus-overlay] #middle-panel > :is(#filter-panel, #operations-panel),
+html[data-focus-overlay] #stack-view > .slice-browser,
+html[data-focus-overlay] .workspace-mobile-toolbar button {
   background: var(--focus-glass);
   -webkit-backdrop-filter: var(--focus-blur);
   backdrop-filter: var(--focus-blur);
 }
 
-html[data-focus-mode] #middle-panel > #filter-panel {
+html[data-focus-overlay] #middle-panel > #filter-panel {
   grid-area: filters;
   width: auto;
   margin: var(--focus-gap) var(--focus-gap) 0;
   z-index: 60;
 }
 
-html[data-focus-mode] #middle-panel > #operations-panel {
+html[data-focus-overlay] #middle-panel > #operations-panel {
   grid-area: actions;
   justify-self: center;
   width: auto;
@@ -173,7 +268,7 @@ html[data-focus-mode] #middle-panel > #operations-panel {
   z-index: 60;
 }
 
-html[data-focus-mode] #main > .workspace-mobile-toolbar {
+html[data-focus-overlay] #main > .workspace-mobile-toolbar {
   grid-area: toggles;
   margin: var(--focus-gap) var(--focus-gap) 0;
   z-index: 60;
@@ -182,18 +277,18 @@ html[data-focus-mode] #main > .workspace-mobile-toolbar {
 /* The stack's slice browser sits in the clear middle area, so the header and
    panels never cover its cine controls or thumbnails. Its right margin leaves
    room for the panel toggle beside it. */
-html[data-focus-mode] #middle-panel > #stack-view {
+html[data-focus-overlay] #middle-panel > #stack-view {
   display: grid;
   grid-template-columns: subgrid;
   grid-template-rows: subgrid;
   gap: 0;
 }
 
-html[data-focus-mode] #stack-view > .stack-viewport {
+html[data-focus-overlay] #stack-view > .stack-viewport {
   grid-area: 1 / 1 / -1 / -1;
 }
 
-html[data-focus-mode] #stack-view > .slice-browser {
+html[data-focus-overlay] #stack-view > .slice-browser {
   grid-area: images;
   justify-self: end;
   margin: var(--focus-gap) calc(var(--focus-gap) + 16px) var(--focus-gap)
@@ -206,63 +301,147 @@ html[data-focus-mode] #stack-view > .slice-browser {
 
 /* Portrait screens keep the filmstrip along the bottom. */
 @media (max-width: 900px) and (orientation: portrait) {
-  html[data-focus-mode] #stack-view > .slice-browser {
+  html[data-focus-overlay] #stack-view > .slice-browser {
     align-self: end;
     justify-self: stretch;
     margin-right: var(--focus-gap);
   }
 }
 
+/* Each pane's own controls move in from under whatever lies over the pane.
+   paneInsets.js measures by how much, in the styles that leave something
+   there all the time (Floating and Icons). */
+html[data-focus-overlay] .viewport-label {
+  top: calc(6px + var(--pane-inset-top, 0px));
+  left: calc(8px + var(--pane-inset-left, 0px));
+}
+
+html[data-focus-overlay] .viewport-expand-button {
+  top: calc(6px + var(--pane-inset-top, 0px));
+  right: calc(6px + var(--pane-inset-right, 0px));
+}
+
+html[data-focus-overlay] .viewport-slice-scrollbar {
+  top: calc(8px + var(--pane-inset-top, 0px));
+  right: calc(4px + var(--pane-inset-right, 0px));
+  bottom: calc(8px + var(--pane-inset-bottom, 0px));
+}
+
+html[data-focus-overlay] .viewport-slice-counter {
+  top: calc(6px + var(--pane-inset-top, 0px));
+  right: calc(20px + var(--pane-inset-right, 0px));
+}
+
+html[data-focus-overlay] .phi-pane-note {
+  top: calc(30px + var(--pane-inset-top, 0px));
+  left: calc(8px + var(--pane-inset-left, 0px));
+}
+
+html[data-focus-overlay] .phi-pane-notes {
+  bottom: calc(8px + var(--pane-inset-bottom, 0px));
+  left: calc(8px + var(--pane-inset-left, 0px));
+}
+
+@media (pointer: coarse) {
+  html[data-focus-overlay] .viewport-slice-scrollbar {
+    top: calc(54px + var(--pane-inset-top, 0px));
+  }
+}
+
 /* Narrow screens already open the panels as drawers over the page. */
 @media (min-width: 1101px) {
-  html[data-focus-mode] #main > #left-panel {
+  html[data-focus-overlay] #main > #left-panel {
     grid-area: left;
     margin: var(--focus-gap) 0 var(--focus-gap) var(--focus-gap);
     z-index: 60;
   }
 
-  html[data-focus-mode] #main > #right-panel {
+  html[data-focus-overlay] #main > #right-panel {
     grid-area: right;
     margin: var(--focus-gap) var(--focus-gap) var(--focus-gap) 0;
     z-index: 60;
   }
 
-  /* A tucked-away panel takes no room, so the bars line up with the header. */
-  html[data-focus-mode] #main > :is(#left-panel, #right-panel).collapsed {
-    margin-inline: 0;
+  /* A column folded into a rail is only its icons: glass buttons at the top
+     of its side. The images take the pointer everywhere around them. */
+  html[data-focus-overlay] #main > :is(#left-panel, #right-panel).is-rail {
+    width: var(--focus-icon);
+    pointer-events: none;
+  }
+
+  html[data-focus-overlay] .is-rail > .panel-rail {
+    gap: calc(8px * var(--ui-scale, 1));
+    height: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
   }
 
   /* The panel toggles sit on each panel's inner edge, above the panels, or
-     at the screen's edge when the panel is tucked away. */
-  html[data-focus-mode] #viewer-resizer {
+     on the rail's when the panel is tucked away. */
+  html[data-focus-overlay] #viewer-resizer {
     z-index: 65;
   }
 
-  html[data-focus-mode] #viewer-resizer .left-btn {
+  html[data-focus-overlay] #viewer-resizer .left-btn {
     left: calc(
       var(--focus-gap) + var(--left-panel-width) - 12px * var(--ui-scale, 1)
     );
   }
 
-  html[data-focus-mode] #viewer-resizer .right-btn {
+  html[data-focus-overlay] #viewer-resizer .right-btn {
     right: calc(
       var(--focus-gap) + var(--right-panel-width) - 12px * var(--ui-scale, 1)
     );
   }
 
-  html[data-focus-mode] #main:has(> #left-panel.collapsed) .left-btn {
-    left: 4px;
+  html[data-focus-overlay] #main:has(> #left-panel.is-rail) .left-btn {
+    left: calc(
+      var(--focus-gap) + var(--focus-icon) - 12px * var(--ui-scale, 1)
+    );
   }
 
-  html[data-focus-mode] #main:has(> #right-panel.collapsed) .right-btn {
-    right: 4px;
+  html[data-focus-overlay] #main:has(> #right-panel.is-rail) .right-btn {
+    right: calc(
+      var(--focus-gap) + var(--focus-icon) - 12px * var(--ui-scale, 1)
+    );
   }
 }
 
-/* Auto-hide (the pin off): the controls wait out of sight, leaving the images
-   clear, until the pointer reaches their edge of the screen or Tab reaches
-   them. revealOnHover.js names the edges to show in data-focus-show. The PHI
-   status chip never hides: it's the curator's main signal. */
+/* An icon over the images: a rail's, or the one for the review actions. */
+html[data-focus-overlay] .rail-icon {
+  width: var(--focus-icon);
+  height: var(--focus-icon);
+  padding: 0;
+  border: 1px solid var(--ui-separator);
+  background: var(--focus-glass);
+  -webkit-backdrop-filter: var(--focus-blur);
+  backdrop-filter: var(--focus-blur);
+  color: var(--ui-text);
+  pointer-events: auto;
+}
+
+html[data-focus-overlay] .rail-icon:hover {
+  border-color: var(--ui-accent-border);
+}
+
+html[data-focus-overlay] .rail-icon[aria-expanded="true"] {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-selected);
+  color: var(--ui-accent-ink);
+}
+
+html[data-focus-overlay] .rail-icon .material-symbols-rounded {
+  font-size: calc(20px * var(--ui-scale, 1));
+}
+
+/* ————— Auto-hide —————
+   The controls wait out of sight, leaving the images clear, until the pointer
+   reaches their edge of the screen or Tab reaches them. revealOnHover.js
+   names the edges to show in data-focus-show. The PHI status chip never
+   hides: it's the curator's main signal. */
 @media (hover: hover) {
   html[data-focus-mode="auto-hide"] #app > #header,
   html[data-focus-mode="auto-hide"] #app > #header > *,
@@ -349,40 +528,31 @@ html[data-focus-mode] #stack-view > .slice-browser {
     translate: 12px 0;
     pointer-events: none;
   }
+
+  /* A hidden rail's icons take no clicks either. */
+  html[data-focus-mode="auto-hide"]:not([data-focus-show~="left"])
+    #left-panel
+    :is(.rail-icon, .dock-frame),
+  html[data-focus-mode="auto-hide"]:not([data-focus-show~="right"])
+    #right-panel
+    :is(.rail-icon, .dock-frame) {
+    pointer-events: none;
+  }
 }
 
-/* Icons (the third style): each part of the page folds into an icon where it
-   sits, and pointing at the icon opens the part beside it (FocusIcons,
-   revealParts in revealOnHover.js names the open part in data-focus-open).
-   The rest of the time only icons, and the PHI status chip, cover the
-   images. The icons are grid items of #app, in the areas mapped above. */
+/* ————— Icons —————
+   Each part of the page folds into an icon where it sits, and pointing at
+   the icon opens the part beside it (revealOnHover.js names the open part in
+   data-open-part). The side panels, the Filters bar and the slice browser
+   have their icons on the two rails; the review actions have one of their
+   own at the bottom (FocusIcons). The rest of the time only icons, and the
+   PHI status chip, lie over the images. */
 .focus-icons {
   z-index: 60;
   display: flex;
   flex-direction: column;
   gap: calc(8px * var(--ui-scale, 1));
   pointer-events: none;
-}
-
-.focus-icons--left {
-  grid-area: left;
-  align-self: center;
-  justify-self: start;
-  margin-left: var(--focus-gap);
-}
-
-.focus-icons--right {
-  grid-area: right;
-  align-self: center;
-  justify-self: end;
-  margin-right: var(--focus-gap);
-}
-
-.focus-icons--top {
-  grid-area: filters;
-  align-self: start;
-  justify-self: start;
-  margin: var(--focus-gap) var(--focus-gap) 0;
 }
 
 .focus-icons--bottom {
@@ -392,54 +562,8 @@ html[data-focus-mode] #stack-view > .slice-browser {
   margin-bottom: max(var(--focus-gap), env(safe-area-inset-bottom, 0px));
 }
 
-.focus-icon {
-  width: var(--focus-icon);
-  height: var(--focus-icon);
-  padding: 0;
-  border: 1px solid var(--ui-separator);
-  border-radius: var(--ui-radius-control);
-  background: var(--focus-glass);
-  -webkit-backdrop-filter: var(--focus-blur);
-  backdrop-filter: var(--focus-blur);
-  color: var(--ui-text);
-  pointer-events: auto;
-}
-
-.focus-icon[aria-expanded="true"] {
-  border-color: var(--ui-accent);
-  background: var(--ui-accent-selected);
-  color: var(--ui-accent-ink);
-}
-
-.focus-icon .material-symbols-rounded {
-  font-size: calc(20px * var(--ui-scale, 1));
-}
-
-/* No icon for a part this page doesn't have. The dock hides an empty frame
-   the same way. */
-html:not(:has(.dock-frame[data-panel="navigation"] > .side-panel))
-  [data-focus-part="navigation"],
-html:not(:has(.dock-frame[data-panel="explorer"] > .side-panel))
-  [data-focus-part="explorer"],
-html:not(:has(.dock-frame[data-panel="tools"] > .side-panel))
-  [data-focus-part="tools"],
-html:not(:has(.dock-frame[data-panel="phi"] > .side-panel))
-  [data-focus-part="phi"],
-html:not(:has(.dock-frame[data-panel="seg"] > .side-panel))
-  [data-focus-part="seg"],
-html:not(:has(.dock-frame[data-panel="details"] > .side-panel))
-  [data-focus-part="details"],
-html:not(:has(#filter-panel)) [data-focus-part="filters"],
-html:not(:has(#operations-panel)) [data-focus-part="actions"],
-html:not(:has(.slice-browser)) [data-focus-part="slices"] {
-  display: none;
-}
-
-/* Narrow screens open the side panels as drawers from the bar at the top. */
-@media (max-width: 1100px) {
-  .focus-icon--panel {
-    display: none;
-  }
+.focus-icons .rail-icon {
+  display: flex;
 }
 
 @media (hover: none) {
@@ -495,9 +619,69 @@ html:not(:has(.slice-browser)) [data-focus-part="slices"] {
     pointer-events: auto;
   }
 
-  /* The filters, review actions and slice browser wait behind their icons. */
+  /* The logo gets a plate of its own, like the buttons beside it, so it
+     reads over a bright image. Drawn behind it, so the logo doesn't move
+     when the header's bar comes back. */
+  html[data-focus-mode="icons"] #header #logo a {
+    position: relative;
+    isolation: isolate;
+  }
+
+  html[data-focus-mode="icons"]:not([data-safe-shot])
+    #app
+    > #header:not(:hover)
+    #logo
+    a::before {
+    content: "";
+    position: absolute;
+    inset: calc(-5px * var(--ui-scale, 1)) calc(-10px * var(--ui-scale, 1));
+    z-index: -1;
+    border: 1px solid var(--ui-separator);
+    border-radius: var(--ui-radius-control);
+    background: var(--focus-glass);
+    -webkit-backdrop-filter: var(--focus-blur);
+    backdrop-filter: var(--focus-blur);
+  }
+
+  /* The review actions wait behind their icon. */
+  html[data-focus-mode="icons"] #middle-panel > #operations-panel {
+    visibility: hidden;
+    opacity: 0;
+    translate: 0 8px;
+    transition:
+      opacity 0.15s ease,
+      translate 0.15s ease,
+      visibility 0s linear 0.15s;
+  }
+
+  html[data-focus-mode="icons"][data-open-part="actions"]
+    #middle-panel
+    > #operations-panel {
+    visibility: visible;
+    opacity: 1;
+    translate: none;
+    transition-delay: 0s;
+  }
+
+  /* The bar opens where its icon is, so the icon steps aside for it. */
+  html[data-open-part="actions"] [data-part-icon="actions"] {
+    visibility: hidden;
+  }
+}
+
+/* So do the Filters bar and the slice browser, where there are rails to
+   hold their icons. Narrow screens have none, and keep both on screen. */
+@media (hover: hover) and (min-width: 1101px) {
+  /* Both columns are rails here, so there is nothing to tuck away. */
+  html[data-focus-mode="icons"] #viewer-resizer {
+    display: none;
+  }
+
+  html[data-focus-mode="icons"] .rail-icon--page {
+    display: flex;
+  }
+
   html[data-focus-mode="icons"] #middle-panel > #filter-panel,
-  html[data-focus-mode="icons"] #middle-panel > #operations-panel,
   html[data-focus-mode="icons"] #stack-view > .slice-browser {
     visibility: hidden;
     opacity: 0;
@@ -511,22 +695,15 @@ html:not(:has(.slice-browser)) [data-focus-part="slices"] {
     translate: 0 -8px;
   }
 
-  html[data-focus-mode="icons"] #middle-panel > #operations-panel {
-    translate: 0 8px;
-  }
-
   html[data-focus-mode="icons"] #stack-view > .slice-browser {
     margin-right: var(--focus-gap);
     translate: 8px 0;
   }
 
-  html[data-focus-mode="icons"][data-focus-open="filters"]
+  html[data-focus-mode="icons"][data-open-part="filters"]
     #middle-panel
     > #filter-panel,
-  html[data-focus-mode="icons"][data-focus-open="actions"]
-    #middle-panel
-    > #operations-panel,
-  html[data-focus-mode="icons"][data-focus-open="slices"]
+  html[data-focus-mode="icons"][data-open-part="slices"]
     #stack-view
     > .slice-browser {
     visibility: visible;
@@ -536,76 +713,9 @@ html:not(:has(.slice-browser)) [data-focus-part="slices"] {
   }
 }
 
-@media (hover: hover) and (min-width: 1101px) {
-  /* The columns shrink to their icons, and a panel opens beside them at the
-     column's full height, over the images. */
-  html[data-focus-mode="icons"] #main > :is(#left-panel, #right-panel) {
-    position: relative;
-    width: 0;
-    overflow: visible;
-  }
-
-  html[data-focus-mode="icons"] #main > #left-panel {
-    margin-left: calc(var(--focus-gap) * 2 + var(--focus-icon));
-  }
-
-  html[data-focus-mode="icons"] #main > #right-panel {
-    margin-right: calc(var(--focus-gap) * 2 + var(--focus-icon));
-  }
-
-  html[data-focus-mode="icons"] #main .dock-frame {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    max-height: none;
-    visibility: hidden;
-    opacity: 0;
-    transition:
-      opacity 0.15s ease,
-      translate 0.15s ease,
-      visibility 0s linear 0.15s;
-  }
-
-  /* One id only, so the open rule below outranks the slide offset. */
-  html[data-focus-mode="icons"] #left-panel .dock-frame {
-    left: 0;
-    width: var(--left-panel-width);
-    translate: -8px 0;
-  }
-
-  html[data-focus-mode="icons"] #right-panel .dock-frame {
-    right: 0;
-    width: var(--right-panel-width);
-    translate: 8px 0;
-  }
-
-  html[data-focus-mode="icons"][data-focus-open="navigation"]
-    #main
-    .dock-frame[data-panel="navigation"],
-  html[data-focus-mode="icons"][data-focus-open="explorer"]
-    #main
-    .dock-frame[data-panel="explorer"],
-  html[data-focus-mode="icons"][data-focus-open="tools"]
-    #main
-    .dock-frame[data-panel="tools"],
-  html[data-focus-mode="icons"][data-focus-open="phi"]
-    #main
-    .dock-frame[data-panel="phi"],
-  html[data-focus-mode="icons"][data-focus-open="seg"]
-    #main
-    .dock-frame[data-panel="seg"],
-  html[data-focus-mode="icons"][data-focus-open="details"]
-    #main
-    .dock-frame[data-panel="details"] {
-    visibility: visible;
-    opacity: 1;
-    translate: none;
-    transition-delay: 0s;
-  }
-
-  /* Arranging panels, and tucking them away, belong to the other styles. */
-  html[data-focus-mode="icons"]
-    :is(#viewer-resizer, .dock-grip, .dock-height-handle, .dock-width-handle) {
-    display: none;
-  }
+/* No icon for a part this page doesn't have. */
+html:not(:has(#filter-panel)) [data-part-icon="filters"],
+html:not(:has(#operations-panel)) [data-part-icon="actions"],
+html:not(:has(.slice-browser)) [data-part-icon="slices"] {
+  display: none;
 }

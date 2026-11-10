@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useDispatch } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
 import MaterialIcon from "@/components/MaterialIcon";
+import { pinPart } from "@/features/focus-mode/revealOnHover";
 import {
   ASSISTANT_TOPICS,
   getAssistantTopic,
@@ -159,6 +160,13 @@ function Guide({ topic, initialStep, onStop, onHelp, navigationExpected }) {
               attributes: true,
               attributeFilter: ["aria-hidden", "class", "inert"],
             });
+          }
+          // A panel folded into a rail opens for this step, as a click on
+          // its icon would, and is measured again once it has slid in.
+          const flyout = element.closest(".is-rail .dock-frame[data-panel]");
+          if (flyout) {
+            pinPart(flyout.dataset.panel);
+            timer = setTimeout(measure, 250);
           }
           measure();
           if (typeof ResizeObserver !== "undefined") {

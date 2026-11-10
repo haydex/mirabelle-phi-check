@@ -1,0 +1,136 @@
+/* PanelRail.css: a column of side panels folded into icons (PanelRail.jsx),
+   and the panel an icon opens. RouteLayout.css sizes the column itself. */
+
+.panel-rail {
+  display: none;
+}
+
+/* The Filters bar and the slice browser have an icon only in the Full screen
+   styles that fold them (focusMode.css). */
+.rail-icon--page {
+  display: none;
+}
+
+@media (min-width: 1101px) {
+  .is-rail > .panel-rail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(6px * var(--ui-scale, 1));
+    width: 100%;
+    height: 100%;
+    padding: calc(8px * var(--ui-scale, 1)) 0;
+    border: 1px solid var(--ui-separator);
+    border-radius: var(--ui-radius-panel);
+    background: var(--ui-panel);
+    box-shadow: var(--ui-panel-shadow);
+  }
+
+  .rail-icon {
+    flex: none;
+    width: calc(34px * var(--ui-scale, 1));
+    height: calc(34px * var(--ui-scale, 1));
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+    color: var(--ui-muted);
+  }
+
+  .rail-icon:hover {
+    border-color: var(--ui-accent-border);
+    background: var(--ui-accent-soft);
+    color: var(--ui-text);
+  }
+
+  .rail-icon[aria-expanded="true"] {
+    border-color: var(--ui-accent);
+    background: var(--ui-accent-selected);
+    color: var(--ui-accent-ink);
+  }
+
+  .rail-icon .material-symbols-rounded {
+    font-size: calc(20px * var(--ui-scale, 1));
+  }
+
+  /* No icon for a panel this page doesn't have. The dock hides an empty
+     frame the same way. */
+  html:not(:has(.dock-frame[data-panel="navigation"] > .side-panel))
+    [data-part-icon="navigation"],
+  html:not(:has(.dock-frame[data-panel="explorer"] > .side-panel))
+    [data-part-icon="explorer"],
+  html:not(:has(.dock-frame[data-panel="tools"] > .side-panel))
+    [data-part-icon="tools"],
+  html:not(:has(.dock-frame[data-panel="phi"] > .side-panel))
+    [data-part-icon="phi"],
+  html:not(:has(.dock-frame[data-panel="seg"] > .side-panel))
+    [data-part-icon="seg"],
+  html:not(:has(.dock-frame[data-panel="details"] > .side-panel))
+    [data-part-icon="details"] {
+    display: none;
+  }
+
+  /* ————— The panel an icon opens —————
+     Beside the rail and over the images, so opening one never resizes them.
+     It is as tall as what it holds, up to the column's height; past that its
+     own content scrolls. */
+  #main .is-rail .dock-frame {
+    position: absolute;
+    top: 0;
+    z-index: 2;
+    max-height: 100%;
+    min-height: 0;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      opacity var(--motion-fast) var(--motion-ease-out),
+      translate var(--motion-fast) var(--motion-ease-out),
+      visibility 0s linear var(--motion-fast);
+  }
+
+  #main #left-panel.is-rail .dock-frame {
+    left: calc(100% + var(--rail-gap));
+    width: var(--left-panel-width);
+    translate: calc(var(--motion-rise) * -1) 0;
+  }
+
+  #main #right-panel.is-rail .dock-frame {
+    right: calc(100% + var(--rail-gap));
+    width: var(--right-panel-width);
+    translate: var(--motion-rise) 0;
+  }
+
+  /* Two ids, to outrank the slide offsets above. */
+  #main :is(#left-panel, #right-panel).is-rail .dock-frame.is-open {
+    visibility: visible;
+    opacity: 1;
+    translate: none;
+    pointer-events: auto;
+    transition-delay: 0s;
+  }
+
+  #main .is-rail .dock-frame.is-open > .side-panel {
+    box-shadow: var(--ui-shadow);
+  }
+
+  /* The explorer's grid takes the height it is given, so it gets all of it. */
+  #main .is-rail .dock-frame[data-panel="explorer"]:not(:has(> .is-folded)) {
+    bottom: 0;
+  }
+
+  /* Panels are moved and resized where they are docked, not from a rail. */
+  .is-rail :is(.dock-grip, .dock-height-handle, .dock-width-handle) {
+    display: none;
+  }
+
+  .is-rail .dock-frame .side-panel > h2 {
+    cursor: default;
+  }
+}
+
+@media (min-width: 1101px) and (pointer: coarse) {
+  .rail-icon {
+    width: 44px;
+    height: 44px;
+  }
+}

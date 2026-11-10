@@ -74,13 +74,23 @@ export function DockSlot({ node }) {
 /**
  * Holds one panel inside its node, with the grip that moves it and the line
  * under it that resizes it. `height` is set once a curator has sized it.
+ * `flownOut` is the panel a rail's icon has open (PanelRail.css shows it).
  */
-export function DockFrame({ id, fills, height, dragging, dock, children }) {
+export function DockFrame({
+  id,
+  fills,
+  height,
+  dragging,
+  flownOut,
+  dock,
+  children,
+}) {
   const title = PANEL_TITLES[id];
   const classes = ["dock-frame"];
   if (fills) classes.push("is-fill");
   if (height) classes.push("has-height");
   if (dragging) classes.push("is-dragging");
+  if (flownOut) classes.push("is-open");
   return (
     <div
       className={classes.join(" ")}
@@ -162,14 +172,17 @@ export function usePanelDock({ compact, columns }) {
   const columnOf = (side) => columns[side].current;
   const sideOf = (frame) =>
     columnOf("left")?.contains(frame) ? "left" : "right";
+  // Docked open: a column folded into a rail takes no panels.
   const isOpen = (column) =>
-    Boolean(column) && !column.classList.contains("collapsed");
+    Boolean(column) && !column.matches(".collapsed, .is-rail");
 
   // A press on a title doesn't stop text selection, so a double-click still
   // selects a word there (the IEC number in Navigation's title, say). Text a
   // press started selecting is let go once it becomes a drag.
   function startMove(event, id) {
     if (compact || event.button !== 0) return;
+    // A panel flown out of a rail is arranged where it is docked.
+    if (event.currentTarget.closest(".is-rail")) return;
     const startX = event.clientX;
     const startY = event.clientY;
     let target; // Stays undefined until the press becomes a drag.

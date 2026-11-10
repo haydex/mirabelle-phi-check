@@ -3,8 +3,35 @@ import { useSelector } from "react-redux";
 import MaterialIcon from "@/components/MaterialIcon";
 import AutoMaskToggle from "@/features/auto-mask/AutoMaskToggle";
 import { PhiActionHint } from "@/features/phi";
+import { shortcutProps } from "@/features/shortcuts/shortcuts";
 
 import "./OperationsPanel.css";
+
+// What each action's tooltip says, and its key, shown on the button. The
+// review pages bind the keys themselves; features/shortcuts/shortcuts.js
+// lists them. Every saving action opens the next exam of a worklist.
+const ACTION_HINTS = {
+  "undo-selection": ["mask.undo", "Undo the last change to the selection"],
+  "redo-selection": ["mask.redo", "Redo the change you undid"],
+  "clear-selection": ["mask.clear", "Remove the selection and start again"],
+  "skip-mask": ["mask.skip", "Mark this exam skipped and move on"],
+  nonmaskable: ["mask.nonmaskable", "Mark this exam not maskable and move on"],
+  "reject-mask": ["review.reject", "Reject this mask and move on"],
+  "mark-bad": ["decision.bad", "Mark this exam Bad and move on"],
+  "mark-blank": ["decision.blank", "Mark this exam Blank and move on"],
+  "mark-scout": ["decision.scout", "Mark this exam Scout and move on"],
+  "mark-other": ["decision.other", "Mark this exam Other and move on"],
+  "flag-for-masking": [
+    "decision.flag",
+    "Flag this exam for masking and move on",
+  ],
+  "mark-good": ["decision.good", "Mark this exam Good and move on"],
+  "accept-mask": ["review.accept", "Accept this mask and move on"],
+  "accept-selection": [
+    "mask.accept",
+    "Submit this selection as the mask and move on",
+  ],
+};
 
 function OperationsPanel({ onAction, canUndo = false, canRedo = false }) {
   const buttonConfig = useSelector((state) => state.presentation.buttonConfig);
@@ -88,6 +115,8 @@ function OperationsPanel({ onAction, canUndo = false, canRedo = false }) {
             type="button"
             className={tone ? `operation-${tone}` : undefined}
             disabled={disabled}
+            data-tip={ACTION_HINTS[id]?.[1]}
+            {...shortcutProps(ACTION_HINTS[id]?.[0])}
             onClick={() => onAction(action)}
           >
             <MaterialIcon icon={icon} />

@@ -11,6 +11,7 @@ import TestError from "./TestError";
 import useDecimateInUrl from "@/hooks/useDecimateInUrl";
 import useErrorsPerImage from "@/hooks/useErrorsPerImage";
 import CuratorAssistant from "@/features/curator-assistant/CuratorAssistant";
+import { ShortcutLayer } from "@/features/shortcuts";
 
 export default function AppLayout() {
   const { pathname } = useLocation();
@@ -59,6 +60,8 @@ export default function AppLayout() {
         <Outlet />
       </ErrorBoundary>
       <CuratorAssistant />
+      {/* Tooltips, key hints and the shortcut sheet, for every page. */}
+      <ShortcutLayer />
     </div>
   );
 }

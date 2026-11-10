@@ -36,10 +36,7 @@ export const ASSISTANT_TARGETS = Object.freeze({
   window: defineTarget("window", "Window", { panel: "left" }),
   zoom: defineTarget("zoom", "Zoom", { panel: "left" }),
   pan: defineTarget("pan", "Pan", { panel: "left" }),
-  reset: defineTarget("reset", "Reset", {
-    unavailable:
-      "This viewer has no reset button. Use Window, Zoom, and Pan in Tools to adjust the image.",
-  }),
+  reset: defineTarget("reset", "Reset", { panel: "left" }),
   selection: defineTarget("selection", "Select", { panel: "left" }),
   "clear-selection": defineTarget("clear-selection", "Clear Selection"),
   "accept-selection": defineTarget("accept-selection", "Accept Selection"),

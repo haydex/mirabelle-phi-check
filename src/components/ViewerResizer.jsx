@@ -4,6 +4,7 @@ import {
   toggleLeftPanel,
   toggleRightPanel,
 } from "@/features/presentationSlice";
+import { shortcutProps } from "@/features/shortcuts/shortcuts";
 import "./ViewerResizer.css";
 
 export default function ViewerResizer() {
@@ -27,12 +28,15 @@ export default function ViewerResizer() {
       {leftPanelVisibility && (
         <button
           type="button"
-          title={showLeft ? "Hide the left panels" : "Show the left panels"}
+          title={
+            showLeft ? "Fold the left panels to icons" : "Show the left panels"
+          }
           aria-label={
-            showLeft ? "Hide the left panels" : "Show the left panels"
+            showLeft ? "Fold the left panels to icons" : "Show the left panels"
           }
           aria-expanded={showLeft}
           aria-controls="left-panel"
+          {...shortcutProps("panel.left")}
           className={`material-symbols-rounded left-btn ${!showLeft ? "flipped" : ""}`}
           onClick={() => dispatch(toggleLeftPanel())}
         >
@@ -42,12 +46,19 @@ export default function ViewerResizer() {
       {rightPanelVisibility && (
         <button
           type="button"
-          title={showRight ? "Hide the right panels" : "Show the right panels"}
+          title={
+            showRight
+              ? "Fold the right panels to icons"
+              : "Show the right panels"
+          }
           aria-label={
-            showRight ? "Hide the right panels" : "Show the right panels"
+            showRight
+              ? "Fold the right panels to icons"
+              : "Show the right panels"
           }
           aria-expanded={showRight}
           aria-controls="right-panel"
+          {...shortcutProps("panel.right")}
           className={`material-symbols-rounded right-btn ${!showRight ? "flipped" : ""}`}
           onClick={() => dispatch(toggleRightPanel())}
         >

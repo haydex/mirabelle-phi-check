@@ -10,6 +10,8 @@ import AppearanceControl from "@/components/AppearanceControl";
 import { PhiStatusChip } from "@/features/phi";
 import { SafeScreenshot } from "@/features/safe-screenshot";
 import { FocusModeToggle } from "@/features/focus-mode";
+import { ShortcutsButton } from "@/features/shortcuts";
+import ViewportPanesControl from "@/features/volume-view/ViewportPanesControl";
 import packageInfo from "../../package.json";
 
 import "./Header.css";
@@ -65,8 +67,10 @@ function Header() {
           phiPlaceholder
         )}
       </div>
+      <ViewportPanesControl available={page.showsImages} />
       <FocusModeToggle available={page.showsImages} />
       <SafeScreenshot />
+      <ShortcutsButton />
       <AppearanceControl />
       <CacheStatus />
       <div id="username" aria-label="Curator workspace">

@@ -1,0 +1,193 @@
+/* ShortcutSheet.css: the list of every shortcut on the page (press ?). */
+
+.shortcut-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  display: grid;
+  place-items: center;
+  padding: calc(24px * var(--ui-scale, 1));
+  background: rgb(0 0 0 / 45%);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  animation: motion-fade var(--motion-base) var(--motion-ease-out) backwards;
+}
+
+.shortcut-sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(calc(1000px * var(--ui-scale, 1)), 100%);
+  max-height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  box-shadow: var(--ui-shadow-base);
+  font-size: calc(13px * var(--ui-scale, 1));
+  animation: motion-pop-in var(--motion-base) var(--motion-ease-out) backwards;
+}
+
+.shortcut-sheet-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(10px * var(--ui-scale, 1));
+  padding: calc(12px * var(--ui-scale, 1)) calc(16px * var(--ui-scale, 1));
+  border-bottom: 1px solid var(--ui-separator);
+}
+
+.shortcut-sheet-header > .material-symbols-rounded {
+  color: var(--ui-accent-ink);
+  font-size: calc(20px * var(--ui-scale, 1));
+}
+
+.shortcut-sheet-header h2 {
+  flex: none;
+  margin: 0;
+  font-size: calc(14px * var(--ui-scale, 1));
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.shortcut-search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale, 1));
+  min-width: 0;
+  height: calc(34px * var(--ui-scale, 1));
+  margin-left: calc(8px * var(--ui-scale, 1));
+  padding: 0 calc(10px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-separator);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-input);
+  color: var(--ui-muted);
+}
+
+.shortcut-search:focus-within {
+  border-color: var(--ui-accent);
+  outline: 3px solid var(--ui-accent-soft);
+}
+
+.shortcut-search .material-symbols-rounded {
+  font-size: calc(18px * var(--ui-scale, 1));
+}
+
+.shortcut-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ui-text);
+  font: inherit;
+}
+
+.shortcut-sheet-close {
+  flex: none;
+  width: calc(32px * var(--ui-scale, 1));
+  height: calc(32px * var(--ui-scale, 1));
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ui-muted);
+}
+
+.shortcut-sheet-close:hover {
+  background: var(--ui-selected);
+  color: var(--ui-text);
+}
+
+/* Groups flow into as many columns as fit, each kept whole. */
+.shortcut-groups {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: calc(16px * var(--ui-scale, 1)) calc(22px * var(--ui-scale, 1))
+    calc(4px * var(--ui-scale, 1));
+  overflow-y: auto;
+  columns: 3 calc(250px * var(--ui-scale, 1));
+  column-gap: calc(34px * var(--ui-scale, 1));
+  scrollbar-width: thin;
+}
+
+.shortcut-group {
+  margin-bottom: calc(18px * var(--ui-scale, 1));
+  break-inside: avoid;
+}
+
+.shortcut-group h3 {
+  margin: 0 0 calc(5px * var(--ui-scale, 1));
+  color: var(--ui-secondary-ink);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.shortcut-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(12px * var(--ui-scale, 1));
+  width: calc(100% + 16px * var(--ui-scale, 1));
+  min-height: calc(28px * var(--ui-scale, 1));
+  margin-inline: calc(-8px * var(--ui-scale, 1));
+  padding: calc(3px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+  line-height: 1.35;
+  text-align: left;
+}
+
+/* A row the sheet can run itself. */
+button.shortcut-row {
+  cursor: pointer;
+}
+
+button.shortcut-row:hover,
+button.shortcut-row:focus-visible {
+  background: var(--ui-accent-soft);
+}
+
+.shortcut-label {
+  min-width: 0;
+}
+
+.shortcut-keys {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: calc(4px * var(--ui-scale, 1));
+}
+
+.shortcut-or {
+  color: var(--ui-muted);
+  font-size: calc(10.5px * var(--ui-scale, 1));
+}
+
+.shortcut-empty {
+  margin: calc(8px * var(--ui-scale, 1)) 0 calc(20px * var(--ui-scale, 1));
+  color: var(--ui-muted);
+}
+
+.shortcut-sheet-footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: calc(6px * var(--ui-scale, 1)) calc(18px * var(--ui-scale, 1));
+  padding: calc(10px * var(--ui-scale, 1)) calc(16px * var(--ui-scale, 1));
+  border-top: 1px solid var(--ui-separator);
+  color: var(--ui-muted);
+  font-size: calc(11.5px * var(--ui-scale, 1));
+}

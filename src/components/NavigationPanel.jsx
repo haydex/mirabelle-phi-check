@@ -22,12 +22,14 @@ function NavigationPanel({
   const navButtons = [
     {
       name: "Previous",
+      shortcut: "nav.previous",
       icon: "arrow_back",
       action: navigateExam(onPrevious),
       dimmed: !hasPrevious,
     },
     {
       name: "Next",
+      shortcut: "nav.next",
       icon: "arrow_forward",
       action: navigateExam(onNext),
       dimmed: !hasNext,

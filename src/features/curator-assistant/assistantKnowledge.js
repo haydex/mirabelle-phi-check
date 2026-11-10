@@ -297,7 +297,7 @@ const topics = [
         target: "tools",
         label: "Open Tools",
         explanation:
-          "Find the Tools side panel. If it is collapsed, use its panel toggle; on a small screen, tap Tools above the workspace.",
+          "Find the Tools side panel. If it is folded to icons, point at its icon on the rail, or use the panel toggle beside the images to bring the panels back; on a small screen, tap Tools above the workspace.",
       },
     ],
     related: ["window", "zoom", "pan", "views", "reset"],
@@ -369,13 +369,13 @@ const topics = [
       "start over",
     ],
     answer:
-      "Use Zoom and Pan in Tools to bring an image back into view. If you expanded one pane, its Restore viewport button returns to the grid. Clear Selection is a separate masking action that removes the current selection; use it only when you intend to redraw that selection.",
+      "Under Reset in Tools, Cameras puts zoom, pan, slices and the 3D rotation back to how this image opens. Everything also resets the window, view, preset, sliders and mouse tools, and returns an expanded pane to the grid. Neither changes your selection: Clear Selection is the separate masking action that removes it. Each image keeps the view you left it in when you come back to it.",
     steps: [
       {
-        target: "tools",
-        label: "Find Zoom and Pan",
+        target: "reset",
+        label: "Find Reset",
         explanation:
-          "Use Zoom to adjust scale and Pan to reposition the image. These are display controls; inspect the image before changing a mask or review decision.",
+          "Use Cameras to bring the image back into view, or Everything to start over on this image. These are display controls; inspect the image before changing a mask or review decision.",
       },
     ],
     related: ["window", "zoom", "masking"],
@@ -547,7 +547,7 @@ const topics = [
       "keys",
     ],
     answer:
-      "For PHI inspection, J and K select the next and previous open flags, P marks the selected flag PHI, X marks it Not PHI, and M toggles marks. Masking uses C for Clear Selection and A for Accept Selection; Command-Z on a Mac or Ctrl-Z elsewhere undoes a selection change, and adding Shift redoes it. Mask Review uses A for Accept, R for Reject, S for Skip, and N for Non-Maskable. Saving actions can advance the worklist; use them only after your inspection. Focus an assistant text field to type without invoking viewer shortcuts.",
+      "Press ? for the list of every key that works on the page you are on; the keyboard button in the header opens the same list, and pointing at a button shows its key. Each review action shows its key on its button: G, B, L, S, O and F in visual review; A, R, S and N in Mask Review; C and A when masking, where Command-Z on a Mac or Ctrl-Z elsewhere undoes a selection change and adding Shift redoes it. The left and right arrows move between exams, and the up and down arrows between slices. W, T and D choose the left mouse tool, Z and H the right one, and 1, 2 and 3 the view. The square brackets fold the side panels to icons, and Shift-F is Full screen. For PHI inspection, J and K select the next and previous open flags, P marks the selected flag PHI, X marks it Not PHI, and M toggles marks. Saving actions can advance the worklist; use them only after your inspection. Focus an assistant text field to type without invoking viewer shortcuts.",
     steps: [
       {
         target: "phi-check",

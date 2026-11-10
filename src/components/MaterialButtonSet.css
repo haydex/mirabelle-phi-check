@@ -15,6 +15,53 @@
   min-width: 0;
 }
 
+/* The marker for the chosen button (useChoiceMarker in MaterialButtonSet.jsx).
+   It slides from the last choice to the new one, so a switch reads as one
+   thing moving. The button over it only changes its ink. */
+.material-button-set {
+  position: relative;
+}
+
+.material-button-set[data-marker]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--marker-width);
+  height: var(--marker-height);
+  border: 1px solid var(--ui-active-button-border);
+  border-radius: var(--ui-radius-control, 9px);
+  background: var(--ui-active-button-bg);
+  box-shadow: var(--ui-selected-shadow);
+  translate: var(--marker-x) var(--marker-y);
+  pointer-events: none;
+}
+
+.material-button-set[data-marker="moving"]::before {
+  transition:
+    translate var(--motion-base, 0.22s) var(--motion-ease-out, ease),
+    width var(--motion-base, 0.22s) var(--motion-ease-out, ease),
+    height var(--motion-base, 0.22s) var(--motion-ease-out, ease);
+}
+
+/* A chosen tool that can't be used yet (Select, while the image loads). */
+.material-button-set[data-marker-dim]::before {
+  opacity: 0.4;
+}
+
+.material-button-set[data-marker] button {
+  position: relative;
+  z-index: 1;
+}
+
+.material-button-set[data-marker] button.active,
+.material-button-set[data-marker] button.active:hover {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  animation: none;
+}
+
 .material-button-set button {
   display: flex;
   align-items: center;

@@ -1,13 +1,16 @@
 /**
- * Focus mode: the image viewer fills the screen, and the header, side panels,
- * filters and review actions float over it. The layout is all CSS
- * (focusMode.css), keyed on <html data-focus-mode>, the way Safe Screenshot
- * keys its masks on <html data-safe-shot>.
+ * Full screen (focus mode): the images take the whole screen. The layout is
+ * all CSS (focusMode.css), keyed on <html data-focus-mode>, the way Safe
+ * Screenshot keys its masks on <html data-safe-shot>.
  *
- * Three styles say how those controls show, picked beside this button and
- * remembered: floating over the images (the default), hidden until the
- * pointer reaches their edge of the screen, or folded into icons that open
- * their part when pointed at (revealOnHover.js, FocusIcons).
+ * Four styles say where the controls go, picked beside this button and
+ * remembered:
+ * - Clear: a slim bar on top and a rail of icons each side, beside the
+ *   images. Nothing covers them; a panel opens from its icon.
+ * - Floating: the header, panels and bars stay on screen, over the images.
+ * - Auto-hide: they wait out of sight until the pointer reaches their edge
+ *   of the screen (revealOnHover.js).
+ * - Icons: they fold into icons over the images, and open when pointed at.
  *
  * It also asks the browser for full screen. The browser keeps Esc for leaving
  * full screen, so leaving full screen leaves focus mode too. Where full screen
@@ -15,29 +18,49 @@
  */
 import React, { useEffect, useState } from "react";
 import MaterialIcon from "@/components/MaterialIcon";
+import { shortcutProps } from "@/features/shortcuts/shortcuts";
+import useShortcut from "@/features/shortcuts/useShortcut";
 import FocusIcons from "./FocusIcons";
-import { revealEdges, revealParts } from "./revealOnHover";
+import { setFocusStyle } from "./focusStore";
+import { followPaneInsets } from "./paneInsets";
+import { revealEdges } from "./revealOnHover";
 
 import "./focusMode.css";
 
 const STYLES = [
   {
+    id: "clear",
+    icon: "width_full",
+    name: "Clear",
+    label:
+      "Clear: a slim bar and icon rails beside the images. Nothing covers them.",
+  },
+  {
     id: "floating",
     icon: "push_pin",
-    label: "Keep the controls on screen, over the images",
+    name: "Floating",
+    label: "Floating: the controls stay on screen, over the images.",
   },
   {
     id: "auto-hide",
     icon: "visibility_off",
-    label: "Hide the controls until the pointer reaches an edge",
+    name: "Auto-hide",
+    label: "Auto-hide: the controls hide until the pointer reaches an edge.",
   },
   {
     id: "icons",
     icon: "apps",
-    label: "Show the controls as icons that open when pointed at",
+    name: "Icons",
+    label:
+      "Icons: the controls fold into icons over the images and open when pointed at.",
   },
 ];
+const DEFAULT_STYLE = "clear";
 const STYLE_KEY = "mirabelle.focusControls";
+// The styles that lay the controls over the images, on one shared grid.
+const OVERLAY_STYLES = new Set(["floating", "auto-hide", "icons"]);
+// Of those, the ones that leave something over the panes all the time.
+const COVERING_STYLES = new Set(["floating", "icons"]);
 
 function enterFullScreen() {
   const root = document.documentElement;
@@ -60,10 +83,10 @@ function leaveFullScreen() {
 function readStyle() {
   try {
     const saved = localStorage.getItem(STYLE_KEY);
-    return STYLES.some(({ id }) => id === saved) ? saved : "floating";
+    return STYLES.some(({ id }) => id === saved) ? saved : DEFAULT_STYLE;
   } catch (error) {
     console.warn("[FocusMode] Couldn't read the saved controls style.", error);
-    return "floating";
+    return DEFAULT_STYLE;
   }
 }
 
@@ -78,7 +101,6 @@ function saveStyle(style) {
 export default function FocusModeToggle({ available }) {
   const [focused, setFocused] = useState(false);
   const [style, setStyle] = useState(readStyle);
-  const [openPart, setOpenPart] = useState(null);
   const active = focused && available;
 
   // A page with no exam on screen has nothing to focus on. Leaving one ends
@@ -91,7 +113,13 @@ export default function FocusModeToggle({ available }) {
     if (!active) return undefined;
     const root = document.documentElement;
     root.setAttribute("data-focus-mode", style);
-    return () => root.removeAttribute("data-focus-mode");
+    root.toggleAttribute("data-focus-overlay", OVERLAY_STYLES.has(style));
+    setFocusStyle(style);
+    return () => {
+      root.removeAttribute("data-focus-mode");
+      root.removeAttribute("data-focus-overlay");
+      setFocusStyle(null);
+    };
   }, [active, style]);
 
   useEffect(() => {
@@ -114,8 +142,8 @@ export default function FocusModeToggle({ available }) {
   }, [active, style]);
 
   useEffect(() => {
-    if (!active || style !== "icons") return undefined;
-    return revealParts(document.documentElement, setOpenPart);
+    if (!active || !COVERING_STYLES.has(style)) return undefined;
+    return followPaneInsets(style);
   }, [active, style]);
 
   const toggleFocus = () => {
@@ -129,9 +157,29 @@ export default function FocusModeToggle({ available }) {
     setStyle(next);
   };
 
-  let title = "Focus mode: images fill the screen";
-  if (!available) title = "Open an exam to focus on its images";
-  else if (active) title = "Leave focus mode";
+  const styleName = (id) => STYLES.find((entry) => entry.id === id).name;
+  useShortcut(
+    "screen.focus",
+    () => {
+      toggleFocus();
+      return active ? "Full screen off" : `Full screen: ${styleName(style)}`;
+    },
+    { enabled: available },
+  );
+  useShortcut(
+    "screen.style",
+    () => {
+      const index = STYLES.findIndex(({ id }) => id === style);
+      const next = STYLES[(index + 1) % STYLES.length].id;
+      chooseStyle(next);
+      return `Full screen: ${styleName(next)}`;
+    },
+    { enabled: active },
+  );
+
+  let title = "Full screen: the images take the whole screen";
+  if (!available) title = "Open an exam to use Full screen";
+  else if (active) title = "Leave Full screen";
 
   return (
     <div className="focus-mode-controls">
@@ -139,14 +187,14 @@ export default function FocusModeToggle({ available }) {
         <div
           className="focus-mode-styles"
           role="group"
-          aria-label="How the controls show"
+          aria-label="Where the controls go in Full screen"
         >
-          {STYLES.map(({ id, icon, label }) => (
+          {STYLES.map(({ id, icon, name, label }) => (
             <button
               key={id}
               type="button"
               title={label}
-              aria-label={label}
+              aria-label={name}
               aria-pressed={style === id}
               onClick={() => chooseStyle(id)}
             >
@@ -162,11 +210,12 @@ export default function FocusModeToggle({ available }) {
         aria-label="Focus mode"
         aria-pressed={active}
         disabled={!available}
+        {...shortcutProps("screen.focus")}
         onClick={toggleFocus}
       >
         <MaterialIcon icon={active ? "fullscreen_exit" : "fullscreen"} />
       </button>
-      {active && style === "icons" && <FocusIcons openPart={openPart} />}
+      {active && style === "icons" && <FocusIcons />}
     </div>
   );
 }

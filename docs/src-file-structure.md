@@ -146,6 +146,15 @@ features/
 ├── optionSlice.js                   # Redux options state slice
 ├── presentationSlice.js             # Redux presentation state slice
 │
+├── auto-mask/                       # Mask boxes from the PHI check's flags; see docs/auto-mask.md
+│   ├── AutoMaskToggle.jsx           # The switch on the review bar
+│   ├── MaskBoxSummary.jsx           # Its part of the PHI Check panel
+│   ├── autoMask.css
+│   ├── autoMaskBoxes.js             # From flags to boxes
+│   ├── autoMaskStore.js             # Added and reshaped boxes, undo and redo
+│   ├── maskBoxControls.js           # The × and the dragging on a box
+│   └── useAutoMask.js               # The Mask page's connection to it
+│
 ├── curator-assistant/               # Local help and click guidance; see docs/curator-assistant.md
 │   ├── AssistantLauncher.css
 │   ├── AssistantLauncher.jsx        # Floating logo, help badge, movement, and bounded corner resizing
@@ -406,7 +415,7 @@ The src folder contains:
 - **52 component files** (26 pairs of .jsx + .css): Reusable UI components
 - **1 config file**: Application configuration (`config.js`)
 - **4 Redux slice files**: State management for counter, masking, options, and presentation
-- **13 feature modules**: Organized by functionality (curator-assistant, details, dicom-review, mask, mask-review, nifti-review, phi, safe-screenshot, seg, stack-view, tomo-view, tools, volume-view)
+- **14 feature modules**: Organized by functionality (auto-mask, curator-assistant, details, dicom-review, mask, mask-review, nifti-review, phi, safe-screenshot, seg, stack-view, tomo-view, tools, volume-view)
 - **2 custom hooks**: React hooks for configuration and resizing
 - **1 library utility**: Image handling utilities
 - **4 route modules**: Different viewing modes (home, dicom, mask, mask-review, nifti)

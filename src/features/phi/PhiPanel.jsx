@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
 
 import MaterialIcon from "@/components/MaterialIcon";
+import MaskBoxSummary from "@/features/auto-mask/MaskBoxSummary";
 import { messages } from "@/lib/messages";
 
 import { PhiPictureCrop, PhiSliceCrop } from "./PhiCrop";
@@ -398,6 +399,7 @@ export default function PhiPanel() {
         </button>
       </h2>
       <Summary snapshot={snapshot} />
+      <MaskBoxSummary snapshot={snapshot} />
       <CoverageWarnings snapshot={snapshot} />
       {snapshot.view3d && <View3dCheck view3d={snapshot.view3d} />}
       <FindingGroups snapshot={snapshot} />

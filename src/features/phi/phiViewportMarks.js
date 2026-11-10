@@ -11,6 +11,10 @@
 
 import { Enums, utilities } from "@cornerstonejs/core";
 
+import {
+  disposeMaskBoxControls,
+  syncMaskBoxControls,
+} from "@/features/auto-mask/maskBoxControls";
 import { describeError } from "@/lib/describeError";
 import { placeBoxFrame } from "@/lib/viewportFrame";
 
@@ -23,7 +27,12 @@ import {
   shownFindings,
   volumeCoordsOf,
 } from "./phiMarkGeometry";
-import { getPhiSnapshot, selectFinding, subscribe } from "./phiStore";
+import {
+  getPhiSnapshot,
+  selectFinding,
+  selectFindingInPlace,
+  subscribe,
+} from "./phiStore";
 
 import "./phiMarks.css";
 
@@ -147,15 +156,20 @@ function marksOnProjectionPane(snapshot) {
 function createMark(findingId) {
   const mark = document.createElement("div");
   const label = document.createElement("button");
+  const entry = { mark, label };
   label.type = "button";
   label.className = "phi-mark-label";
   label.addEventListener("mousedown", (event) => event.stopPropagation());
+  // A mask box can be dragged by its body, and a label isn't part of that.
+  label.addEventListener("pointerdown", (event) => event.stopPropagation());
   label.addEventListener("click", (event) => {
     event.stopPropagation();
-    selectFinding(findingId);
+    // A mask box is chosen to adjust it where it is, so the view stays put.
+    if (entry.maskControls) selectFindingInPlace(findingId);
+    else selectFinding(findingId);
   });
   mark.appendChild(label);
-  return { mark, label };
+  return entry;
 }
 
 function styleMark(entry, finding, selected) {
@@ -163,6 +177,7 @@ function styleMark(entry, finding, selected) {
   const classes = ["phi-mark", `phi-tone-${finding.severity}`];
   if (finding.decision === DECISION.PHI) classes.push("is-confirmed");
   if (finding.isEdgeBand) classes.push("phi-edge-band");
+  if (finding.isMaskBox) classes.push("is-mask-box");
   if (selected) classes.push("is-selected");
   if (entry.flashing) classes.push("is-flashing");
   const name = classes.join(" ");
@@ -361,13 +376,20 @@ export function attachPhiMarks(viewport, element) {
         entries.set(finding.id, entry);
         layer.appendChild(entry.mark);
       }
-      styleMark(entry, finding, finding.id === snapshot.selectedId);
+      const selected = finding.id === snapshot.selectedId;
+      styleMark(entry, finding, selected);
       placeBoxFrame(viewport, entry.mark, coords, gate);
       const top = parseFloat(entry.mark.style.top) || 0;
       entry.mark.classList.toggle("label-inside", top < LABEL_HEIGHT_PX);
+      if (finding.isMaskBox) {
+        syncMaskBoxControls(entry, finding, coords, selected, viewport);
+      } else {
+        disposeMaskBoxControls(entry);
+      }
     }
     entries.forEach((entry, id) => {
       if (seen.has(id)) return;
+      disposeMaskBoxControls(entry);
       entry.mark.remove();
       entries.delete(id);
     });
@@ -395,9 +417,10 @@ export function attachPhiMarks(viewport, element) {
     const snapshot = getPhiSnapshot();
     if (snapshot.selectionNonce !== seenNonce) {
       seenNonce = snapshot.selectionNonce;
-      const selected = snapshot.findings.find(
-        (finding) => finding.id === snapshot.selectedId,
-      );
+      const isSelected = (finding) => finding.id === snapshot.selectedId;
+      const selected =
+        snapshot.findings.find(isSelected) ??
+        snapshot.maskBoxes?.find(isSelected);
       if (selected) goToFinding(viewport, selected);
       draw();
       if (selected) flashSelected(selected.id);
@@ -430,6 +453,7 @@ export function attachPhiMarks(viewport, element) {
     unsubscribe();
     clearTimeout(flashTimer);
     element.removeEventListener(Enums.Events.IMAGE_RENDERED, onRendered);
+    entries.forEach(disposeMaskBoxControls);
     layer.remove();
     ticks.remove();
   };

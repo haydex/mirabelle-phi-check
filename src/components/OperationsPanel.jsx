@@ -1,16 +1,19 @@
 import React from "react";
 import { useSelector } from "react-redux";
 import MaterialIcon from "@/components/MaterialIcon";
+import AutoMaskToggle from "@/features/auto-mask/AutoMaskToggle";
 import { PhiActionHint } from "@/features/phi";
 
 import "./OperationsPanel.css";
 
-function OperationsPanel({ onAction }) {
+function OperationsPanel({ onAction, canUndo = false, canRedo = false }) {
   const buttonConfig = useSelector((state) => state.presentation.buttonConfig);
   const masker = buttonConfig.masker.visibility;
   const review = buttonConfig.maskerReview.visibility;
   const visual = buttonConfig.visualReview.visibility;
   const actions = [
+    [masker.clear, "undo-selection", "Undo", "undo", "undo", null, !canUndo],
+    [masker.clear, "redo-selection", "Redo", "redo", "redo", null, !canRedo],
     [
       masker.clear,
       "clear-selection",
@@ -70,9 +73,10 @@ function OperationsPanel({ onAction }) {
         <span>{masker.accept ? "Mask selection" : "Review image"}</span>
       </div>
       <PhiActionHint />
+      {masker.accept && <AutoMaskToggle />}
       {actions
         .filter(([visible]) => visible)
-        .map(([, id, label, action, icon, tone]) => (
+        .map(([, id, label, action, icon, tone, disabled]) => (
           <button
             key={id}
             id={id}
@@ -83,6 +87,7 @@ function OperationsPanel({ onAction }) {
             }
             type="button"
             className={tone ? `operation-${tone}` : undefined}
+            disabled={disabled}
             onClick={() => onAction(action)}
           >
             <MaterialIcon icon={icon} />

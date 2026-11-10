@@ -22,6 +22,27 @@
 
 const views = new Map();
 
+// The auto-mask mode is a way of working through a queue, so unlike the rest of
+// this file it's the curator's choice for every exam, kept across a reload.
+const AUTO_MASK_STORAGE_KEY = "mirabelle.mask.autoMask";
+
+export function readAutoMaskPreference() {
+  try {
+    return localStorage.getItem(AUTO_MASK_STORAGE_KEY) === "true";
+  } catch (error) {
+    console.warn("[maskViewPrefs] couldn't read the auto-mask choice", error);
+    return false;
+  }
+}
+
+export function saveAutoMaskPreference(on) {
+  try {
+    localStorage.setItem(AUTO_MASK_STORAGE_KEY, String(on));
+  } catch (error) {
+    console.warn("[maskViewPrefs] couldn't save the auto-mask choice", error);
+  }
+}
+
 /** Record the box appearance the curator chose for this exam. */
 export function rememberMaskView(iec, view) {
   if (iec == null || !view) return;

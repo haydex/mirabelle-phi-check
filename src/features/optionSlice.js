@@ -1,6 +1,7 @@
 import { createSlice } from "@reduxjs/toolkit";
 import { Enums } from "@/features/presentationSlice";
 import { DEFAULT_TOMO_SETTINGS } from "@/features/tomo-view/tomoOptions";
+import { readAutoMaskPreference } from "@/lib/maskViewPrefs";
 import { THRESHOLD_OFF } from "@/lib/volumePresets";
 
 const initialState = {
@@ -39,6 +40,9 @@ const initialState = {
   // itself is always on the panel — this only decides whether it is live, so
   // an exam with nothing to show says so instead of the row vanishing.
   prevMaskAvailable: false,
+  // The Mask page's auto-mask mode: the PHI check's flags become mask boxes for
+  // the curator to check, instead of one selection drawn by hand.
+  autoMask: readAutoMaskPreference(),
   // Null until a preset is picked or the exam's modality decides one.
   preset: null,
   decimate: 0,
@@ -99,6 +103,8 @@ const PRESERVED_ON_RESET = new Set([
   "sliceBrowserWidth",
   "tomoPreferred",
   "tomo",
+  // A way of working through the queue, not a setting of one exam.
+  "autoMask",
 ]);
 // `?decimate=N` in the URL. Read here, when the store is created, so the very
 // first exam load already uses it — applying it later from an effect would

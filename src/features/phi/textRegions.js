@@ -288,6 +288,8 @@ function restFinding(regions, sliceTotal) {
     detail: describeSlices(sliceIndices, sliceTotal),
     sliceIndices,
     sliceBoxes,
+    // The auto-mask mode needs a box for each of them, not one for the row.
+    restRegions: regions,
   };
 }
 

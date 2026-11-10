@@ -220,7 +220,7 @@ function translateBound(coords, axisKey, delta, dimSize) {
   bound.max += shift;
 }
 
-function cloneCoords(coords) {
+export function cloneCoords(coords) {
   return {
     i: { ...coords.i },
     j: { ...coords.j },
@@ -546,7 +546,7 @@ function beginDrag(hooks, downEvent, onMove) {
  * the box without tearing the overlay down. Returns the handle elements so
  * the caller can show/hide them with that same state.
  */
-function attachBoxInteractions(viewport, frame, hooks) {
+export function attachBoxInteractions(viewport, frame, hooks) {
   let cancelDrag = () => {};
   let suppressTouch = false;
   let disposed = false;

@@ -86,7 +86,8 @@ add/move files. High level (`src/`):
   `presentationSlice`, `maskingSlice`, `optionSlice`). Subfolders: `mask/`, `mask-review/`,
   `dicom-review/`, `nifti-review/`, `seg/`, `tools/`, `stack-view/`, `volume-view/`,
   `tomo-view/` (the DBT viewer: see `docs/tomo-viewer.md`), `details/`, `phi/` (the
-  PHI check: see `docs/phi-check.md`), `safe-screenshot/` (see `docs/safe-screenshot.md`,
+  PHI check: see `docs/phi-check.md`), `auto-mask/` (mask boxes from its flags: see
+  `docs/auto-mask.md`), `safe-screenshot/` (see `docs/safe-screenshot.md`,
   before putting exam data in a button, label or heading). Most expose an
   `index.js` barrel.
 - `components/` — shared UI (viewports, panels, layout, Cornerstone bootstrap). Each

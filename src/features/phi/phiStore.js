@@ -23,6 +23,7 @@ import {
   setIgnoredEverywhere,
 } from "./phiDecisions";
 import { volumeCoordsOf } from "./phiMarkGeometry";
+import { isCheckRunning } from "./phiStatus";
 import { textFindings } from "./textRegions";
 
 // Exams kept for a quick return, oldest dropped. The only pixels they hold are
@@ -49,6 +50,9 @@ let marksVisible = readMarksVisible();
 // While a safe screenshot is open the marks black out what's under them, so they
 // stay on, and what's been ruled out counts too. See features/safe-screenshot.
 let blackingOut = false;
+// Set while the Mask page is in its auto-mask mode: turns the flags into mask
+// boxes, which the marks then draw in place of the flags. See features/auto-mask.
+let maskBoxSource = null;
 let emitTimer = null;
 let lastEmitAt = -Infinity;
 let view3dRequest = { key: null, nonce: 0 };
@@ -78,6 +82,7 @@ const EMPTY_SNAPSHOT = Object.freeze({
   sliceOfImage: new Map(),
   imageIds: [],
   imageSize: null,
+  maskBoxes: null,
 });
 
 let snapshot = EMPTY_SNAPSHOT;
@@ -321,6 +326,16 @@ function allBoxesBySlice(exam) {
   return bySlice;
 }
 
+function withMaskBoxes(built) {
+  if (!maskBoxSource || !built.active) return built;
+  const maskBoxes = maskBoxSource(built.findings, {
+    imageSize: built.imageSize,
+    sliceCount: built.total,
+    scanning: isCheckRunning(built),
+  });
+  return { ...built, maskBoxes };
+}
+
 function buildSnapshot() {
   const exam = activeKey ? exams.get(activeKey) : null;
   if (!exam) {
@@ -329,7 +344,7 @@ function buildSnapshot() {
   const findings = allFindings(exam).sort(bySeverityThenTitle);
   const checkable = findings.filter((finding) => finding.severity !== "note");
   const open = checkable.filter((finding) => !finding.decision);
-  return {
+  return withMaskBoxes({
     active: true,
     examKey: exam.key,
     phase: examPhase(exam),
@@ -356,7 +371,8 @@ function buildSnapshot() {
     sliceOfImage: exam.sliceOfImage,
     imageIds: exam.imageIds,
     imageSize: exam.imageSize,
-  };
+    maskBoxes: null,
+  });
 }
 
 function emitNow() {
@@ -681,6 +697,12 @@ export function selectFinding(id) {
   emitNow();
 }
 
+/** Choose a flag or mask box that's already in view, so the view stays put. */
+export function selectFindingInPlace(id) {
+  selectedId = id;
+  emitNow();
+}
+
 function checkableFindings() {
   return snapshot.findings.filter((finding) => finding.severity !== "note");
 }
@@ -726,8 +748,10 @@ function findingById(id) {
  *
  * @param {string} id
  * @param {string} decision a DECISION
+ * @param {{advance?: boolean}} [options] `advance: false` leaves the view where
+ *   it is, for a decision made on the image itself
  */
-export function decideFinding(id, decision) {
+export function decideFinding(id, decision, { advance = true } = {}) {
   const finding = findingById(id);
   if (!finding || !snapshot.examKey || finding.severity === "note") return;
   const undoing = finding.decision === decision;
@@ -736,7 +760,9 @@ export function decideFinding(id, decision) {
   // PHI, so "PHI" wouldn't show otherwise.
   if (finding.ignored) setIgnoredEverywhere(finding, false);
   snapshot = buildSnapshot();
-  if (undoing) {
+  if (!advance) {
+    emitNow();
+  } else if (undoing) {
     selectFinding(id);
   } else if (snapshot.openCount > 0) {
     selectedId = id;
@@ -787,4 +813,23 @@ export function toggleMarks() {
 export function setBlackingOut(on) {
   blackingOut = on;
   emitNow();
+}
+
+/**
+ * Start or stop drawing mask boxes in place of the flags.
+ *
+ * @param {((findings: object[], frame: object) => object[]) | null} source
+ */
+export function setMaskBoxSource(source) {
+  maskBoxSource = source;
+  emitNow();
+}
+
+/**
+ * Work out the mask boxes again, after an edit to them. The flags haven't changed,
+ * so they aren't worked out again, which a box being dragged relies on.
+ */
+export function refreshMaskBoxes() {
+  snapshot = withMaskBoxes(snapshot);
+  listeners.forEach((listener) => listener());
 }

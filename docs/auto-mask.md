@@ -1,0 +1,93 @@
+# Auto-mask mode
+
+A mode of the Mask page, for going through a queue. Instead of one selection drawn
+by hand, each thing the [PHI check](phi-check.md) flags on the image gets a mask
+box of its own. Curators check the boxes, remove the wrong ones and draw any that
+are missing.
+
+**Audience:** developers working on the mask route or the PHI check.
+
+**Status:** tested in the real app with invented exams and a mocked backend. Not
+tried on UAMS exams. **Accept only works when one box is left**, because the server
+stores one mask per exam (see [§4](#4-what-saving-more-than-one-box-needs)).
+
+## 1. What curators see
+
+| Where | What |
+|---|---|
+| Review bar | **Auto PHI masks** turns the mode on and off. The choice is kept across exams and reloads |
+| Panes | A solid box for each flag, in the flag's colour, labelled Text box, Face box or Added box. The 3D pane shows them too, read-only |
+| Slice scrollbar | A tick for each box |
+| PHI Check panel | How many boxes there are, how many were removed, and the boxes the curator drew |
+
+| To | Do |
+|---|---|
+| Remove a box | The × on it, **Delete** with it chosen, or **Not PHI** on its flag |
+| Add a box | Draw on the image under the selection tool. Each rectangle is its own box, a slice either side of the one drawn on, and can be stretched from the other panes |
+| Change a box | Click its label to choose it, then drag it or its handles. Until it's chosen a box lets the mouse through, so a new box can be drawn inside a big one. Detected boxes can't be changed until the scan finishes, because the next slice's results would undo the change |
+| Take back a change | Undo and Redo. Clear removes added boxes and puts reshaped ones back, and leaves removed ones removed |
+
+What gets a box: burned-in text, a face zone, and text found on the flattened views.
+Text that reads as a marker or caption gets none, and neither do a header's flags,
+which have no place on the image.
+
+## 2. How a box is worked out
+
+| Kind | Box | Masking |
+|---|---|---|
+| Text | The flag's region, past it by two text lines sideways and one up and down, and a slice each way in a volume | Blackout, cuboid |
+| Face | The zone, padded 15% | Mask, cylinder, because blacking out a head-sized box takes the brain with it |
+| Added | What was drawn | The Tools panel's function and form |
+
+Detected boxes aren't stored. They're worked out from the flags whenever those
+change ([autoMaskBoxes.js](../src/features/auto-mask/autoMaskBoxes.js)), so boxes
+appear as the scan finds them. Removing one is that flag's Not PHI decision, so it
+shows on the flag's card and survives a reload. Only what curators add and reshape
+is kept, for the life of the tab, in the same slice numbering as
+[lib/maskDrafts](../src/lib/maskDrafts.js), so a change of Decimate doesn't move it.
+
+## 3. Modules
+
+All in [src/features/auto-mask/](../src/features/auto-mask/):
+
+| File | Responsibility |
+|---|---|
+| [autoMaskBoxes.js](../src/features/auto-mask/autoMaskBoxes.js) | From flags to boxes |
+| [autoMaskStore.js](../src/features/auto-mask/autoMaskStore.js) | Added and reshaped boxes, undo and redo, what Accept can do |
+| [useAutoMask.js](../src/features/auto-mask/useAutoMask.js) | Connects the Mask page, and turns drawn rectangles into boxes |
+| [maskBoxControls.js](../src/features/auto-mask/maskBoxControls.js) | The × and the dragging on a box's mark |
+| [MaskBoxSummary.jsx](../src/features/auto-mask/MaskBoxSummary.jsx), [AutoMaskToggle.jsx](../src/features/auto-mask/AutoMaskToggle.jsx) | The summary in the PHI panel, and the switch |
+
+The boxes are drawn by the PHI check's marks, on every pane: while the mode is on,
+`shownFindings` hands them the boxes instead of the flags. A safe screenshot still
+blacks out the flags.
+
+Drawing uses the selection's labelmap as a scratch surface. Each rectangle is read,
+made into a box, and cleared, so the next one doesn't merge with it.
+
+## 4. What saving more than one box needs
+
+Accept submits a single box left in the mode through the existing endpoint, with its
+kind's masking. With more than one it says the server can't take them yet, and
+sends nothing.
+
+Everything on the server stores one box per exam, all in the public
+[oneposda](https://github.com/UAMS-DBMI/oneposda) repository:
+
+- `MaskerParameters` in `posda/fastapi/app/papi/routes/masking.py` is one box, and a
+  POST replaces it. Extra fields are dropped, so a list can't be sent as it stands.
+- `masking.masking_parameters` holds that one box.
+- Nopperabo (`nopperabo/src/nopperabo/nopperabo.py`) runs `masker` once with it.
+  Running it once per box would have to hash UIDs only once.
+
+Masking twice from the browser can't work: each POST overwrites the last, and the
+worker masks the input images, not the previous output. Merging everything into one
+box would also mask all the anatomy between the boxes.
+
+## 5. Limits
+
+- The detector misses text, so curators still have to look for what it missed. See
+  [§6 of the PHI check](phi-check.md#6-what-it-doesnt-do).
+- A flag lumping many small text spots (past the 12 listed) has a box for each
+  spot, but they're removed together.
+- A slice-thin box from dragging a handle is refused at Accept, as a selection is.

@@ -60,8 +60,14 @@ function paddedRange({ min, max }) {
   return { min: min - pad, max: max + pad };
 }
 
-// A face zone is an estimate of where a face is, in voxels.
-const paddedVoxelBox = ({ i, j, k }) => ({
+/**
+ * A face zone is an estimate of where a face is, in voxels, so it's blacked out
+ * with room around it. May run past the volume's edge.
+ *
+ * @param {{i: object, j: object, k: object}} coords
+ * @returns {{i: object, j: object, k: object}}
+ */
+export const paddedVoxelBox = ({ i, j, k }) => ({
   i: paddedRange(i),
   j: paddedRange(j),
   k: paddedRange(k),
@@ -76,12 +82,16 @@ function withBlackoutMargin(finding) {
 
 /**
  * The flags with a place in the volume that the curator hasn't ruled out, or all
- * of them, with their margins, while they're being blacked out.
+ * of them, with their margins, while they're being blacked out. In the auto-mask
+ * mode, the mask boxes instead: a safe screenshot still blacks out the flags.
  *
  * @param {object} snapshot
  * @returns {object[]}
  */
 export function shownFindings(snapshot) {
+  if (snapshot.maskBoxes && !snapshot.blackingOut) {
+    return snapshot.maskBoxes.filter((box) => !box.removed && !box.hidden);
+  }
   const shown = snapshot.findings.filter(
     (finding) =>
       (snapshot.blackingOut || finding.decision !== DECISION.NOT_PHI) &&
@@ -113,6 +123,7 @@ export function volumeCoordsOf(finding) {
  */
 export function labelFor(finding) {
   const { marks } = messages.phi;
+  if (finding.isMaskBox) return messages.autoMask.labels[finding.kind];
   if (finding.decision === DECISION.PHI) return marks.textConfirmed;
   if (finding.isEverydayText) return marks.everydayText;
   return finding.kind === "face" ? marks.face : marks.text;

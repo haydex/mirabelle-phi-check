@@ -547,7 +547,7 @@ const topics = [
       "keys",
     ],
     answer:
-      "For PHI inspection, J and K select the next and previous open flags, P marks the selected flag PHI, X marks it Not PHI, and M toggles marks. Masking uses C for Clear Selection and A for Accept Selection. Mask Review uses A for Accept, R for Reject, S for Skip, and N for Non-Maskable. Saving actions can advance the worklist; use them only after your inspection. Focus an assistant text field to type without invoking viewer shortcuts.",
+      "For PHI inspection, J and K select the next and previous open flags, P marks the selected flag PHI, X marks it Not PHI, and M toggles marks. Masking uses C for Clear Selection and A for Accept Selection; Command-Z on a Mac or Ctrl-Z elsewhere undoes a selection change, and adding Shift redoes it. Mask Review uses A for Accept, R for Reject, S for Skip, and N for Non-Maskable. Saving actions can advance the worklist; use them only after your inspection. Focus an assistant text field to type without invoking viewer shortcuts.",
     steps: [
       {
         target: "phi-check",

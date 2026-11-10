@@ -33,6 +33,29 @@ export const messages = {
       "The selection must be a 3D box — draw across at least two planes, not a single slice.",
   },
 
+  // The Mask page's auto-mask mode.
+  autoMask: {
+    toggle: "Auto PHI masks",
+    toggleOff:
+      "Off: draw your own selection. Turn on to get a mask box for everything the PHI check flags.",
+    toggleOn:
+      "On: each PHI flag on the image gets a mask box. Check them, remove mistakes, and draw any that are missing.",
+    labels: { text: "Text box", face: "Face box", added: "Added box" },
+    summaryLabel: "Mask boxes",
+    count: (n) => `${count(n)} mask ${n === 1 ? "box" : "boxes"}`,
+    hint: "Not PHI on a flag removes its box. Draw on the image to add one. Click a box's label to move or resize it.",
+    chooseBox: "Click to move or resize this box",
+    scanning: "Still scanning, so more boxes can appear.",
+    scanStillRunning:
+      "The PHI check is still scanning this exam, so more boxes can appear. Wait for it before accepting.",
+    removed: (n) => `${count(n)} removed as not PHI`,
+    oneBoxOnly: (n) =>
+      `The server saves one mask per exam for now, and this exam has ${count(n)}. Remove boxes until one is left to accept.`,
+    removeBox: "Remove this box",
+    addedDetail: (from, to) =>
+      from === to ? `Slice ${from + 1}` : `Slices ${from + 1}–${to + 1}`,
+  },
+
   // List navigation (next / previous item).
   navigation: {
     noNext: (noun = "item") => `No next ${noun} available.`,

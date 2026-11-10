@@ -1,0 +1,340 @@
+/**
+ * The auto-mask mode's edits: the boxes curators added and the ones they reshaped,
+ * per exam, with undo and redo.
+ *
+ * A detected box isn't stored. It's worked out from the PHI check's flags (see
+ * autoMaskBoxes), so boxes appear as the scan finds them, and removing one is that
+ * flag's own "Not PHI" decision, which shows everywhere the flag does and survives
+ * a reload. Added boxes and reshaped ones last as long as the tab, like the drafts
+ * in lib/maskDrafts, and share its slice numbering so a change of Decimate doesn't
+ * move them.
+ */
+
+import { useSyncExternalStore } from "react";
+
+import { DECISION } from "@/features/phi/phiDecisions";
+import {
+  decideFinding,
+  getPhiSnapshot,
+  refreshMaskBoxes,
+  selectFindingInPlace,
+  setMaskBoxSource,
+} from "@/features/phi/phiStore";
+import { isCheckRunning } from "@/features/phi/phiStatus";
+import { fromSeriesSlices, toSeriesSlices } from "@/lib/maskDrafts";
+import { messages } from "@/lib/messages";
+
+import { BOX_KIND, boxesFromFindings, isFlatBox } from "./autoMaskBoxes";
+
+// A rectangle drawn on one slice has no depth. Each side of it gets this much, so
+// it's a box the server can apply; the other panes can stretch it from there.
+const DRAWN_BOX_HALF_DEPTH = 1;
+
+// Per exam: { added: [{id, coords}], edits: Map(box id -> coords) }.
+const drafts = new Map();
+const historyListeners = new Set();
+let exam = null;
+let view = { visible: true, opacity: 0.5, editable: false };
+// The box being dragged: every pane follows it, and nothing is saved until release.
+let liveEdit = null;
+let past = [];
+let future = [];
+let history = { canUndo: false, canRedo: false };
+let nextAddedId = 1;
+
+function publishHistory() {
+  const canUndo = past.length > 0;
+  const canRedo = future.length > 0;
+  if (canUndo === history.canUndo && canRedo === history.canRedo) return;
+  history = { canUndo, canRedo };
+  historyListeners.forEach((listener) => listener());
+}
+
+function draftOf(iec) {
+  if (!drafts.has(iec)) drafts.set(iec, { added: [], edits: new Map() });
+  return drafts.get(iec);
+}
+
+const toLoadedSlices = (coords) => fromSeriesSlices(coords, exam.sourceIndices);
+const toStoredSlices = (coords) => toSeriesSlices(coords, exam.sourceIndices);
+
+function displayedCoords(box) {
+  if (liveEdit?.id === box.id) return liveEdit.coords;
+  const edited = draftOf(exam.iec).edits.get(box.id);
+  return edited ? toLoadedSlices(edited) : box.coords;
+}
+
+// The stack's marks place a box by slice, as they do the detector's.
+function stackPlacement({ i, j, k }) {
+  const box = {
+    x: i.min,
+    y: j.min,
+    width: i.max - i.min + 1,
+    height: j.max - j.min + 1,
+  };
+  const sliceIndices = [];
+  for (let slice = k.min; slice <= k.max; slice += 1) sliceIndices.push(slice);
+  return {
+    sliceIndices,
+    sliceBoxes: new Map(sliceIndices.map((slice) => [slice, box])),
+  };
+}
+
+function toShownBox(box, scanning) {
+  const coords = displayedCoords(box);
+  const isAdded = box.kind === BOX_KIND.ADDED;
+  return {
+    ...box,
+    isMaskBox: true,
+    coords,
+    voxelBox: coords,
+    ...(exam.volumetric ? null : stackPlacement(coords)),
+    // Moving a detected box mid-scan would be undone by the next slice's results.
+    editable: view.editable && (isAdded || !scanning),
+    hidden: !view.visible,
+    fillOpacity: view.opacity,
+  };
+}
+
+function addedBoxes() {
+  return draftOf(exam.iec).added.map(({ id, coords }) => ({
+    id,
+    kind: BOX_KIND.ADDED,
+    severity: BOX_KIND.ADDED,
+    coords: toLoadedSlices(coords),
+    removed: false,
+  }));
+}
+
+/** Everything the marks and the Accept button need to know about the boxes. */
+function maskBoxesFor(findings, { imageSize, sliceCount, scanning }) {
+  if (!exam) return [];
+  const frame = { imageSize, sliceCount, volumetric: exam.volumetric };
+  return [...boxesFromFindings(findings, frame), ...addedBoxes()].map((box) =>
+    toShownBox(box, scanning),
+  );
+}
+
+function runStep(step) {
+  step.apply();
+  past.push(step);
+  future = [];
+  publishHistory();
+  refreshMaskBoxes();
+}
+
+/** Start the mode on the exam being loaded. */
+export function startAutoMask({ iec, volumetric, sourceIndices }) {
+  exam = { iec: String(iec), volumetric, sourceIndices };
+  liveEdit = null;
+  past = [];
+  future = [];
+  publishHistory();
+  setMaskBoxSource(maskBoxesFor);
+}
+
+export function stopAutoMask() {
+  exam = null;
+  liveEdit = null;
+  setMaskBoxSource(null);
+}
+
+/**
+ * How the boxes look, and whether they can be moved (only under the selection tool).
+ *
+ * @param {{visible: boolean, opacity: number, editable: boolean}} next
+ */
+export function setAutoMaskView(next) {
+  view = next;
+  refreshMaskBoxes();
+}
+
+/** Drop what the curator added and reshaped on an exam they've finished with. */
+export function forgetAutoMaskDraft(iec) {
+  if (iec != null) drafts.delete(String(iec));
+}
+
+function withDepth(bounds, dimensions) {
+  if (!dimensions) return bounds;
+  const deepen = (range, size) =>
+    range.min === range.max
+      ? {
+          min: Math.max(range.min - DRAWN_BOX_HALF_DEPTH, 0),
+          max: Math.min(range.max + DRAWN_BOX_HALF_DEPTH, size - 1),
+        }
+      : range;
+  return {
+    i: deepen(bounds.i, dimensions[0]),
+    j: deepen(bounds.j, dimensions[1]),
+    k: deepen(bounds.k, dimensions[2]),
+  };
+}
+
+/**
+ * Add a box for a rectangle the curator drew.
+ *
+ * @param {{i: object, j: object, k: object}} bounds
+ * @param {number[]} [dimensions] the volume's, to give a flat rectangle some depth
+ */
+export function addDrawnBox(bounds, dimensions) {
+  const box = {
+    id: `added:${nextAddedId}`,
+    coords: toStoredSlices(withDepth(bounds, dimensions)),
+  };
+  nextAddedId += 1;
+  const draft = draftOf(exam.iec);
+  runStep({
+    apply: () => draft.added.push(box),
+    revert: () => {
+      draft.added = draft.added.filter(({ id }) => id !== box.id);
+    },
+  });
+  selectFindingInPlace(box.id);
+}
+
+// Undoing a step acts on the flag's decision, which the panel can also change, so
+// each direction looks at where the flag stands now.
+function setFlagRemoved(findingId, removed) {
+  const flag = getPhiSnapshot().findings.find(({ id }) => id === findingId);
+  if (!flag) return;
+  if ((flag.decision === DECISION.NOT_PHI) !== removed) {
+    decideFinding(findingId, DECISION.NOT_PHI, { advance: false });
+  }
+}
+
+function removeAddedBox(box) {
+  const draft = draftOf(exam.iec);
+  const index = draft.added.findIndex(({ id }) => id === box.id);
+  if (index < 0) return;
+  const [stored] = draft.added.slice(index, index + 1);
+  runStep({
+    apply: () => draft.added.splice(index, 1),
+    revert: () => draft.added.splice(index, 0, stored),
+  });
+}
+
+/**
+ * Take a box away: an added box goes, a detected one's flag becomes "Not PHI".
+ *
+ * @param {object} box from the snapshot's maskBoxes
+ */
+export function removeMaskBox(box) {
+  if (box.kind === BOX_KIND.ADDED) {
+    removeAddedBox(box);
+    return;
+  }
+  runStep({
+    apply: () => setFlagRemoved(box.findingId, true),
+    revert: () => setFlagRemoved(box.findingId, false),
+  });
+}
+
+/** For the Delete key: remove the box the curator last chose. */
+export function removeSelectedMaskBox() {
+  const { selectedId, maskBoxes } = getPhiSnapshot();
+  const box = maskBoxes?.find(({ id }) => id === selectedId);
+  if (box && !box.removed) removeMaskBox(box);
+}
+
+// A stack's panes work on one image, so they keep the box's own slices.
+function withBoxSlices(box, coords) {
+  return exam.volumetric ? coords : { ...coords, k: box.coords.k };
+}
+
+/** Show a box where it's being dragged to, in every pane. */
+export function previewMaskBoxEdit(box, coords) {
+  liveEdit = { id: box.id, coords: withBoxSlices(box, coords) };
+  refreshMaskBoxes();
+}
+
+/** Keep a dragged box where it was let go. */
+export function commitMaskBoxEdit(box, coords) {
+  const { edits } = draftOf(exam.iec);
+  const before = edits.get(box.id);
+  const after = toStoredSlices(withBoxSlices(box, coords));
+  liveEdit = null;
+  runStep({
+    apply: () => edits.set(box.id, after),
+    revert: () => (before ? edits.set(box.id, before) : edits.delete(box.id)),
+  });
+}
+
+export function cancelMaskBoxEdit() {
+  liveEdit = null;
+  refreshMaskBoxes();
+}
+
+/**
+ * Remove the boxes the curator added and put reshaped boxes back as detected.
+ * Boxes removed as not PHI stay removed: that's a decision about the flag.
+ */
+export function clearCuratorBoxes() {
+  // The C key can land before the exam's frames are in.
+  if (!exam) return;
+  const draft = draftOf(exam.iec);
+  const { added, edits } = draft;
+  if (added.length === 0 && edits.size === 0) return;
+  runStep({
+    apply: () => {
+      draft.added = [];
+      draft.edits = new Map();
+    },
+    revert: () => {
+      draft.added = added;
+      draft.edits = edits;
+    },
+  });
+}
+
+export function undoAutoMask() {
+  const step = past.pop();
+  if (!step) return;
+  step.revert();
+  future.unshift(step);
+  publishHistory();
+  refreshMaskBoxes();
+}
+
+export function redoAutoMask() {
+  const step = future.shift();
+  if (!step) return;
+  step.apply();
+  past.push(step);
+  publishHistory();
+  refreshMaskBoxes();
+}
+
+function subscribeHistory(listener) {
+  historyListeners.add(listener);
+  return () => historyListeners.delete(listener);
+}
+
+/** @returns {{canUndo: boolean, canRedo: boolean}} */
+export function useAutoMaskHistory() {
+  return useSyncExternalStore(subscribeHistory, () => history);
+}
+
+/**
+ * What Accept can do with the boxes as they stand.
+ *
+ * @param {boolean} volumetric
+ * @returns {{box: object} | {problem: string}} `problem` is what to tell the curator
+ */
+export function boxToAccept(volumetric) {
+  const snapshot = getPhiSnapshot();
+  if (isCheckRunning(snapshot)) {
+    return { problem: messages.autoMask.scanStillRunning };
+  }
+  const kept = (snapshot.maskBoxes ?? []).filter((box) => !box.removed);
+  if (kept.length === 0) {
+    return { problem: messages.maskValidation.emptySelection };
+  }
+  if (kept.length > 1) {
+    return { problem: messages.autoMask.oneBoxOnly(kept.length) };
+  }
+  const [box] = kept;
+  if (volumetric && isFlatBox(box.coords)) {
+    return { problem: messages.maskValidation.notABox };
+  }
+  return { box };
+}

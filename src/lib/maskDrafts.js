@@ -71,6 +71,28 @@ function boundsEqual(a, b) {
   );
 }
 
+/** Whether two selections are the same box, or are both empty (null). */
+export function isSameSelection(a, b) {
+  return a && b ? boundsEqual(a, b) : a === b;
+}
+
+/**
+ * The selection as it stands: its bounds, or null when nothing is selected.
+ * Undefined when the labelmap can't be read, which isn't the same as empty.
+ */
+export function readMaskSelection(segmentationId) {
+  if (!segmentationId || !segmentationExists(segmentationId)) return undefined;
+  try {
+    return readSelectionBounds(segmentationId);
+  } catch (error) {
+    console.warn(
+      "[maskDrafts] could not read the selection",
+      describeError(error),
+    );
+    return undefined;
+  }
+}
+
 // Decimation only drops slices, so a draft keeps k as full-series slice
 // numbers (`sourceIndices[k]`, from getIECInfo) and i/j as they are. Without
 // it, the same k would mean different slices at another Decimate value.
@@ -143,6 +165,40 @@ function applyBoundsToStackLabelmap(segmentationId, bounds) {
   return applied;
 }
 
+/** Zero a volume labelmap's painted voxels, leaving its tracked bounds alone. */
+export function clearPaintedVoxels(labelmap) {
+  labelmap.imageIds.forEach((imageId) => {
+    cornerstone.cache.getImage(imageId)?.getPixelData()?.fill(0);
+  });
+}
+
+// The labelmap has been drawn on, and the scissors skips painted voxels and only
+// grows the box from what it paints: anything left painted could never be drawn
+// back into the box. So the old strokes go, whichever box comes back.
+function replaceVolumeSelection(segmentationId, bounds) {
+  const segVolume = cornerstone.cache.getVolume(segmentationId);
+  if (!segVolume?.voxelManager) return false;
+  clearPaintedVoxels(segVolume);
+  if (bounds) return applyBoundsToVolumeLabelmap(segmentationId, bounds);
+  segVolume.voxelManager.clearBounds();
+  return true;
+}
+
+function clearStackLabelmap(segmentationId) {
+  const imageIds = csToolsSegmentation.getLabelmapImageIds(segmentationId);
+  if (!imageIds?.length) return false;
+  imageIds.forEach((imageId) => {
+    cornerstone.cache.getImage(imageId)?.getPixelData()?.fill(0);
+  });
+  return true;
+}
+
+function replaceStackSelection(segmentationId, bounds) {
+  return bounds
+    ? applyBoundsToStackLabelmap(segmentationId, bounds)
+    : clearStackLabelmap(segmentationId);
+}
+
 /**
  * Save the exam's current selection as a draft — or drop the stored draft if
  * the selection is empty (cleared, or never drawn), so a stale draft can't
@@ -209,6 +265,24 @@ export function applyMaskSelection(segmentationId, bounds) {
     ? applyBoundsToVolumeLabelmap(segmentationId, bounds)
     : applyBoundsToStackLabelmap(segmentationId, bounds);
   if (!applied) return false;
+  csToolsSegmentation.triggerSegmentationEvents.triggerSegmentationDataModified(
+    segmentationId,
+  );
+  return true;
+}
+
+/**
+ * Put an already drawn-on selection back to an earlier state, for undo and redo.
+ * `bounds` of null empties it. Fires the segmentation-data-modified event on
+ * success so the box overlays redraw and the draft follows. Returns whether it
+ * was applied.
+ */
+export function replaceMaskSelection(segmentationId, bounds) {
+  if (!segmentationId || !segmentationExists(segmentationId)) return false;
+  const replaced = cornerstone.cache.getVolume(segmentationId)
+    ? replaceVolumeSelection(segmentationId, bounds)
+    : replaceStackSelection(segmentationId, bounds);
+  if (!replaced) return false;
   csToolsSegmentation.triggerSegmentationEvents.triggerSegmentationDataModified(
     segmentationId,
   );

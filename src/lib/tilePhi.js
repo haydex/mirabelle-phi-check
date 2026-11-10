@@ -153,6 +153,7 @@ function reasonFromFindings(examKey, findings, source) {
   return {
     severity: open.some(isStrong) ? "likely" : "possible",
     isFace: false,
+    isText: false,
     words: `${source}: ${named}${more}.`,
   };
 }
@@ -163,6 +164,7 @@ function reasonsFromCheck(summary) {
     reasons.push({
       severity: "likely",
       isFace: false,
+      isText: summary.hasText,
       words: `PHI confirmed in the viewer (${plural(summary.confirmedCount, "flag")}).`,
     });
   }
@@ -171,6 +173,7 @@ function reasonsFromCheck(summary) {
     reasons.push({
       severity: summary.severity,
       isFace: summary.hasFace,
+      isText: summary.hasText,
       words: `${plural(summary.openCount, "PHI flag")} open from the viewer's check${face}.`,
     });
   }
@@ -185,6 +188,7 @@ function reasonFromBodyPart(bodyPart, summary) {
   return {
     severity: "possible",
     isFace: true,
+    isText: false,
     words: `${messages.phi.face.title}: the header says this is a head exam.`,
   };
 }
@@ -198,7 +202,7 @@ function reasonFromThumbnail(examKey, text) {
   );
   const severity = strongestSeverity(boxes);
   const words = TEXT_REASONS[severity];
-  return words ? { severity, isFace: false, words } : null;
+  return words ? { severity, isFace: false, isText: true, words } : null;
 }
 
 function reasonsBeforeOpening({ key, examKey, summary, bodyPart, text }) {
@@ -220,8 +224,9 @@ function reasonsBeforeOpening({ key, examKey, summary, bodyPart, text }) {
  * @param {object | null} sources.summary phiStore's getExamSummary
  * @param {string | null} [sources.bodyPart] the series' Body Part Examined
  * @param {object | null} sources.text thumbnailText's getThumbnailText
- * @returns {{severity: "likely" | "possible", isFace: boolean, title: string}
- *   | null} `isFace` when a reason is a face; `title` gives every reason
+ * @returns {{severity: "likely" | "possible", isFace: boolean, isText: boolean,
+ *   title: string} | null} `isFace` when a reason is a face, `isText` when one
+ *   is text on the image; `title` gives every reason
  */
 export function tilePhiFlag({ kind, id, summary, bodyPart, text }) {
   const examKey = phiExamKey(kind, id);
@@ -246,6 +251,7 @@ export function tilePhiFlag({ kind, id, summary, bodyPart, text }) {
   return {
     severity: strongest.severity,
     isFace: reasons.some((reason) => reason.isFace),
+    isText: reasons.some((reason) => reason.isText),
     title: reasons.map((reason) => reason.words).join(" "),
   };
 }

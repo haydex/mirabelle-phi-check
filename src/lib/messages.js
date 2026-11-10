@@ -16,6 +16,25 @@ export const messages = {
     flaggedForMasking: "Flagged for masking",
   },
 
+  // The choice of viewports in the tools panel.
+  viewportPanes: {
+    label: "Viewports",
+    button: (layout) => `Viewports · ${layout}`,
+    count: (shown) => `${shown} views`,
+    layouts: {
+      all: { name: "All 4", detail: "Axial, Coronal, Sagittal, 3D" },
+      "2d": { name: "2D only", detail: "Axial, Coronal, Sagittal" },
+      axial3d: { name: "Axial + 3D", detail: "Side by side" },
+      axial: { name: "Axial only", detail: "One large view" },
+      "3d": { name: "3D only", detail: "One large 3D view" },
+    },
+    pickOwn: "Or pick them",
+    remembered: "Every exam opens this way until you change it.",
+    show: (name) => `Show the ${name} viewport`,
+    hide: (name) => `Hide the ${name} viewport`,
+    lastOne: "One viewport always stays on.",
+  },
+
   // Masking workflow confirmations.
   mask: {
     accepted: "Mask accepted",
@@ -40,10 +59,16 @@ export const messages = {
       "Off: draw your own selection. Turn on to get a mask box for everything the PHI check flags.",
     toggleOn:
       "On: each PHI flag on the image gets a mask box. Check them, remove mistakes, and draw any that are missing.",
+    previewOff:
+      "Off: PHI flags show as outlines. Turn on to see the mask box each one gets, as on the Mask page.",
+    previewOn:
+      "On: each PHI flag on the slices gets a mask box, as on the Mask page. Masks are saved only there.",
     labels: { text: "Text box", face: "Face box", added: "Added box" },
     summaryLabel: "Mask boxes",
     count: (n) => `${count(n)} mask ${n === 1 ? "box" : "boxes"}`,
     hint: "Not PHI on a flag removes its box. Draw on the image to add one. Click a box's label to move or resize it.",
+    previewHint:
+      "Not PHI on a flag, or × on its box, removes the box. Boxes are drawn, moved and saved on the Mask page.",
     chooseBox: "Click to move or resize this box",
     scanning: "Still scanning, so more boxes can appear.",
     scanStillRunning:
@@ -122,18 +147,25 @@ export const messages = {
       faceIn3d:
         "A 3D view can show a face. Where one was found it's blacked out: make sure it's covered, or exit and turn the face away first.",
     },
-    blackOutEdges: "Also black out image edges",
+    hideBoxes: "Hide boxes",
+    showBoxes: "Show boxes",
+    boxesHiddenNote:
+      "Boxes are hidden on your screen only. They come back for the screenshot.",
+    boxColor: "Box color",
+    hints: "Help and notes",
+    matchTheme: "Match theme",
     moveBar: "Drag to move this bar",
     tools: {
       draw: "Draw boxes",
       edit: "Edit boxes",
     },
     toolHints: {
-      draw: "Drag on the page to cover something in black. Click a box you drew to move it, resize it or press Delete.",
-      edit: "Click any black box, including automatic ones, to move it, resize it or press Delete. Whatever a box stops covering will be in the picture.",
+      draw: "Drag on the page to cover something. Click a box you drew to move it, resize it or press Delete.",
+      edit: "Click any box, including automatic ones, to move it, resize it or press Delete. Whatever a box stops covering will be in the picture.",
     },
     deleteBox: "Delete box",
     undo: "Undo",
+    redo: "Redo",
     take: "Take screenshot",
     exit: "Exit",
     noTabCapture:
@@ -158,6 +190,16 @@ export const messages = {
     pictureFailed: "Couldn't open the picture. Go back and take it again.",
     saved: "Screenshot saved.",
     copied: "Screenshot copied.",
+    copiedUnchecked:
+      "Copied. Automatic checks miss PHI, so look at it before you share it.",
+    quickCopy: "Copy screenshot (Cmd+C or Ctrl+C)",
+    copyKeys: "Cmd+C or Ctrl+C",
+    quickCopyFailed:
+      "Couldn't copy it straight away. Look through it here, then use Copy or Save.",
+    confirmBeforeCopy:
+      "Tick the box below first, once you've looked through it.",
+    clickToCapture:
+      "The browser needs a click to start a capture. Use the copy or camera button.",
   },
 
   // The PHI check: automatic flags for the curator to look at. It never says an
@@ -229,6 +271,7 @@ export const messages = {
       text: "Text?",
       textConfirmed: "PHI",
       face: "Face?",
+      object: "Object?",
       everydayText: "Non-PHI text",
     },
     everydayText: {
@@ -271,6 +314,11 @@ export const messages = {
         flagged: "Text seen in this view",
       },
     },
+    objects: {
+      title: "Objects on the patient",
+      detail: (n) =>
+        `${count(n)} dense ${n === 1 ? "thing" : "things"} worn or lying on the patient, seen from the front: buttons, zips, snaps, jewelry or leads. Look at them and the clothing in the 3D view for a name, a label or an engraving.`,
+    },
     face: {
       title: "A face could be visible",
       detail: "This looks like a head scan. Check the 3D view from the front.",
@@ -289,7 +337,14 @@ export const messages = {
         `${count(n)} possible PHI ${n === 1 ? "mark" : "marks"} below`,
       none: "No PHI patterns found in this dump.",
     },
-    thumbnail: { flagged: "Possible PHI on this slice" },
+    thumbnail: {
+      flagged: "Possible PHI on this slice",
+      filter: (n) =>
+        `Slices with possible PHI: ${count(n)}. Shows only those. Markers and captions don't count, and a slice that isn't listed isn't cleared.`,
+      filterNone:
+        "No slices with possible PHI found. Markers and captions don't count, and this doesn't clear the slices.",
+      tools: "PHI check on the slices",
+    },
   },
 
   // The tomosynthesis viewer.
@@ -410,7 +465,7 @@ export const messages = {
       `More than one segmentation image was found for IEC ${iec}.`,
     segLoadError: `This segmentation file could not be loaded. 
                    It may be corrupted or use an unsupported format.
-                   The volume will display, but no SEG will be overlayed!`, 
+                   The volume will display, but no SEG will be overlayed!`,
   },
 };
 

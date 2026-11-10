@@ -133,6 +133,7 @@ function mergeIntoBlocks(lines) {
         shapeCount: line.shapeCount,
         onAnatomy: line.onAnatomy,
         plateau: line.plateau,
+        isVertical: line.isVertical,
         lines: 1,
       });
     }
@@ -157,6 +158,7 @@ function toImageBox(block, factor, width, height) {
     shapeCount: block.shapeCount,
     onAnatomy: block.onAnatomy,
     isDrawn: block.plateau,
+    isVertical: block.isVertical,
     characterHeight: block.typical * factor,
   };
 }
@@ -284,6 +286,7 @@ function linesWorthReporting(frame, anatomy) {
       units: line.shapes.length + extra,
       shapeCount: line.shapes.length + extra,
       plateau,
+      isVertical: line.features.vertical === 1,
       onAnatomy:
         !frame.isRendered &&
         anatomyShare(anatomy, bounds) >= ANATOMY_LINE_SHARE,
@@ -353,8 +356,9 @@ function boxesOfEveryLine(lines, factor, width, height) {
  * @param {number} [image.samplesPerPixel]
  * @param {boolean} [image.isRendered] a 3D rendering rather than a slice
  * @returns {{x: number, y: number, width: number, height: number, score: number, characters: number, lines: number,
- *   shapeCount: number, onAnatomy: boolean, isDrawn: boolean,
- *   characterHeight: number}[]} in image pixels, best first
+ *   shapeCount: number, onAnatomy: boolean, isDrawn: boolean, isVertical: boolean,
+ *   characterHeight: number}[]} in image pixels, best first. `isVertical` is a line running down the
+ *   image, its letters lying on their sides
  */
 export function detectBurnedInText(image) {
   const weighed = weighedLines(image);
@@ -365,6 +369,57 @@ export function detectBurnedInText(image) {
     image.width,
     image.height,
   );
+}
+
+// An image turned a quarter, so text lying on its side stands upright.
+function turnedQuarter(image, isClockwise) {
+  const { pixels, width, height, samplesPerPixel = 1 } = image;
+  const turned = new pixels.constructor(pixels.length);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const toX = isClockwise ? height - 1 - y : y;
+      const toY = isClockwise ? x : width - 1 - x;
+      const from = (y * width + x) * samplesPerPixel;
+      const to = (toY * height + toX) * samplesPerPixel;
+      for (let s = 0; s < samplesPerPixel; s += 1) {
+        turned[to + s] = pixels[from + s];
+      }
+    }
+  }
+  return { ...image, pixels: turned, width: height, height: width };
+}
+
+// A box found on a turned image, back where it lies on the image itself: a line
+// running down it.
+function turnedBack(box, { width, height }, isClockwise) {
+  return {
+    ...box,
+    x: isClockwise ? box.y : width - box.y - box.height,
+    y: isClockwise ? height - box.x - box.width : box.x,
+    width: box.height,
+    height: box.width,
+    isVertical: true,
+  };
+}
+
+/**
+ * detectBurnedInText, with two more looks at the image turned a quarter each way.
+ * Text lying on its side, as on a label sewn along a hem, is found much less often
+ * as it lies than stood upright. Three times the work, so it's for the few pictures
+ * of the 3D checks, not for every slice.
+ *
+ * @param {object} image as for detectBurnedInText
+ * @returns {object[]} as detectBurnedInText returns
+ */
+export function detectBurnedInTextSidewaysToo(image) {
+  const sideways = [true, false].flatMap((isClockwise) =>
+    detectBurnedInText(turnedQuarter(image, isClockwise))
+      // A line running down the turned image lies level on the image itself,
+      // where the upright look has it already.
+      .filter((box) => !box.isVertical)
+      .map((box) => turnedBack(box, image, isClockwise)),
+  );
+  return dropOverlaps([...detectBurnedInText(image), ...sideways]);
 }
 
 /**

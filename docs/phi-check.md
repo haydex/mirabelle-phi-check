@@ -36,7 +36,8 @@ and, with numbers only, on public TCIA scans; not on UAMS's own exams either.
 | [PhiStatusChip.jsx](../src/features/phi/PhiStatusChip.jsx), [PhiActionHint.jsx](../src/features/phi/PhiActionHint.jsx), [PhiPaneNote.jsx](../src/features/phi/PhiPaneNote.jsx) | Header chip, review bar hint, note over the 3D pane |
 | [phiViewportMarks.js](../src/features/phi/phiViewportMarks.js) | Brackets on 2D panes; ticks on the slice scrollbar |
 | [phi3dMarks.js](../src/features/phi/phi3dMarks.js) | Boxes on the 3D pane that turn with the view; checks what's on screen |
-| [volumeProjections.js](../src/features/phi/volumeProjections.js) | Flattens a volume into views from the front, the side and the top |
+| [volumeProjections.js](../src/features/phi/volumeProjections.js) | Flattens a volume into views from the front, the side and the top, and a CT's outer layer from the front |
+| [viewHits.js](../src/features/phi/viewHits.js) | Which hits on those views are text, and the objects worn or lying on the patient |
 | [phiMarkGeometry.js](../src/features/phi/phiMarkGeometry.js) | What the 2D and 3D marks share |
 | [dumpMarks.js](../src/features/phi/dumpMarks.js) | Marks PHI in the DICOM dump's text |
 
@@ -53,6 +54,7 @@ and, with numbers only, on public TCIA scans; not on UAMS's own exams either.
 | Thumbnails | A badge and a tinted edge on flagged slices |
 | IEC Explorer | A badge on each exam's tile with possible PHI (a face for a face), and a **PHI?** filter for them. Before an exam is opened, the tile runs these rules on what the explorer has: its details, its middle file's header, a head's body part, and text on its thumbnail's frame, with saved decisions applied. Once it's opened and checked, this check's own findings replace them (`getExamSummary`). A tile without a badge says nothing about the exam. See [iec-explorer.md](iec-explorer.md) |
 | 3D pane | A box around each flagged place that turns with the view, whether this view has been checked, and a note when a face could be visible |
+| Objects on the patient | On a CT, one flag for the buttons, zips, snaps, jewelry or leads worn or lying on the patient, to look at for a name, a label or an engraving. Its mark says "Object?" |
 | 3D view row in the panel | Whether the volume has been checked from the front, the side, the top and as it's on screen now. Clicking Front, Side or Top turns the 3D pane there |
 | Details panel | Flagged rows, with the suspicious part of the value marked |
 | Review bar | How many flags are still open, next to the decision buttons |
@@ -164,9 +166,20 @@ mark and a note that isn't a flag to check, only when every word read is sure an
 marker or caption word (R, L, AP, PA, LAT, PORTABLE, SUPINE, AM, PM, kVp, mAs, Rotation,
 deg, Nb, Views, slice and series words, orientation letters, and so on), a number of
 at most 3 digits, or clock signs, and the words read account for at least 95% of the
-text's ink. Anything else, anything unsure and anything left unread stays a flag:
-unread text could be a name. What's read is never kept, logged or shown; only the
-verdict is.
+text's ink. Anything else stays a flag, with one exception. When the reader can't
+make out a word of two or more characters that it's sure of, the region is
+"unreadable", and it's dropped from a series of 6 or more slices if nothing else
+speaks for it as text: its pixels aren't drawn (one exact value), it lies on the
+patient or the table, and it's on fewer than half the series' slices. That's what the
+detector's false lines look like, and scanner tables above all. Everything else that
+can't be read stays a flag, since unread text could be a name, and if the reader can't
+run at all every region stays a flag. A region is read once, so a region that gets a
+better slice later keeps its first verdict. Safe Screenshot still covers dropped
+regions: it works from every box the detector found. A line running down the image,
+or a box taller than it's wide, is read turned a quarter each way as well as the way
+it lies, since a label sewn along a hem has its letters on their sides. Read more
+than one way, it takes a sure word of three characters, because more tries give chance
+more room. What's read is never kept, logged or shown; only the verdict is.
 
 **A face** ([headZone.js](../src/features/phi/headZone.js)). A 3D rendering of a head
 scan can reconstruct the face even if every slice looks clean. Nothing recognizes a
@@ -268,16 +281,50 @@ need the voxels only, so they don't wait for the text scan of every slice to fin
   A box whose lettering is no taller than one of the volume's rows is left out of both
   looks: it can't have a letter's shape. A box's lettering height is that of its
   best-scoring line, so taller lettering the detector merged with such a row can go
-  with it (see Misses in §6).
+  with it (see Misses in §6). Each picture gets three looks: as it lies, and turned a
+  quarter each way, because the detector finds text lying on its side much less often
+  than text stood upright. What a hit is made of then decides
+  ([viewHits.js](../src/features/phi/viewHits.js)). A hit made mostly of discs of one
+  kind is dropped: a row of shirt buttons, snaps or electrodes scores as high as a
+  line of letters. A hit scoring under 0.9 goes to the reader, and is dropped if it's
+  unreadable; 0.9 or more stays unread, because labels seen this way are often too
+  coarse to read. On these views and on the pane the reader has to be sure of a word
+  of three characters, not two: two were most of what it made of bone and seams.
+- **The outer layer** (same file, CT only). Brightest-voxel views can't show what's
+  worn: bone outshines print on clothing or a badge. So one more picture from the
+  front keeps, for each ray, the brightest voxel lying before the body, which starts
+  at the first run over -150 HU and 8 mm thick (the 2 voxels just before it are the
+  skin's blur), plus anything denser than tissue in the body's first 2 mm, for print
+  lying on the skin. It's cut to -700 to 500 HU. Folds and seams score as well as
+  letters here, so a hit is flagged only when the reader is sure of a word of it. A
+  flag shows as seen from the front, and turns the 3D pane there. A coronal stack, or
+  a NIfTI (which doesn't say it's a CT), doesn't get this picture. Lettering that's
+  only raised from the cloth, as stitching is, lies within the skin's blur and doesn't
+  show in it.
+- **Objects on the patient** (viewHits.js, from the outer layer's walk, so CT only and
+  from the front only). Buttons, zips, snaps, jewelry and leads aren't PHI, but a name
+  patch, a label or an engraving is found on them by eye, and no check here can read
+  small raised stitching. So they get one flag for the exam, "Objects on the patient",
+  at "possible", with a box round all of them and the outer layer's picture of them on
+  its card. It turns the 3D pane to the front. An object is something of 150 HU or
+  more lying before the body, so apart from the skin if only by a layer of cloth,
+  that covers 40 mm² and is typically 1.5 mm thick or more; or anything of 2000 HU
+  or more covering 8 mm², before the body or in its first 2 mm. The size and
+  thickness are there for noisy scans, where the skin's edge leaves specks of that
+  density just outside the body. Longer than 250 mm isn't an object: a board, a cast
+  or a part of the table. It gets no mask box in the auto-mask mode. A safe
+  screenshot blacks its box out with the other flags.
 - **What's on screen** ([phi3dMarks.js](../src/features/phi/phi3dMarks.js)). Once the
   flattened views are checked, and whenever the view has then held still for 0.7 s
   and the picture has changed, the pane's own canvas goes past the detector, so
   lettering that only shows at this angle or in this preset is caught. The slices'
   text scan can still be going on; its progress doesn't put the check off. Text it
-  finds later on a slice can then show twice, from the slice and from the pane. A rendered surface is busier than a slice, so a hit also has to
+  finds later on a slice can then show twice, from the slice and from the pane. It
+  gets the same three looks as a flattened view. A rendered surface is busier than a slice, so a hit also has to
   be tall enough on the pane to read, which rules out the rows of tiny marks that
-  stacked slices leave as ridges. Hits stay at "possible", at most one per side of
-  the patient, and they keep the camera they were seen from.
+  stacked slices leave as ridges, and the reader mustn't find it unreadable, since a
+  scanner table reads as a line of text at any size. Hits stay at "possible", at most
+  one per side of the patient, and they keep the camera they were seen from.
 
 **DICOM headers** ([dicomHeaderRules.js](../src/features/phi/dicomHeaderRules.js)),
 every file, including nested sequences:
@@ -627,6 +674,57 @@ they stay clear of the selection's green and the previous mask's dashed amber.
     So the shipped models stay. Treating comments made only of imaging words as notes
     would have quietened 5 more de-identified validation exams, but would have turned
     1,179 flagged comments holding fake PHI into notes.
+- **The reader as a filter** (10 November 2026, public scans, numbers only: 59 CT and
+  23 PET series of whole bodies and heads, and MIDI-B's 60 validation MR series). CT
+  series with a text flag on their slices went from 17 of 59 to 1 of 59; 13 of the 17
+  sat at the bottom centre of the image, where the table is. PET and MR slices had no
+  flag to remove (0 of 23 and 0 of 60), so those two are untested for this. In the app
+  itself, over 8 PET and 8 CT volumes turned to 8 angles, text cards went from 4 CT
+  series and 1 PET to none. The cost: of invented text found on one slice of a long
+  series, 5% is dropped (1% in a corner, 12% over the patient), and text on half the
+  slices or more never is. Flattened views kept 91% of painted labels and 2 of 10
+  false boxes with the unread bar at 0.85 (it's 0.9 now, see below). The rule and the
+  bar were chosen on these same false boxes, so there's no held-out number, and what
+  the on-screen rule costs real lettering hasn't been measured. Enlarging crops smoothly before reading took invented names misread
+  as marker words from 4 to 1 of 1,346.
+- **The outer layer** was measured on invented print painted onto its picture over the
+  chest of the 59 CTs, not in the voxels and not on real clothing: letters 10 to 50 mm
+  tall, ink from -300 to 1000 HU. It flags 24%, where the ordinary front view flags 1%;
+  54% of the densest ink. Of its 88 false boxes, the reader accepted 1. It's the
+  reading that limits it: the detector found 51%.
+- **Clothing** (10 November 2026, after a curator saw mask boxes on shirt buttons and
+  no flag on a small raised label sewn down a shirt). All of it is measured on
+  invented things, painted into the voxels of public CTs or onto their slices: none
+  of it has seen real clothing.
+  - Text on its side: of 48 lines painted reading down a slice's edge and 48 reading
+    up, the detector found 30 and 36 as they lay, and the reader made out 3 and 6 of
+    those. With the two turned looks it finds 46 and 48, and the reader, turning its
+    crops, makes out 38 and 39. Slices get the turned reading but not the turned
+    looks, which treble the detector's work.
+  - Rows of buttons (51 rows of 2 to 5 discs, 9 to 15 mm, 200 to 3000 HU, across and
+    down): 1 was flagged as text, on the outer layer, where the reader made a word
+    of it. Before the disc rule the front view flagged 4 of 14 such rows. 33 of the
+    51 raise the objects flag: 20 of 22 of the dense
+    ones (1600 HU and up), 13 of 29 of the plastic ones (200 to 500 HU), which blur
+    under the 150 HU cut or run into the skin.
+  - What the turned looks, the disc rule, the 0.9 bar and the three-character word
+    cost and saved on the public scans: text flags on the flattened views are on 1
+    of 59 CTs (a line down the front view that the reader made a word of), 0 of 40
+    MR and 0 of 23 PET; they were on 3 CTs and 1 MR. Painted labels kept went from
+    91% to 80% (CT 84%, MR 69%, PET 76%; short ones 75%), 21 of 878 of them taken
+    for discs. These rules were set on the same scans. In the app itself, 8 PET and
+    11 CT of them turned to 8 angles gave a text card on 1 CT, none from the pane,
+    and the objects flag on 7 of the 11 CTs.
+  - The objects flag is raised on 41 of the 59 public CTs, with 2 objects at the
+    median and 30 at most; 27 of those CTs hold something of 2000 HU or more. Nobody
+    has looked at those scans, so how many of the 41 are real objects isn't known.
+    On a plain row of buttons it's the flag a curator gets instead of a text box.
+  - **Raised stitching isn't found.** Letters 5 to 10 mm tall, stitched 1.2 mm proud
+    of the cloth at -300 or -500 HU, were found by none of the views (0 of 46). A
+    trial picture of the surface's relief let the detector find half of them (23 of
+    46) but the reader made out 5, and it read a false mark on 1 of 6 CTs in each of
+    two runs, so it wasn't added. Until something reads stitching, the objects flag
+    is what points a curator at a clothed patient.
 - **False alarms** still happen: tiny marks on a CT or MR slice, flattened views of
   thick-slice CT (2 of the test set's 50 text-free CT volumes, both with each row
   repeated 3 times; their false lettering is taller than one row, so the one-row rule

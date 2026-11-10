@@ -44,6 +44,12 @@ import {
 } from "./phiStore";
 import { readTextKind } from "./textReading";
 import {
+  boxAroundObjects,
+  hitsWorthFlagging,
+  MIN_SURE_VIEW_CHARACTERS,
+  objectsInOuterLayer,
+} from "./viewHits";
+import {
   createProjections,
   cropPicture,
   paddedPicture,
@@ -67,6 +73,7 @@ const PROJECTION_GAP_MS = 16;
 const MIN_PROJECTION_SCORE = 0.7;
 const LIKELY_PROJECTION_SCORE = 0.9;
 const PROJECTION_ID_CELL = 32;
+const MAX_VIEW_READING_MS = 8000;
 // The DICOM loader's event for a file's dataset coming and going. It isn't in
 // Cornerstone's Enums.
 const DATASET_CACHE_CHANGED = "datasetscachechanged";
@@ -188,6 +195,8 @@ function warmScanWorker() {
  * @param {boolean} [picture.isRendered] a 3D rendering rather than a slice
  * @param {boolean} [picture.withWeaker] also answer with what the detector turned
  *   down, for black-outs
+ * @param {boolean} [picture.withSideways] look again with the picture turned a
+ *   quarter each way, for text lying on its side. Not with `withWeaker`
  * @param {object} callbacks
  * @param {(boxes: object[], weakerBoxes?: object[]) => void} callbacks.onBoxes
  * @param {() => void} callbacks.onFailed
@@ -201,6 +210,7 @@ export function detectTextInWorker(
     samplesPerPixel = 1,
     isRendered = false,
     withWeaker = false,
+    withSideways = false,
   },
   { onBoxes, onFailed, tag },
 ) {
@@ -213,7 +223,16 @@ export function detectTextInWorker(
   pendingRequests.set(id, { ...tag, onBoxes, onFailed });
   try {
     scanWorker().postMessage(
-      { id, pixels, width, height, samplesPerPixel, isRendered, withWeaker },
+      {
+        id,
+        pixels,
+        width,
+        height,
+        samplesPerPixel,
+        isRendered,
+        withWeaker,
+        withSideways,
+      },
       [pixels.buffer],
     );
   } catch (error) {
@@ -409,6 +428,11 @@ function attenuationCorrectedOf(imageId) {
   return named.includes("ATTN");
 }
 
+// The volume's modality, or else its first image's. A NIfTI has none.
+const modalityOf = ({ metadata, imageIds }) =>
+  metadata?.Modality ??
+  metaData.get("generalSeriesModule", imageIds[0])?.modality;
+
 // Looked for even when the header rules a head out: a skull in the image can
 // overrule it. The skull check reads the slices again, more finely than the
 // grid, and is left out when the header already says it's a head. The modality
@@ -419,9 +443,7 @@ function attenuationCorrectedOf(imageId) {
 // read about a pixel apart (see evenedStack), and the box put back on its slices.
 function lookForFace(examKey, volume, bodyPart) {
   const { dimensions, spacing, direction, imageIds } = volume;
-  const modality =
-    volume.metadata?.Modality ??
-    metaData.get("generalSeriesModule", imageIds[0])?.modality;
+  const modality = modalityOf(volume);
   const bodyPartSays = headFromBodyPart(bodyPart);
   const stack = evenedStack({ dimensions, spacing, direction, modality });
   const stackReader = () => {
@@ -459,6 +481,45 @@ function lookForFace(examKey, volume, bodyPart) {
 const readTextAsked = new Map();
 let readingDone = Promise.resolve();
 
+// Runs a reading once those before it are done. A reading that fails resolves to
+// null, which never counts as a verdict.
+function queueReading(read) {
+  const reading = readingDone.then(read).catch((error) => {
+    console.warn("[phiScanner] couldn't read text:", describeError(error));
+    return null;
+  });
+  readingDone = reading;
+  return reading;
+}
+
+// A view's hit, read with the longer word a view asks for. A reading not done by
+// then counts as none, so a stuck reader can't hold up the check of a view.
+function readTextWithin(picture, box) {
+  let timer;
+  const waited = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(null), MAX_VIEW_READING_MS);
+  });
+  const reading = queueReading(() =>
+    readTextKind(picture, box, {
+      minSureCharacters: MIN_SURE_VIEW_CHARACTERS,
+    }),
+  );
+  return Promise.race([reading, waited]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * What the reader makes of each hit on a picture, in the same order: see
+ * readTextKind. null for one it couldn't get to.
+ *
+ * @param {{pixels: ArrayLike<number>, width: number, height: number,
+ *   samplesPerPixel?: number}} picture as the detector had it
+ * @param {object[]} boxes the detector's hits on it
+ * @returns {Promise<(string | null)[]>} never rejects
+ */
+export function readKinds(picture, boxes) {
+  return Promise.all(boxes.map((box) => readTextWithin(picture, box)));
+}
+
 async function readTextRegion(examKey, { id, bestImageId, bestBox }) {
   const image = cache.getImage(bestImageId);
   const pixels = image?.getPixelData?.();
@@ -492,14 +553,7 @@ function readNewTextRegions() {
       continue;
     }
     asked.add(finding.id);
-    readingDone = readingDone
-      .then(() => readTextRegion(examKey, finding))
-      .catch((error) =>
-        console.warn(
-          "[phiScanner] couldn't read a text region:",
-          describeError(error),
-        ),
-      );
+    queueReading(() => readTextRegion(examKey, finding));
   }
 }
 
@@ -567,12 +621,12 @@ export function scanExamForPhi(
 }
 
 function projectionFinding(view, picture, box, volume) {
-  const { key } = view;
+  const { key, isOuterLayer } = view;
   const column = Math.round((box.x + box.width / 2) / PROJECTION_ID_CELL);
   const row = Math.round((box.y + box.height / 2) / PROJECTION_ID_CELL);
   const { view3d } = messages.phi;
   return {
-    id: `view3d:${key}:${column}:${row}`,
+    id: `view3d:${isOuterLayer ? "outer:" : ""}${key}:${column}:${row}`,
     source: "view3d",
     kind: "projection-text",
     severity: box.score >= LIKELY_PROJECTION_SCORE ? "likely" : "possible",
@@ -599,21 +653,46 @@ function detectInView(picture, kept, onDone) {
     onDone(withTallLettering(found[0] ?? [], found[1] ?? [], kept), failed);
   };
   looks.forEach((look, index) => {
-    detectTextInWorker(look, {
-      onBoxes: (boxes) => {
-        found[index] = boxes.filter((box) => box.score >= MIN_PROJECTION_SCORE);
-        answered();
+    detectTextInWorker(
+      { ...look, withSideways: true },
+      {
+        onBoxes: (boxes) => {
+          found[index] = boxes.filter(
+            (box) => box.score >= MIN_PROJECTION_SCORE,
+          );
+          answered();
+        },
+        onFailed: () => {
+          failed = true;
+          answered();
+        },
       },
-      onFailed: () => {
-        failed = true;
-        answered();
-      },
-    });
+    );
   });
 }
 
-// Runs the three flattened views past the detector. A look that can't be had is
-// left out, and the worker's failure is reported on the exam.
+// The things worn or lying on the patient, as one flag for a look at them: a
+// name patch, a label or an engraving on them isn't something a check can read.
+function objectsFinding(view, picture, volume) {
+  const objects = objectsInOuterLayer(view, volume.spacing);
+  if (objects.length === 0) return null;
+  const box = boxAroundObjects(view, picture, objects);
+  const { objects: wording } = messages.phi;
+  return {
+    id: `object:${view.key}`,
+    source: "view3d",
+    kind: "object",
+    severity: "possible",
+    title: wording.title,
+    detail: wording.detail(objects.length),
+    view: view.key,
+    voxelBox: pictureBoxToVoxels(view, picture, box, volume.dimensions),
+    crop: cropPicture(picture, box),
+  };
+}
+
+// Runs the flattened views past the detector. A look that can't be had is left
+// out, and the worker's failure is reported on the exam.
 function checkProjections(examKey, projections, volume) {
   const findings = [];
   let waiting = projections.views.length;
@@ -627,8 +706,13 @@ function checkProjections(examKey, projections, volume) {
     const picture = viewPicture(view, volume.spacing);
     // The detector takes the pixels away, and the crops need them afterwards.
     const kept = { ...picture, pixels: picture.pixels.slice() };
-    detectInView(picture, kept, (boxes, failed) => {
-      for (const box of boxes) {
+    const objects = view.isOuterLayer
+      ? objectsFinding(view, kept, volume)
+      : null;
+    if (objects) findings.push(objects);
+    detectInView(picture, kept, async (boxes, failed) => {
+      const hits = await hitsWorthFlagging(view, kept, boxes, readKinds);
+      for (const box of hits) {
         findings.push(projectionFinding(view, kept, box, volume));
       }
       if (failed) markScanFailed(examKey);
@@ -737,7 +821,12 @@ function startScan({ examKey, imageIds, hidden, examFacts }) {
     const volume = cache.getVolume(volumeId);
     if (!volume?.imageIds) return false;
     if (!projection) {
-      projection = { builder: createProjections(volume), nextSlice: 0 };
+      projection = {
+        builder: createProjections(volume, {
+          withOuterLayer: modalityOf(volume) === "CT",
+        }),
+        nextSlice: 0,
+      };
     }
     const { builder } = projection;
     const sliceCount = volume.imageIds.length;

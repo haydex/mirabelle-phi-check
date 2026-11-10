@@ -148,7 +148,8 @@ function detectText({ pixels, width, height, samplesPerPixel = 1 }) {
 
 // ————— Grading —————
 
-// "everyday", "other" or null (couldn't be read), as textReading has it.
+// "everyday", "other", "unreadable" or null (couldn't be run), as textReading
+// has it. Only "everyday" changes a thumbnail's flag.
 async function kindOfText(picture, box) {
   try {
     return await readTextKind(picture, box);

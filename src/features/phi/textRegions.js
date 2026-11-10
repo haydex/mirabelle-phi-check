@@ -18,6 +18,8 @@ const MIN_STEADY_PRESENCE = 0.6;
 // Series at least this long can afford to drop one-off hits.
 const MIN_SERIES_FOR_OUTLIERS = 6;
 const MIN_LONE_HIT_SCORE = 0.8;
+// A burned-in label is on at least this share of its series.
+const MIN_SERIES_SHARE_OF_LABEL = 0.5;
 // More regions than this and the rest are noise: they share one row in the list.
 const MAX_LISTED_REGIONS = 12;
 const ID_CELL = 32;
@@ -183,6 +185,33 @@ function isOutlier(region, sliceTotal) {
   }
   const isProven = boxesOf(region).some((box) => box.isDrawn);
   return !isProven && region.topScore < MIN_LONE_HIT_SCORE;
+}
+
+/**
+ * Whether a region is a look-alike rather than text: part of the patient or the
+ * scanner table that the detector took for a line of characters, as it does the
+ * table on many CTs. The reader's verdict decides only when nothing else speaks
+ * for it as text: its pixels aren't drawn, it lies on the patient, where
+ * burned-in text seldom goes, and it's missing from most of the series, unlike
+ * a label.
+ *
+ * @param {object} finding from textFindings
+ * @param {string} [kind] what textReading made of it
+ * @param {number} sliceTotal
+ * @returns {boolean}
+ */
+export function isUnreadableLookAlike(finding, kind, sliceTotal) {
+  if (kind !== "unreadable" || sliceTotal < MIN_SERIES_FOR_OUTLIERS) {
+    return false;
+  }
+  const isOnFewSlices =
+    finding.sliceIndices.length < MIN_SERIES_SHARE_OF_LABEL * sliceTotal;
+  return (
+    isOnFewSlices &&
+    [...finding.sliceBoxes.values()].every(
+      (box) => box.onAnatomy && !box.isDrawn,
+    )
+  );
 }
 
 /**

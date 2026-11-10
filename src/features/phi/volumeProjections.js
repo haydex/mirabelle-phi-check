@@ -6,6 +6,9 @@
  * only a thin dotted line on each axial slice, but it reads plainly from the
  * front. These pictures go through the same text detector as the slices, and each
  * ray's depth is kept, so a hit can be placed in the volume and marked there.
+ *
+ * On a CT, one more picture from the front keeps only what lies on the patient,
+ * since bone outshines print on clothing or a badge in the brightest-voxel views.
  */
 
 import { patientAxes } from "./headZone";
@@ -22,6 +25,22 @@ const DEPTH_PAD_VOXELS = 1;
 // character (MAX_CHAR_HEIGHT_SHARE in textShapes.js), or than 24 pixels if that's
 // more (MIN_MAX_CHAR_HEIGHT), which this leaves out.
 const CHARACTER_HEIGHT_SHARE = 0.1;
+// What the outer layer's picture shows of a CT, in HU: air up to well past tissue.
+const OUTER_LOW_HU = -700;
+const OUTER_HIGH_HU = 500;
+// The body starts at the first run this dense and this thick. Print is far thinner.
+const BODY_MIN_HU = -150;
+const BODY_THICK_MM = 8;
+// The voxels just before the body are only its skin's blur.
+const SKIN_BLUR_VOXELS = 2;
+// Print lying on the skin is part of that run: denser than tissue, at its start.
+const SKIN_CONTACT_MM = 2;
+const DENSER_THAN_TISSUE_HU = 120;
+// Plastic and anything denser is an object when it's worn or lies on the patient.
+// Skin, fat and cloth stay well under this.
+export const OBJECT_MIN_HU = 150;
+// Nothing of the body's own is this dense so near its surface: teeth lie deeper.
+export const METAL_MIN_HU = 2000;
 
 const VOXEL_ORDER = {
   left: { axis: 0, sign: 1 },
@@ -97,23 +116,134 @@ function addSliceToView(view, pixels, k, sliceWidth, sliceHeight) {
   }
 }
 
+// How far in the body starts on a ray, in voxels from the camera; -1 if it doesn't.
+function bodyStartOnRay(pixels, first, step, count, thickVoxels) {
+  let run = 0;
+  for (let n = 0; n < count; n += 1) {
+    if (pixels[first + n * step] > BODY_MIN_HU) {
+      run += 1;
+      if (run >= thickVoxels) return n - run + 1;
+    } else {
+      run = 0;
+    }
+  }
+  return -1;
+}
+
+// The densest thing a ray meets before the body, and how thick it is: what's
+// worn or lies on the patient is apart from the skin, if only by a layer of
+// cloth. Metal counts right on the skin too.
+function objectOnRay(pixels, first, step, bodyStart, contactVoxels, voxelMm) {
+  let densest = -Infinity;
+  let denseVoxels = 0;
+  for (let n = 0; n < bodyStart; n += 1) {
+    const here = pixels[first + n * step];
+    if (here >= OBJECT_MIN_HU) denseVoxels += 1;
+    if (here > densest) densest = here;
+  }
+  for (let n = bodyStart; n < bodyStart + contactVoxels; n += 1) {
+    const here = pixels[first + n * step];
+    if (here >= METAL_MIN_HU && here > densest) densest = here;
+  }
+  return { objectHu: densest, objectMm: denseVoxels * voxelMm };
+}
+
+// The brightest voxel lying on the patient along one ray, from the camera inward,
+// and the densest thing there.
+function outerLayerOfRay(pixels, first, step, count, voxelMm) {
+  const thickVoxels = Math.max(2, Math.round(BODY_THICK_MM / voxelMm));
+  const bodyStart = bodyStartOnRay(pixels, first, step, count, thickVoxels);
+  if (bodyStart < 0) return null;
+  let value = OUTER_LOW_HU;
+  let voxel = bodyStart;
+  for (let n = 0; n < bodyStart - SKIN_BLUR_VOXELS; n += 1) {
+    const here = pixels[first + n * step];
+    if (here > value) {
+      value = here;
+      voxel = n;
+    }
+  }
+  const contactVoxels = Math.max(1, Math.round(SKIN_CONTACT_MM / voxelMm));
+  for (let n = bodyStart; n < bodyStart + contactVoxels; n += 1) {
+    const here = pixels[first + n * step];
+    if (here > DENSER_THAN_TISSUE_HU && here > value) {
+      value = here;
+      voxel = n;
+    }
+  }
+  return {
+    value: Math.min(value, OUTER_HIGH_HU),
+    voxel,
+    ...objectOnRay(pixels, first, step, bodyStart, contactVoxels, voxelMm),
+  };
+}
+
+// Rays across a slice, walked from the camera's side. Only for a depth that lies
+// within the slices, as the front view's does on axial and sagittal stacks.
+function addSliceToOuterLayer(view, pixels, k, dimensions, spacing) {
+  const { axis, sign } = view.depth;
+  const [sliceWidth, sliceHeight] = dimensions;
+  const walksRows = axis === 1;
+  const rayCount = walksRows ? sliceWidth : sliceHeight;
+  const count = walksRows ? sliceHeight : sliceWidth;
+  const voxelStep = walksRows ? sliceWidth : 1;
+  const acrossStep = walksRows ? view.strides[0] : view.strides[1];
+  const isLowNearest = sign > 0;
+  for (let ray = 0; ray < rayCount; ray += 1) {
+    const rayStart = walksRows ? ray : ray * sliceWidth;
+    const first = isLowNearest ? rayStart : rayStart + (count - 1) * voxelStep;
+    const step = isLowNearest ? voxelStep : -voxelStep;
+    const found = outerLayerOfRay(pixels, first, step, count, spacing[axis]);
+    if (!found) continue;
+    const at = k * view.strides[2] + ray * acrossStep;
+    view.values[at] = found.value;
+    view.depths[at] = isLowNearest ? found.voxel : count - 1 - found.voxel;
+    view.objectHu[at] = found.objectHu;
+    view.objectMm[at] = found.objectMm;
+  }
+}
+
+// Besides its picture, the outer layer keeps each ray's densest thing before the
+// body and that thing's thickness, for objectsInOuterLayer (viewHits.js).
+function createOuterLayerView(frontLayout, dimensions) {
+  const view = createView(frontLayout, dimensions);
+  view.values.fill(OUTER_LOW_HU);
+  view.isOuterLayer = true;
+  view.objectHu = new Float32Array(view.values.length).fill(-Infinity);
+  view.objectMm = new Float32Array(view.values.length);
+  return view;
+}
+
 /**
  * Collects a volume's slices, in any order.
  *
  * @param {object} volume
  * @param {number[]} volume.dimensions
  * @param {number[]} volume.direction nine numbers, rows are the voxel axes
+ * @param {number[]} [volume.spacing] needed with `withOuterLayer`
+ * @param {{withOuterLayer?: boolean}} [options] also collect the outer layer from
+ *   the front, for a CT: `withOuterLayer` adds a view with `isOuterLayer` set
  * @returns {{addSlice: (k: number, pixels: ArrayLike<number>) => void, views: object[]}}
  */
-export function createProjections({ dimensions, direction }) {
-  const views = viewLayouts(direction).map((layout) =>
-    createView(layout, dimensions),
-  );
+export function createProjections(
+  { dimensions, direction, spacing },
+  { withOuterLayer = false } = {},
+) {
+  const layouts = viewLayouts(direction);
+  const views = layouts.map((layout) => createView(layout, dimensions));
+  const front = layouts.find((layout) => layout.key === "front");
+  const outerLayer =
+    withOuterLayer && front.depth.axis !== 2
+      ? createOuterLayerView(front, dimensions)
+      : null;
   return {
-    views,
+    views: outerLayer ? [...views, outerLayer] : views,
     addSlice(k, pixels) {
       for (const view of views) {
         addSliceToView(view, pixels, k, dimensions[0], dimensions[1]);
+      }
+      if (outerLayer) {
+        addSliceToOuterLayer(outerLayer, pixels, k, dimensions, spacing);
       }
     },
   };

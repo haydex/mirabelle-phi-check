@@ -150,6 +150,13 @@ function typeIcon(volumetric) {
   return volumetric ? "deployed_code" : "layers";
 }
 
+// A badge for each kind of PHI that's on the image. Anything else flagged
+// (the details, a file's header) has no picture of its own, so it gets "!".
+function phiBadgeIcons(face, text) {
+  const icons = [face && "face", text && "text_fields"].filter(Boolean);
+  return icons.length > 0 ? icons : ["priority_high"];
+}
+
 const ExplorerTile = memo(function ExplorerTile({
   kind,
   id,
@@ -161,6 +168,7 @@ const ExplorerTile = memo(function ExplorerTile({
   text,
   phiSeverity,
   phiFace,
+  phiText,
   phiTitle,
   sizeLabel,
   showCaption,
@@ -229,13 +237,15 @@ const ExplorerTile = memo(function ExplorerTile({
         {status && <span className={`iec-tile__status is-${status}`} />}
         {(hasDraft || loaded || phiSeverity) && (
           <span className="iec-tile__badges">
-            {phiSeverity && (
-              <MaterialIcon
-                icon={phiFace ? "face" : "priority_high"}
-                className="iec-tile__phi"
-                title={phiTitle}
-              />
-            )}
+            {phiSeverity &&
+              phiBadgeIcons(phiFace, phiText).map((icon) => (
+                <MaterialIcon
+                  key={icon}
+                  icon={icon}
+                  className="iec-tile__phi"
+                  title={phiTitle}
+                />
+              ))}
             {hasDraft && (
               <MaterialIcon
                 icon="brush"
@@ -979,6 +989,7 @@ function ExplorerCard({ kind, items, currentId, onSelect, idLabel = "IEC" }) {
                       text={textFor(id)}
                       phiSeverity={phi?.severity ?? null}
                       phiFace={phi?.isFace ?? false}
+                      phiText={phi?.isText ?? false}
                       phiTitle={phi?.title ?? null}
                       sizeLabel={caption ? sizeLabelFor(id) : null}
                       showCaption={caption}

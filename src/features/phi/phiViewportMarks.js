@@ -43,8 +43,6 @@ const LABEL_HEIGHT_PX = 22;
 // A slice's normal this close to the volume's slice axis means the pane shows
 // the slices as they were acquired.
 const SLICE_PLANE_ALIGNMENT = 0.9;
-// How much of the image's width and height each side's band takes.
-const EDGE_BAND_SHARE = 0.1;
 
 const isStackViewport = (viewport) =>
   viewport.type === Enums.ViewportType.STACK;
@@ -71,32 +69,9 @@ function allBoxMarks(snapshot, slice, depth) {
   }));
 }
 
-// While blacking out, a band round the image, whatever the detector found: it's
-// where labels usually are, and the detector misses plenty of text.
-function edgeBandMarks(viewport, snapshot, depth) {
-  const [width, height] = viewport.getImageData()?.dimensions ?? [];
-  if (!snapshot.blackingOut || !width || !height) return [];
-  const bandWidth = Math.ceil(width * EDGE_BAND_SHARE);
-  const bandHeight = Math.ceil(height * EDGE_BAND_SHARE);
-  const bands = [
-    { x: 0, y: 0, width, height: bandHeight },
-    { x: 0, y: height - bandHeight, width, height: bandHeight },
-    { x: 0, y: 0, width: bandWidth, height },
-    { x: width - bandWidth, y: 0, width: bandWidth, height },
-  ];
-  return bands.map((box, index) => ({
-    finding: { id: `edge:${index}`, severity: "possible", isEdgeBand: true },
-    coords: pixelCoords(box, depth),
-    gate: false,
-  }));
-}
-
 function marksOnStack(viewport, snapshot) {
   const slices = slicesOnScreen(viewport, snapshot);
-  const marks = [
-    ...edgeBandMarks(viewport, snapshot, 0),
-    ...slices.flatMap((slice) => allBoxMarks(snapshot, slice, 0)),
-  ];
+  const marks = slices.flatMap((slice) => allBoxMarks(snapshot, slice, 0));
   for (const finding of shownFindings(snapshot)) {
     const slice = slices.find((onScreen) => finding.sliceBoxes?.has(onScreen));
     if (slice !== undefined) {
@@ -121,12 +96,7 @@ function marksOnVolumePane(viewport, snapshot) {
   const slice = inSlicePlane
     ? Math.round(imageData.worldToIndex(viewport.getCamera().focalPoint)[2])
     : null;
-  const marks = inSlicePlane
-    ? [
-        ...edgeBandMarks(viewport, snapshot, slice),
-        ...allBoxMarks(snapshot, slice, slice),
-      ]
-    : [];
+  const marks = inSlicePlane ? allBoxMarks(snapshot, slice, slice) : [];
   for (const finding of shownFindings(snapshot)) {
     if (finding.voxelBox) {
       marks.push({ finding, coords: finding.voxelBox, gate: true });
@@ -176,7 +146,6 @@ function styleMark(entry, finding, selected) {
   const { mark, label } = entry;
   const classes = ["phi-mark", `phi-tone-${finding.severity}`];
   if (finding.decision === DECISION.PHI) classes.push("is-confirmed");
-  if (finding.isEdgeBand) classes.push("phi-edge-band");
   if (finding.isMaskBox) classes.push("is-mask-box");
   if (selected) classes.push("is-selected");
   if (entry.flashing) classes.push("is-flashing");

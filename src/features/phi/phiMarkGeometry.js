@@ -126,5 +126,6 @@ export function labelFor(finding) {
   if (finding.isMaskBox) return messages.autoMask.labels[finding.kind];
   if (finding.decision === DECISION.PHI) return marks.textConfirmed;
   if (finding.isEverydayText) return marks.everydayText;
+  if (finding.kind === "object") return marks.object;
   return finding.kind === "face" ? marks.face : marks.text;
 }

@@ -24,7 +24,7 @@ import {
 } from "./phiDecisions";
 import { volumeCoordsOf } from "./phiMarkGeometry";
 import { isCheckRunning } from "./phiStatus";
-import { textFindings } from "./textRegions";
+import { isUnreadableLookAlike, textFindings } from "./textRegions";
 
 // Exams kept for a quick return, oldest dropped. The only pixels they hold are
 // the crops of the 3D check's hits, from the flattened views and the 3D pane.
@@ -188,7 +188,9 @@ function voxelOverlap(a, b) {
 // flag, and one thing shouldn't be two flags.
 function projectionsNotInSlices(exam, textRegions) {
   return exam.projectionFindings.filter(
-    ({ voxelBox }) =>
+    ({ kind, voxelBox }) =>
+      // Objects on the patient aren't text, so text inside their box hides nothing.
+      kind === "object" ||
       !textRegions.some(
         (region) =>
           voxelOverlap(voxelBox, volumeCoordsOf(region)) >=
@@ -221,11 +223,21 @@ function withTextKind(finding, kind) {
 }
 
 function allFindings(exam) {
+  const sliceTotal = exam.imageIds.length;
   const textRegions = textFindings(
     scannedSlices(exam),
     exam.imageSize,
-    exam.imageIds.length,
-  ).map((finding) => withTextKind(finding, exam.textKinds.get(finding.id)));
+    sliceTotal,
+  )
+    .filter(
+      (finding) =>
+        !isUnreadableLookAlike(
+          finding,
+          exam.textKinds.get(finding.id),
+          sliceTotal,
+        ),
+    )
+    .map((finding) => withTextKind(finding, exam.textKinds.get(finding.id)));
   const findings = [
     ...textRegions,
     ...projectionsNotInSlices(exam, textRegions),
@@ -561,7 +573,7 @@ export function addTextResult(key, imageId, boxes, weakerBoxes = []) {
  *
  * @param {string} key
  * @param {string} findingId the region's finding id
- * @param {"everyday" | "other"} kind
+ * @param {"everyday" | "other" | "unreadable"} kind
  */
 export function setTextKind(key, findingId, kind) {
   const exam = exams.get(key);
@@ -634,6 +646,12 @@ export function isFaceChecked(key) {
   return Boolean(exams.get(key)?.faceChecked);
 }
 
+const TEXT_FINDING_KINDS = new Set([
+  "burned-in-text",
+  "projection-text",
+  "screen-text",
+]);
+
 // What getExamSummary has worked out since the last snapshot, by exam.
 let summaries = new Map();
 let summariesOfSnapshot = null;
@@ -646,9 +664,10 @@ let summariesOfSnapshot = null;
  * @param {string} key
  * @returns {{phase: string, openCount: number, confirmedCount: number,
  *   severity: "likely" | "possible" | null, hasFace: boolean,
- *   faceChecked: boolean} | null} `severity` is the strongest open flag's,
- *   `hasFace` whether an open flag is a face, and `faceChecked` whether the
- *   face check has run (volumes only)
+ *   hasText: boolean, faceChecked: boolean} | null} `severity` is the strongest
+ *   open flag's, `hasFace` whether an open flag is a face, `hasText` whether
+ *   text on the image is flagged and not ruled out, and `faceChecked` whether
+ *   the face check has run (volumes only)
  */
 export function getExamSummary(key) {
   const exam = exams.get(key);
@@ -660,6 +679,10 @@ export function getExamSummary(key) {
   if (!summaries.has(key)) summaries.set(key, summarizeExam(exam));
   return summaries.get(key);
 }
+
+// Text seen on a slice, a flattened view or the 3D pane, open or confirmed.
+const isTextNotRuledOut = (finding) =>
+  TEXT_FINDING_KINDS.has(finding.kind) && finding.decision !== DECISION.NOT_PHI;
 
 function summarizeExam(exam) {
   const checkable = allFindings(exam).filter(
@@ -678,6 +701,7 @@ function summarizeExam(exam) {
     hasFace: open.some(
       (finding) => finding.kind === "face" || finding.kind === "face-note",
     ),
+    hasText: checkable.some(isTextNotRuledOut),
     faceChecked: exam.faceChecked,
   };
 }

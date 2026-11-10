@@ -514,9 +514,13 @@
   top: 4px;
   right: 4px;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 2px;
+  /* A small tile can't fit four in a row beside the status dot. */
+  max-width: calc(100% - 22px);
   padding: 1px 3px;
-  border-radius: 9999px;
+  border-radius: 9px;
   background: rgb(15 23 42 / 75%);
 }
 

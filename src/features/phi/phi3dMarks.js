@@ -20,7 +20,7 @@ import {
   shownFindings,
   volumeCoordsOf,
 } from "./phiMarkGeometry";
-import { detectTextInWorker } from "./phiScanner";
+import { detectTextInWorker, readKinds } from "./phiScanner";
 import {
   addViewFinding,
   areProjectionsChecked,
@@ -40,6 +40,9 @@ const LABEL_HEIGHT_PX = 22;
 
 // How long the view has to hold still before what's on it is checked.
 const VIEW_SETTLE_MS = 700;
+// A pane that's off or minimized is 1 px across, so there's nothing on screen to
+// check, and reading those few pixels would report the view as clear.
+const MIN_CHECKED_PANE_CSS_PX = 2;
 
 // What's on screen is checked once the whole volume is in and its flattened views
 // are checked, so their marks are there to tell a hit seen again. The slices' text
@@ -49,9 +52,11 @@ const isVolumeChecked = (snapshot) =>
 // A rendered surface is busier than a slice: stacked slices leave ridges that read as
 // rows of tiny marks. Measured on real volumes, what's left once a hit has to be this
 // tall, as a share of the pane, is lettering a person could read: typical false marks
-// are a third the height of typical lettering.
+// are a third the height of typical lettering. A scanner table reads as a line of
+// text at any size, so the reader has to be able to make out a word as well.
 const MIN_VIEW_SCORE = 0.7;
 const MIN_VIEW_CHARACTER_SHARE = 0.036;
+const MAX_VIEW_HITS_READ = 6;
 // A hit this far inside a box already marked is that box again.
 const MIN_SAME_PLACE_OVERLAP = 0.5;
 // Sampled for a change of picture: every so many bytes of the canvas.
@@ -315,7 +320,8 @@ export function attachPhi3dMarks(viewport, element) {
           finding.id === flashingId,
         ),
       );
-      entry.isTextMark = finding.kind !== "face";
+      // Text can lie inside a face zone or among objects, so neither stands for it.
+      entry.isTextMark = finding.kind !== "face" && finding.kind !== "object";
       entry.bounds = boundsOfPoints(drawing.points);
       entry.fill.setAttribute("d", drawing.fill);
       entry.back.setAttribute("d", drawing.back);
@@ -505,7 +511,12 @@ export function attachPhi3dMarks(viewport, element) {
     settleTimer = null;
     const snapshot = getPhiSnapshot();
     const { canvas } = viewport;
-    if (!snapshot.active || !isVolumeChecked(snapshot) || !canvas?.width) {
+    if (
+      !snapshot.active ||
+      !isVolumeChecked(snapshot) ||
+      !canvas?.width ||
+      canvas.clientWidth < MIN_CHECKED_PANE_CSS_PX
+    ) {
       return;
     }
     const { examKey } = snapshot;
@@ -528,20 +539,31 @@ export function attachPhi3dMarks(viewport, element) {
         height,
         samplesPerPixel: 4,
         isRendered: true,
+        withSideways: true,
       },
       {
-        onBoxes: (found) => {
+        onBoxes: async (found) => {
           if (detached) return;
-          const hits = found.filter(
-            (box) =>
-              box.score >= MIN_VIEW_SCORE &&
-              box.characterHeight >= MIN_VIEW_CHARACTER_SHARE * height &&
-              !isAlreadyMarked({
-                left: box.x / scale,
-                top: box.y / scale,
-                right: (box.x + box.width) / scale,
-                bottom: (box.y + box.height) / scale,
-              }),
+          const candidates = found
+            .filter(
+              (box) =>
+                box.score >= MIN_VIEW_SCORE &&
+                box.characterHeight >= MIN_VIEW_CHARACTER_SHARE * height &&
+                !isAlreadyMarked({
+                  left: box.x / scale,
+                  top: box.y / scale,
+                  right: (box.x + box.width) / scale,
+                  bottom: (box.y + box.height) / scale,
+                }),
+            )
+            .slice(0, MAX_VIEW_HITS_READ);
+          const kinds = await readKinds(
+            { pixels: data, width, height, samplesPerPixel: 4 },
+            candidates,
+          );
+          if (detached) return;
+          const hits = candidates.filter(
+            (_, index) => kinds[index] !== "unreadable",
           );
           setViewCheck(examKey, hits.length > 0 ? "flagged" : "clear");
           if (hits.length > 0) {

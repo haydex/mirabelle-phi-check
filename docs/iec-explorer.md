@@ -93,9 +93,11 @@ right column keep their room.
   exams opened this session). A face in a volume whose header doesn't say
   it's a head, and text on its other slices, are only found then.
 
-  The flag is the badge alone, top right: a face for a face, otherwise "!",
-  in the slice browser's tones (rose for likely, orange for possible),
-  with nothing drawn over the image. A **PHI?** toggle, shown once any tile
+  The flag is the badge alone, top right: a face for a face, "Tt" for text
+  on the image (a tile with both shows both), and "!" when only the details
+  or a header are flagged. They're in the slice browser's tones (rose for
+  likely, orange for possible), with nothing drawn over the image. A
+  **PHI?** toggle, shown once any tile
   is flagged, lists only those. A tile without a flag isn't cleared, and the
   tooltips say to open the exam, where the PHI Check scans every slice.
 - **Tile sizes.** Small fits three columns with the id only. Medium fits

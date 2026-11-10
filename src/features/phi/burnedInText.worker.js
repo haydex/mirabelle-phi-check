@@ -7,17 +7,23 @@
 import {
   detectBurnedInText,
   detectBurnedInTextAndWeakerLines,
+  detectBurnedInTextSidewaysToo,
 } from "./burnedInText";
 
-self.onmessage = ({
-  data: { id, pixels, width, height, samplesPerPixel, isRendered, withWeaker },
-}) => {
+function detect(image, { withWeaker, withSideways }) {
+  if (withWeaker) return detectBurnedInTextAndWeakerLines(image);
+  return {
+    boxes: withSideways
+      ? detectBurnedInTextSidewaysToo(image)
+      : detectBurnedInText(image),
+  };
+}
+
+self.onmessage = ({ data }) => {
+  const { id, pixels, width, height, samplesPerPixel, isRendered } = data;
   try {
     const image = { pixels, width, height, samplesPerPixel, isRendered };
-    const found = withWeaker
-      ? detectBurnedInTextAndWeakerLines(image)
-      : { boxes: detectBurnedInText(image) };
-    self.postMessage({ id, ...found });
+    self.postMessage({ id, ...detect(image, data) });
   } catch (error) {
     // The message only: a frame's pixels must never travel in an error.
     self.postMessage({ id, boxes: [], error: String(error?.message ?? error) });

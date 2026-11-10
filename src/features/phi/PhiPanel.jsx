@@ -2,6 +2,8 @@ import React, { useEffect, useRef } from "react";
 
 import MaterialIcon from "@/components/MaterialIcon";
 import MaskBoxSummary from "@/features/auto-mask/MaskBoxSummary";
+import useShownPanes from "@/features/volume-view/useShownPanes";
+import { PANE_3D } from "@/features/volume-view/viewportPanes";
 import { messages } from "@/lib/messages";
 
 import { PhiPictureCrop, PhiSliceCrop } from "./PhiCrop";
@@ -130,6 +132,12 @@ const VIEW_STATE_ICONS = {
 // which it looks at for itself, and what's on the pane right now.
 function View3dCheck({ view3d }) {
   const { heading, views, thisView, turnTo, viewState } = messages.phi.view3d;
+  const [shownPanes, setShownPanes] = useShownPanes();
+  // Asking to see the 3D view from a side has to show the 3D view.
+  const lookFrom = (key) => {
+    if (!shownPanes.includes(PANE_3D)) setShownPanes([...shownPanes, PANE_3D]);
+    requestView3d(key);
+  };
   return (
     <section className="phi-3d-check" aria-label={heading}>
       <h3>{heading}</h3>
@@ -140,7 +148,7 @@ function View3dCheck({ view3d }) {
             type="button"
             className={`phi-3d-chip is-${state}`}
             title={`${viewState[state]} ${turnTo[key]}.`}
-            onClick={() => requestView3d(key)}
+            onClick={() => lookFrom(key)}
           >
             <MaterialIcon icon={VIEW_STATE_ICONS[state]} />
             {views[key]}

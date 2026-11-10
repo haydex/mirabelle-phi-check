@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import { useSelector } from "react-redux";
 
 import { RenderingEngine } from "@cornerstonejs/core";
 import * as cornerstone from "@cornerstonejs/core";
@@ -14,6 +15,7 @@ import { get3dViewports } from "@/utilities";
 import OperationsPanel from "@/components/OperationsPanel";
 
 import "./VolumeView.css";
+import { hiddenPaneIds } from "./viewportPanes";
 import ViewerResizer from "@/components/ViewerResizer";
 import { ClampedRectangleScissorsTool } from "@/lib/clampedRectangleScissors";
 
@@ -26,6 +28,24 @@ const {
 } = cornerstoneTools;
 
 const { MouseBindings } = csToolsEnums;
+
+/**
+ * Fits the panes to the sizes a new choice of viewports gave them. Cornerstone
+ * keeps each camera through a resize, so a picture stays the size it was: cropped
+ * in a pane that got narrower, and framed for a square in a pane that was off
+ * (1 px across) until now. Each pane keeps its zoom relative to its own fit
+ * instead, as a stack does in useRendererResize.
+ */
+function fitPanesToNewLayout(renderingEngine) {
+  // A pane still setting up has no picture to fit.
+  const panes = renderingEngine
+    .getViewports()
+    .filter((pane) => pane.getActors().length > 0);
+  const zooms = panes.map((pane) => pane.getZoom());
+  renderingEngine.resize(true, true);
+  panes.forEach((pane, index) => pane.setZoom(zooms[index]));
+  renderingEngine.render();
+}
 
 export default function VolumeView({
   volumeId,
@@ -42,6 +62,11 @@ export default function VolumeView({
   // const [preset3d, setPreset3d] = useState(preset3d);
 
   const [mip, setMip] = useState(false);
+
+  // Panes that are off stay mounted, tiny: the mask boxes, tools and PHI marks
+  // all go through every pane, and a pane added later would miss what they drew.
+  const shownPanes = useSelector((state) => state.options.shownPanes);
+  const gridRef = useRef(null);
 
   useRendererResize(renderingEngine);
 
@@ -109,12 +134,28 @@ export default function VolumeView({
     }
   }, [preset3d]);
 
+  // Only when the choice changes: panes open already fitted to it.
+  useEffect(() => {
+    if (!renderingEngine || renderingEngine.hasBeenDestroyed) return;
+    // Through the pane's own button, which keeps that button's state in step.
+    gridRef.current
+      ?.querySelector(".viewport.expanded .viewport-expand-button")
+      ?.click();
+    fitPanesToNewLayout(renderingEngine);
+  }, [shownPanes]);
+
   if (renderingEngine == null) {
     return <div>Loading...</div>;
   }
 
   return (
-    <div id="volume-view" className="viewer">
+    <div
+      id="volume-view"
+      className="viewer"
+      ref={gridRef}
+      data-pane-count={shownPanes.length}
+      data-hidden-panes={hiddenPaneIds(shownPanes).join(" ")}
+    >
       <ViewerResizer />
       {/* <div id="viewer-resizer">
         <button

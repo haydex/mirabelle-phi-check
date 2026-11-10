@@ -1,12 +1,36 @@
 /* ViewportGridPlaceholder.css */
 
 .viewport-grid-placeholder {
-  @apply w-full h-full grid grid-cols-[1fr,1fr] grid-rows-[1fr,1fr] gap-2 rounded-lg;
+  @apply w-full h-full grid gap-2 rounded-lg;
+  grid-template-columns: repeat(var(--pane-columns, 2), 1fr);
+  grid-template-rows: repeat(var(--pane-rows, 2), 1fr);
+}
+
+/* The same arrangements as the viewer's (see VolumeView.css). */
+.viewport-grid-placeholder[data-pane-count="3"] {
+  --pane-count: 3;
+}
+
+.viewport-grid-placeholder[data-pane-count="2"] {
+  --pane-count: 2;
+  --pane-rows: 1;
+}
+
+.viewport-grid-placeholder[data-pane-count="1"] {
+  --pane-count: 1;
+  --pane-rows: 1;
+  --pane-columns: 1;
+}
+
+@media (min-width: 601px), (orientation: landscape) {
+  .viewport-grid-placeholder[data-pane-count="3"] > :first-child {
+    grid-row: span 2;
+  }
 }
 
 @media (max-width: 1100px) and (max-height: 600px) {
-  .viewport-grid-placeholder:not(.single) {
-    grid-template-rows: repeat(2, minmax(180px, 1fr));
+  .viewport-grid-placeholder:not([data-pane-count="1"]) {
+    grid-template-rows: repeat(var(--pane-rows, 2), minmax(180px, 1fr));
     overflow-y: auto;
     padding-right: 14px;
     scrollbar-width: thin;
@@ -14,14 +38,10 @@
   }
 }
 
-.viewport-grid-placeholder.single {
-  @apply grid-cols-[1fr] grid-rows-[1fr];
-}
-
 @media (max-width: 600px) and (orientation: portrait) {
-  .viewport-grid-placeholder:not(.single) {
+  .viewport-grid-placeholder:not([data-pane-count="1"]) {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: repeat(4, minmax(220px, 52dvh));
+    grid-template-rows: repeat(var(--pane-count, 4), minmax(220px, 52dvh));
     overflow-y: auto;
     padding-right: 14px;
     scrollbar-width: thin;

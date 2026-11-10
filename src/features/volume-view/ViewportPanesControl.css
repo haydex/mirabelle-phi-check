@@ -1,0 +1,244 @@
+.viewport-layout {
+  position: relative;
+  flex: none;
+}
+
+/* Keep the open menu above the viewer and the floating assistant. */
+#header:has(.viewport-layout-menu) {
+  z-index: 300;
+}
+
+.viewport-layout-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale, 1));
+  height: calc(32px * var(--ui-scale, 1));
+  padding: 0 calc(6px * var(--ui-scale, 1)) 0 calc(9px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-input);
+  color: var(--ui-text);
+  box-shadow: var(--ui-control-shadow);
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.viewport-layout-trigger:hover {
+  border-color: var(--ui-border-strong);
+  background: var(--ui-selected);
+}
+
+.viewport-layout-trigger[aria-expanded="true"] {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-selected);
+}
+
+.viewport-layout-trigger .material-symbols-rounded {
+  font-size: calc(18px * var(--ui-scale, 1));
+}
+
+.viewport-layout-trigger .viewport-layout-chevron {
+  color: var(--ui-muted);
+}
+
+.viewport-layout-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: calc(290px * var(--ui-scale, 1));
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border: 1px solid var(--ui-separator);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  box-shadow: var(--ui-shadow);
+}
+
+.viewport-layout-caption {
+  margin: 6px 10px 4px;
+  color: var(--ui-muted);
+  font-size: calc(10px * var(--ui-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.viewport-layout-item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  color: var(--ui-text);
+  font-size: calc(13px * var(--ui-scale, 1));
+  text-align: left;
+}
+
+.viewport-layout-item:hover {
+  background: var(--ui-selected);
+}
+
+.viewport-layout-item[aria-pressed="true"] {
+  background: var(--ui-accent-selected);
+}
+
+.viewport-layout-words span {
+  display: block;
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+}
+
+.viewport-layout-check {
+  color: var(--ui-accent);
+  font-size: calc(18px * var(--ui-scale, 1));
+  visibility: hidden;
+}
+
+.viewport-layout-item[aria-pressed="true"] .viewport-layout-check {
+  visibility: visible;
+}
+
+/* The small picture of the viewer's grid, laid out like VolumeView.css. */
+.viewport-layout-picture {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 2px;
+  width: calc(38px * var(--ui-scale, 1));
+  height: calc(26px * var(--ui-scale, 1));
+  padding: 2px;
+  border: 1px solid var(--ui-border);
+  border-radius: 4px;
+  background: var(--ui-input);
+}
+
+.viewport-layout-picture[data-pane-count="3"] > :first-child {
+  grid-row: span 2;
+}
+
+.viewport-layout-picture[data-pane-count="2"] {
+  grid-template-rows: 1fr;
+}
+
+.viewport-layout-picture[data-pane-count="1"] {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+}
+
+.viewport-layout-picture > span {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ui-muted) 55%, transparent);
+}
+
+.viewport-layout-picture > span.is-3d {
+  background: var(--ui-accent);
+}
+
+.viewport-layout-own {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 8px 10px 4px;
+  border-top: 1px solid var(--ui-separator);
+  color: var(--ui-muted);
+  font-size: calc(12px * var(--ui-scale, 1));
+}
+
+.viewport-pane-toggles {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-input);
+}
+
+.viewport-pane-toggles button {
+  display: inline-grid;
+  place-items: center;
+  min-width: calc(30px * var(--ui-scale, 1));
+  height: calc(28px * var(--ui-scale, 1));
+  padding: 0 6px;
+  border: 0;
+  border-radius: calc(var(--ui-radius-control) - 2px);
+  background: transparent;
+  color: var(--ui-muted);
+}
+
+.viewport-pane-toggles button:hover {
+  background: var(--ui-selected);
+  color: var(--ui-text);
+}
+
+.viewport-pane-toggles button[aria-pressed="true"] {
+  background: var(--ui-accent-selected);
+  box-shadow: inset 0 0 0 1px var(--ui-accent-border);
+  color: var(--ui-accent-ink);
+}
+
+.viewport-pane-toggles button[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.viewport-pane-toggles .material-symbols-rounded {
+  font-size: calc(18px * var(--ui-scale, 1));
+}
+
+.viewport-pane-letter {
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 700;
+}
+
+.viewport-layout-note {
+  margin: 2px 10px 6px;
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+}
+
+/* A narrower title bar keeps the icon and drops the layout's name. */
+@media (max-width: 1100px) {
+  .viewport-layout-label {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  #header .viewport-layout {
+    grid-area: 2 / 4;
+    align-self: center;
+  }
+  #header:has(.viewport-layout) .header-status {
+    grid-area: 2 / 2 / 3 / 4;
+  }
+  .viewport-layout-trigger {
+    min-height: 44px;
+  }
+  .viewport-layout-menu {
+    position: fixed;
+    top: max(12px, env(safe-area-inset-top, 0px));
+    right: max(12px, env(safe-area-inset-right, 0px));
+    left: max(12px, env(safe-area-inset-left, 0px));
+    width: auto;
+    max-width: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .viewport-layout-trigger,
+  .viewport-layout-item,
+  .viewport-pane-toggles button {
+    min-height: 44px;
+  }
+}

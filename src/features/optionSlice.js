@@ -1,6 +1,7 @@
 import { createSlice } from "@reduxjs/toolkit";
 import { Enums } from "@/features/presentationSlice";
 import { DEFAULT_TOMO_SETTINGS } from "@/features/tomo-view/tomoOptions";
+import { readShownPanes } from "@/features/volume-view/viewportPanes";
 import { readAutoMaskPreference } from "@/lib/maskViewPrefs";
 import { THRESHOLD_OFF } from "@/lib/volumePresets";
 
@@ -66,6 +67,8 @@ const initialState = {
   tomo: DEFAULT_TOMO_SETTINGS,
   // The series shown beside the exam on screen in the Tomo view's linked layout.
   tomoLinkedIec: null,
+  // Which viewports a volume exam opens with (see volume-view/viewportPanes).
+  shownPanes: readShownPanes(),
 };
 
 // Options navigation must NOT reset:
@@ -105,6 +108,7 @@ const PRESERVED_ON_RESET = new Set([
   "tomo",
   // A way of working through the queue, not a setting of one exam.
   "autoMask",
+  "shownPanes",
 ]);
 // `?decimate=N` in the URL. Read here, when the store is created, so the very
 // first exam load already uses it — applying it later from an effect would

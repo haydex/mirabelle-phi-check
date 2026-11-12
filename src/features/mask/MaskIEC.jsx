@@ -657,7 +657,7 @@ export default function MaskIEC({
           }),
         );
         dispatch(
-          setOption({ key: "rightClick", value: Enums.RightClickOptions.ZOOM }),
+          setOption({ key: "rightClick", value: Enums.RightClickOptions.PAN }),
         );
       }
 

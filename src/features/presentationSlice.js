@@ -99,7 +99,7 @@ const presentationSlice = createSlice({
       },
       rightClickToolGroup: {
         visible: false,
-        defaultValue: "zoom",
+        defaultValue: "pan",
         visibility: {
           zoom: false,
           pan: false,
@@ -284,7 +284,7 @@ const presentationSlice = createSlice({
 
       state.toolsConfig.rightClickToolGroup.visible = true;
       state.toolsConfig.rightClickToolGroup.defaultValue =
-        Enums.RightClickOptions.ZOOM;
+        Enums.RightClickOptions.PAN;
       state.toolsConfig.rightClickToolGroup.visibility.zoom = true;
       state.toolsConfig.rightClickToolGroup.visibility.pan = true;
 
@@ -327,7 +327,7 @@ const presentationSlice = createSlice({
 
       state.toolsConfig.rightClickToolGroup.visible = true;
       state.toolsConfig.rightClickToolGroup.defaultValue =
-        Enums.RightClickOptions.ZOOM;
+        Enums.RightClickOptions.PAN;
       state.toolsConfig.rightClickToolGroup.visibility.zoom = true;
       state.toolsConfig.rightClickToolGroup.visibility.pan = true;
 
@@ -365,7 +365,7 @@ const presentationSlice = createSlice({
 
       state.toolsConfig.rightClickToolGroup.visible = true;
       state.toolsConfig.rightClickToolGroup.defaultValue =
-        Enums.RightClickOptions.ZOOM;
+        Enums.RightClickOptions.PAN;
       state.toolsConfig.rightClickToolGroup.visibility.zoom = true;
       state.toolsConfig.rightClickToolGroup.visibility.pan = true;
 

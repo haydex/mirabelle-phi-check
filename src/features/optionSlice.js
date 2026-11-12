@@ -15,7 +15,7 @@ const initialState = {
   noise: 0,
   fill: 3,
   leftClick: Enums.LeftClickOptions.SELECTION,
-  rightClick: Enums.RightClickOptions.ZOOM,
+  rightClick: Enums.RightClickOptions.PAN,
   opacity: 1,
   // The 3D volume hides everything below this value, whichever preset is active.
   volumeThreshold: THRESHOLD_OFF,

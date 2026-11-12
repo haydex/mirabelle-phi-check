@@ -469,7 +469,7 @@ export default function DicomReviewIEC({
           }),
         );
         dispatch(
-          setOption({ key: "rightClick", value: Enums.RightClickOptions.ZOOM }),
+          setOption({ key: "rightClick", value: Enums.RightClickOptions.PAN }),
         );
       }
 

@@ -628,6 +628,12 @@
   white-space: nowrap;
 }
 
+/* The modality, as its coloured chip (ModalityChip), before the series. */
+.iec-tile__series .modality-chip {
+  margin-right: 0.45em;
+  vertical-align: baseline;
+}
+
 .iec-tile.is-selected .iec-tile__series {
   color: var(--ui-accent-ink);
   font-weight: 600;

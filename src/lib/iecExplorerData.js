@@ -155,7 +155,9 @@ function seriesLine(details) {
 // Each returns { secondary, count, status, volumetric }: the line under the
 // thumbnail, the number of images, the raw backend status (undefined when the
 // route has none) and whether the exam opens as a volume or a stack. A DICOM
-// row also has the series' body part, which can say it's a head (lib/tilePhi);
+// row also has the series' body part, which can say it's a head (lib/tilePhi),
+// the number of the review it belongs to (features/explorer), and its
+// modality and series description apart, for the coloured modality chip;
 // a NIfTI row says where its file is, for its thumbnail. Each also checks
 // the details with the Details panel's PHI rules (lib/tilePhi), which see
 // values the row itself doesn't keep.
@@ -169,6 +171,9 @@ const ROW_INFO_FETCHERS = {
       status: details.review_status ?? null,
       volumetric: Boolean(details.volumetric),
       bodyPart: details.body_part_examined ?? null,
+      reviewId: details.visual_review_instance_id ?? null,
+      modality: details.modality ?? null,
+      description: details.series_description ?? null,
     };
   },
   mask: async (id, kind) => {
@@ -183,6 +188,9 @@ const ROW_INFO_FETCHERS = {
       status: maskingDetails?.masking_status ?? null,
       volumetric: Boolean(details.volumetric),
       bodyPart: details.body_part_examined ?? null,
+      reviewId: details.visual_review_instance_id ?? null,
+      modality: details.modality ?? null,
+      description: details.series_description ?? null,
     };
   },
   nifti: async (id, kind) => {

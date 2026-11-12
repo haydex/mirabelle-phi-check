@@ -32,6 +32,9 @@ const MAX_IN_FLIGHT = 8;
 const examUrls = new Map();
 let foregroundExam = null;
 let heldUrls = new Set();
+// Files the Explorer's 3D preview is showing. They go ahead whichever exam
+// they belong to: the curator is looking at them now.
+let previewUrls = new Set();
 
 // Downloads not yet started, oldest first: `ready` may go as soon as a slot
 // frees, `held` belong to exams the curator has left. Each has a `start`
@@ -130,6 +133,18 @@ export function pauseExamDownloads() {
 }
 
 /**
+ * Let these images download now, though the exam they belong to may be one
+ * the curator has left: the Explorer's preview is showing them. Each call
+ * replaces the last one's; an empty list ends it.
+ *
+ * @param {string[]} imageIds
+ */
+export function allowPreviewDownloads(imageIds) {
+  previewUrls = new Set(imageIds.map(fileUrlOf).filter(Boolean));
+  refileRequests();
+}
+
+/**
  * Whether `url` is a file of an exam loaded this session. Its download waits
  * its exam's turn here, so it can stay unsent while the curator is elsewhere.
  *
@@ -160,7 +175,7 @@ function computeHeldUrls() {
   examUrls.forEach((examFileUrls, key) => {
     if (key === foregroundExam) return;
     examFileUrls.forEach((url) => {
-      if (!foregroundUrls.has(url)) urls.add(url);
+      if (!foregroundUrls.has(url) && !previewUrls.has(url)) urls.add(url);
     });
   });
   return urls;

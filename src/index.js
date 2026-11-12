@@ -62,6 +62,9 @@ import RouteNiftiReviewVR, {
 
 import RouteDump, { loader as routeDumpLoader } from "./routes/dicom/RouteDump";
 
+import RouteExplorer from "./routes/explore/RouteExplorer";
+import RouteExplorerReview from "./routes/explore/RouteExplorerReview";
+
 import RouteTests from "@/components/RouteTests";
 
 import RouteMessagesPlayground from "./routes/dev/RouteMessagesPlayground";
@@ -78,6 +81,28 @@ const router = createBrowserRouter(
           Component: Home,
           HydrateFallback: LoadingPage,
           errorElement: <ErrorPage />,
+        },
+        // Explorer Routes
+        // ----------------------------------
+        {
+          path: "explore",
+          element: <RouteExplorer />,
+          HydrateFallback: LoadingPage,
+        },
+        {
+          path: "explore/dicom/:vr",
+          element: <RouteExplorerReview format="dicom" />,
+          HydrateFallback: LoadingPage,
+        },
+        {
+          path: "explore/dicom/:vr/:workflow",
+          element: <RouteExplorerReview format="dicom" />,
+          HydrateFallback: LoadingPage,
+        },
+        {
+          path: "explore/nifti/:vr",
+          element: <RouteExplorerReview format="nifti" />,
+          HydrateFallback: LoadingPage,
         },
         // Mask Routes
         // ----------------------------------

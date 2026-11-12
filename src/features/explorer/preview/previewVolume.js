@@ -1,0 +1,611 @@
+/**
+ * A small copy of an exam for the Explorer's preview: up to PREVIEW_SLICES of
+ * its slices, evenly spaced, each shrunk to PREVIEW_SIDE voxels across. It
+ * is enough to turn the exam around in 3D and leaf through it, and costs a
+ * fraction of opening it in the viewer.
+ *
+ * The copy fills in as slices arrive: `onProgress` is called after each one,
+ * with the same volume object. Until a slice has arrived, the nearest one
+ * that has stands in for it (see filledSliceFor).
+ *
+ * Nothing here is kept after the preview closes, and none of it is stored:
+ * the voxels and pictures live in memory only, like the viewer's.
+ */
+import * as cornerstone from "@cornerstonejs/core";
+import { wadouri } from "@cornerstonejs/dicom-image-loader";
+
+import { describeError } from "@/lib/describeError";
+import { allowPreviewDownloads, isExamFile } from "@/lib/examDownloads";
+import { fileImageIds, getFrameList, getRowInfo } from "@/lib/iecExplorerData";
+import { NiftiThumbnailError, streamNiftiSlices } from "@/lib/niftiThumbnail";
+
+export const PREVIEW_SLICES = 72;
+export const PREVIEW_SIDE = 144;
+// The slices' own pictures, for leafing through them.
+const PICTURE_SIDE = 384;
+const PICTURE_QUALITY = 0.82;
+// DICOM slices asked for at a time: thumbnails keep the rest of the
+// download queue's slots (lib/examDownloads).
+const SLICES_AT_ONCE = 4;
+
+// A CT's values are Hounsfield units, the same in every exam, so its preview
+// can name them: air at one end, dense bone at the other.
+const CT_RANGE = [-1024, 2048];
+// For everything else, the values shown from dark to bright are the copy's
+// own spread, clipped at both ends.
+const LOW_SHARE = 0.01;
+const HIGH_SHARE = 0.999;
+const HISTOGRAM_BINS = 512;
+
+/** A preview that can't be made, with a reason safe to show. */
+export class PreviewError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "PreviewError";
+  }
+}
+
+const cross = (a, b) => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+const subtract = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const lengthOf = (vector) => Math.hypot(...vector);
+const unit = (vector) => {
+  const length = lengthOf(vector) || 1;
+  return vector.map((value) => value / length);
+};
+
+function emptyVolume({ size, totalFrames, modality }) {
+  const [width, height, depth] = size;
+  return {
+    size,
+    values: new Float32Array(width * height * depth),
+    // 1 once the slice has arrived.
+    filled: new Uint8Array(depth),
+    // Each slice's own picture (a data URL), and its number in the exam.
+    pictures: new Array(depth).fill(null),
+    frameNumbers: new Array(depth).fill(null),
+    totalFrames,
+    modality: modality ?? null,
+    // The patient direction (LPS: +x left, +y posterior, +z superior) each
+    // voxel axis runs in, and a voxel's size along it in millimetres.
+    axes: [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ],
+    spacing: [1, 1, 1],
+    // Whether the slices are known to stack into a solid: what 3D needs.
+    isSolid: false,
+    range: [0, 1],
+    arrived: 0,
+    done: false,
+  };
+}
+
+/**
+ * The slice to show in place of `index`: itself if it has arrived, else the
+ * nearest that has, or -1 while none has.
+ *
+ * @param {Uint8Array} filled
+ * @param {number} index
+ */
+export function filledSliceFor(filled, index) {
+  for (let step = 0; step < filled.length; step += 1) {
+    if (filled[index - step]) return index - step;
+    if (filled[index + step]) return index + step;
+  }
+  return -1;
+}
+
+// ————— Shrinking a slice —————
+
+// The size a slice shrinks to: PREVIEW_SIDE along its longer side.
+function shrunkSize(columns, rows) {
+  const scale = Math.max(1, Math.max(columns, rows) / PREVIEW_SIDE);
+  return [
+    Math.max(1, Math.round(columns / scale)),
+    Math.max(1, Math.round(rows / scale)),
+  ];
+}
+
+/**
+ * Average a slice's values down to `width` × `height`, into `target` at
+ * `offset`. `valueAt(index)` reads the slice's value at a pixel.
+ */
+function shrinkInto(target, offset, { columns, rows, valueAt }, width, height) {
+  const stepX = columns / width;
+  const stepY = rows / height;
+  for (let y = 0; y < height; y += 1) {
+    const top = Math.floor(y * stepY);
+    const bottom = Math.max(top + 1, Math.floor((y + 1) * stepY));
+    for (let x = 0; x < width; x += 1) {
+      const left = Math.floor(x * stepX);
+      const right = Math.max(left + 1, Math.floor((x + 1) * stepX));
+      let sum = 0;
+      for (let row = top; row < bottom; row += 1) {
+        for (let column = left; column < right; column += 1) {
+          sum += valueAt(row * columns + column);
+        }
+      }
+      target[offset + y * width + x] = sum / ((bottom - top) * (right - left));
+    }
+  }
+}
+
+// ————— The values shown —————
+
+/** The copy's own spread, clipped, over the slices that have arrived. */
+function spreadOf(volume) {
+  const [width, height] = volume.size;
+  const sliceLength = width * height;
+  let min = Infinity;
+  let max = -Infinity;
+  const eachValue = (visit) => {
+    volume.filled.forEach((arrived, slice) => {
+      if (!arrived) return;
+      const end = (slice + 1) * sliceLength;
+      for (let index = slice * sliceLength; index < end; index += 1) {
+        const value = volume.values[index];
+        if (Number.isFinite(value)) visit(value);
+      }
+    });
+  };
+  eachValue((value) => {
+    if (value < min) min = value;
+    if (value > max) max = value;
+  });
+  if (!(max > min)) return [min, min + 1];
+  const bins = new Uint32Array(HISTOGRAM_BINS);
+  const perBin = (HISTOGRAM_BINS - 1) / (max - min);
+  let count = 0;
+  eachValue((value) => {
+    bins[Math.round((value - min) * perBin)] += 1;
+    count += 1;
+  });
+  const valueAtShare = (share) => {
+    let seen = 0;
+    for (let bin = 0; bin < bins.length; bin += 1) {
+      seen += bins[bin];
+      if (seen >= share * count) return min + bin / perBin;
+    }
+    return max;
+  };
+  const low = valueAtShare(LOW_SHARE);
+  const high = valueAtShare(HIGH_SHARE);
+  return high > low ? [low, high] : [min, max];
+}
+
+// Measuring the spread reads every voxel that has arrived, so it's done as
+// the count of slices doubles (1, 2, 4, 8…) and once more at the end, not
+// for every slice.
+function updateRange(volume, { final = false } = {}) {
+  if (volume.modality === "CT") {
+    volume.range = CT_RANGE;
+    return;
+  }
+  const doubled = (volume.arrived & (volume.arrived - 1)) === 0;
+  if (final || doubled) volume.range = spreadOf(volume);
+}
+
+// ————— The order slices are asked for —————
+
+/**
+ * 0…count-1 with the middle first, then the middles of the halves, and so
+ * on: the whole exam shows roughly at once and sharpens as more arrive.
+ */
+function middleOutOrder(count) {
+  const order = [];
+  const spans = [[0, count - 1]];
+  while (spans.length > 0) {
+    const [first, last] = spans.shift();
+    if (first > last) continue;
+    const middle = Math.floor((first + last) / 2);
+    order.push(middle);
+    spans.push([first, middle - 1], [middle + 1, last]);
+  }
+  return order;
+}
+
+/** `count` positions spread evenly over 0…total-1, the ends included. */
+function spreadOver(total, count) {
+  if (count <= 1) return [Math.floor((total - 1) / 2)];
+  return Array.from({ length: count }, (_, index) =>
+    Math.round((index * (total - 1)) / (count - 1)),
+  );
+}
+
+// ————— DICOM —————
+
+function pictureCanvas() {
+  const canvas = document.createElement("canvas");
+  canvas.width = PICTURE_SIDE;
+  canvas.height = PICTURE_SIDE;
+  return canvas;
+}
+
+const firstNumber = (value) => {
+  const number = Array.isArray(value) ? value[0] : value;
+  return Number.isFinite(number) ? number : null;
+};
+
+// The values a slice's picture shows from black to white: the file's own
+// window if it names one, else the slice's spread.
+function pictureWindow(image, valueAt, count) {
+  const center = firstNumber(image.windowCenter);
+  const width = firstNumber(image.windowWidth);
+  if (center !== null && width !== null && width > 1) {
+    return [center - width / 2, center + width / 2];
+  }
+  let min = Infinity;
+  let max = -Infinity;
+  for (let index = 0; index < count; index += 1) {
+    const value = valueAt(index);
+    if (value < min) min = value;
+    if (value > max) max = value;
+  }
+  return max > min ? [min, max] : [min, min + 1];
+}
+
+/**
+ * A reader for a decoded DICOM image. `storedAt(pixel)` is the value in the
+ * file's own units (Hounsfield for CT); `valueAt(pixel)` is the same with
+ * brighter always meaning denser, which is what the 3D copy is made of.
+ * Colour images are read as their brightness.
+ */
+function imageReader(image) {
+  const pixels = image.getPixelData();
+  const { rows, columns } = image;
+  const channels = Math.round(pixels.length / (rows * columns));
+  const size = { rows, columns, channels, pixels };
+  if (channels >= 3) {
+    const brightnessAt = (index) =>
+      0.299 * pixels[index * channels] +
+      0.587 * pixels[index * channels + 1] +
+      0.114 * pixels[index * channels + 2];
+    return { ...size, storedAt: brightnessAt, valueAt: brightnessAt };
+  }
+  // A loader that has already rescaled the pixels says so.
+  const scaled = image.preScale?.scaled === true;
+  const slope = scaled ? 1 : (image.slope ?? 1);
+  const intercept = scaled ? 0 : (image.intercept ?? 0);
+  const storedAt = (index) => pixels[index] * slope + intercept;
+  return {
+    ...size,
+    storedAt,
+    // MONOCHROME1 stores dense as dark.
+    valueAt: image.invert ? (index) => -storedAt(index) : storedAt,
+  };
+}
+
+function paintColour(full, { pixels, channels }, count) {
+  for (let index = 0; index < count; index += 1) {
+    full.data[index * 4] = pixels[index * channels];
+    full.data[index * 4 + 1] = pixels[index * channels + 1];
+    full.data[index * 4 + 2] = pixels[index * channels + 2];
+    full.data[index * 4 + 3] = 255;
+  }
+}
+
+function paintGray(full, image, { storedAt }, count) {
+  const [low, high] = pictureWindow(image, storedAt, count);
+  const perLevel = 255 / (high - low);
+  for (let index = 0; index < count; index += 1) {
+    const shown = Math.min(
+      255,
+      Math.max(0, (storedAt(index) - low) * perLevel),
+    );
+    full.data.fill(
+      image.invert ? 255 - shown : shown,
+      index * 4,
+      index * 4 + 3,
+    );
+    full.data[index * 4 + 3] = 255;
+  }
+}
+
+// Draws a DICOM slice at its own size, then fits it to the picture.
+function drawDicomPicture(image, reader) {
+  const { rows, columns } = reader;
+  const count = rows * columns;
+  const full = new ImageData(columns, rows);
+  if (reader.channels >= 3) paintColour(full, reader, count);
+  else paintGray(full, image, reader, count);
+  const source = document.createElement("canvas");
+  source.width = columns;
+  source.height = rows;
+  source.getContext("2d").putImageData(full, 0, 0);
+
+  const rowSpacing = image.rowPixelSpacing || 1;
+  const columnSpacing = image.columnPixelSpacing || 1;
+  const widthMm = columns * columnSpacing;
+  const heightMm = rows * rowSpacing;
+  const canvas = pictureCanvas();
+  const scale = Math.min(canvas.width / widthMm, canvas.height / heightMm);
+  const context = canvas.getContext("2d");
+  context.fillStyle = "#000";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.imageSmoothingQuality = "high";
+  context.drawImage(
+    source,
+    (canvas.width - widthMm * scale) / 2,
+    (canvas.height - heightMm * scale) / 2,
+    widthMm * scale,
+    heightMm * scale,
+  );
+  return canvas.toDataURL("image/jpeg", PICTURE_QUALITY);
+}
+
+// Where a slice lies and how its rows and columns run, or null if the file
+// doesn't say (a photograph, a screen capture).
+function planeOf(imageId) {
+  const plane = cornerstone.metaData.get("imagePlaneModule", imageId);
+  const position = plane?.imagePositionPatient;
+  const { rowCosines, columnCosines } = plane ?? {};
+  const known = [position, rowCosines, columnCosines].every(
+    (vector) => vector?.length === 3 && vector.every(Number.isFinite),
+  );
+  if (!known) return null;
+  return {
+    position: [...position],
+    rowCosines: [...rowCosines],
+    columnCosines: [...columnCosines],
+    columnSpacing: plane.columnPixelSpacing || 1,
+    rowSpacing: plane.rowPixelSpacing || 1,
+  };
+}
+
+// The copy's geometry, from the first and last slices that have arrived.
+function setDicomGeometry(volume, planes, sources) {
+  const known = planes
+    .map((plane, slice) => ({ plane, slice }))
+    .filter(({ plane }) => plane);
+  if (known.length === 0) return;
+  const { plane: first, slice: firstSlice } = known[0];
+  const { plane: last, slice: lastSlice } = known[known.length - 1];
+  const [width, height] = volume.size;
+  const normal = unit(cross(first.rowCosines, first.columnCosines));
+  const between = subtract(last.position, first.position);
+  const distance = dot(between, normal);
+  const sliceGap =
+    lastSlice > firstSlice ? Math.abs(distance) / (lastSlice - firstSlice) : 0;
+  volume.axes = [
+    unit(first.rowCosines),
+    unit(first.columnCosines),
+    distance < 0 ? normal.map((value) => -value) : normal,
+  ];
+  volume.spacing = [
+    (first.columnSpacing * sources.columns) / width,
+    (first.rowSpacing * sources.rows) / height,
+    sliceGap || first.columnSpacing,
+  ];
+  // Slices that stack along their normal, a real distance apart.
+  volume.isSolid = known.length > 1 && sliceGap > 0;
+}
+
+async function loadDicomSlice(imageId) {
+  const { url } = wadouri.parseImageId(imageId);
+  const wasCached = Boolean(cornerstone.cache.getImageLoadObject(imageId));
+  const image = await cornerstone.imageLoader.loadAndCacheImage(imageId);
+  const release = () => {
+    // Only the shrunk copy is kept: a decoded slice of every previewed exam
+    // would fill the image cache outside the exam cache's budget. Unless an
+    // exam has it, or it was there before.
+    if (!wasCached && !isExamFile(url)) {
+      cornerstone.cache.removeImageLoadObject(imageId, { force: true });
+    }
+  };
+  return { image, release };
+}
+
+/**
+ * Run `task(item)` over `items`, `limit` at a time, stopping early when
+ * `signal` aborts. One item failing doesn't stop the rest.
+ */
+async function runInTurn(items, limit, signal, task) {
+  const waiting = [...items];
+  const worker = async () => {
+    while (waiting.length > 0 && !signal?.aborted) {
+      await task(waiting.shift());
+    }
+  };
+  await Promise.all(Array.from({ length: limit }, worker));
+}
+
+async function loadDicomPreview(kind, id, { signal, onProgress }) {
+  const { files, totalFrames } = await getFrameList(kind, id);
+  const imageIds = files.flatMap(fileImageIds);
+  if (imageIds.length === 0) throw new PreviewError("It has no images yet");
+  const kept = spreadOver(
+    imageIds.length,
+    Math.min(PREVIEW_SLICES, imageIds.length),
+  );
+  const keptIds = kept.map((frame) => imageIds[frame]);
+  allowPreviewDownloads(keptIds);
+
+  let volume = null;
+  let sources = null;
+  let failures = 0;
+  const planes = new Array(kept.length).fill(null);
+
+  await runInTurn(
+    middleOutOrder(kept.length),
+    SLICES_AT_ONCE,
+    signal,
+    async (slice) => {
+      const imageId = keptIds[slice];
+      try {
+        const { image, release } = await loadDicomSlice(imageId);
+        try {
+          if (signal?.aborted) return;
+          const reader = imageReader(image);
+          if (!volume) {
+            const { modality } =
+              cornerstone.metaData.get("generalSeriesModule", imageId) ?? {};
+            sources = { columns: reader.columns, rows: reader.rows };
+            volume = emptyVolume({
+              size: [...shrunkSize(reader.columns, reader.rows), kept.length],
+              totalFrames: totalFrames || imageIds.length,
+              modality,
+            });
+          }
+          // A series can mix sizes (a scout among slices); those are skipped.
+          const fits =
+            reader.columns === sources.columns && reader.rows === sources.rows;
+          if (!fits) return;
+          const [width, height] = volume.size;
+          shrinkInto(
+            volume.values,
+            slice * width * height,
+            reader,
+            width,
+            height,
+          );
+          volume.pictures[slice] = drawDicomPicture(image, reader);
+          volume.frameNumbers[slice] = kept[slice] + 1;
+          volume.filled[slice] = 1;
+          volume.arrived += 1;
+          planes[slice] = planeOf(imageId);
+          setDicomGeometry(volume, planes, sources);
+          updateRange(volume);
+          onProgress(volume);
+        } finally {
+          release();
+        }
+      } catch (error) {
+        failures += 1;
+        console.warn(
+          `[previewVolume] a slice of ${id} didn't load:`,
+          describeError(error),
+        );
+      }
+    },
+  );
+
+  if (signal?.aborted) return null;
+  if (!volume || volume.arrived === 0) {
+    throw new PreviewError(
+      failures > 0 ? "Its images didn't load" : "It has no images to show",
+    );
+  }
+  updateRange(volume, { final: true });
+  volume.done = true;
+  onProgress(volume);
+  return volume;
+}
+
+// ————— NIfTI —————
+
+// NIfTI's world is RAS+ (+x right, +y anterior); the preview's is LPS.
+const toLps = ([x, y, z]) => [-x, -y, z];
+
+// The copy's geometry from the grid streamNiftiSlices describes. `spacing`
+// already counts the slices skipped between two kept ones.
+function niftiGeometry({ axes, spacing, columns, rows, slices, kept }, shrunk) {
+  // An sform's columns carry the voxel size; a qform's are directions only.
+  const lengths = axes.map(lengthOf);
+  const carriesSize = (index) => Math.abs(lengths[index] - 1) > 1e-3;
+  const every = Math.max(1, Math.ceil(slices / kept));
+  const voxel = [
+    carriesSize(0) ? lengths[0] : spacing[0],
+    carriesSize(1) ? lengths[1] : spacing[1],
+    carriesSize(2) ? lengths[2] * every : spacing[2],
+  ];
+  return {
+    axes: axes.map((axis) => unit(toLps(axis))),
+    spacing: [
+      (voxel[0] * columns) / shrunk[0],
+      (voxel[1] * rows) / shrunk[1],
+      voxel[2],
+    ],
+  };
+}
+
+async function loadNiftiPreview(id, { signal, onProgress }) {
+  const { downloadPath, isZipped } = await getRowInfo("nifti", id, {
+    urgent: true,
+  });
+  if (!downloadPath) {
+    throw new PreviewError("The file's details give no download path");
+  }
+  let volume = null;
+  const canvas = pictureCanvas();
+  try {
+    await streamNiftiSlices(`${downloadPath}${isZipped ? ".gz" : ""}`, {
+      maxSlices: PREVIEW_SLICES,
+      signal,
+      onGrid: (grid) => {
+        const shrunk = shrunkSize(grid.columns, grid.rows);
+        volume = emptyVolume({
+          size: [...shrunk, grid.kept],
+          totalFrames: grid.slices,
+          modality: null,
+        });
+        Object.assign(volume, niftiGeometry(grid, shrunk));
+        volume.isSolid = grid.kept > 1;
+        volume.sources = { columns: grid.columns, rows: grid.rows };
+      },
+      onSlice: ({ index, sliceNumber, values, paint }) => {
+        const [width, height] = volume.size;
+        const { columns, rows } = volume.sources;
+        shrinkInto(
+          volume.values,
+          index * width * height,
+          { columns, rows, valueAt: (pixel) => values[pixel] },
+          width,
+          height,
+        );
+        paint(canvas);
+        volume.pictures[index] = canvas.toDataURL(
+          "image/jpeg",
+          PICTURE_QUALITY,
+        );
+        volume.frameNumbers[index] = sliceNumber;
+        volume.filled[index] = 1;
+        volume.arrived += 1;
+        updateRange(volume);
+        onProgress(volume);
+      },
+    });
+  } catch (error) {
+    if (signal?.aborted) return null;
+    // A file that ends early still shows what arrived.
+    if (!volume || volume.arrived === 0) {
+      throw error instanceof NiftiThumbnailError
+        ? new PreviewError(error.message)
+        : error;
+    }
+    console.warn(`[previewVolume] ${id} stopped early:`, describeError(error));
+  }
+  if (signal?.aborted || !volume) return null;
+  updateRange(volume, { final: true });
+  volume.done = true;
+  onProgress(volume);
+  return volume;
+}
+
+/**
+ * Make the preview copy of an exam. `onProgress(volume)` is called as each
+ * slice arrives and once more when it's complete (`volume.done`). Resolves
+ * to the volume, or null if `signal` stopped it; rejects with a PreviewError
+ * when there's a reason safe to show.
+ *
+ * @param {string} kind the list's name in lib/iecExplorerData
+ * @param {string} id
+ * @param {object} options
+ * @param {AbortSignal} [options.signal]
+ * @param {(volume: object) => void} options.onProgress
+ */
+export function loadPreviewVolume(kind, id, { signal, onProgress }) {
+  return kind === "nifti"
+    ? loadNiftiPreview(id, { signal, onProgress })
+    : loadDicomPreview(kind, id, { signal, onProgress });
+}
+
+/** The preview has closed: its downloads no longer go ahead of their exam's. */
+export function releasePreviewDownloads() {
+  allowPreviewDownloads([]);
+}

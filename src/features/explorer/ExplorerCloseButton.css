@@ -1,0 +1,73 @@
+/* The viewer's way back to the Explorer (ExplorerCloseButton), last in the
+   header. It's one of the header's buttons, with a word beside its icon
+   while there's room, since an X alone doesn't say what it closes. */
+
+#header .explorer-close {
+  flex: none;
+  gap: calc(4px * var(--ui-scale, 1));
+  height: calc(32px * var(--ui-scale, 1));
+  padding: 0 calc(12px * var(--ui-scale, 1)) 0 calc(8px * var(--ui-scale, 1));
+  border-color: var(--ui-border);
+  background: var(--ui-input);
+  box-shadow: var(--ui-control-shadow);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 600;
+}
+
+#header .explorer-close:hover {
+  background: var(--ui-selected);
+}
+
+#header .explorer-close .material-symbols-rounded {
+  font-size: calc(19px * var(--ui-scale, 1));
+}
+
+@media (max-width: 1260px) {
+  #header .explorer-close {
+    width: calc(32px * var(--ui-scale, 1));
+    padding: 0;
+  }
+
+  .explorer-close-label {
+    display: none;
+  }
+}
+
+/* A phone's header is a grid with every cell taken: the button gets a row
+   of its own, and its word back. */
+@media (max-width: 760px) {
+  #header .explorer-close {
+    grid-column: 1 / -1;
+    width: auto;
+    min-height: 44px;
+  }
+
+  .explorer-close-label {
+    display: inline;
+  }
+}
+
+@media (pointer: coarse) {
+  #header .explorer-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Full screen's Icons style lets clicks through the header's bar except on
+   its buttons (focusMode.css); this is one of them. In its slim Clear style
+   the word goes, as the other words do. */
+html[data-focus-mode="icons"] #app > #header .explorer-close {
+  pointer-events: auto;
+}
+
+@media (min-width: 761px) {
+  html[data-focus-mode="clear"] #header .explorer-close {
+    width: calc(32px * var(--ui-scale, 1));
+    padding: 0;
+  }
+
+  html[data-focus-mode="clear"] .explorer-close-label {
+    display: none;
+  }
+}

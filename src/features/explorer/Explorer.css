@@ -1,0 +1,1376 @@
+/* The Explorer's pages: the library of reviews and exams (ExplorerLibrary)
+   and one review's exams (ExplorerReview).
+
+   The pictures are the point: they keep the page's room, and only the
+   preview is drawn as a panel. Around them, each kind of thing has an icon
+   and a colour of its own (explorerTones.js): the workflows, the formats,
+   the library's lists. The page itself takes the app's theme tokens
+   (--ui-*), and each colour is mixed with them, so both pages follow light
+   and dark and every palette the curator picks in Appearance. */
+
+#explorer {
+  --explorer-side: calc(340px * var(--ui-scale, 1));
+  display: flex;
+  flex-direction: column;
+  gap: calc(10px * var(--ui-scale, 1));
+  min-width: 0;
+  min-height: 0;
+  padding: calc(12px * var(--ui-scale, 1)) calc(16px * var(--ui-scale, 1))
+    calc(14px * var(--ui-scale, 1));
+  overflow: hidden;
+  background: var(--ui-bg);
+  color: var(--ui-text);
+}
+
+.explorer-id {
+  margin-left: 0.3em;
+  font-variant-numeric: tabular-nums;
+}
+
+.explorer-quiet {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: calc(12.5px * var(--ui-scale, 1));
+  line-height: 1.5;
+}
+
+/* ————— Colour —————
+   One hue for each kind of thing, the same hues the modalities use
+   (components/ModalityChip.css). What is drawn from a hue is mixed with
+   the theme: an ink darker on a light page and lighter on a dark one, a
+   soft patch to sit an icon on, and a line.
+
+   The hues are bright, which suits a dark page. On a light one the inks
+   take more of the text colour, or amber, green and teal would be too pale
+   to read: measured, an icon needs 3:1 against its patch and words 4.5:1. */
+
+#explorer {
+  --explorer-ink-share: 72%;
+  --explorer-text-share: 55%;
+}
+
+:root[data-theme="light"] #explorer {
+  --explorer-ink-share: 46%;
+  --explorer-text-share: 34%;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) #explorer {
+    --explorer-ink-share: 46%;
+    --explorer-text-share: 34%;
+  }
+}
+
+.explorer-tone {
+  --tone: var(--ui-accent);
+  --tone-ink: color-mix(
+    in srgb,
+    var(--tone) var(--explorer-ink-share, 72%),
+    var(--ui-text)
+  );
+  --tone-text: color-mix(
+    in srgb,
+    var(--tone) var(--explorer-text-share, 55%),
+    var(--ui-text)
+  );
+  --tone-soft: color-mix(in srgb, var(--tone) 15%, transparent);
+  --tone-line: color-mix(in srgb, var(--tone) 48%, transparent);
+}
+
+.explorer-tone.is-blue {
+  --tone: #4f9dff;
+}
+
+.explorer-tone.is-violet {
+  --tone: #a78bfa;
+}
+
+.explorer-tone.is-pink {
+  --tone: #f472b6;
+}
+
+.explorer-tone.is-green {
+  --tone: #5fcf80;
+}
+
+.explorer-tone.is-amber {
+  --tone: #f5a623;
+}
+
+.explorer-tone.is-teal {
+  --tone: #2ec4b6;
+}
+
+/* An icon on a soft patch of its colour (ExplorerGlyph). */
+.explorer-glyph {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: calc(24px * var(--ui-scale, 1));
+  height: calc(24px * var(--ui-scale, 1));
+  border-radius: calc(7px * var(--ui-scale, 1));
+  background: var(--tone-soft, var(--ui-accent-soft));
+  color: var(--tone-ink, var(--ui-muted));
+}
+
+.explorer-glyph .material-symbols-rounded {
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+
+.explorer-glyph.is-large {
+  width: calc(60px * var(--ui-scale, 1));
+  height: calc(60px * var(--ui-scale, 1));
+  border-radius: calc(20px * var(--ui-scale, 1));
+}
+
+.explorer-glyph.is-large .material-symbols-rounded {
+  font-size: calc(30px * var(--ui-scale, 1));
+}
+
+/* ————— The row at the top of both pages ————— */
+
+.explorer-top {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale, 1)) calc(12px * var(--ui-scale, 1));
+  min-width: 0;
+  padding-bottom: calc(10px * var(--ui-scale, 1));
+  border-bottom: 1px solid var(--ui-separator);
+}
+
+/* The way back to the library, and after it where the curator is. */
+#explorer .explorer-crumb {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale, 1));
+  min-height: calc(32px * var(--ui-scale, 1));
+  padding: 0 calc(10px * var(--ui-scale, 1)) 0 calc(7px * var(--ui-scale, 1));
+  border-radius: var(--ui-radius-control);
+  color: var(--ui-muted);
+  font-size: calc(12.5px * var(--ui-scale, 1));
+  font-weight: 550;
+  text-decoration: none;
+}
+
+#explorer .explorer-crumb:hover {
+  background: var(--ui-accent-soft);
+  color: var(--ui-text);
+}
+
+.explorer-crumb .material-symbols-rounded {
+  font-size: calc(18px * var(--ui-scale, 1));
+}
+
+.explorer-crumb__next {
+  flex: none;
+  margin-inline: calc(-8px * var(--ui-scale, 1));
+  color: var(--ui-muted);
+  font-size: calc(16px * var(--ui-scale, 1));
+  opacity: 0.6;
+}
+
+.explorer-top__name {
+  display: flex;
+  flex: 1 1 12rem;
+  align-items: center;
+  gap: calc(9px * var(--ui-scale, 1));
+  min-width: 0;
+  margin: 0;
+}
+
+.explorer-top__review {
+  flex: none;
+  font-size: calc(15px * var(--ui-scale, 1));
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.explorer-top__activity {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ui-muted);
+  font-size: calc(12.5px * var(--ui-scale, 1));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* How far along the review is: the row's own bottom line, filled in. */
+.explorer-progress {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+}
+
+.explorer-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--ui-success);
+}
+
+#explorer .explorer-icon-button {
+  flex: none;
+  width: calc(32px * var(--ui-scale, 1));
+  height: calc(32px * var(--ui-scale, 1));
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ui-muted);
+}
+
+#explorer .explorer-icon-button:hover {
+  background: var(--ui-accent-soft);
+  color: var(--ui-text);
+}
+
+#explorer .explorer-icon-button .material-symbols-rounded {
+  font-size: calc(20px * var(--ui-scale, 1));
+}
+
+/* The page's one filled button: Resume, and Open under the preview. */
+#explorer :is(.explorer-primary, .explorer-open) {
+  flex: none;
+  gap: calc(6px * var(--ui-scale, 1));
+  min-height: calc(32px * var(--ui-scale, 1));
+  padding: 0 calc(14px * var(--ui-scale, 1)) 0 calc(10px * var(--ui-scale, 1));
+  border-color: var(--ui-action-bg);
+  background: var(--ui-action-bg);
+  color: var(--ui-action-text);
+  font-size: calc(12.5px * var(--ui-scale, 1));
+  font-weight: 600;
+}
+
+#explorer :is(.explorer-primary, .explorer-open):hover:not(:disabled) {
+  border-color: var(--ui-action-hover);
+  background: var(--ui-action-hover);
+}
+
+#explorer :is(.explorer-primary, .explorer-open):disabled {
+  opacity: 0.45;
+}
+
+#explorer :is(.explorer-primary, .explorer-open) .material-symbols-rounded {
+  font-size: calc(18px * var(--ui-scale, 1));
+}
+
+/* ————— Choices drawn as one control (Segmented) ————— */
+
+.explorer-seg {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--ui-separator);
+  border-radius: calc(var(--ui-radius-control) + 1px);
+  background: var(--ui-panel);
+}
+
+#explorer .explorer-seg button {
+  gap: calc(5px * var(--ui-scale, 1));
+  min-height: calc(28px * var(--ui-scale, 1));
+  padding: 0 calc(11px * var(--ui-scale, 1));
+  border: 1px solid transparent;
+  border-radius: calc(var(--ui-radius-control) - 2px);
+  background: transparent;
+  color: var(--ui-muted);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+#explorer .explorer-seg button:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--ui-accent-soft);
+  color: var(--ui-text);
+}
+
+#explorer .explorer-seg button.is-active,
+#explorer .explorer-seg button.is-active:hover {
+  border-color: var(--ui-active-button-border);
+  background: var(--ui-active-button-bg);
+  color: var(--ui-active-button-text);
+}
+
+#explorer .explorer-seg button:disabled {
+  opacity: 0.4;
+}
+
+.explorer-seg .material-symbols-rounded {
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+
+/* A choice with a colour of its own: its icon always, the button once
+   chosen. */
+#explorer .explorer-seg button.explorer-tone .material-symbols-rounded {
+  color: var(--tone-ink);
+}
+
+#explorer .explorer-seg button.explorer-tone.is-active,
+#explorer .explorer-seg button.explorer-tone.is-active:hover {
+  border-color: var(--tone-line);
+  background: var(--tone-soft);
+  color: var(--ui-text);
+}
+
+.explorer-seg__count {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+/* ————— One review: the grid and the preview beside it ————— */
+
+#explorer.explorer--review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(16px * var(--ui-scale, 1));
+}
+
+#explorer.explorer--review.has-preview {
+  grid-template-columns: minmax(0, 1fr) var(--explorer-side);
+}
+
+#explorer.is-wide {
+  --explorer-side: min(48vw, calc(680px * var(--ui-scale, 1)));
+}
+
+.explorer-main {
+  display: flex;
+  flex-direction: column;
+  gap: calc(12px * var(--ui-scale, 1));
+  min-width: 0;
+  min-height: 0;
+}
+
+.explorer-grid {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The preview and what is known of the chosen exam: the one panel. */
+.explorer-side {
+  display: flex;
+  flex-direction: column;
+  gap: calc(12px * var(--ui-scale, 1));
+  min-width: 0;
+  min-height: 0;
+  padding: calc(12px * var(--ui-scale, 1));
+  overflow: hidden auto;
+  border: 1px solid var(--ui-separator);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-panel);
+  box-shadow: var(--ui-panel-shadow);
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-border) transparent;
+}
+
+/* The IEC Explorer's grid as the page (layout "page" in IecExplorer.jsx):
+   no title or fold of its own, its controls in one row, and tiles that are
+   the picture and one line under it. */
+.iec-explorer.iec-explorer--page {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: calc(12px * var(--ui-scale, 1));
+  min-height: 0;
+}
+
+.iec-explorer--page > h2,
+.iec-explorer--page > .iec-explorer__progress {
+  display: none;
+}
+
+.iec-explorer--page .iec-explorer__body {
+  gap: calc(12px * var(--ui-scale, 1));
+}
+
+.iec-explorer--page .iec-explorer__controls {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale, 1));
+}
+
+.iec-explorer--page .iec-explorer__toolbar {
+  display: contents;
+}
+
+.iec-explorer--page .iec-explorer__search {
+  flex: 1 1 12rem;
+  max-width: 20rem;
+}
+
+.iec-explorer--page .iec-explorer__search input,
+.explorer-search input {
+  width: 100%;
+  min-width: 0;
+  height: calc(32px * var(--ui-scale, 1));
+  padding: 0 calc(10px * var(--ui-scale, 1)) 0 calc(32px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-separator);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  font: inherit;
+  font-size: calc(12.5px * var(--ui-scale, 1));
+}
+
+.iec-explorer--page .iec-explorer__search .material-symbols-rounded {
+  left: calc(10px * var(--ui-scale, 1));
+  font-size: calc(17px * var(--ui-scale, 1));
+}
+
+.iec-explorer--page .iec-explorer__segments,
+.iec-explorer--page .iec-explorer__sizes {
+  flex: none;
+  border-color: var(--ui-separator);
+  background: var(--ui-panel);
+}
+
+.iec-explorer--page .iec-explorer__segment {
+  padding: calc(5px * var(--ui-scale, 1)) calc(10px * var(--ui-scale, 1));
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 550;
+}
+
+/* There's room for the status names here, whatever the card's own width
+   rule says. */
+.iec-explorer--page .iec-explorer__segment-label:not(.is-always) {
+  display: inline;
+}
+
+.iec-explorer--page .iec-explorer__toggles {
+  gap: calc(6px * var(--ui-scale, 1));
+}
+
+.iec-explorer--page .iec-explorer__toggle {
+  min-height: calc(30px * var(--ui-scale, 1));
+  padding: 0 calc(10px * var(--ui-scale, 1));
+  border-color: var(--ui-separator);
+  font-size: calc(12px * var(--ui-scale, 1));
+}
+
+.iec-explorer--page .iec-explorer__sizes {
+  margin-left: auto;
+}
+
+.iec-explorer--page .iec-explorer__sizes button {
+  width: calc(30px * var(--ui-scale, 1));
+  height: calc(26px * var(--ui-scale, 1));
+}
+
+/* The list scrolls here as it does in a side panel (.side-panel .wrapper). */
+.iec-explorer--page .iec-explorer__list {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-border) transparent;
+}
+
+/* A tile is its picture, its number on it, and one line under it: the
+   images' counts and sizes are under the preview once one is chosen. */
+.iec-explorer--page
+  :is(.iec-tile__count, .iec-tile__size, .iec-tile__type, .iec-tile__loaded) {
+  display: none;
+}
+
+.iec-explorer--page .iec-tile__image {
+  border-radius: calc(var(--ui-radius-control) + 2px);
+}
+
+.iec-explorer--page .iec-tile__label {
+  padding: calc(18px * var(--ui-scale, 1)) calc(9px * var(--ui-scale, 1))
+    calc(7px * var(--ui-scale, 1));
+}
+
+.iec-explorer--page .iec-tile__id {
+  font-size: calc(12.5px * var(--ui-scale, 1));
+  font-weight: 650;
+}
+
+.iec-explorer--page .iec-tile__caption {
+  padding-top: calc(5px * var(--ui-scale, 1));
+  font-size: calc(12px * var(--ui-scale, 1));
+}
+
+.iec-explorer--page .iec-tile:not(.is-selected) .iec-tile__series {
+  color: var(--ui-muted);
+}
+
+/* The chosen tile is outlined, and its picture left as it is. */
+.iec-explorer--page .iec-tile.is-selected .iec-tile__label {
+  color: #fff;
+  background: linear-gradient(to top, rgb(0 0 0 / 85%), rgb(0 0 0 / 0%));
+}
+
+.iec-explorer--page .iec-tile.is-selected .iec-tile__image::after {
+  box-shadow: inset 0 0 0 2px var(--ui-accent);
+}
+
+.iec-explorer--page .iec-tile.is-selected .iec-tile__image {
+  box-shadow: 0 6px 22px color-mix(in srgb, var(--ui-accent) 32%, transparent);
+}
+
+/* Loading, failed and empty lists. */
+.explorer-message {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(10px * var(--ui-scale, 1));
+  padding: calc(32px * var(--ui-scale, 1)) calc(16px * var(--ui-scale, 1));
+  color: var(--ui-muted);
+  font-size: calc(13px * var(--ui-scale, 1));
+  text-align: center;
+}
+
+.explorer-message p {
+  max-width: 38ch;
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.explorer-message button {
+  padding: calc(7px * var(--ui-scale, 1)) calc(14px * var(--ui-scale, 1));
+  font-size: calc(12px * var(--ui-scale, 1));
+}
+
+.explorer-message button .material-symbols-rounded {
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+
+.explorer-skeleton {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(calc(200px * var(--ui-scale, 1)), 1fr)
+  );
+  gap: 16px;
+  overflow: hidden;
+}
+
+.explorer-skeleton > span,
+.place-card__blank.is-loading {
+  animation: explorer-pulse 1.4s ease-in-out infinite;
+}
+
+.explorer-skeleton > span {
+  aspect-ratio: 1;
+  border-radius: calc(var(--ui-radius-control) + 2px);
+  background: var(--ui-panel);
+}
+
+@keyframes explorer-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .explorer-skeleton > span,
+  .place-card__blank.is-loading {
+    animation: none;
+  }
+}
+
+:root[data-motion="reduced"] .explorer-skeleton > span,
+:root[data-motion="reduced"] .place-card__blank.is-loading {
+  animation: none;
+}
+
+/* ————— What is known of the chosen exam (ExamFacts) ————— */
+
+.explorer-facts {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px * var(--ui-scale, 1));
+  min-width: 0;
+}
+
+.explorer-facts p {
+  min-width: 0;
+  margin: 0;
+}
+
+.explorer-facts__line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(8px * var(--ui-scale, 1));
+}
+
+.explorer-facts__id {
+  font-size: calc(15px * var(--ui-scale, 1));
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.explorer-facts__series {
+  display: flex;
+  align-items: baseline;
+  gap: calc(6px * var(--ui-scale, 1));
+  font-size: calc(13px * var(--ui-scale, 1));
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* What it is and how much of it: each with its icon, on its colour. */
+.explorer-facts__amounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(6px * var(--ui-scale, 1));
+}
+
+.explorer-facts__amounts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(5px * var(--ui-scale, 1));
+  padding: calc(2px * var(--ui-scale, 1)) calc(9px * var(--ui-scale, 1))
+    calc(2px * var(--ui-scale, 1)) calc(6px * var(--ui-scale, 1));
+  border-radius: 999px;
+  background: var(--tone-soft);
+  font-size: calc(12px * var(--ui-scale, 1));
+  line-height: 1.5;
+}
+
+.explorer-facts__amounts .material-symbols-rounded {
+  color: var(--tone-ink);
+  font-size: calc(14px * var(--ui-scale, 1));
+}
+
+/* What the PHI check has seen on it so far, in the check's own tones. */
+.explorer-facts__phi {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(6px * var(--ui-scale, 1));
+  padding: calc(7px * var(--ui-scale, 1)) calc(9px * var(--ui-scale, 1));
+  border-radius: var(--ui-radius-control);
+  background: color-mix(
+    in srgb,
+    var(--phi-tone, var(--ui-warning)) 13%,
+    transparent
+  );
+  font-size: calc(12px * var(--ui-scale, 1));
+  line-height: 1.45;
+}
+
+.explorer-facts__phi .material-symbols-rounded {
+  flex: none;
+  color: var(--phi-tone, var(--ui-warning));
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+
+#explorer .explorer-open {
+  width: 100%;
+  margin-top: calc(6px * var(--ui-scale, 1));
+  padding-inline: calc(12px * var(--ui-scale, 1));
+}
+
+.explorer-status {
+  --tone: var(--ui-muted);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale, 1));
+  color: var(--ui-muted);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 550;
+}
+
+.explorer-status.is-pending {
+  --tone: var(--ui-warning);
+}
+
+.explorer-status.is-done {
+  --tone: var(--ui-success);
+}
+
+.explorer-status .material-symbols-rounded {
+  color: var(--tone);
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+
+/* ————— The library ————— */
+
+.explorer-search {
+  position: relative;
+  display: flex;
+  flex: 1 1 18rem;
+  align-items: center;
+  max-width: 36rem;
+  min-width: 0;
+}
+
+.explorer-search .material-symbols-rounded {
+  position: absolute;
+  left: calc(10px * var(--ui-scale, 1));
+  color: var(--ui-muted);
+  font-size: calc(17px * var(--ui-scale, 1));
+  pointer-events: none;
+}
+
+.explorer-search input::placeholder,
+.iec-explorer--page .iec-explorer__search input::placeholder {
+  color: var(--ui-muted);
+}
+
+.explorer-library {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: calc(26px * var(--ui-scale, 1));
+  min-height: 0;
+  padding: calc(6px * var(--ui-scale, 1)) calc(2px * var(--ui-scale, 1))
+    calc(40px * var(--ui-scale, 1));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-border) transparent;
+}
+
+.explorer-section {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: calc(4px * var(--ui-scale, 1));
+  min-width: 0;
+}
+
+#explorer .explorer-section h2 {
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale, 1));
+  margin: 0;
+  color: var(--ui-text);
+  font-size: calc(14px * var(--ui-scale, 1));
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+}
+
+/* The heading is the button that folds its list. */
+#explorer .explorer-section__fold {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(9px * var(--ui-scale, 1));
+  min-height: 0;
+  margin-left: calc(-4px * var(--ui-scale, 1));
+  padding: calc(4px * var(--ui-scale, 1)) calc(6px * var(--ui-scale, 1))
+    calc(4px * var(--ui-scale, 1)) calc(4px * var(--ui-scale, 1));
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+#explorer .explorer-section__fold:hover {
+  background: var(--ui-accent-soft);
+}
+
+.explorer-section__chevron {
+  color: var(--ui-muted);
+  font-size: calc(18px * var(--ui-scale, 1));
+  transition: transform var(--motion-fast, 0.15s)
+    var(--motion-ease-out, ease-out);
+}
+
+.explorer-section.is-folded .explorer-section__chevron {
+  transform: rotate(-90deg);
+}
+
+.explorer-section-count {
+  color: var(--ui-muted);
+  font-size: calc(12.5px * var(--ui-scale, 1));
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.explorer-section-hint {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: calc(12px * var(--ui-scale, 1));
+  line-height: 1.5;
+}
+
+.explorer-section > .explorer-quiet {
+  max-width: 70ch;
+  padding-top: calc(6px * var(--ui-scale, 1));
+}
+
+#explorer .explorer-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ui-accent-ink);
+  font-weight: 600;
+}
+
+#explorer .explorer-link:hover {
+  text-decoration: underline;
+}
+
+.explorer-cards {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(calc(240px * var(--ui-scale, 1)), 1fr)
+  );
+  gap: calc(16px * var(--ui-scale, 1));
+  padding-top: calc(10px * var(--ui-scale, 1));
+}
+
+#explorer .explorer-more {
+  align-self: flex-start;
+  gap: calc(6px * var(--ui-scale, 1));
+  margin-top: calc(14px * var(--ui-scale, 1));
+  padding: calc(7px * var(--ui-scale, 1)) calc(14px * var(--ui-scale, 1));
+  border-color: var(--ui-separator);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  font-size: calc(12px * var(--ui-scale, 1));
+}
+
+#explorer .explorer-more:hover {
+  border-color: var(--ui-accent-border);
+}
+
+.explorer-more .material-symbols-rounded {
+  font-size: calc(17px * var(--ui-scale, 1));
+}
+
+.explorer-more-left {
+  color: var(--ui-muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ————— The head of the library (ExplorerIntro) —————
+   It is the first thing in the list and scrolls away with it. */
+
+.explorer-intro {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(16px * var(--ui-scale, 1));
+  min-width: 0;
+  padding: calc(10px * var(--ui-scale, 1)) calc(14px * var(--ui-scale, 1))
+    calc(10px * var(--ui-scale, 1)) calc(10px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-separator);
+  border-radius: var(--ui-radius-panel);
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, #4f9dff 10%, var(--ui-panel)),
+    color-mix(in srgb, #a78bfa 9%, var(--ui-panel)) 52%,
+    color-mix(in srgb, #2ec4b6 10%, var(--ui-panel))
+  );
+}
+
+/* The home page's picture of the Explorer, on the ground it was drawn for
+   in both themes, as a viewer's pane is. */
+.explorer-intro__art {
+  flex: none;
+  width: calc(150px * var(--ui-scale, 1));
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: calc(var(--ui-radius-control) + 2px);
+  background: #08161b;
+}
+
+.explorer-intro__art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.explorer-intro__words {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: calc(9px * var(--ui-scale, 1));
+  min-width: 0;
+}
+
+#explorer .explorer-intro h1 {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: calc(20px * var(--ui-scale, 1));
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.explorer-intro__steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(6px * var(--ui-scale, 1)) calc(10px * var(--ui-scale, 1));
+  margin: 0;
+  padding: 0;
+  color: var(--ui-muted);
+  font-size: calc(12.5px * var(--ui-scale, 1));
+  font-weight: 550;
+  list-style: none;
+}
+
+.explorer-intro__steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(7px * var(--ui-scale, 1));
+}
+
+.explorer-intro__steps li + li::before {
+  content: "›";
+  margin-right: calc(3px * var(--ui-scale, 1));
+  opacity: 0.55;
+}
+
+/* Straight back into the viewer at the place opened last. */
+#explorer .explorer-resume {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: calc(10px * var(--ui-scale, 1));
+  padding: calc(7px * var(--ui-scale, 1)) calc(16px * var(--ui-scale, 1))
+    calc(7px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
+  border: 1px solid var(--tone-line);
+  border-radius: 999px;
+  background: var(--tone-soft);
+  color: var(--ui-text);
+  text-decoration: none;
+  transition: background-color var(--motion-fast, 0.15s) ease;
+}
+
+#explorer .explorer-resume:hover {
+  background: color-mix(in srgb, var(--tone) 24%, transparent);
+}
+
+.explorer-resume > .material-symbols-rounded {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: calc(30px * var(--ui-scale, 1));
+  height: calc(30px * var(--ui-scale, 1));
+  border-radius: 50%;
+  background: var(--tone-ink);
+  color: var(--ui-panel);
+  font-size: calc(20px * var(--ui-scale, 1));
+  font-variation-settings: "FILL" 1;
+}
+
+.explorer-resume__words {
+  display: flex;
+  flex-direction: column;
+  font-size: calc(12.5px * var(--ui-scale, 1));
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.explorer-resume__place {
+  color: var(--ui-muted);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 500;
+}
+
+/* ————— The row of key hints at the foot of both pages (ExplorerKeys) ————— */
+
+.explorer-keys {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(10px * var(--ui-scale, 1));
+  min-width: 0;
+  padding-top: calc(8px * var(--ui-scale, 1));
+  border-top: 1px solid var(--ui-separator);
+  color: var(--ui-muted);
+  font-size: calc(11.5px * var(--ui-scale, 1));
+}
+
+/* One line: hints that don't fit are cut off, not wrapped onto the
+   pictures' room. */
+.explorer-keys ul {
+  display: flex;
+  flex: 1 1 0;
+  gap: calc(16px * var(--ui-scale, 1));
+  min-width: 0;
+  height: calc(22px * var(--ui-scale, 1));
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  flex-wrap: wrap;
+  list-style: none;
+}
+
+.explorer-keys li {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale, 1));
+  height: calc(22px * var(--ui-scale, 1));
+  white-space: nowrap;
+}
+
+.explorer-keys__caps {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(3px * var(--ui-scale, 1));
+}
+
+/* A key cap, as on the shortcut sheet (features/shortcuts/shortcuts.css). */
+.explorer-keys kbd {
+  display: inline-block;
+  min-width: calc(18px * var(--ui-scale, 1));
+  padding: 0 calc(4px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-border-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: calc(10.5px * var(--ui-scale, 1));
+  font-weight: 600;
+  line-height: calc(15px * var(--ui-scale, 1));
+  text-align: center;
+  white-space: nowrap;
+}
+
+#explorer .explorer-keys__all {
+  flex: none;
+  gap: calc(6px * var(--ui-scale, 1));
+  min-height: calc(26px * var(--ui-scale, 1));
+  padding: 0 calc(8px * var(--ui-scale, 1));
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ui-accent-ink);
+  font-size: calc(11.5px * var(--ui-scale, 1));
+  font-weight: 600;
+}
+
+#explorer .explorer-keys__all:hover {
+  background: var(--ui-accent-soft);
+}
+
+.explorer-keys__all .material-symbols-rounded {
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+
+#explorer .explorer-keys .explorer-icon-button {
+  width: calc(24px * var(--ui-scale, 1));
+  height: calc(24px * var(--ui-scale, 1));
+}
+
+#explorer .explorer-keys .explorer-icon-button .material-symbols-rounded {
+  font-size: calc(15px * var(--ui-scale, 1));
+}
+
+.explorer--library .explorer-keys-button {
+  margin-left: auto;
+}
+
+/* ————— A place's card (PlaceCard) ————— */
+
+.place-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--ui-separator);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  font-weight: 400;
+  transition:
+    border-color var(--motion-fast, 0.15s) ease,
+    box-shadow var(--motion-fast, 0.15s) ease;
+}
+
+.place-card:hover,
+.place-card:focus-visible {
+  border-color: var(--ui-accent-border);
+  box-shadow: 0 8px 26px color-mix(in srgb, var(--ui-accent) 16%, transparent);
+  text-decoration: none;
+}
+
+.place-card:focus-visible {
+  outline-offset: 2px;
+}
+
+/* Up to four of the place's exams, as large as the card allows. Each
+   thumbnail is square on black, so they sit centred in their cells. */
+.place-card__cover {
+  position: relative;
+  display: grid;
+  flex: none;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: var(--ui-panel);
+}
+
+.place-card__cover > * {
+  min-width: 0;
+  min-height: 0;
+}
+
+.place-card__cover.has-1 > :not(.place-card__progress) {
+  grid-row: 1 / -1;
+  grid-column: 1 / -1;
+}
+
+.place-card__cover.has-2 > :not(.place-card__progress) {
+  grid-row: 1 / -1;
+}
+
+.place-card__cover.has-3 > :first-child {
+  grid-row: 1 / -1;
+}
+
+/* Several pictures fill their cells; one picture is shown whole. */
+.place-card__cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  object-fit: cover;
+  user-select: none;
+}
+
+.place-card__cover.has-1 img {
+  object-fit: contain;
+}
+
+.place-card__blank {
+  display: grid;
+  place-items: center;
+  background: #000;
+  color: rgb(255 255 255 / 34%);
+}
+
+.place-card__blank .material-symbols-rounded {
+  font-size: calc(26px * var(--ui-scale, 1));
+}
+
+/* How much of the review is rated, along the pictures' foot. */
+.place-card__progress {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: rgb(255 255 255 / 14%);
+}
+
+.place-card__progress > span {
+  display: block;
+  height: 100%;
+  background: var(--ui-success);
+}
+
+/* Over the pictures' corners: a tick once the review is finished, and
+   where the card leads while the pointer or the keyboard is on it. */
+.place-card__cover > :is(.place-card__go, .place-card__done) {
+  position: absolute;
+  top: calc(8px * var(--ui-scale, 1));
+  pointer-events: none;
+}
+
+.place-card__cover > .place-card__done {
+  left: calc(8px * var(--ui-scale, 1));
+  color: #5fcf80;
+  font-size: calc(22px * var(--ui-scale, 1));
+  font-variation-settings: "FILL" 1;
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / 70%));
+}
+
+.place-card__cover > .place-card__go {
+  right: calc(8px * var(--ui-scale, 1));
+  display: grid;
+  place-items: center;
+  width: calc(28px * var(--ui-scale, 1));
+  height: calc(28px * var(--ui-scale, 1));
+  border-radius: 50%;
+  background: var(--ui-action-bg);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 40%);
+  color: var(--ui-action-text);
+  font-size: calc(17px * var(--ui-scale, 1));
+  opacity: 0;
+  transition: opacity var(--motion-fast, 0.15s) ease;
+}
+
+.place-card:is(:hover, :focus-visible) .place-card__go {
+  opacity: 1;
+}
+
+.place-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2px * var(--ui-scale, 1));
+  min-width: 0;
+  padding: calc(10px * var(--ui-scale, 1)) calc(12px * var(--ui-scale, 1))
+    calc(11px * var(--ui-scale, 1));
+}
+
+.place-card__head {
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale, 1));
+  min-width: 0;
+}
+
+.place-card__name {
+  flex: none;
+  font-size: calc(14px * var(--ui-scale, 1));
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+/* A review or an exam, in its format's colour. */
+.place-card__kind {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: calc(22px * var(--ui-scale, 1));
+  height: calc(22px * var(--ui-scale, 1));
+  border-radius: calc(6px * var(--ui-scale, 1));
+  background: var(--tone-soft);
+  color: var(--tone-ink);
+}
+
+.place-card__kind .material-symbols-rounded {
+  font-size: calc(15px * var(--ui-scale, 1));
+}
+
+.place-card__tag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: calc(3px * var(--ui-scale, 1));
+  padding: 0 calc(7px * var(--ui-scale, 1)) 0 calc(5px * var(--ui-scale, 1));
+  border: 1px solid var(--tone-line);
+  border-radius: 999px;
+  background: var(--tone-soft);
+  color: var(--tone-text);
+  font-size: calc(10.5px * var(--ui-scale, 1));
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.place-card__tag .material-symbols-rounded {
+  font-size: calc(12px * var(--ui-scale, 1));
+}
+
+.place-card__count {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--ui-muted);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* One line, always as tall, so the cards below don't move as it arrives. */
+.place-card__note {
+  min-height: 1.5em;
+  overflow: hidden;
+  color: var(--ui-muted);
+  font-size: calc(12px * var(--ui-scale, 1));
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ————— Safe screenshots —————
+   The preview can show a face, as the viewer's 3D pane can, and it has no
+   layer of PHI marks to black anything out. So it is off in every setting,
+   "Everything" included (which otherwise only blurs a canvas). */
+html[data-safe-shot] body #root #explorer .exam-preview__canvas {
+  visibility: hidden !important;
+}
+
+/* ————— Narrow screens: one column, the page scrolls ————— */
+
+@media (max-width: 1100px) {
+  #explorer,
+  #explorer.explorer--review,
+  #explorer.explorer--review.has-preview {
+    display: flex;
+    flex-direction: column;
+    padding: calc(10px * var(--ui-scale, 1));
+    overflow: hidden auto;
+  }
+
+  #explorer > * {
+    flex: none;
+  }
+
+  #explorer.explorer--review .explorer-main {
+    height: min(80dvh, 48rem);
+  }
+
+  #explorer.explorer--review .explorer-side {
+    overflow: visible;
+  }
+
+  .explorer-library {
+    overflow: visible;
+  }
+
+  .iec-explorer--page .iec-explorer__sizes {
+    margin-left: 0;
+  }
+
+  /* No room for a row of keys, or for the picture beside the words. */
+  .explorer-keys,
+  .explorer-keys-button,
+  .explorer-intro__art {
+    display: none;
+  }
+
+  .explorer-intro {
+    flex-wrap: wrap;
+  }
+}
+
+/* A screen with no keyboard has no use for key hints. */
+@media (hover: none) and (pointer: coarse) {
+  .explorer-keys,
+  .explorer-keys-button {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .explorer-section__chevron,
+  .place-card,
+  .place-card__go,
+  #explorer .explorer-resume {
+    transition: none;
+  }
+}
+
+@media (pointer: coarse) {
+  #explorer :is(.explorer-seg button, .explorer-primary, .explorer-open) {
+    min-height: 44px;
+  }
+}

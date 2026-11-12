@@ -1,0 +1,57 @@
+/* A modality as a coloured chip (ModalityChip.jsx), and the colour of each
+   kind of scan for anything else that shows one (a bar, a dot): set
+   `modality-tone is-<group>` on it and use var(--tone). */
+
+.modality-chip,
+.modality-tone {
+  --tone: var(--ui-muted);
+}
+
+:is(.modality-chip, .modality-tone).is-ct {
+  --tone: #4f9dff;
+}
+
+:is(.modality-chip, .modality-tone).is-mr {
+  --tone: #a78bfa;
+}
+
+:is(.modality-chip, .modality-tone).is-pt {
+  --tone: #f5a623;
+}
+
+:is(.modality-chip, .modality-tone).is-us {
+  --tone: #2ec4b6;
+}
+
+:is(.modality-chip, .modality-tone).is-xr {
+  --tone: #5fcf80;
+}
+
+:is(.modality-chip, .modality-tone).is-seg {
+  --tone: #f472b6;
+}
+
+:is(.modality-chip, .modality-tone).is-doc {
+  --tone: #94a3b8;
+}
+
+/* Plain coloured letters, no box: a modality is read at a glance without
+   adding another shape to every tile. The ink mixes the tone with the
+   theme's text colour, so it is darker on a light page and lighter on a
+   dark one, and reads on both. */
+.modality-chip {
+  display: inline;
+  flex: none;
+  color: color-mix(in srgb, var(--tone) 72%, var(--ui-text));
+  font-size: 0.92em;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.modality-chip__count {
+  margin-left: 0.35em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}

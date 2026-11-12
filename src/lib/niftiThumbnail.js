@@ -124,10 +124,95 @@ export async function drawNiftiMiddleSlice(canvas, url) {
   }
 }
 
+// The preview reads the whole file, so it stops well past any real scan.
+const MAX_PREVIEW_BYTES = 4 * 1024 * 1024 * 1024;
+
+/**
+ * Read a NIfTI file from start to end, keeping about `maxSlices` of its
+ * slices, evenly spaced, for the Explorer's 3D preview. The file is streamed
+ * and unzipped as it arrives, and the slices not kept are let go, so memory
+ * stays small however large the file is.
+ *
+ * `onGrid` is called once the header is read, with the grid as the file
+ * stores it: `{ columns, rows, kept, slices, spacing, axes }`, where `axes`
+ * is the world direction of each voxel axis (RAS+) and `spacing` the size of
+ * a kept voxel in millimetres. `onSlice` is called for each kept slice with
+ * `{ index, sliceNumber, values, paint }`: `values` are the slice's voxels
+ * in file order, and `paint(canvas)` draws it as a thumbnail is drawn.
+ *
+ * @param {string} url
+ * @param {object} options
+ * @param {number} options.maxSlices
+ * @param {AbortSignal} [options.signal] stops the download
+ * @param {(grid: object) => void} options.onGrid
+ * @param {(slice: object) => void} options.onSlice
+ * @returns {Promise<void>} resolves when the last kept slice has been given
+ */
+export async function streamNiftiSlices(
+  url,
+  { maxSlices, signal, onGrid, onSlice },
+) {
+  const reader = (await openUnzippedStream(url, signal)).getReader();
+  try {
+    const cursor = streamCursor(reader);
+    const header = await readHeader(cursor);
+    const sliceBytes = header.columns * header.rows * header.voxel.bytes;
+    const affordable = Math.floor(MAX_PREVIEW_BYTES / sliceBytes);
+    const slices = Math.min(header.slices, affordable);
+    if (slices < 1) {
+      throw new NiftiThumbnailError("A slice is too large for a preview");
+    }
+    const every = Math.max(1, Math.ceil(slices / maxSlices));
+    const kept = Math.ceil(slices / every);
+    const [spacingI, spacingJ, spacingK] = header.spacing;
+    onGrid({
+      columns: header.columns,
+      rows: header.rows,
+      kept,
+      slices: header.slices,
+      spacing: [spacingI, spacingJ, spacingK * every],
+      axes: header.axes,
+    });
+
+    const layout = screenLayout(header.axes);
+    const pictureSpacing = layout.transposed
+      ? [spacingJ, spacingI]
+      : [spacingI, spacingJ];
+    await cursor.skip(header.voxOffset - header.headerBytes);
+    for (let slice = 0; slice < slices; slice += 1) {
+      if (slice % every !== 0) {
+        await cursor.skip(sliceBytes);
+        continue;
+      }
+      const values = decodeSlice(await cursor.read(sliceBytes), header);
+      onSlice({
+        index: slice / every,
+        sliceNumber: slice + 1,
+        values,
+        paint: (canvas) =>
+          paintPicture(
+            canvas,
+            orientSlice(values, header, layout),
+            pictureSpacing,
+          ),
+      });
+    }
+  } finally {
+    // Stops the download if it was left early (an error, or the curator
+    // moving on).
+    reader.cancel().catch((error) => {
+      console.warn(
+        "[niftiThumbnail] couldn't stop the download:",
+        describeError(error),
+      );
+    });
+  }
+}
+
 // ————— Reading —————
 
-async function openUnzippedStream(url) {
-  const response = await fetch(url);
+async function openUnzippedStream(url, signal) {
+  const response = await fetch(url, { signal });
   if (!response.ok) throw new NiftiThumbnailError(`HTTP ${response.status}`);
   if (!response.body) {
     throw new NiftiThumbnailError("The response has no body");
@@ -251,7 +336,7 @@ function readNifti1Header(bytes, little) {
     },
     dims: [0, 1, 2, 3].map((index) => int16(40 + 2 * index)),
     datatype: int16(70),
-    spacing: [1, 2].map((index) => float32(76 + 4 * index)),
+    spacing: [1, 2, 3].map((index) => float32(76 + 4 * index)),
     voxOffset: float32(108),
     orientation: {
       sformCode: int16(254),
@@ -282,7 +367,7 @@ function readNifti2Header(bytes, little) {
     },
     dims: [0, 1, 2, 3].map((index) => int64(16 + 8 * index)),
     datatype: view.getInt16(12, little),
-    spacing: [1, 2].map((index) => float64(104 + 8 * index)),
+    spacing: [1, 2, 3].map((index) => float64(104 + 8 * index)),
     voxOffset: int64(168),
     orientation: {
       sformCode: view.getInt32(348, little),

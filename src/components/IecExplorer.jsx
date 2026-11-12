@@ -13,6 +13,8 @@ import { useDispatch, useSelector } from "react-redux";
 
 import { IecExplorerContext } from "@/components/IecExplorerContext";
 import MaterialIcon from "@/components/MaterialIcon";
+import ModalityChip from "@/components/ModalityChip";
+import useGridKeys from "@/components/useGridKeys";
 import { getExamSummary, usePhiSnapshot } from "@/features/phi/phiStore";
 import { setCompactPanel } from "@/features/presentationSlice";
 import { describeError } from "@/lib/describeError";
@@ -79,6 +81,10 @@ const TILE_SIZES = {
 };
 const CAPTION_PX = 22;
 const GAP_PX = 8;
+// As a whole page (features/explorer) the grid takes as many columns as fit
+// tiles about this wide, with more room between them.
+const PAGE_TILE_PX = { small: 140, medium: 200, large: 290 };
+const PAGE_GAP_PX = 16;
 const OVERSCAN_ROWS = 2;
 // The list's width until it has been measured.
 const DEFAULT_WIDTH_PX = 222;
@@ -90,6 +96,27 @@ const LOADED_CHECK_MS = 2000;
 
 const FOLDED_KEY = "mirabelle.iecExplorer.folded";
 const TILE_SIZE_KEY = "mirabelle.iecExplorer.tileSize";
+const PAGE_TILE_SIZE_KEY = "mirabelle.explorerPage.tileSize";
+
+function columnsThatFit(width, tileWidth, gap) {
+  return Math.max(2, Math.floor((width + gap) / (tileWidth + gap)));
+}
+
+// A page's search and filters, by its `memoryKey`, so they are still set
+// when the curator comes back to it from the viewer. This session only.
+const rememberedFilters = new Map();
+
+// useState, remembered under `memoryKey` when there is one.
+function useRememberedState(memoryKey, name, fallback) {
+  const key = memoryKey ? `${memoryKey}:${name}` : null;
+  const [value, setValue] = useState(() =>
+    key && rememberedFilters.has(key) ? rememberedFilters.get(key) : fallback,
+  );
+  useEffect(() => {
+    if (key) rememberedFilters.set(key, value);
+  }, [key, value]);
+  return [value, setValue];
+}
 
 const STATUS_FILTERS = [
   { key: "all", label: "All" },
@@ -125,7 +152,7 @@ function writePreference(key, value) {
 }
 
 // Decoded in-memory size, so larger than the compressed files on disk.
-function formatSize(bytes) {
+export function formatSize(bytes) {
   if (!bytes || bytes <= 0) return null;
   const mb = bytes / (1024 * 1024);
   if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
@@ -173,6 +200,7 @@ const ExplorerTile = memo(function ExplorerTile({
   sizeLabel,
   showCaption,
   onSelect,
+  onOpen,
 }) {
   const [src, setSrc] = useState(() => getCachedThumbnail(kind, id));
   const [failure, setFailure] = useState(() => getThumbnailFailure(kind, id));
@@ -201,7 +229,9 @@ const ExplorerTile = memo(function ExplorerTile({
       className={`iec-tile${selected ? " is-selected" : ""}${
         phiSeverity ? ` has-phi phi-tone-${phiSeverity}` : ""
       }`}
+      data-exam-id={id}
       onClick={() => onSelect(id)}
+      onDoubleClick={onOpen ? () => onOpen(id) : undefined}
       title={[
         id,
         series,
@@ -278,7 +308,12 @@ const ExplorerTile = memo(function ExplorerTile({
               title={info.volumetric ? "Volume (3D)" : "Stack (2D series)"}
             />
           )}
-          <span className="iec-tile__series">{series}</span>
+          {/* Rows remembered from before modalities were kept apart have
+              only the one line. */}
+          <span className="iec-tile__series">
+            <ModalityChip modality={info?.modality} />
+            {info?.modality ? info.description : series}
+          </span>
           {sizeLabel && (
             <span
               className="iec-tile__size"
@@ -323,8 +358,26 @@ export default function IecExplorer() {
   return <ExplorerCard {...explorer} />;
 }
 
-function ExplorerCard({ kind, items, currentId, onSelect, idLabel = "IEC" }) {
+/**
+ * The grid itself. In a side panel it's a card (`layout` "card"). The
+ * Explorer's pages (features/explorer) show the same grid as a whole page
+ * (`layout` "page"): columns to fit the width, no title or fold of its own,
+ * and its search and filters remembered under `memoryKey`. There a click
+ * chooses a tile (`onSelect`), a double click or Enter opens it (`onOpen`),
+ * and the arrow keys move the choice along the grid.
+ */
+export function ExplorerCard({
+  kind,
+  items,
+  currentId,
+  onSelect,
+  onOpen,
+  idLabel = "IEC",
+  layout = "card",
+  memoryKey = null,
+}) {
   const dispatch = useDispatch();
+  const isPage = layout === "page";
   const listLoading = !Array.isArray(items);
   const ids = useMemo(
     () => (Array.isArray(items) ? items.map(idOf).filter(Boolean) : []),
@@ -332,11 +385,14 @@ function ExplorerCard({ kind, items, currentId, onSelect, idLabel = "IEC" }) {
   );
   const current = currentId == null ? null : String(currentId);
 
-  const [folded, setFolded] = useState(
+  const tileSizeKey = isPage ? PAGE_TILE_SIZE_KEY : TILE_SIZE_KEY;
+  const [foldChosen, setFolded] = useState(
     () => readPreference(FOLDED_KEY, "0") === "1",
   );
+  // A page has nothing to fold into.
+  const folded = foldChosen && !isPage;
   const [tileSize, setTileSize] = useState(() => {
-    const stored = readPreference(TILE_SIZE_KEY, "medium");
+    const stored = readPreference(tileSizeKey, "medium");
     return TILE_SIZES[stored] ? stored : "medium";
   });
   const toggleFolded = () => {
@@ -347,18 +403,30 @@ function ExplorerCard({ kind, items, currentId, onSelect, idLabel = "IEC" }) {
   };
   const chooseTileSize = (size) => {
     setTileSize(size);
-    writePreference(TILE_SIZE_KEY, size);
+    writePreference(tileSizeKey, size);
   };
 
   // Details fetched this session. Rows without any yet show the ones
   // remembered from earlier sessions (peekRowInfo).
   const [infos, setInfos] = useState({});
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [query, setQuery] = useRememberedState(memoryKey, "query", "");
+  const [statusFilter, setStatusFilter] = useRememberedState(
+    memoryKey,
+    "status",
+    "all",
+  );
   // Type, Loaded and PHI? combine (AND) with the status filter.
-  const [typeFilter, setTypeFilter] = useState("all");
-  const [loadedFilter, setLoadedFilter] = useState(false);
-  const [phiFilter, setPhiFilter] = useState(false);
+  const [typeFilter, setTypeFilter] = useRememberedState(
+    memoryKey,
+    "type",
+    "all",
+  );
+  const [loadedFilter, setLoadedFilter] = useRememberedState(
+    memoryKey,
+    "loaded",
+    false,
+  );
+  const [phiFilter, setPhiFilter] = useRememberedState(memoryKey, "phi", false);
 
   const infoFor = useCallback(
     (id) => infos[id] ?? peekRowInfo(kind, id),
@@ -575,13 +643,13 @@ function ExplorerCard({ kind, items, currentId, onSelect, idLabel = "IEC" }) {
     if (statusFilter === DRAFT_FILTER && draftCount === 0) {
       setStatusFilter("all");
     }
-  }, [statusFilter, draftCount]);
+  }, [statusFilter, draftCount, setStatusFilter]);
   useEffect(() => {
     if (loadedFilter && loadedCount === 0) setLoadedFilter(false);
-  }, [loadedFilter, loadedCount]);
+  }, [loadedFilter, loadedCount, setLoadedFilter]);
   useEffect(() => {
     if (phiFilter && phiCounts.flagged === 0) setPhiFilter(false);
-  }, [phiFilter, phiCounts.flagged]);
+  }, [phiFilter, phiCounts.flagged, setPhiFilter]);
 
   const visibleIds = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -669,14 +737,18 @@ function ExplorerCard({ kind, items, currentId, onSelect, idLabel = "IEC" }) {
     });
   };
 
-  const { columns, caption } = TILE_SIZES[tileSize];
+  const { caption } = TILE_SIZES[tileSize];
+  const gap = isPage ? PAGE_GAP_PX : GAP_PX;
   // A folded card, or a collapsed column, measures 0: no tiles then, so
   // hidden tiles don't download thumbnails, and the last sensible layout.
   const listShown = listSize.width > 0 && listSize.height > 0;
   const listWidth = listSize.width || DEFAULT_WIDTH_PX;
-  const tileWidth = (listWidth - GAP_PX * (columns - 1)) / columns;
+  const columns = isPage
+    ? columnsThatFit(listWidth, PAGE_TILE_PX[tileSize], gap)
+    : TILE_SIZES[tileSize].columns;
+  const tileWidth = (listWidth - gap * (columns - 1)) / columns;
   const captionHeight = caption ? CAPTION_PX * listSize.scale : 0;
-  const rowHeight = tileWidth + captionHeight + GAP_PX;
+  const rowHeight = tileWidth + captionHeight + gap;
   const rowCount = Math.ceil(visibleIds.length / columns);
   const firstRow = Math.max(
     0,
@@ -707,7 +779,7 @@ function ExplorerCard({ kind, items, currentId, onSelect, idLabel = "IEC" }) {
       const index = visibleIdsRef.current.indexOf(current);
       if (!list || index < 0) return;
       const top = Math.floor(index / columns) * rowHeight;
-      const bottom = top + rowHeight - GAP_PX;
+      const bottom = top + rowHeight - gap;
       if (align === "center") {
         list.scrollTop = top - (list.clientHeight - rowHeight) / 2;
       } else if (top < list.scrollTop) {
@@ -716,7 +788,7 @@ function ExplorerCard({ kind, items, currentId, onSelect, idLabel = "IEC" }) {
         list.scrollTop = bottom - list.clientHeight;
       }
     },
-    [current, columns, rowHeight],
+    [current, columns, rowHeight, gap],
   );
 
   // Keep the open exam in view as the curator moves on, when the list
@@ -737,6 +809,29 @@ function ExplorerCard({ kind, items, currentId, onSelect, idLabel = "IEC" }) {
     },
     [dispatch],
   );
+  const onOpenRef = useRef(onOpen);
+  onOpenRef.current = onOpen;
+  const openExam = useCallback((id) => onOpenRef.current?.(id), []);
+
+  // As a page, the keyboard moves the choice along the grid.
+  const searchRef = useRef(null);
+  useGridKeys({
+    enabled: isPage,
+    ids: visibleIds,
+    current,
+    columns,
+    onSelect: selectExam,
+    onOpen: onOpen ? openExam : undefined,
+    searchRef,
+  });
+  // Enter in the search box hands the keyboard to the results.
+  const leaveSearch = (event) => {
+    if (event.key !== "Enter") return;
+    event.currentTarget.blur();
+    if (!visibleIds.includes(current) && visibleIds.length > 0) {
+      selectExam(visibleIds[0]);
+    }
+  };
 
   const statusCount = (key) =>
     key === "all" ? ids.length : (counts[key] ?? 0);
@@ -747,7 +842,9 @@ function ExplorerCard({ kind, items, currentId, onSelect, idLabel = "IEC" }) {
   return (
     <div
       id="iec-explorer"
-      className={`side-panel iec-explorer${folded ? " is-folded" : ""}`}
+      className={`${isPage ? "iec-explorer--page" : "side-panel"} iec-explorer${
+        folded ? " is-folded" : ""
+      }`}
       data-curator-target="explorer"
     >
       <h2 id="title" className="iec-explorer__title">
@@ -806,11 +903,13 @@ function ExplorerCard({ kind, items, currentId, onSelect, idLabel = "IEC" }) {
             <div className="iec-explorer__search">
               <MaterialIcon icon="search" />
               <input
+                ref={searchRef}
                 type="search"
                 placeholder={`${idLabel} or series`}
                 aria-label={`Search ${idLabel} or series`}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={isPage ? leaveSearch : undefined}
               />
             </div>
             <div
@@ -963,7 +1062,7 @@ function ExplorerCard({ kind, items, currentId, onSelect, idLabel = "IEC" }) {
           {!listLoading && (
             <div
               className="iec-explorer__spacer"
-              style={{ height: Math.max(0, rowCount * rowHeight - GAP_PX) }}
+              style={{ height: Math.max(0, rowCount * rowHeight - gap) }}
             >
               <div
                 className="iec-explorer__grid"
@@ -971,7 +1070,7 @@ function ExplorerCard({ kind, items, currentId, onSelect, idLabel = "IEC" }) {
                   transform: `translateY(${firstRow * rowHeight}px)`,
                   gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
                   gridAutoRows: `${tileWidth + captionHeight}px`,
-                  gap: `${GAP_PX}px`,
+                  gap: `${gap}px`,
                 }}
               >
                 {windowIds.map((id) => {
@@ -994,6 +1093,7 @@ function ExplorerCard({ kind, items, currentId, onSelect, idLabel = "IEC" }) {
                       sizeLabel={caption ? sizeLabelFor(id) : null}
                       showCaption={caption}
                       onSelect={selectExam}
+                      onOpen={onOpen ? openExam : undefined}
                     />
                   );
                 })}

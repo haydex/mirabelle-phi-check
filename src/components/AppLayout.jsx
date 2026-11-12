@@ -11,12 +11,14 @@ import TestError from "./TestError";
 import useDecimateInUrl from "@/hooks/useDecimateInUrl";
 import useErrorsPerImage from "@/hooks/useErrorsPerImage";
 import CuratorAssistant from "@/features/curator-assistant/CuratorAssistant";
+import { useRecordVisitedPlaces } from "@/features/explorer";
 import { ShortcutLayer } from "@/features/shortcuts";
 
 export default function AppLayout() {
   const { pathname } = useLocation();
   useDecimateInUrl();
   useErrorsPerImage();
+  useRecordVisitedPlaces();
 
   return (
     <div id="app">

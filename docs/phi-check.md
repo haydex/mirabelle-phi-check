@@ -22,6 +22,8 @@ and, with numbers only, on public TCIA scans; not on UAMS's own exams either.
 | [textModels.js](../src/features/phi/textModels.js) | Its two trained models. Generated: see [tools/phi-benchmark](../tools/phi-benchmark/README.md) |
 | [patientMap.js](../src/features/phi/patientMap.js) | A rough map of where the patient is in a frame |
 | [burnedInText.worker.js](../src/features/phi/burnedInText.worker.js) | Runs it off the main thread |
+| [shownRange.js](../src/features/phi/shownRange.js) | The range of values an image is shown over, and which images get the extra looks |
+| [softLettering.js](../src/features/phi/softLettering.js) | The step that parts soft lettering from its glow, for the detector and the reader |
 | [textRegions.js](../src/features/phi/textRegions.js) | Merges per-slice boxes into regions, and words for where they are |
 | [textReading.js](../src/features/phi/textReading.js) | Reads a region's text in the browser, to tell markers and captions from text that could be PHI |
 | [headZone.js](../src/features/phi/headZone.js) | Finds where a face could be in a volume |
@@ -38,6 +40,7 @@ and, with numbers only, on public TCIA scans; not on UAMS's own exams either.
 | [phi3dMarks.js](../src/features/phi/phi3dMarks.js) | Boxes on the 3D pane that turn with the view; checks what's on screen |
 | [volumeProjections.js](../src/features/phi/volumeProjections.js) | Flattens a volume into views from the front, the side and the top, and a CT's outer layer from the front |
 | [viewHits.js](../src/features/phi/viewHits.js) | Which hits on those views are text, and the objects worn or lying on the patient |
+| [stitchedLettering.js](../src/features/phi/stitchedLettering.js) | Stitched or embossed lettering found by its strokes, where there's no separate character to find |
 | [phiMarkGeometry.js](../src/features/phi/phiMarkGeometry.js) | What the 2D and 3D marks share |
 | [dumpMarks.js](../src/features/phi/dumpMarks.js) | Marks PHI in the DICOM dump's text |
 
@@ -142,7 +145,22 @@ Things worth knowing when changing it:
 
 Regions ([textRegions.js](../src/features/phi/textRegions.js)): boxes that overlap
 across slices are one region, so a label on 57 slices is one flag, not 57. Beyond 12
-regions, the rest share a row. The series then gets its own say:
+regions, the rest share a row, made up after the reader has had its say, so it never
+holds a look-alike the reader dropped (the reader takes its regions too, up to 200
+readings an exam). A region stays the size of a label. A new box is held against the
+whole region only while the region is at most 2.2 times the largest box any one
+slice gave of it, and against the box of its latest slice after that. Two regions are
+joined as pieces of one label only when, on one slice or two next to each other,
+their boxes adjoin and fill the box round both regions to within 2.2 times. Before
+this, look-alikes scattered through a long series joined up once they were all laid
+on one plane: on a public 351-slice CT, 222 small boxes on 162 slices became one
+region covering 94% of the image, dropped only because it was on 46% of the slices,
+just under the half that keeps a label, and on a curator's whole-body exam one was
+kept and its mask box covered the patient. Now that series gives 97 regions, the
+largest 3.4% of the image, and none is kept; the 29 public CT series give no text
+flag at all, as before. A reading is filed under the box that was read, not under
+the region's id: two regions close together can swap ids as slices come in. The
+series then gets its own say:
 
 - **Outliers.** In a series of 6 or more slices, a hit under 0.8 on only a slice or two,
   or one that comes and goes as it moves about, is what the detector's chance errors
@@ -154,6 +172,45 @@ regions, the rest share a row. The series then gets its own say:
 - **Steady labels.** A region that holds its place on 3 or more slices, and shows on
   most of the slices it spans, gets a higher score.
 - **"Likely"** is a score of 0.85 or more. Anything else is "possible".
+- **A second look as the image is shown** ([shownRange.js](../src/features/phi/shownRange.js)).
+  The detector scales an image's own range of values to 8 bits. A radiograph stored at
+  12 bits is often shown through a window or VOI LUT covering a small part of that,
+  and text that's plain on screen then comes out a few grey levels: invented X-rays
+  with clock, "PM > AM", "R 18" and "PORTABLE" overlays lost all their text that way.
+  So when the image's window (or the rising part of its VOI LUT, whichever is
+  narrower) covers under half the range the detector used, it looks again over that
+  window, and a line found both ways counts once. On those X-rays every line was
+  found that way, but "R 18" on inverted images at the smallest text size (12 of
+  72), with no boxes on 12 without text. The slices of a CT, MR or PET series keep
+  the one look their rules were measured with. A picture saved under one of those
+  modalities that isn't such a slice does get it: a Secondary Capture, an image type
+  with SECONDARY, MIP, PROJECTION, SCREEN, LOCALIZER, SCOUT, DOSE or REPORT in it, or
+  an exam of fewer than 6 images. An invented PET MIP stored the way one would be
+  (captions at the top of its window, hot organs twelve times higher, PET storage
+  class) had "No signs found" before and both captions found after.
+- **Soft lettering** ([softLettering.js](../src/features/phi/softLettering.js)). The
+  shadows of lead markers and captions with a glow stand only a little above the glow
+  they sit in, which joins the letters into blobs. On a curator's screenshot of a
+  radiograph (a clock marker, "PM > AM", "PORTABLE") the detector found neither line.
+  For a grey image of an exam with fewer than 6, it also looks at the picture with
+  everything coarser than the letters taken out and the rest made four times
+  stronger, at four radii (5, 10, 20 and 40 pixels of the shrunk picture): on that
+  screenshot it then found both lines at five sizes. The same step takes noise and
+  fine anatomy for lettering, on one in three of 1,257 windowed public CT slices with
+  no text, 6% of them at 0.95 or more, so the score can't vouch for it. What only
+  these looks find is kept apart from everything else (a box a line, never merged
+  with an ordinary box or region, so the ordinary results are exactly what they'd be
+  without the looks) and is text only once the reader has read it, from the same
+  softened picture, as a sure word of 4 or more characters, or as marker words with
+  one of 2 or more. On those CT slices 1 false box in 995 passed as a flag. On the
+  screenshot "PM > AM" reads and becomes Non-PHI text; "PORTABLE" doesn't at that
+  size, where the digits above run into it, and stays unlabelled. Invented lettering
+  blurred by 14% of its height is found by these looks and not read, so it's still
+  missed; at 8% the ordinary look finds it. Those regions aren't in the list until
+  they've been read, so the store hands them to the scanner apart (`textToRead` in
+  the snapshot): without that nothing ever read them. In the app, on CR files made
+  from that screenshot at 1 to 4 times its size, "PM > AM" was labelled Non-PHI text
+  at 1, 3 and 4 times and missed at 2; "PORTABLE" is a Text? flag at 2 and 4 times.
 
 **Reading the text** ([textReading.js](../src/features/phi/textReading.js)). Each text
 region is then read once, from its best slice, by an OCR engine (tesseract.js, with its
@@ -166,7 +223,10 @@ mark and a note that isn't a flag to check, only when every word read is sure an
 marker or caption word (R, L, AP, PA, LAT, PORTABLE, SUPINE, AM, PM, kVp, mAs, Rotation,
 deg, Nb, Views, slice and series words, orientation letters, and so on), a number of
 at most 3 digits, or clock signs, and the words read account for at least 95% of the
-text's ink. Anything else stays a flag, with one exception. When the reader can't
+text's ink. The label button in the PHI panel's title (on by default, remembered in
+this browser) shows or hides those blue labels; while it's on they show in the
+auto-mask mode too, beside the mask boxes, since a caption gets no box of its own.
+Anything else stays a flag, with one exception. When the reader can't
 make out a word of two or more characters that it's sure of, the region is
 "unreadable", and it's dropped from a series of 6 or more slices if nothing else
 speaks for it as text: its pixels aren't drawn (one exact value), it lies on the
@@ -286,10 +346,24 @@ need the voxels only, so they don't wait for the text scan of every slice to fin
   than text stood upright. What a hit is made of then decides
   ([viewHits.js](../src/features/phi/viewHits.js)). A hit made mostly of discs of one
   kind is dropped: a row of shirt buttons, snaps or electrodes scores as high as a
-  line of letters. A hit scoring under 0.9 goes to the reader, and is dropped if it's
-  unreadable; 0.9 or more stays unread, because labels seen this way are often too
-  coarse to read. On these views and on the pane the reader has to be sure of a word
-  of three characters, not two: two were most of what it made of bone and seams.
+  line of letters. Its ink is cut at three heights between its ground and its strokes,
+  since a button is denser than the collar it's sewn to and only a higher cut leaves
+  it clean, and a disc has to be at least half the hit's letter height across. A hit
+  is dropped too when it lies on two or more round things of the outer layer (below):
+  anything denser than water before the body, 4 to 40 mm across. Every other hit is a
+  flag only when the reader makes a word of it. On a brightest-voxel view a hit
+  scoring 0.9 or more goes unread, because labels seen this way are often too coarse
+  to read, but only when its line lies level and not on an object the patient wears: a
+  column of sternal wires, clips or vertebrae scores as high as a line running down.
+  A hit that reads as a marker word or a short number, or that couldn't be read at
+  all, is no flag here: on a slice unread text stays a flag, but chance marks are far
+  commoner on these views. On these views and on the pane the reader has to be sure
+  of a word of three characters, and of four when the hit is read more than one way,
+  and a word made only of rings and strokes (O, 0, 8, I, l, 1) doesn't count: buttons
+  and the seams beside them read as those. A reading's time limit (20 s) runs from
+  when it starts, not from when it's queued: the reader takes seconds to start up and
+  reads one hit at a time, and hits that only waited their turn used to count as
+  unread and stay flagged.
 - **The outer layer** (same file, CT only). Brightest-voxel views can't show what's
   worn: bone outshines print on clothing or a badge. So one more picture from the
   front keeps, for each ray, the brightest voxel lying before the body, which starts
@@ -297,10 +371,74 @@ need the voxels only, so they don't wait for the text scan of every slice to fin
   skin's blur), plus anything denser than tissue in the body's first 2 mm, for print
   lying on the skin. It's cut to -700 to 500 HU. Folds and seams score as well as
   letters here, so a hit is flagged only when the reader is sure of a word of it. A
-  flag shows as seen from the front, and turns the 3D pane there. A coronal stack, or
-  a NIfTI (which doesn't say it's a CT), doesn't get this picture. Lettering that's
+  flag shows as seen from the front, and turns the 3D pane there. On an axial or a
+  sagittal stack each of its rays lies within a slice, so it fills in as the slices
+  come. On a coronal stack a ray crosses every slice, so the slices' pixels are held
+  and the layer is made once they're all in, a short turn at a time (`finish`). A
+  NIfTI, which doesn't say it's a CT, doesn't get this picture. Lettering that's
   only raised from the cloth, as stitching is, lies within the skin's blur and doesn't
-  show in it.
+  show in it: the relief picture is for that.
+- **The surface's relief** (same file, from the outer layer's walk, and only for
+  voxels no coarser than 0.9 mm across and 1.3 mm between slices). Stitched or
+  embossed lettering shows in a 3D rendering by its shape alone. So each ray also
+  keeps where the surface is, to a fraction of a voxel: where its density first
+  reaches -600 HU, which a shirt's single layer doesn't and thread, seams and skin
+  do. Each depth is set against the mean of the 12 mm of surface about it, and the
+  difference (cut off at 1.5 mm) is the picture: what stands proud is bright. It's
+  drawn at half the finer voxel pitch and goes past the detector in tiles of 1024
+  pixels sharing 256, because the detector shrinks anything larger, and small
+  lettering with it. A hit is a flag when the reader makes a word of it, or unread
+  when it scores 0.9 or more, whichever way its line runs: hand stitching is often
+  past reading, and on public scans this picture has few hits of any kind. Its flags
+  stay at "possible", and their card says the lettering stands proud.
+- **Stitched lettering**
+  ([stitchedLettering.js](../src/features/phi/stitchedLettering.js), on a CT fine
+  enough for the relief picture). The detector looks for separate characters, so
+  joined-up script, as on an embroidered logo, gets past it on every picture: there's
+  no character in it to find. It's looked for by its strokes instead. Each ray keeps
+  two more surfaces, where density first reaches -600 HU and -150 HU, with nothing
+  asked of what lies behind: a stitch on a loose shirt has air behind it. A level
+  shows lettering when it lies above the cloth and below what the lettering is made
+  of, and that differs (§6). Thread on a thin shirt (cloth from -950 to -670 HU,
+  thread from -600 to -450) shows at the first and is gone by -450. Dense print or
+  thick embroidery (up to -40 HU, on thicker cloth) shows only at the second. At a
+  level the cloth itself half reaches, the surface breaks into islands of cloth and
+  the lettering is lost among them, as it was at -700 HU. On each surface's relief,
+  anything raised by 0.25 mm and narrower than 4 mm is a stroke. Strokes within 2 mm
+  of each other make a patch, and a patch is flagged when all of this holds:
+  - it has 40 mm of stroke or more (four or five small letters; a buttonhole's ring
+    of stitches is about 30 mm);
+  - it's 15 to 220 mm long and 5 to 80 mm high (a few lines of print fit), and its
+    strokes fill 12% to 60% of its box;
+  - its outlines face every way: no more than half of them one way of four, or 85%
+    two;
+  - its strokes are of one width, to within a quarter;
+  - the ground for 5 mm round it is calm: no more than 6% of it raised and thin too;
+  - its strokes wind: on average they run one and a half times their own reach or
+    more, where a fold or a cord runs once;
+  - with under 75 mm of stroke it's a short word or a small logo, and has to look the
+    part more closely: no more than 45 by 20 mm, filling 15% of its box or more, its
+    strokes no wider than 2.2 mm on average. A cord, a tube or a deep fold comes to
+    as much stroke, but runs wide.
+
+  Left out before that: seams and hems (a piece 15 mm or longer that's thin and no
+  longer than it reaches), pieces of 0 HU or more over a fifth of themselves (a
+  button's rim, a clip, a lead), and patches within 4 mm of the picture's edge (what
+  the edge leaves of its own lies within 3.5 mm on public scans, and a scan often
+  ends just under a chest logo).
+
+  On the -150 HU surface only print is left, and print isn't stitching: its letters
+  stand apart, in lines one under another. So there strokes up to 4 mm apart make a
+  patch, the ground may be 15% raised (the lines beside a line), and 120 mm of
+  stroke is asked, since what else is that dense and thin on a patient (a cord, a
+  lock of wet hair, a fold of skin) comes to less. Lettering found at both levels is
+  one finding, the larger box.
+
+  It can't read what it finds. The flag is "Stitched lettering or a logo" at "possible",
+  with the patch's relief on its card and a box in the auto-mask mode, like any text
+  in the 3D view, and it gives way to a text flag on the same place. A textured
+  cover (a woven blanket, a crumpled sheet) raises strokes everywhere, and lettering
+  on it isn't found.
 - **Objects on the patient** (viewHits.js, from the outer layer's walk, so CT only and
   from the front only). Buttons, zips, snaps, jewelry and leads aren't PHI, but a name
   patch, a label or an engraving is found on them by eye, and no check here can read
@@ -322,7 +460,7 @@ need the voxels only, so they don't wait for the text scan of every slice to fin
   finds later on a slice can then show twice, from the slice and from the pane. It
   gets the same three looks as a flattened view. A rendered surface is busier than a slice, so a hit also has to
   be tall enough on the pane to read, which rules out the rows of tiny marks that
-  stacked slices leave as ridges, and the reader mustn't find it unreadable, since a
+  stacked slices leave as ridges, and the reader has to make a word of it, since a
   scanner table reads as a line of text at any size. Hits stay at "possible", at most
   one per side of the patient, and they keep the camera they were seen from.
 
@@ -457,6 +595,39 @@ isErrored)` when rendering, `beginPhiCheck(examKey)` at the start of its load, a
 - **The store is outside Redux on purpose**, so findings can't reach the DevTools or a
   state dump. Findings are in memory only, for the life of the tab.
 - **Nothing is logged.** Don't add a finding's value to a log, an error or a toast.
+- **The slice numbers readout**
+  ([phiSliceNumbers.js](../src/features/phi/phiSliceNumbers.js)) does the same for a
+  2D image whose text the check missed. On the dev server only, the curator zooms
+  the stack pane onto the text and runs `copy(await mirabelleSliceNumbers())` in the
+  browser's console. It says how the image's values are stored and shown, what the
+  scan kept, how soft the edges in the pane are, and what the detector makes of the
+  part in the pane handed to it other ways (as stored, as shown, smaller, larger,
+  sharpened, and the pane as drawn): sizes in pixels, value levels, counts and
+  scores. The text is never read, and no pixel or word is in it.
+- **The numbers readout** ([phiNumbers.js](../src/features/phi/phiNumbers.js)) is how
+  the check gets tuned on an exam nobody but its curator may see. On the dev server
+  only (a built app doesn't hold it), the curator zooms the 3D pane onto what the
+  check missed and presses **Copy numbers** on the pane (or runs
+  `copy(await mirabellePhiNumbers())` in the browser's console), then pastes the
+  result. For each flag of the 3D views it also says why it was raised: its size,
+  whether it's discs, and how long a word the reader was sure of. It looks along the pane's line of sight and reports how
+  dense the surface is and how far its layers stand off the body, and for a few
+  pictures of that surface (its relief at several densities, its shading, its
+  density, what lies before the body, and the pane as drawn) what the detector and
+  the reader made of each: counts, sizes in millimetres, scores, and how long a word
+  the reader was sure of. It also lists the patches of strokes the stitched-lettering
+  rule weighed on the exam, each with its measures, where its middle is as a share of
+  the picture, and the rule that turned it down: the longest, and apart from those
+  the ones the pane is showing, nearest its middle first, so that with the pane
+  zoomed onto a logo the list is what the rule made of that logo, each with the
+  density level it was found at. Last, it runs
+  that rule on the pane's own view of the surface, taken where density first reaches
+  each of seven levels from -900 to -150 HU, and says for the middle of the pane how
+  dense the surface is, how far it stands proud at each level, and how much of it is
+  raised and thin: whether a logo's thread registers at all, and at which level it
+  shows best. It holds no pixel,
+  no picture and no word that was read, and none of the header's flags. Keep it that
+  way if it's changed.
 - **Crops can't be saved or dragged.** A crop is flagged text stretched to be
   legible, so it blocks the context menu (Chrome's offers "Save image as" and
   "Copy image") and dragging.
@@ -719,12 +890,155 @@ they stay clear of the selection's green and the previous mask's dashed amber.
     median and 30 at most; 27 of those CTs hold something of 2000 HU or more. Nobody
     has looked at those scans, so how many of the 41 are real objects isn't known.
     On a plain row of buttons it's the flag a curator gets instead of a text box.
-  - **Raised stitching isn't found.** Letters 5 to 10 mm tall, stitched 1.2 mm proud
-    of the cloth at -300 or -500 HU, were found by none of the views (0 of 46). A
-    trial picture of the surface's relief let the detector find half of them (23 of
-    46) but the reader made out 5, and it read a false mark on 1 of 6 CTs in each of
-    two runs, so it wasn't added. Until something reads stitching, the objects flag
-    is what points a curator at a clothed patient.
+  - **One real exam, by its numbers** (11 November). A curator's exam kept a
+    "Possible" text flag on two collar buttons, and a small stitched logo running
+    down the shirt went unflagged. Its numbers readout (§4) showed a CT of 0.43 mm
+    voxels; the buttons' flag came from the outer layer (score 0.78), where the
+    reader had made a word of two buttons and what lay beside them; and a relief
+    picture at -600 HU held a weak line running down, 6 mm letters over 27 mm, where
+    the logo was said to be, too coarse to read with the pane zoomed out. From that:
+    readings of short numbers and readings that ran out of time no longer count on
+    the views, the disc and round-thing rules above, the word rules, and the
+    surface's relief (§2). Whether they fix that exam isn't known until its curator
+    looks again.
+  - **The same rules on public scans** (11 November; the earlier public scans were
+    lost with a restart, so these are 32 other CT series, 29 of them usable). Text
+    flags from all the views: 1 of 29 (on the outer layer, a level line of 7 small
+    characters the reader made a 3-letter word of, which may be real lettering on
+    something worn). Before the last tightening it was 5 of 29, 4 of them lines
+    running down a brightest-voxel view or the outer layer. The relief picture was
+    drawn for 20 of the 29 and had 3 hits on 2 of them, none readable and none at
+    0.9. The objects flag is raised on 14 of the 29. The cost to real lettering
+    wasn't measured again: the painted-label trials went with the lost scans, and
+    their 80% will have fallen, since lines running down no longer pass unread and
+    marker words no longer count.
+  - **Invented, at that exam's resolution**: on an invented body, rows of invented
+    buttons get no text flag; 5 of 6 dense labels lying on the cloth do; and of 5
+    labels stitched in dense thread (-100 HU, 1.2 mm) the relief picture's check
+    flags 4, two of them lying on their sides and unread. Thread at -300 HU and
+    1 mm didn't reach the -600 HU surface after blurring and wasn't found. In the
+    real app the same body shows one card for the dense label, one for the stitched
+    one, the objects card, and none for the buttons.
+  - **Joined-up script** (11 November). The curator's logo turned out to be script
+    stitched down the shirt's placket. The detector can't find a character in script:
+    of 6 invented script labels stitched down an invented placket it found 1, on any
+    picture. The stroke rule (§2) was built and measured on public CT, numbers only.
+    27 series were resampled to that exam's voxel size (0.43 by 0.55 mm) over a block
+    at the front of the body, and 12 invented script labels were painted on each
+    one's real surface and blurred: small letters of 5.5 to 11 mm, thread of -300 HU
+    0.8 mm thick lying on the surface or up to 5 mm clear of it, two of them fainter
+    (-350 HU, 0.6 mm).
+    - With nothing painted, 1 patch on 1 of the 27 is flagged. On the 20 series fine
+      enough at their own resolution, 2 patches on 2.
+    - On the 15 series with a plain front, 108 of 153 painted labels are found: 102
+      of 127 at the first thread, 6 of 26 at the fainter one. On 5 series whose front
+      is a textured cover, 4 of 60. On 7 whose front is something hard (a board or
+      the table), 9 of 79.
+    - A first rule that went by texture alone, without strokes, raised 586 patches on
+      20 series. Taking the surface at -600 HU found fewer labels than at -700 (115
+      against 139 of 233 in one trial), and both together 157 for twice the false
+      patches.
+    - On an invented shirt front at that resolution, in the real app: script down
+      the placket under a buttonhole, script on plain cloth and script across the
+      chest each get the card, marks and a mask box. The buttons, buttonholes and
+      stitched edges get none, nor does the same shirt without lettering. The rule
+      takes about 60 ms an exam.
+
+    It didn't find the curator's logo. Their close-up showed why: the logo is about
+    27 mm long, a word of some five letters, and every label painted above was two
+    to three times that. A word that short has about 60 mm of stroke, under the 75
+    the rule asked for. Measured the same way with 16 short words painted on each of
+    the 27 series (22 to 32 mm long, small letters of 3.3 to 6.1 mm), the rule as it
+    stood found 14 of 416. With the short-word rule (§2):
+    - 195 of 416 are found. On the 14 series with a plain front (counted here as
+      those where 4 or more of the long labels are found), 145 of 224: 102 of 140
+      with strokes of about 1 mm or more, 43 of 84 with thinner ones. A word of four
+      letters with 0.55 mm strokes is found on none.
+    - Nothing more is flagged where nothing is painted: still 1 patch on 1 of the 27,
+      and 2 on 2 of the 20 at their own resolution. The long labels above do a little
+      better as well (131 of 292 over all series, 121 before).
+    - On an invented placket laid out as the curator's (the logo 3 mm under a button
+      and a buttonhole, a fold line 3 mm to one side, the whole of it on a slant), 5
+      of 10 short words are flagged, the five with strokes of about 1 mm or more, and
+      nothing else on it is. In the real app that logo gets the card, marks and a
+      mask box, and the same placket without it gets none.
+    - Tried and not kept: counting fainter strokes (0.18 mm proud, or 0.15 mm where
+      part of a stroke reaches 0.25) made letters run together and joined them to
+      what lay beside them. Fewer labels were found and more plain patches flagged.
+
+    That didn't find it either, and the curator's own numbers said why (the readout,
+    §4, with the pane zoomed onto the logo). Their shirt hangs 7 to 13 mm clear of
+    the skin. In the middle of the pane the densest thing before the body is -755 HU
+    at the median, -668 at the upper quartile and -448 at the 95th percentile: the
+    cloth is thinner than -700 HU for most rays, and only the thread is denser than
+    -600. The rule, run on the pane's own view at each level:
+
+    | Surface level | Raised and thin, share of the middle | What the rule makes of the logo |
+    | ------------- | ------------------------------------ | ------------------------------- |
+    | -900 HU       | 40%                                  | part of a 778 mm tangle         |
+    | -800 HU       | 30%                                  | part of a 347 mm tangle         |
+    | -700 HU       | 31%                                  | part of a 300 mm tangle         |
+    | -600 HU       | 9%                                   | lettering: 61 mm, 25 by 12 mm   |
+    | -450 HU       | 0.2%                                 | nothing                         |
+
+    So the surface went from -700 to -600 HU, and three numbers were tightened to
+    keep that level quiet on public scans: 40 mm of stroke at least (35 before),
+    winding asked of every patch and not just the short ones, and a short word's
+    strokes 2.2 mm wide at most (2.6 before). The real logo's patch clears all of
+    them with room (61 mm, winding 2.0, 1.1 mm wide, cover 0.23, busy 0.03).
+    - Nothing painted: no patch flagged on the 27 series at that resolution, and 1 on
+      1 of the 20 at their own.
+    - Painted labels do worse than at -700 HU, since painted thread lies on the skin
+      and this level suits thread on cloth that hangs clear: 104 of 292 long labels
+      (131), 151 of 416 short ones (195), and 3 of the 10 short words on the invented
+      placket (5). The painted thread is a model, and the one real logo there is
+      says -600.
+    - In the real app the invented placket's logo still gets the card, marks and a
+      mask box, and the placket without it none.
+
+    The picture's edge was narrowed from 8 to 4 mm the same day. That logo ends
+    about 10 mm above the scan's last slice, too near 8 mm to be sure of. On public
+    scans the five plain patches the edge rule alone turns down lie 0 to 3.5 mm from
+    the edge, and narrowing it to 4 mm flags nothing more.
+
+  - **Dense print, and coronal stacks** (11 November). A second exam of the curator's
+    has block lettering with an emblem on a shirt, on a coronal stack at 0.63 by
+    1 mm. Its readout showed two gaps. The stack had no outer layer at all, so
+    neither this check nor the objects flag ran. And the lettering is far denser
+    than thread (the densest thing before the body is -90 HU at the upper quartile
+    and -39 at the 95th percentile), on denser cloth: the rule, run on the pane's own
+    view, found the emblem at -450 HU and the whole block at -150 HU (546 mm of
+    stroke, 82 by 44 mm), and nothing at -600 or -700. What was done:
+    - The outer layer is now made on coronal stacks. A coronal copy of an invented
+      scan gives the same outer picture and the same reliefs, pixel for pixel, as its
+      axial original.
+    - The rule runs at -600 and at -150 HU. With nothing painted, the -150 surface
+      of the 47 public pictures raised 6 patches under the stitching rule's limits,
+      of 46 to 219 mm of stroke: thin tissue before the body proper, by their
+      density. Asking 120 mm there leaves 1, on 1 of the 20 at their own resolution,
+      and none on the 27 at the first exam's. Joining strokes 4 mm apart and
+      allowing 15% of busy ground at that level flag nothing more. Both levels
+      together: nothing on the 27, 2 patches on 2 of the 20.
+    - On invented block lettering in a dense material (two lines, an emblem and a
+      rule line; nominal 300 HU, 2 mm thick, on cloth hanging 6 mm clear), the block
+      is lettering at -150 HU (300 mm, 66 by 25 mm) and not at -600. One line of
+      five letters (98 mm) isn't found, nor lines of 4.5 mm letters. In the real app
+      on a coronal stack of it, the lettering is flagged (the relief check takes it
+      for text at 0.91, and the stitching flag gives way to that one) and gets a
+      mask box; the same stack without it gets neither.
+
+    Whether the curator's own lettering is flagged isn't known until they look.
+  - **Raised stitching, before the relief picture above.** Letters 5 to 10 mm tall, stitched 0.8 or 1.2 mm
+    proud of the cloth at -300 to -650 HU, were found by none of the views (0 of 46).
+    A picture of the surface's relief (what stands proud of the skin and cloth round
+    it) was tried twice and not added. Over both trials the detector found 31 of 107
+    stitched labels on it and the reader made out 6. On the 59 public CTs with nothing
+    painted, the same picture gave 197 hits on 37 of them: ears, fingers, folds and
+    tubes stand proud too. The best rule without the reader flagged 4 of 61 labels
+    and 16 of the 59 CTs. That picture took the surface where a rendering's opacity
+    builds up from -850 HU, which a shirt's cloth and folds reach; the one in use
+    takes it at -600 HU, which the real exam's numbers pointed to, and is far
+    quieter (see above).
 - **False alarms** still happen: tiny marks on a CT or MR slice, flattened views of
   thick-slice CT (2 of the test set's 50 text-free CT volumes, both with each row
   repeated 3 times; their false lettering is taller than one row, so the one-row rule

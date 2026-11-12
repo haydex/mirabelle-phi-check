@@ -80,22 +80,45 @@ function withBlackoutMargin(finding) {
     : finding;
 }
 
+// Text read as a marker or caption keeps its label only while the curator has
+// those labels on. A safe screenshot covers everything, whatever's decided.
+function isMarked(finding, snapshot) {
+  if (snapshot.blackingOut) return true;
+  if (finding.decision === DECISION.NOT_PHI) return false;
+  return !finding.isEverydayText || snapshot.everydayTextLabeled;
+}
+
+// A caption gets no mask box, so in the auto-mask mode its label is shown beside
+// the boxes, or it would be the only text on the image left unmarked.
+function labeledEverydayText(snapshot) {
+  if (!snapshot.everydayTextLabeled) return [];
+  return snapshot.findings.filter(
+    (finding) =>
+      finding.isEverydayText &&
+      finding.decision !== DECISION.NOT_PHI &&
+      (finding.sliceBoxes || finding.voxelBox),
+  );
+}
+
 /**
  * The flags with a place in the volume that the curator hasn't ruled out, or all
  * of them, with their margins, while they're being blacked out. In the auto-mask
- * mode, the mask boxes instead: a safe screenshot still blacks out the flags.
+ * mode, the mask boxes instead, with the Non-PHI text labels: a safe screenshot
+ * still blacks out the flags. Non-PHI text is left out while its labels are off.
  *
  * @param {object} snapshot
  * @returns {object[]}
  */
 export function shownFindings(snapshot) {
   if (snapshot.maskBoxes && !snapshot.blackingOut) {
-    return snapshot.maskBoxes.filter((box) => !box.removed && !box.hidden);
+    const boxes = snapshot.maskBoxes.filter(
+      (box) => !box.removed && !box.hidden,
+    );
+    return [...boxes, ...labeledEverydayText(snapshot)];
   }
   const shown = snapshot.findings.filter(
     (finding) =>
-      (snapshot.blackingOut || finding.decision !== DECISION.NOT_PHI) &&
-      (finding.sliceBoxes || finding.voxelBox),
+      isMarked(finding, snapshot) && (finding.sliceBoxes || finding.voxelBox),
   );
   return snapshot.blackingOut ? shown.map(withBlackoutMargin) : shown;
 }

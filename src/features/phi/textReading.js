@@ -300,11 +300,18 @@ function inkReadShare(ink, words) {
   return total === 0 ? 0 : read / total;
 }
 
-// The most letters and digits in any one word the reader is sure of.
-function longestSureWord(read) {
+// Rings and plain strokes: what the reader makes of buttons, rivets and the
+// seams beside them.
+const PLAIN_SHAPES_ONLY = /^[OoQD08BIl1i]+$/;
+
+// The most letters and digits in any one word the reader is sure of. Where
+// plain shapes don't count, a word made only of rings and strokes is no word.
+function longestSureWord(read, plainShapesCount = true) {
   const lengths = read
     .filter((word) => word.confidence >= MIN_CONFIDENCE)
-    .map((word) => word.text.replace(/[^A-Za-z0-9]/g, "").length);
+    .map((word) => word.text.replace(/[^A-Za-z0-9]/g, ""))
+    .filter((letters) => plainShapesCount || !PLAIN_SHAPES_ONLY.test(letters))
+    .map((letters) => letters.length);
   return Math.max(0, ...lengths);
 }
 
@@ -313,29 +320,76 @@ function longestSureWord(read) {
 // nearly all the text's ink. "unreadable" when no word of `minSureCharacters` or
 // more could be made out with any confidence, so it may not be writing at all.
 // Anything else could be PHI: "other".
-function verdictOf(words, ink, minSureCharacters) {
+function verdictOf(
+  words,
+  ink,
+  { minSureCharacters, minEverydayCharacters, plainShapesCount },
+) {
   const read = words.filter((word) => tokensOf(word).length > 0);
   const isSureEveryday = (word) =>
     word.confidence >= MIN_CONFIDENCE && tokensOf(word).every(isEverydayToken);
   if (
     read.length > 0 &&
     read.every(isSureEveryday) &&
+    longestSureWord(read) >= minEverydayCharacters &&
     inkReadShare(ink, words) >= MIN_INK_READ
   ) {
     return "everyday";
   }
-  return longestSureWord(read) >= minSureCharacters ? "other" : "unreadable";
+  return longestSureWord(read, plainShapesCount) >= minSureCharacters
+    ? "other"
+    : "unreadable";
 }
 
-async function verdictOfCrop(worker, crop, minSureCharacters) {
+async function wordsOfCrop(worker, crop) {
   const canvas = canvasOf(crop);
   const { data } = await worker.recognize(canvas, {}, { blocks: true });
-  const words = (data.blocks ?? []).flatMap((block) =>
+  return (data.blocks ?? []).flatMap((block) =>
     (block.paragraphs ?? []).flatMap((paragraph) =>
       (paragraph.lines ?? []).flatMap((line) => line.words ?? []),
     ),
   );
-  return verdictOf(words, inkOf(crop), minSureCharacters);
+}
+
+async function verdictOfCrop(worker, crop, wordRule) {
+  const words = await wordsOfCrop(worker, crop);
+  return verdictOf(words, inkOf(crop), wordRule);
+}
+
+/**
+ * How near the reader came to reading a box, as counts only, for tuning the check
+ * on an exam nobody may see (phiNumbers.js). Every way of reading it is tried.
+ *
+ * @param {object} picture as for readTextKind
+ * @param {object} box as for readTextKind
+ * @returns {Promise<{waysRead: number, wordCount: number, longestSureWord: number,
+ *   topConfidence: number} | null>} the most over the ways read, or null when the
+ *   reader couldn't be run
+ */
+export async function readTextFacts(picture, box) {
+  if (readerFailed) return null;
+  const facts = {
+    waysRead: 0,
+    wordCount: 0,
+    longestSureWord: 0,
+    topConfidence: 0,
+  };
+  for (const makeCrop of waysToRead(picture, box)) {
+    const crop = makeCrop();
+    if (!crop) continue;
+    const worker = await startReader();
+    const words = await wordsOfCrop(worker, crop);
+    const read = words.filter((word) => tokensOf(word).length > 0);
+    const confidences = read.map((word) => word.confidence);
+    facts.waysRead += 1;
+    facts.wordCount = Math.max(facts.wordCount, read.length);
+    facts.longestSureWord = Math.max(
+      facts.longestSureWord,
+      longestSureWord(read),
+    );
+    facts.topConfidence = Math.max(facts.topConfidence, ...confidences);
+  }
+  return facts;
 }
 
 /**
@@ -349,29 +403,44 @@ async function verdictOfCrop(worker, crop, minSureCharacters) {
  * @param {{x: number, y: number, width: number, height: number,
  *   isVertical?: boolean}} box `isVertical` for a line running down the image.
  *   That, or a box taller than it's wide, is also read turned a quarter each way
- * @param {{minSureCharacters?: number}} [options] how long a word the reader has
- *   to be sure of before the box counts as writing: 2 unless given, and 3 at
- *   least for a box read more than one way
+ * @param {{minSureCharacters?: number, minSureSeveralWays?: number,
+ *   minEverydayCharacters?: number, plainShapesCount?: boolean}} [options]
+ *   how long a word the reader has to be sure of before the box counts as
+ *   writing: 2 unless given, and for a box read more than one way 3 at least,
+ *   or `minSureSeveralWays`.
+ *   With `plainShapesCount` false, a word made only of rings and strokes (O, 0,
+ *   8, I, l, 1 and the like) doesn't count: buttons and seams read as those.
+ *   `minEverydayCharacters` is how long a word a marker or caption has to have
+ *   before it counts as one: 0 unless given, so a lone "R" is a side marker
  * @returns {Promise<"everyday" | "other" | "unreadable" | null>} null when the
  *   reader couldn't be run on it
  */
 export async function readTextKind(
   picture,
   box,
-  { minSureCharacters = MIN_SURE_WORD_CHARACTERS } = {},
+  {
+    minSureCharacters = MIN_SURE_WORD_CHARACTERS,
+    minSureSeveralWays = MIN_SURE_CHARACTERS_OF_SEVERAL_WAYS,
+    minEverydayCharacters = 0,
+    plainShapesCount = true,
+  } = {},
 ) {
   if (readerFailed) return null;
   const ways = waysToRead(picture, box);
-  const sureCharacters =
-    ways.length > 1
-      ? Math.max(minSureCharacters, MIN_SURE_CHARACTERS_OF_SEVERAL_WAYS)
-      : minSureCharacters;
+  const wordRule = {
+    minSureCharacters:
+      ways.length > 1
+        ? Math.max(minSureCharacters, minSureSeveralWays)
+        : minSureCharacters,
+    minEverydayCharacters,
+    plainShapesCount,
+  };
   let verdict = null;
   for (const makeCrop of ways) {
     const crop = makeCrop();
     if (!crop) continue;
     const worker = await startReader();
-    verdict = await verdictOfCrop(worker, crop, sureCharacters);
+    verdict = await verdictOfCrop(worker, crop, wordRule);
     if (verdict !== "unreadable") break;
   }
   return verdict;

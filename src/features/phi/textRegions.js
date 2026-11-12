@@ -25,6 +25,10 @@ const MAX_LISTED_REGIONS = 12;
 const ID_CELL = 32;
 // Regions closer than this many text heights are read as one block.
 const NEIGHBOUR_MARGIN_HEIGHTS = 1.5;
+// Pieces of one label show within this many slices of each other, and the box
+// round both regions is at most this many times the two boxes seen there.
+const MAX_SLICES_APART = 1;
+const MAX_JOINED_GROWTH = 2.2;
 
 const THIRDS = [
   ["top", "middle", "bottom"],
@@ -52,11 +56,32 @@ function unionBox(a, b) {
   };
 }
 
+const areaOf = (box) => box.width * box.height;
+
+// Where a region's label is, for a new box to be held against. A label's region
+// is hardly bigger than the largest box any one slice gave of it, and then it's
+// the whole region: a slice that caught one line of a block still belongs. A
+// region that has spread past that isn't one label, and only the box of its
+// latest slice counts (slices are taken in order), or it would grow with each
+// box it took until it took any box at all.
+function placeOf(region) {
+  const isOneLabel =
+    areaOf(region.box) <= MAX_JOINED_GROWTH * region.largestArea;
+  return isOneLabel ? region.box : region.latestBox;
+}
+
+// What only a soft-lettering look found (softLettering.js) is kept to regions
+// of its own, since each has to be read before it counts: joined to a region
+// the ordinary looks found, it would pass unread, or change what that one reads
+// as.
+const isSoft = ({ softRadius }) => softRadius !== undefined;
+
 function bestRegionFor(box, regions) {
   let best = null;
   let bestOverlap = MIN_OVERLAP;
   for (const region of regions) {
-    const overlap = overlapRatio(box, region.box);
+    if (isSoft(region.latestBox) !== isSoft(box)) continue;
+    const overlap = overlapRatio(box, placeOf(region));
     if (overlap >= bestOverlap) {
       best = region;
       bestOverlap = overlap;
@@ -73,6 +98,8 @@ function addToRegion(region, sliceIndex, imageId, box) {
     onSameSlice ? unionBoxWithScore(onSameSlice, box) : box,
   );
   region.imageIdBySlice.set(sliceIndex, imageId);
+  region.latestBox = region.sliceBoxes.get(sliceIndex);
+  region.largestArea = Math.max(region.largestArea, areaOf(region.latestBox));
   if (box.score > region.topScore) {
     region.topScore = box.score;
     region.bestSlice = sliceIndex;
@@ -82,6 +109,8 @@ function addToRegion(region, sliceIndex, imageId, box) {
 function newRegion(sliceIndex, imageId, box) {
   return {
     box: { x: box.x, y: box.y, width: box.width, height: box.height },
+    latestBox: box,
+    largestArea: areaOf(box),
     sliceBoxes: new Map([[sliceIndex, box]]),
     imageIdBySlice: new Map([[sliceIndex, imageId]]),
     topScore: box.score,
@@ -89,15 +118,42 @@ function newRegion(sliceIndex, imageId, box) {
   };
 }
 
-function regionsAdjoin(a, b) {
-  const margin =
-    NEIGHBOUR_MARGIN_HEIGHTS * Math.min(a.box.height, b.box.height);
+function boxesAdjoin(a, b) {
+  const margin = NEIGHBOUR_MARGIN_HEIGHTS * Math.min(a.height, b.height);
   return (
-    a.box.x - margin <= b.box.x + b.box.width &&
-    b.box.x - margin <= a.box.x + a.box.width &&
-    a.box.y - margin <= b.box.y + b.box.height &&
-    b.box.y - margin <= a.box.y + a.box.height
+    a.x - margin <= b.x + b.width &&
+    b.x - margin <= a.x + a.width &&
+    a.y - margin <= b.y + b.height &&
+    b.y - margin <= a.y + a.height
   );
+}
+
+// Two regions are pieces of one label when, on one slice or on two next to each
+// other, their boxes adjoin and between them fill most of the box round both
+// regions: two words on a row, or two lines of a block. Look-alikes scattered
+// through a long series lie near each other only once they're all laid on one
+// plane, and joining those up, each to the next, ends in a region the size of
+// the patient.
+function regionsAdjoin(a, b) {
+  if (isSoft(a.latestBox) || isSoft(b.latestBox)) return false;
+  const joinedArea = areaOf(unionBox(a.box, b.box));
+  for (const [slice, boxA] of a.sliceBoxes) {
+    for (
+      let near = slice - MAX_SLICES_APART;
+      near <= slice + MAX_SLICES_APART;
+      near += 1
+    ) {
+      const boxB = b.sliceBoxes.get(near);
+      if (
+        boxB &&
+        boxesAdjoin(boxA, boxB) &&
+        joinedArea <= MAX_JOINED_GROWTH * (areaOf(boxA) + areaOf(boxB))
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 function absorbRegion(region, other) {
@@ -116,12 +172,14 @@ function absorbRegion(region, other) {
   }
 }
 
+// Two boxes of one region on one slice. Soft boxes only ever meet soft ones.
 function unionBoxWithScore(a, b) {
   return {
     ...unionBox(a, b),
     score: Math.max(a.score, b.score),
     isDrawn: a.isDrawn || b.isDrawn,
     onAnatomy: a.onAnatomy && b.onAnatomy,
+    softRadius: isSoft(a) ? Math.max(a.softRadius, b.softRadius) : undefined,
   };
 }
 
@@ -215,6 +273,22 @@ export function isUnreadableLookAlike(finding, kind, sliceTotal) {
 }
 
 /**
+ * Whether a region is one that only the soft-lettering looks found and the
+ * reader hasn't made out. Those looks take noise and fine anatomy for lettering
+ * on one picture in three, so what they find is text only once it's been read
+ * as a word (softLettering.js).
+ *
+ * @param {object} finding from textFindings
+ * @param {string} [kind] what textReading made of it, if it's been read
+ * @returns {boolean}
+ */
+export function isUnreadSoftText(finding, kind) {
+  return (
+    finding.softRadius !== undefined && kind !== "everyday" && kind !== "other"
+  );
+}
+
+/**
  * Where a box sits, in words: "top left".
  *
  * @param {{x: number, y: number, width: number, height: number}} box
@@ -274,7 +348,17 @@ function regionId({ box }, usedIds) {
   return count === 0 ? base : `${base}:${count}`;
 }
 
+// What a reading of a region is filed under: the very box that was read. An id
+// says only roughly where a region is, and two regions close together can
+// swap ids as more slices come in, which mustn't hand one's reading to the
+// other.
+function readingKeyOf(imageId, { x, y, width, height }) {
+  return `${imageId}#${[x, y, width, height].map(Math.round).join(",")}`;
+}
+
 function regionFinding(region, imageSize, sliceTotal, usedIds) {
+  const bestImageId = region.imageIdBySlice.get(region.bestSlice);
+  const bestBox = region.sliceBoxes.get(region.bestSlice);
   const sliceIndices = [...region.sliceBoxes.keys()].sort((a, b) => a - b);
   const score = regionScore(region);
   const location = imageSize ? describeLocation(region.box, imageSize) : "";
@@ -291,8 +375,11 @@ function regionFinding(region, imageSize, sliceTotal, usedIds) {
     sliceIndices,
     sliceBoxes: region.sliceBoxes,
     bestSlice: region.bestSlice,
-    bestImageId: region.imageIdBySlice.get(region.bestSlice),
-    bestBox: region.sliceBoxes.get(region.bestSlice),
+    bestImageId,
+    bestBox,
+    readingKey: readingKeyOf(bestImageId, bestBox),
+    // Set on what only a soft-lettering look found: the radius it was found at.
+    softRadius: bestBox.softRadius,
   };
 }
 
@@ -329,7 +416,7 @@ function restFinding(regions, sliceTotal) {
  *   in any order
  * @param {{width: number, height: number} | null} imageSize
  * @param {number} sliceTotal
- * @returns {object[]} findings, the likeliest first
+ * @returns {object[]} a finding for every region, the likeliest first
  */
 export function textFindings(slices, imageSize, sliceTotal) {
   const ordered = [...slices].sort((a, b) => a.sliceIndex - b.sliceIndex);
@@ -342,10 +429,23 @@ export function textFindings(slices, imageSize, sliceTotal) {
     }
   }
   const usedIds = new Map();
-  const findings = mergeAdjoining(regions)
+  return mergeAdjoining(regions)
     .filter((region) => !isOutlier(region, sliceTotal))
     .sort((a, b) => regionScore(b) - regionScore(a))
     .map((region) => regionFinding(region, imageSize, sliceTotal, usedIds));
+}
+
+/**
+ * The regions as the curator's list has them: the likeliest, and one row for
+ * the rest when there are more than a list can usefully hold. It's done after
+ * the reader has had its say (isUnreadableLookAlike), so the row holds only
+ * what's still standing.
+ *
+ * @param {object[]} findings from textFindings, the likeliest first
+ * @param {number} sliceTotal
+ * @returns {object[]}
+ */
+export function withRestLumped(findings, sliceTotal) {
   if (findings.length <= MAX_LISTED_REGIONS) return findings;
   const listed = findings.slice(0, MAX_LISTED_REGIONS - 1);
   return [

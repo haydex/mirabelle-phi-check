@@ -21,8 +21,17 @@ function detect(image, { withWeaker, withSideways }) {
 
 self.onmessage = ({ data }) => {
   const { id, pixels, width, height, samplesPerPixel, isRendered } = data;
+  const { shownRange, withSoftLooks } = data;
   try {
-    const image = { pixels, width, height, samplesPerPixel, isRendered };
+    const image = {
+      pixels,
+      width,
+      height,
+      samplesPerPixel,
+      isRendered,
+      shownRange,
+      withSoftLooks,
+    };
     self.postMessage({ id, ...detect(image, data) });
   } catch (error) {
     // The message only: a frame's pixels must never travel in an error.

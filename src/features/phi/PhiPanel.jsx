@@ -15,6 +15,7 @@ import {
   ignoreEverywhere,
   requestView3d,
   selectFinding,
+  setEverydayTextLabeled,
   setMarksVisible,
   usePhiSnapshot,
 } from "./phiStore";
@@ -388,13 +389,26 @@ export default function PhiPanel() {
   if (!snapshot.active) return null;
 
   const { panelTitle, actions, status } = messages.phi;
-  const { marksVisible, findings } = snapshot;
+  const { marksVisible, everydayTextLabeled, findings } = snapshot;
+  const everydayTitle = everydayTextLabeled
+    ? actions.everydayLabelsOn
+    : actions.everydayLabelsOff;
 
   return (
     <div id="phi-panel" className="side-panel" data-curator-target="phi-check">
       <h2 id="title">
         <MaterialIcon icon="shield" />
         {panelTitle}
+        <button
+          type="button"
+          className="phi-marks-toggle phi-everyday-toggle"
+          title={everydayTitle}
+          aria-label={everydayTitle}
+          aria-pressed={everydayTextLabeled}
+          onClick={() => setEverydayTextLabeled(!everydayTextLabeled)}
+        >
+          <MaterialIcon icon={everydayTextLabeled ? "label" : "label_off"} />
+        </button>
         <button
           type="button"
           className="phi-marks-toggle"

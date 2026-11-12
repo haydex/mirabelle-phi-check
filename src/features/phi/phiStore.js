@@ -24,7 +24,12 @@ import {
 } from "./phiDecisions";
 import { volumeCoordsOf } from "./phiMarkGeometry";
 import { isCheckRunning } from "./phiStatus";
-import { isUnreadableLookAlike, textFindings } from "./textRegions";
+import {
+  isUnreadableLookAlike,
+  isUnreadSoftText,
+  textFindings,
+  withRestLumped,
+} from "./textRegions";
 
 // Exams kept for a quick return, oldest dropped. The only pixels they hold are
 // the crops of the 3D check's hits, from the flattened views and the 3D pane.
@@ -37,6 +42,7 @@ const SOURCE_ORDER = ["image", "view3d", "header", "name"];
 const VIEW3D_KEYS = ["front", "side", "top"];
 
 const MARKS_STORAGE_KEY = "mirabelle.phi.marksVisible";
+const EVERYDAY_LABELS_STORAGE_KEY = "mirabelle.phi.everydayTextLabeled";
 // A flattened view's hit this far inside a text region is that region again.
 const MIN_SAME_PLACE_OVERLAP = 0.5;
 
@@ -47,6 +53,9 @@ let selectedId = null;
 // Bumped by every selection, so choosing the same flag again moves the view back.
 let selectionNonce = 0;
 let marksVisible = readMarksVisible();
+// Whether text read as a marker or caption gets its "Non-PHI text" label on the
+// image, the auto-mask mode included. On unless the curator turned it off.
+let everydayTextLabeled = readEverydayTextLabeled();
 // While a safe screenshot is open the marks black out what's under them, so they
 // stay on, and what's been ruled out counts too. See features/safe-screenshot.
 let blackingOut = false;
@@ -79,6 +88,7 @@ const EMPTY_SNAPSHOT = Object.freeze({
   selectedId: null,
   selectionNonce: 0,
   marksVisible: true,
+  everydayTextLabeled: true,
   sliceOfImage: new Map(),
   imageIds: [],
   imageSize: null,
@@ -104,6 +114,32 @@ function saveMarksVisible() {
   }
 }
 
+function readEverydayTextLabeled() {
+  try {
+    return localStorage.getItem(EVERYDAY_LABELS_STORAGE_KEY) !== "false";
+  } catch (error) {
+    console.warn(
+      "[phiStore] couldn't read the Non-PHI label preference",
+      error,
+    );
+    return true;
+  }
+}
+
+function saveEverydayTextLabeled() {
+  try {
+    localStorage.setItem(
+      EVERYDAY_LABELS_STORAGE_KEY,
+      String(everydayTextLabeled),
+    );
+  } catch (error) {
+    console.warn(
+      "[phiStore] couldn't save the Non-PHI label preference",
+      error,
+    );
+  }
+}
+
 function createExam(key) {
   return {
     key,
@@ -121,7 +157,7 @@ function createExam(key) {
     boxesByImage: new Map(),
     // What the detector turned down, for black-outs only.
     weakerBoxesByImage: new Map(),
-    // What reading each text region said it is, by the region's id: "everyday"
+    // What reading each text region said it is, by its reading key: "everyday"
     // or "other". Never the text itself.
     textKinds: new Map(),
     headerFindings: new Map(),
@@ -222,22 +258,32 @@ function withTextKind(finding, kind) {
   };
 }
 
-function allFindings(exam) {
-  const sliceTotal = exam.imageIds.length;
-  const textRegions = textFindings(
-    scannedSlices(exam),
-    exam.imageSize,
-    sliceTotal,
-  )
+// The text regions the reader hasn't turned down, each as what it read them to
+// be. Only then are those past a list's length put in one row, so that row
+// never holds a look-alike the reader has already dropped.
+// What only a soft-lettering look found stays out of the list until it's been
+// read, so the scanner can't find it there: it's kept on the exam for the scanner
+// to read (`textToRead` in the snapshot).
+function textRegionFindings(exam, sliceTotal) {
+  const kindOf = (finding) => exam.textKinds.get(finding.readingKey);
+  const regions = textFindings(scannedSlices(exam), exam.imageSize, sliceTotal);
+  exam.softTextToRead = regions.filter(
+    (finding) =>
+      finding.softRadius !== undefined && kindOf(finding) === undefined,
+  );
+  const standing = regions
     .filter(
       (finding) =>
-        !isUnreadableLookAlike(
-          finding,
-          exam.textKinds.get(finding.id),
-          sliceTotal,
-        ),
+        !isUnreadableLookAlike(finding, kindOf(finding), sliceTotal) &&
+        !isUnreadSoftText(finding, kindOf(finding)),
     )
-    .map((finding) => withTextKind(finding, exam.textKinds.get(finding.id)));
+    .map((finding) => withTextKind(finding, kindOf(finding)));
+  return withRestLumped(standing, sliceTotal);
+}
+
+function allFindings(exam) {
+  const sliceTotal = exam.imageIds.length;
+  const textRegions = textRegionFindings(exam, sliceTotal);
   const findings = [
     ...textRegions,
     ...projectionsNotInSlices(exam, textRegions),
@@ -351,7 +397,11 @@ function withMaskBoxes(built) {
 function buildSnapshot() {
   const exam = activeKey ? exams.get(activeKey) : null;
   if (!exam) {
-    return { ...EMPTY_SNAPSHOT, marksVisible: marksVisible || blackingOut };
+    return {
+      ...EMPTY_SNAPSHOT,
+      marksVisible: marksVisible || blackingOut,
+      everydayTextLabeled,
+    };
   }
   const findings = allFindings(exam).sort(bySeverityThenTitle);
   const checkable = findings.filter((finding) => finding.severity !== "note");
@@ -365,6 +415,7 @@ function buildSnapshot() {
     hidden: exam.hidden,
     scanFailed: exam.scanFailed,
     findings,
+    textToRead: exam.softTextToRead ?? [],
     groups: groupFindings(findings),
     openCount: open.length,
     decidedCount: checkable.length - open.length,
@@ -378,6 +429,7 @@ function buildSnapshot() {
     selectedId,
     selectionNonce,
     marksVisible: marksVisible || blackingOut,
+    everydayTextLabeled,
     blackingOut,
     allBoxes: blackingOut ? allBoxesBySlice(exam) : null,
     sliceOfImage: exam.sliceOfImage,
@@ -572,13 +624,13 @@ export function addTextResult(key, imageId, boxes, weakerBoxes = []) {
  * Say what reading a text region found it to be.
  *
  * @param {string} key
- * @param {string} findingId the region's finding id
+ * @param {string} readingKey the region's `readingKey`: the box that was read
  * @param {"everyday" | "other" | "unreadable"} kind
  */
-export function setTextKind(key, findingId, kind) {
+export function setTextKind(key, readingKey, kind) {
   const exam = exams.get(key);
-  if (!exam || exam.textKinds.get(findingId) === kind) return;
-  exam.textKinds.set(findingId, kind);
+  if (!exam || exam.textKinds.get(readingKey) === kind) return;
+  exam.textKinds.set(readingKey, kind);
   emitSoon();
 }
 
@@ -831,6 +883,13 @@ export function setMarksVisible(visible) {
 
 export function toggleMarks() {
   setMarksVisible(!marksVisible);
+}
+
+/** Label text read as a marker or caption "Non-PHI text" on the image, or not. */
+export function setEverydayTextLabeled(labeled) {
+  everydayTextLabeled = labeled;
+  saveEverydayTextLabeled();
+  emitNow();
 }
 
 /** Make the marks cover everything that's been flagged, whatever's been decided. */

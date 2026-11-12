@@ -1,7 +1,8 @@
 /**
  * The 3D pane's part of the PHI check. It marks flagged places in the volume with
  * a box that turns with the view, and checks what's actually on screen: once the
- * view has settled, its pixels go past the same text detector as the slices.
+ * view has settled, or every couple of seconds while it keeps turning, its pixels
+ * go past the same text detector as the slices.
  *
  * The box is an SVG over the canvas rather than part of the rendering, so it can't
  * disturb the volume or the mask box, and stays visible whatever the preset hides.
@@ -40,6 +41,10 @@ const LABEL_HEIGHT_PX = 22;
 
 // How long the view has to hold still before what's on it is checked.
 const VIEW_SETTLE_MS = 700;
+// A view that keeps moving, as the 3D pane does when it turns by itself, is
+// checked anyway this long after it started, so each side is read as it comes
+// round.
+const VIEW_MAX_WAIT_MS = 2000;
 // A pane that's off or minimized is 1 px across, so there's nothing on screen to
 // check, and reading those few pixels would report the view as clear.
 const MIN_CHECKED_PANE_CSS_PX = 2;
@@ -291,6 +296,12 @@ export function attachPhi3dMarks(viewport, element) {
   let flashingId = null;
   let flashTimer = null;
   let settleTimer = null;
+  // When the view last changed, and when it started changing since the last
+  // check (null if it hasn't).
+  let viewChangedAt = 0;
+  let changingSince = null;
+  // One picture at a time, so a slow reader can't build up a queue of them.
+  let checkInFlight = false;
   let lastPictureHash = null;
   let wasVolumeChecked = false;
   let detached = false;
@@ -507,8 +518,7 @@ export function attachPhi3dMarks(viewport, element) {
     };
   }
 
-  function checkThisView() {
-    settleTimer = null;
+  function checkThisView({ whileMoving }) {
     const snapshot = getPhiSnapshot();
     const { canvas } = viewport;
     if (
@@ -531,7 +541,9 @@ export function attachPhi3dMarks(viewport, element) {
     const signature = cameraSignature(viewport);
     const side = sideOfCamera(camera.viewPlaneNormal);
     const scale = canvas.width / Math.max(canvas.clientWidth, 1);
-    setViewCheck(examKey, "checking");
+    // While the view turns, the pane's note would flash on every check.
+    if (!whileMoving) setViewCheck(examKey, "checking");
+    checkInFlight = true;
     detectTextInWorker(
       {
         pixels: data.slice(),
@@ -543,61 +555,97 @@ export function attachPhi3dMarks(viewport, element) {
       },
       {
         onBoxes: async (found) => {
-          if (detached) return;
-          const candidates = found
-            .filter(
-              (box) =>
-                box.score >= MIN_VIEW_SCORE &&
-                box.characterHeight >= MIN_VIEW_CHARACTER_SHARE * height &&
-                !isAlreadyMarked({
-                  left: box.x / scale,
-                  top: box.y / scale,
-                  right: (box.x + box.width) / scale,
-                  bottom: (box.y + box.height) / scale,
-                }),
-            )
-            .slice(0, MAX_VIEW_HITS_READ);
-          const kinds = await readKinds(
-            { pixels: data, width, height, samplesPerPixel: 4 },
-            candidates,
-          );
-          if (detached) return;
-          const hits = candidates.filter(
-            (_, index) => kinds[index] !== "unreadable",
-          );
-          setViewCheck(examKey, hits.length > 0 ? "flagged" : "clear");
-          if (hits.length > 0) {
-            addViewFinding(
-              examKey,
-              screenFinding(
-                hits[0],
-                data,
-                width,
-                scale,
-                camera,
-                signature,
-                side,
-              ),
+          try {
+            if (detached) return;
+            const candidates = found
+              .filter(
+                (box) =>
+                  box.score >= MIN_VIEW_SCORE &&
+                  box.characterHeight >= MIN_VIEW_CHARACTER_SHARE * height &&
+                  !isAlreadyMarked({
+                    left: box.x / scale,
+                    top: box.y / scale,
+                    right: (box.x + box.width) / scale,
+                    bottom: (box.y + box.height) / scale,
+                  }),
+              )
+              .slice(0, MAX_VIEW_HITS_READ);
+            const kinds = await readKinds(
+              { pixels: data, width, height, samplesPerPixel: 4 },
+              candidates,
             );
+            if (detached) return;
+            // As on the flattened views: only what the reader makes a word of.
+            const hits = candidates.filter(
+              (_, index) => kinds[index] === "other",
+            );
+            setViewCheck(examKey, hits.length > 0 ? "flagged" : "clear");
+            if (hits.length > 0) {
+              addViewFinding(
+                examKey,
+                screenFinding(
+                  hits[0],
+                  data,
+                  width,
+                  scale,
+                  camera,
+                  signature,
+                  side,
+                ),
+              );
+            }
+          } finally {
+            finishViewCheck();
           }
         },
-        onFailed: () => setViewCheck(examKey, "idle"),
+        onFailed: () => {
+          setViewCheck(examKey, "idle");
+          finishViewCheck();
+        },
       },
     );
   }
 
-  function scheduleViewCheck() {
+  function runViewCheck() {
+    settleTimer = null;
+    const whileMoving = performance.now() - viewChangedAt < VIEW_SETTLE_MS;
+    changingSince = null;
+    try {
+      checkThisView({ whileMoving });
+    } catch (error) {
+      checkInFlight = false;
+      console.warn(
+        "[phi3dMarks] couldn't check the 3D view",
+        describeError(error),
+      );
+    }
+  }
+
+  // Once the view has held still, or once it has been changing for the longest
+  // wait. Not while a check is reading: that one arms the next when it's done.
+  function armViewCheck() {
     clearTimeout(settleTimer);
-    settleTimer = setTimeout(() => {
-      try {
-        checkThisView();
-      } catch (error) {
-        console.warn(
-          "[phi3dMarks] couldn't check the 3D view",
-          describeError(error),
-        );
-      }
-    }, VIEW_SETTLE_MS);
+    settleTimer = null;
+    if (detached || checkInFlight || changingSince === null) return;
+    const now = performance.now();
+    const untilSettled = viewChangedAt + VIEW_SETTLE_MS - now;
+    const untilLongestWait = changingSince + VIEW_MAX_WAIT_MS - now;
+    settleTimer = setTimeout(
+      runViewCheck,
+      Math.max(0, Math.min(untilSettled, untilLongestWait)),
+    );
+  }
+
+  function finishViewCheck() {
+    checkInFlight = false;
+    armViewCheck();
+  }
+
+  function scheduleViewCheck() {
+    const now = performance.now();
+    viewChangedAt = now;
+    changingSince ??= now;
+    armViewCheck();
   }
 
   function flash(id) {

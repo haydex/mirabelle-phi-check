@@ -481,9 +481,17 @@ export function surroundLevel(shape, frame) {
 
 // Everything the detector works from, for both polarities. Null for a picture with no
 // contrast, or too thin to shrink.
-export function prepareFrames({ pixels, width, height, samplesPerPixel = 1 }) {
+export function prepareFrames(image) {
+  const { pixels, width, height, samplesPerPixel = 1 } = image;
   const range = displayRange(pixels, width * height, samplesPerPixel);
-  if (!range) return null;
+  return range ? prepareFramesInRange(image, range) : null;
+}
+
+/** As prepareFrames, scaled to 8 bits over `range` instead of the pixels' own. */
+export function prepareFramesInRange(
+  { pixels, width, height, samplesPerPixel = 1 },
+  range,
+) {
   const factor = poolFactor(width, height);
   if (width < factor || height < factor) return null;
   const values = brightestChannel(pixels, width, height, samplesPerPixel);

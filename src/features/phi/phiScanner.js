@@ -42,19 +42,27 @@ import {
   startExamLoad,
   subscribe,
 } from "./phiStore";
+import { shownRangeOf, takesSoftLooks } from "./shownRange";
+import { softenedRound } from "./softLettering";
+import { patchNumbers, strokePatchesIn } from "./stitchedLettering";
 import { readTextKind } from "./textReading";
 import {
   boxAroundObjects,
   hitsWorthFlagging,
+  MIN_SURE_SIDEWAYS_VIEW_CHARACTERS,
   MIN_SURE_VIEW_CHARACTERS,
   objectsInOuterLayer,
+  roundThingsInOuterLayer,
 } from "./viewHits";
 import {
   createProjections,
   cropPicture,
   paddedPicture,
   pictureBoxToVoxels,
+  pictureTiles,
+  reliefPicture,
   viewPicture,
+  viewRayAt,
   withTallLettering,
 } from "./volumeProjections";
 
@@ -73,7 +81,41 @@ const PROJECTION_GAP_MS = 16;
 const MIN_PROJECTION_SCORE = 0.7;
 const LIKELY_PROJECTION_SCORE = 0.9;
 const PROJECTION_ID_CELL = 32;
-const MAX_VIEW_READING_MS = 8000;
+const MAX_VIEW_READING_MS = 20000;
+// The most text regions read on one exam. A region is read again when a later
+// slice shows it better, and a series full of look-alikes has a hundred of them:
+// past this the rest stay as they are, flagged and unread.
+const MAX_REGION_READINGS = 200;
+// How what only a soft-lettering look found has to read before it's text.
+const SOFT_TEXT_READING = {
+  minSureCharacters: 4,
+  minSureSeveralWays: 4,
+  minEverydayCharacters: 2,
+  plainShapesCount: false,
+};
+// The picture a view's hit is on, when it isn't the view's brightest voxels.
+const OUTER_LAYER = "outer";
+const RELIEF_LAYER = "relief";
+const STITCHED_LAYER = "stitched";
+// How many patches of strokes are kept for the numbers readout, longest first.
+const MAX_PATCHES_KEPT = 300;
+// Two patches of strokes found at different density levels are the same
+// lettering when one covers this share of the other.
+const MIN_SAME_PLACE_SHARE = 0.3;
+
+// What the stitched-lettering rule made of the last exam it saw, as numbers,
+// for the readout (phiNumbers.js).
+let lastStitchingFacts = null;
+
+/** @returns {object | null} the last exam's patches of strokes, in numbers */
+export function stitchingFactsOf(examKey) {
+  return lastStitchingFacts?.examKey === examKey ? lastStitchingFacts : null;
+}
+// The detector shrinks a picture longer than this a side (MAX_SIDE in
+// textShapes.js), and small lettering with it, so the relief picture is cut
+// into tiles of this size, sharing enough that a label on a seam is whole in one.
+const MAX_TILE_SIDE = 1024;
+const TILE_OVERLAP = 256;
 // The DICOM loader's event for a file's dataset coming and going. It isn't in
 // Cornerstone's Enums.
 const DATASET_CACHE_CHANGED = "datasetscachechanged";
@@ -211,6 +253,8 @@ export function detectTextInWorker(
     isRendered = false,
     withWeaker = false,
     withSideways = false,
+    shownRange = null,
+    withSoftLooks = false,
   },
   { onBoxes, onFailed, tag },
 ) {
@@ -232,6 +276,8 @@ export function detectTextInWorker(
         isRendered,
         withWeaker,
         withSideways,
+        shownRange,
+        withSoftLooks,
       },
       [pixels.buffer],
     );
@@ -246,8 +292,16 @@ export function detectTextInWorker(
   }
 }
 
-// A copy goes to the worker: the viewer keeps using the original.
-function sendSliceToWorker(examKey, imageId, image, onSettled, onUnreadable) {
+// A copy goes to the worker: the viewer keeps using the original. `looks` says
+// how else the image is looked at, beyond its own range of values.
+function sendSliceToWorker(
+  examKey,
+  imageId,
+  image,
+  looks,
+  onSettled,
+  onUnreadable,
+) {
   const pixels = image.getPixelData();
   const count = image.rows * image.columns;
   const samplesPerPixel = count > 0 ? pixels.length / count : 0;
@@ -261,6 +315,7 @@ function sendSliceToWorker(examKey, imageId, image, onSettled, onUnreadable) {
       height: image.rows,
       samplesPerPixel,
       withWeaker: true,
+      ...looks,
     },
     {
       tag: { examKey, imageId },
@@ -492,19 +547,24 @@ function queueReading(read) {
   return reading;
 }
 
-// A view's hit, read with the longer word a view asks for. A reading not done by
-// then counts as none, so a stuck reader can't hold up the check of a view.
+// A view's hit, read with the longer word a view asks for. A reading that takes
+// longer than this counts as none, so a stuck reader can't hold up the check of
+// a view. The time runs from when the reading starts: the reader takes seconds
+// to start up and reads one hit at a time, so the wait in the queue says
+// nothing about the hit.
 function readTextWithin(picture, box) {
-  let timer;
-  const waited = new Promise((resolve) => {
-    timer = setTimeout(() => resolve(null), MAX_VIEW_READING_MS);
-  });
-  const reading = queueReading(() =>
-    readTextKind(picture, box, {
+  return queueReading(() => {
+    let timer;
+    const waited = new Promise((resolve) => {
+      timer = setTimeout(() => resolve(null), MAX_VIEW_READING_MS);
+    });
+    const reading = readTextKind(picture, box, {
       minSureCharacters: MIN_SURE_VIEW_CHARACTERS,
-    }),
-  );
-  return Promise.race([reading, waited]).finally(() => clearTimeout(timer));
+      minSureSeveralWays: MIN_SURE_SIDEWAYS_VIEW_CHARACTERS,
+      plainShapesCount: false,
+    });
+    return Promise.race([reading, waited]).finally(() => clearTimeout(timer));
+  });
 }
 
 /**
@@ -520,40 +580,57 @@ export function readKinds(picture, boxes) {
   return Promise.all(boxes.map((box) => readTextWithin(picture, box)));
 }
 
-async function readTextRegion(examKey, { id, bestImageId, bestBox }) {
+// What only a soft-lettering look found is read with its glow taken out, as the
+// look saw it, and has to read as a word of some length: on real anatomy with no
+// text, about one such box in a thousand did.
+function readSoftText(picture, box, radius) {
+  const softened = softenedRound(picture, box, radius);
+  return readTextKind(softened.picture, softened.box, SOFT_TEXT_READING);
+}
+
+async function readTextRegion(
+  examKey,
+  { readingKey, bestImageId, bestBox, softRadius },
+) {
   const image = cache.getImage(bestImageId);
   const pixels = image?.getPixelData?.();
   const count = image ? image.rows * image.columns : 0;
   if (!pixels || count === 0) return;
-  const kind = await readTextKind(
-    {
-      pixels,
-      width: image.columns,
-      height: image.rows,
-      samplesPerPixel: pixels.length / count,
-    },
-    bestBox,
-  );
-  if (kind) setTextKind(examKey, id, kind);
+  const picture = {
+    pixels,
+    width: image.columns,
+    height: image.rows,
+    samplesPerPixel: pixels.length / count,
+  };
+  const kind =
+    softRadius === undefined
+      ? await readTextKind(picture, bestBox)
+      : await readSoftText(picture, bestBox, softRadius);
+  if (kind) setTextKind(examKey, readingKey, kind);
 }
 
 function readNewTextRegions() {
-  const { active, examKey, findings } = getPhiSnapshot();
+  const { active, examKey, findings, textToRead = [] } = getPhiSnapshot();
   if (!active || !examKey) return;
   if (!readTextAsked.has(examKey)) readTextAsked.set(examKey, new Set());
   const asked = readTextAsked.get(examKey);
-  for (const finding of findings) {
+  const listed = findings
+    .filter((finding) => finding.kind === "burned-in-text")
+    // The row for the rest stands for regions of its own, each read like any other.
+    .flatMap((finding) => finding.restRegions ?? [finding]);
+  // What only a soft-lettering look found isn't listed until it's been read.
+  const regions = [...listed, ...textToRead];
+  for (const region of regions) {
+    if (asked.size >= MAX_REGION_READINGS) return;
     if (
-      finding.kind !== "burned-in-text" ||
-      finding.id === "text:rest" ||
-      !finding.bestImageId ||
-      !finding.bestBox ||
-      asked.has(finding.id)
+      !region.bestImageId ||
+      !region.bestBox ||
+      asked.has(region.readingKey)
     ) {
       continue;
     }
-    asked.add(finding.id);
-    queueReading(() => readTextRegion(examKey, finding));
+    asked.add(region.readingKey);
+    queueReading(() => readTextRegion(examKey, region));
   }
 }
 
@@ -620,19 +697,36 @@ export function scanExamForPhi(
   };
 }
 
-function projectionFinding(view, picture, box, volume) {
-  const { key, isOuterLayer } = view;
+function detailOfLayer(layer, key) {
+  const { view3d } = messages.phi;
+  if (layer === STITCHED_LAYER) return view3d.stitchedFrom[key];
+  return (layer === RELIEF_LAYER ? view3d.raisedFrom : view3d.seenFrom)[key];
+}
+
+// `layer` is which picture of the view the hit is on, when it isn't its
+// brightest voxels: OUTER_LAYER for what lies before the body, RELIEF_LAYER for
+// what stands proud of the surface, STITCHED_LAYER for a patch of strokes
+// found there without a character to go by (it has no score).
+function projectionFinding(view, picture, box, volume, layer) {
+  const { key } = view;
   const column = Math.round((box.x + box.width / 2) / PROJECTION_ID_CELL);
   const row = Math.round((box.y + box.height / 2) / PROJECTION_ID_CELL);
-  const { view3d } = messages.phi;
+  // Stitching can score as high as print without being lettering at all.
+  const isByShapeAlone = layer === RELIEF_LAYER || layer === STITCHED_LAYER;
   return {
-    id: `view3d:${isOuterLayer ? "outer:" : ""}${key}:${column}:${row}`,
+    id: `view3d:${layer ? `${layer}:` : ""}${key}:${column}:${row}`,
     source: "view3d",
     kind: "projection-text",
-    severity: box.score >= LIKELY_PROJECTION_SCORE ? "likely" : "possible",
-    title: view3d.textTitle,
-    detail: view3d.seenFrom[key],
-    score: box.score,
+    severity:
+      !isByShapeAlone && box.score >= LIKELY_PROJECTION_SCORE
+        ? "likely"
+        : "possible",
+    title:
+      layer === STITCHED_LAYER
+        ? messages.phi.view3d.stitchedTitle
+        : messages.phi.view3d.textTitle,
+    detail: detailOfLayer(layer, key),
+    score: box.score ?? null,
     view: key,
     voxelBox: pictureBoxToVoxels(view, picture, box, volume.dimensions),
     crop: cropPicture(picture, box),
@@ -673,9 +767,7 @@ function detectInView(picture, kept, onDone) {
 
 // The things worn or lying on the patient, as one flag for a look at them: a
 // name patch, a label or an engraving on them isn't something a check can read.
-function objectsFinding(view, picture, volume) {
-  const objects = objectsInOuterLayer(view, volume.spacing);
-  if (objects.length === 0) return null;
+function objectsFinding(view, picture, objects, volume) {
   const box = boxAroundObjects(view, picture, objects);
   const { objects: wording } = messages.phi;
   return {
@@ -691,33 +783,252 @@ function objectsFinding(view, picture, volume) {
   };
 }
 
-// Runs the flattened views past the detector. A look that can't be had is left
-// out, and the worker's failure is reported on the exam.
+const middleOf = ({ min, max }) => (min + max) / 2;
+
+// A patch of strokes as the readout tells of it, with the density level it
+// was found at and where its middle is in the volume, so the readout can say
+// which patches the 3D pane is showing.
+function patchFacts(patch, view, dimensions) {
+  const voxels = pictureBoxToVoxels(view, patch.relief, patch, dimensions);
+  return {
+    levelHu: patch.levelHu,
+    ...patchNumbers(patch, patch.relief),
+    voxelMiddle: [voxels.i, voxels.j, voxels.k].map(middleOf),
+  };
+}
+
+function keepStitchingFacts(examKey, view, volume, levelsHu, patches) {
+  const longestFirst = [...patches].sort((a, b) => b.inkMm - a.inkMm);
+  lastStitchingFacts = {
+    examKey,
+    // The levels a relief could be drawn at: none on voxels too coarse for one.
+    levelsHu,
+    patchCount: patches.length,
+    letteringCount: patches.filter((patch) => !patch.turnedDownBy).length,
+    patches: longestFirst
+      .slice(0, MAX_PATCHES_KEPT)
+      .map((patch) => patchFacts(patch, view, volume.dimensions)),
+  };
+}
+
+// The patches of strokes on one of the outer layer's lettering surfaces, each
+// with the level it's from and the relief picture it's on.
+function strokePatchesOn(outerLayer, volume, { levelHu, relief }) {
+  const pitchMm = volume.spacing[outerLayer.across.axis] / relief.widen;
+  const densestAt = (x, y) =>
+    outerLayer.values[viewRayAt(outerLayer, relief, x, y)];
+  return strokePatchesIn(relief, pitchMm, densestAt, levelHu).map((patch) => ({
+    ...patch,
+    levelHu,
+    relief,
+  }));
+}
+
+const areaOf = (box) => box.width * box.height;
+
+// How much of the smaller of two boxes on a picture the other covers.
+function shareOfSmaller(a, b) {
+  const across = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const down = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  if (across <= 0 || down <= 0) return 0;
+  return (across * down) / Math.min(areaOf(a), areaOf(b));
+}
+
+// Lettering that shows at more than one level is one finding: of the patches
+// that share a place, the largest.
+function largestAtEachPlace(patches) {
+  const kept = [];
+  for (const patch of [...patches].sort((a, b) => areaOf(b) - areaOf(a))) {
+    const isRepeat = kept.some(
+      (other) => shareOfSmaller(patch, other) >= MIN_SAME_PLACE_SHARE,
+    );
+    if (!isRepeat) kept.push(patch);
+  }
+  return kept;
+}
+
+// Lettering the detector has no separate character to find in: joined-up script
+// that's stitched, or print standing proud. It shows as a patch of strokes on
+// the relief of a surface taken where the lettering is denser than what it's on,
+// which is a different density for thread than for print, so each level is
+// looked at (stitchedLettering.js).
+function stitchedFindings(examKey, outerLayer, volume) {
+  const surfaces = outerLayer.letteringSurfaces
+    .map(({ levelHu, fromCamera }) => ({
+      levelHu,
+      relief: reliefPicture(outerLayer, volume.spacing, fromCamera),
+    }))
+    .filter(({ relief }) => relief);
+  const patches = surfaces.flatMap((surface) =>
+    strokePatchesOn(outerLayer, volume, surface),
+  );
+  const levelsHu = surfaces.map(({ levelHu }) => levelHu);
+  keepStitchingFacts(examKey, outerLayer, volume, levelsHu, patches);
+  return largestAtEachPlace(
+    patches.filter((patch) => patch.turnedDownBy === null),
+  ).map((patch) =>
+    projectionFinding(outerLayer, patch.relief, patch, volume, STITCHED_LAYER),
+  );
+}
+
+const AXIS_NAMES = ["i", "j", "k"];
+
+// How much of the smaller of two boxes in the volume the other covers, seen
+// along `depthAxis`.
+function shareSeenAlong(depthAxis, a, b) {
+  const sides = AXIS_NAMES.filter((_, axis) => axis !== depthAxis);
+  const lengthOf = (range) => range.max - range.min + 1;
+  const shared = sides.map(
+    (side) =>
+      Math.min(a[side].max, b[side].max) -
+      Math.max(a[side].min, b[side].min) +
+      1,
+  );
+  if (shared.some((length) => length <= 0)) return 0;
+  const areaOf = (box) => lengthOf(box[sides[0]]) * lengthOf(box[sides[1]]);
+  return (shared[0] * shared[1]) / Math.min(areaOf(a), areaOf(b));
+}
+
+// Stitching the detector made out as text as well is one finding, the text's:
+// that one was read or scored, so it says more.
+function withoutStitchingFoundAsText(findings, outerLayer) {
+  if (!outerLayer) return findings;
+  const isStitched = (finding) =>
+    finding.id.startsWith(`view3d:${STITCHED_LAYER}:`);
+  const texts = findings.filter(
+    (finding) =>
+      finding.kind === "projection-text" &&
+      finding.view === outerLayer.key &&
+      !isStitched(finding),
+  );
+  const isFoundAsText = (stitched) =>
+    texts.some(
+      (text) =>
+        shareSeenAlong(
+          outerLayer.depth.axis,
+          stitched.voxelBox,
+          text.voxelBox,
+        ) > 0.5,
+    );
+  return findings.filter(
+    (finding) => !isStitched(finding) || !isFoundAsText(finding),
+  );
+}
+
+// A hit found again in the next tile is one hit: the surer of the two stays.
+function withoutRepeats(boxes) {
+  const overlapOfSmaller = (a, b) => {
+    const width = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+    const height =
+      Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+    if (width <= 0 || height <= 0) return 0;
+    return (width * height) / Math.min(a.width * a.height, b.width * b.height);
+  };
+  const kept = [];
+  for (const box of [...boxes].sort((a, b) => b.score - a.score)) {
+    if (!kept.some((other) => overlapOfSmaller(box, other) > 0.5)) {
+      kept.push(box);
+    }
+  }
+  return kept;
+}
+
+// The relief picture is larger than the detector takes at full size, so it goes
+// past in tiles, and each tile's hits are put back where they lie on it.
+function detectInTiles(picture, onDone) {
+  const tiles = pictureTiles(picture, MAX_TILE_SIDE, TILE_OVERLAP);
+  const found = [];
+  let waiting = tiles.length;
+  let failed = false;
+  const answered = () => {
+    waiting -= 1;
+    if (waiting === 0) onDone(withoutRepeats(found), failed);
+  };
+  for (const tile of tiles) {
+    detectTextInWorker(
+      {
+        pixels: tile.pixels,
+        width: tile.width,
+        height: tile.height,
+        withSideways: true,
+      },
+      {
+        onBoxes: (boxes) => {
+          for (const box of boxes) {
+            if (box.score < MIN_PROJECTION_SCORE) continue;
+            found.push({ ...box, x: box.x + tile.x, y: box.y + tile.y });
+          }
+          answered();
+        },
+        onFailed: () => {
+          failed = true;
+          answered();
+        },
+      },
+    );
+  }
+}
+
+// Runs the flattened views past the detector, and for a CT with fine voxels
+// the relief of its outer layer too, where stitched lettering is looked for
+// as well. A look that can't be had is left out, and the worker's failure is
+// reported on the exam.
 function checkProjections(examKey, projections, volume) {
-  const findings = [];
-  let waiting = projections.views.length;
+  const outerLayer = projections.views.find((view) => view.isOuterLayer);
+  const findings = outerLayer
+    ? stitchedFindings(examKey, outerLayer, volume)
+    : [];
+  const relief = outerLayer ? reliefPicture(outerLayer, volume.spacing) : null;
+  let waiting = projections.views.length + (relief ? 1 : 0);
   const settled = () => {
     waiting -= 1;
     if (waiting === 0) {
-      setProjectionFindings(examKey, findings, volume.volumeId);
+      setProjectionFindings(
+        examKey,
+        withoutStitchingFoundAsText(findings, outerLayer),
+        volume.volumeId,
+      );
     }
+  };
+  const worn = outerLayer
+    ? {
+        objects: objectsInOuterLayer(outerLayer, volume.spacing),
+        roundThings: roundThingsInOuterLayer(outerLayer, volume.spacing),
+      }
+    : { objects: [], roundThings: [] };
+  const flagHits = async (view, picture, boxes, failed, layer) => {
+    // The front view looks the way the outer layer does, so what's worn is in
+    // the same places on it.
+    const wornInView = view.key === outerLayer?.key ? worn : undefined;
+    const hits = await hitsWorthFlagging(
+      view,
+      picture,
+      boxes,
+      readKinds,
+      wornInView,
+    );
+    for (const box of hits) {
+      findings.push(projectionFinding(view, picture, box, volume, layer));
+    }
+    if (failed) markScanFailed(examKey);
+    settled();
   };
   for (const view of projections.views) {
     const picture = viewPicture(view, volume.spacing);
     // The detector takes the pixels away, and the crops need them afterwards.
     const kept = { ...picture, pixels: picture.pixels.slice() };
-    const objects = view.isOuterLayer
-      ? objectsFinding(view, kept, volume)
-      : null;
-    if (objects) findings.push(objects);
-    detectInView(picture, kept, async (boxes, failed) => {
-      const hits = await hitsWorthFlagging(view, kept, boxes, readKinds);
-      for (const box of hits) {
-        findings.push(projectionFinding(view, kept, box, volume));
-      }
-      if (failed) markScanFailed(examKey);
-      settled();
-    });
+    if (view.isOuterLayer && worn.objects.length > 0) {
+      findings.push(objectsFinding(view, kept, worn.objects, volume));
+    }
+    const layer = view.isOuterLayer ? OUTER_LAYER : undefined;
+    detectInView(picture, kept, (boxes, failed) =>
+      flagHits(view, kept, boxes, failed, layer),
+    );
+  }
+  if (relief) {
+    detectInTiles(relief, (boxes, failed) =>
+      flagHits(outerLayer, relief, boxes, failed, RELIEF_LAYER),
+    );
   }
 }
 
@@ -841,6 +1152,8 @@ function startScan({ examKey, imageIds, hidden, examFacts }) {
       projection.nextSlice += 1;
     }
     if (projection.nextSlice < sliceCount) return true;
+    // A coronal stack's outer layer is made now, with every slice in.
+    if (!builder.finish(deadline)) return true;
     if (!projection.sent) {
       projection.sent = true;
       checkProjections(examKey, builder, volume);
@@ -871,6 +1184,10 @@ function startScan({ examKey, imageIds, hidden, examFacts }) {
         examKey,
         imageId,
         image,
+        {
+          shownRange: shownRangeOf(image, imageId, imageIds.length),
+          withSoftLooks: takesSoftLooks(image, imageIds.length),
+        },
         () => {
           inFlight -= 1;
           schedule(0);

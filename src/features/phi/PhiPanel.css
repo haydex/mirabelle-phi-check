@@ -25,6 +25,11 @@
   color: var(--ui-muted);
 }
 
+/* Only the first toggle pushes the pair to the title's end. */
+.phi-marks-toggle + .phi-marks-toggle {
+  margin-left: 2px;
+}
+
 .phi-marks-toggle:hover {
   border-color: var(--ui-border);
   color: var(--ui-text);

@@ -13,6 +13,19 @@ import { notify } from "@/lib/notify";
 import { startLoadingProgress, toPercent } from "@/lib/loadingProgress";
 import { focusExamDownloads } from "@/lib/examDownloads";
 import { streamDicomFile, trackFramesArrived } from "@/lib/dicomFileStreams";
+import { appBytesCounted, subscribeAppMemory } from "@/lib/appMemory";
+import { getMemoryLimit, subscribeMemoryLimit } from "@/lib/cacheSizing";
+import { getSavingOptions, subscribeSavingOptions } from "@/lib/savingOptions";
+import {
+  examBytes,
+  examMemoryInUse,
+  fileUrlsOf,
+  isStackShown,
+  isVolumeShown,
+  keepsFiles,
+  releaseFiles,
+} from "@/lib/examMemory";
+import { appPath, getPageHeader } from "@/lib/pageHeader";
 
 const { volumeLoader, imageLoader, metaData } = cornerstone;
 const { Enums: csToolsEnums, segmentation: csToolsSegmentation } =
@@ -395,18 +408,47 @@ export async function loadIECVolumeAndSegmentation(
 // before each load: least-recently-viewed exams go first, and an exam is
 // always evicted completely (volume exams with their derived labelmaps,
 // stack exams with all their slices) so nothing is ever left half-cached.
+//
+// The room is measured against the curator's memory limit (lib/cacheSizing),
+// and counts everything a cached exam holds, which is about three times its
+// decoded pixels (lib/examMemory). The limit decides how many exams stay
+// cached; the exam on screen loads whatever its size.
 
 // Exam key -> Date.now() of the last visit; drives LRU eviction order.
 // Volume exams are keyed by volumeId, stack exams by their first imageId
 // (stable across visits, unlike the per-visit random segmentationId).
 const examLastVisited = new Map();
 
+// Exam key -> the app address it was last opened at, for the Memory panel's
+// list of cached exams (components/CachePanel).
+const examPaths = new Map();
+
 // Stack exam key -> the source imageIds cached for it. Stack slices belong
 // to no volume, so without this registry they could never be evicted.
 const stackExamImageIds = new Map();
 
+// What the latest exam load asked to keep: the exam on screen, or on its way
+// there. Evictions between loads keep it too (see examsInUse).
+let onScreenKeys = [];
+
+// A cached exam can outgrow the estimate made before its first file arrived,
+// so the limit is checked again as images arrive, at most this often.
+const TRIM_DELAY_MS = 500;
+
 function stackExamKey(imageIds) {
   return `stack:${imageIds[0]}`;
+}
+
+// `hasOwnPage` is false for a series loaded beside the exam on screen: the
+// address is that exam's, not its own.
+function recordVisit(examKey, hasOwnPage = true) {
+  examLastVisited.set(examKey, Date.now());
+  examPaths.set(examKey, hasOwnPage ? appPath() : null);
+}
+
+function forgetExam(examKey) {
+  examLastVisited.delete(examKey);
+  examPaths.delete(examKey);
 }
 
 /**
@@ -420,7 +462,7 @@ function stackExamKey(imageIds) {
  * then force-remove each backing image.
  */
 export function decacheVolume(volumeId) {
-  examLastVisited.delete(volumeId);
+  forgetExam(volumeId);
   const volume = cornerstone.cache.getVolume(volumeId);
   if (!volume) return;
   const imageIds = volume.imageIds ?? [];
@@ -435,12 +477,37 @@ export function removeCachedImages(imageIds) {
       cornerstone.cache.removeImageLoadObject(imageId, { force: true });
     }
   });
+  releaseFilesNoExamUses(imageIds);
+}
+
+// The files every exam still cached is read from.
+function fileUrlsOfCachedExams() {
+  const urls = new Set();
+  const addFilesOf = (imageIds) =>
+    fileUrlsOf(imageIds).forEach((url) => urls.add(url));
+  cornerstone.cache
+    .getVolumes()
+    .forEach((volume) => addFilesOf(volume?.imageIds ?? []));
+  stackExamImageIds.forEach(addFilesOf);
+  return urls;
+}
+
+// Removing an exam's images leaves a few of its files in memory (see
+// releaseFiles). Let them go, unless another cached exam is read from them:
+// the same series at another decimation, say.
+function releaseFilesNoExamUses(imageIds) {
+  const urls = fileUrlsOf(imageIds);
+  if (urls.size === 0) return;
+  const stillUsed = fileUrlsOfCachedExams();
+  releaseFiles([...urls].filter((url) => !stillUsed.has(url)));
 }
 
 function decacheStackExam(examKey) {
-  removeCachedImages(stackExamImageIds.get(examKey) ?? []);
+  const imageIds = stackExamImageIds.get(examKey) ?? [];
+  // Off the registry before its images go, or its files would count as used.
   stackExamImageIds.delete(examKey);
-  examLastVisited.delete(examKey);
+  forgetExam(examKey);
+  removeCachedImages(imageIds);
 }
 
 /**
@@ -462,17 +529,31 @@ function getFrameGeometry(imageIds) {
 }
 
 /**
- * Bytes an exam needs: its source slices (unless already cached from a
- * previous visit) plus one Uint8 labelmap of the same dimensions. The 10%
- * margin absorbs estimate slack (metadata gaps, per-image overhead).
+ * Bytes of memory an exam needs: its source slices (unless already cached
+ * from a previous visit) plus, where it gets one, a Uint8 labelmap of the
+ * same dimensions. A slice read from a DICOM file is in memory twice, as the
+ * file and as its decoded pixels, unless files are cut to their headers once
+ * decoded (lib/fileTrimming), and a volume once more as a 3D texture
+ * (lib/examMemory). The 10% margin absorbs estimate slack (metadata gaps,
+ * per-image overhead).
  */
-function estimateExamBytes(imageIds, sourceAlreadyCached) {
+function estimateExamBytes(
+  imageIds,
+  sourceAlreadyCached,
+  { isVolume, hasLabelmap },
+) {
   const { rows, columns, bytesPerPixel } = getFrameGeometry(imageIds);
   const frameBytes = rows * columns;
+  const textureCopies = isVolume ? 1 : 0;
+  const fileCopies =
+    keepsFiles(imageIds) && !getSavingOptions().dropFiles ? 1 : 0;
+  const sourceCopies = 1 + fileCopies + textureCopies;
   const sourceBytes = sourceAlreadyCached
     ? 0
-    : imageIds.length * frameBytes * bytesPerPixel;
-  const labelmapBytes = imageIds.length * frameBytes;
+    : imageIds.length * frameBytes * bytesPerPixel * sourceCopies;
+  const labelmapBytes = hasLabelmap
+    ? imageIds.length * frameBytes * (1 + textureCopies)
+    : 0;
   return Math.ceil((sourceBytes + labelmapBytes) * 1.1);
 }
 
@@ -518,28 +599,155 @@ function evictExam({ key, kind }) {
   }
 }
 
-function makeRoom(bytesNeeded, keepKeys) {
-  if (cornerstone.cache.getBytesAvailable() >= bytesNeeded) return;
+// Room left under the memory limit; negative once the cached exams are past it.
+// With the whole app counted (lib/appMemory), what the app holds besides its
+// exams takes its share of the limit first.
+function bytesAvailable() {
+  return (
+    getMemoryLimit().limitBytes - appBytesCounted() - examMemoryInUse().total
+  );
+}
+
+// Evict exams, least recently viewed first, until `hasRoom` says there is
+// enough or only the exams in keepKeys are left.
+function evictUntil(hasRoom, keepKeys) {
+  if (hasRoom()) return;
   for (const exam of listEvictableExams(keepKeys)) {
     evictExam(exam);
-    if (cornerstone.cache.getBytesAvailable() >= bytesNeeded) return;
+    if (hasRoom()) return;
   }
-  // Still not enough room: proceed and let Cornerstone report the failure —
-  // this exam is too large for the cache even on its own.
+}
+
+function makeRoom(bytesNeeded, keepKeys) {
+  onScreenKeys = keepKeys;
+  evictUntil(() => bytesAvailable() >= bytesNeeded, keepKeys);
+  // Still not enough room: this exam is larger than the limit by itself. It
+  // loads anyway, as the only exam cached. Past what Cornerstone will hold
+  // (the pixel ceiling in lib/cacheSizing), Cornerstone reports the failure.
+}
+
+function isExamShown({ key, kind }) {
+  return kind === "volume"
+    ? isVolumeShown(key)
+    : isStackShown(stackExamImageIds.get(key) ?? []);
+}
+
+// An exam page keeps what its load asked for, from before the exam reaches a
+// pane. Once the curator is elsewhere (home, the Explorer) that load is over.
+function isExamPageOpen() {
+  return getPageHeader(appPath()).showsImages;
+}
+
+function isExamInUse(exam) {
+  return (
+    isExamShown(exam) || (isExamPageOpen() && onScreenKeys.includes(exam.key))
+  );
+}
+
+function examsInUse() {
+  return listEvictableExams([]).filter(isExamInUse);
+}
+
+function keysInUse() {
+  const keys = examsInUse().map(({ key }) => key);
+  return isExamPageOpen() ? [...keys, ...onScreenKeys] : keys;
+}
+
+/**
+ * Evict exams the curator isn't looking at, least recently viewed first,
+ * until the cached exams fit the memory limit again.
+ */
+export function trimExamCache() {
+  if (bytesAvailable() >= 0) return;
+  evictUntil(() => bytesAvailable() >= 0, keysInUse());
+}
+
+let trimTimer = null;
+
+function trimExamCacheSoon() {
+  if (trimTimer !== null) return;
+  trimTimer = setTimeout(() => {
+    trimTimer = null;
+    trimExamCache();
+  }, TRIM_DELAY_MS);
+}
+
+eventTarget.addEventListener(
+  cornerstone.Enums.Events.IMAGE_CACHE_IMAGE_ADDED,
+  trimExamCacheSoon,
+);
+subscribeMemoryLimit(trimExamCache);
+// A new reading of the whole app, or the switch for counting it, can leave the
+// exams past the limit.
+subscribeAppMemory(trimExamCache);
+subscribeSavingOptions(trimExamCache);
+
+function describeCachedExam(exam) {
+  const { key, kind } = exam;
+  const volume = kind === "volume" ? cornerstone.cache.getVolume(key) : null;
+  const labelmaps = cornerstone.cache
+    .getVolumes()
+    .filter((cached) => cached?.referencedVolumeId === key);
+  const imageIds = volume?.imageIds ?? stackExamImageIds.get(key) ?? [];
+  return {
+    key,
+    kind,
+    bytes: examBytes({ imageIds, volume, labelmaps }),
+    lastVisited: examLastVisited.get(key) ?? null,
+    path: examPaths.get(key) ?? null,
+    inUse: isExamInUse(exam),
+  };
+}
+
+/**
+ * The cached exams, most recently viewed first, for the Memory panel.
+ *
+ * @returns {{ key: string, kind: "volume" | "stack", bytes: number, lastVisited: number | null, path: string | null, inUse: boolean }[]}
+ *   `bytes` is the memory the exam holds, `path` the app address it was last
+ *   opened at, and `inUse` whether it is on screen (it can't be freed)
+ */
+export function listCachedExams() {
+  return listEvictableExams([]).map(describeCachedExam).reverse();
+}
+
+/**
+ * Free one cached exam, unless the curator is looking at it.
+ *
+ * @param {string} key from listCachedExams
+ */
+export function freeCachedExam(key) {
+  const exam = listEvictableExams([]).find((each) => each.key === key);
+  if (exam && !isExamInUse(exam)) evictExam(exam);
+}
+
+/** Free every cached exam the curator isn't looking at. */
+export function freeUnusedExams() {
+  listEvictableExams(keysInUse()).forEach(evictExam);
 }
 
 /**
  * Record a visit to a volume exam and evict least-recently-viewed exams
  * until it fits in the cache. Exams in keepVolumeIds are never evicted.
+ *
+ * `hasLabelmap` reserves room for the exam's mask as well, for the pages that
+ * make one as the exam opens.
  */
-export function makeRoomForExam(imageIds, keepVolumeIds) {
+export function makeRoomForExam(
+  imageIds,
+  keepVolumeIds,
+  { hasLabelmap = false } = {},
+) {
   // Every exam load starts here, before its first image request: resume this
   // exam's downloads and hold the others'.
   focusExamDownloads(imageIds);
   const [volumeId] = keepVolumeIds;
-  examLastVisited.set(volumeId, Date.now());
+  recordVisit(volumeId);
   const sourceAlreadyCached = Boolean(cornerstone.cache.getVolume(volumeId));
-  makeRoom(estimateExamBytes(imageIds, sourceAlreadyCached), keepVolumeIds);
+  const bytesNeeded = estimateExamBytes(imageIds, sourceAlreadyCached, {
+    isVolume: true,
+    hasLabelmap,
+  });
+  makeRoom(bytesNeeded, keepVolumeIds);
 }
 
 /**
@@ -556,16 +764,17 @@ export function makeRoomForStackExam(imageIds) {
 
 function registerStackExam(imageIds, otherKeepKeys) {
   const examKey = stackExamKey(imageIds);
-  examLastVisited.set(examKey, Date.now());
+  recordVisit(examKey, otherKeepKeys.length === 0);
   const sourceAlreadyCached =
     stackExamImageIds.has(examKey) &&
     Boolean(cornerstone.cache.getImage(imageIds[0])) &&
     Boolean(cornerstone.cache.getImage(imageIds[imageIds.length - 1]));
   stackExamImageIds.set(examKey, imageIds);
-  makeRoom(estimateExamBytes(imageIds, sourceAlreadyCached), [
-    examKey,
-    ...otherKeepKeys,
-  ]);
+  const bytesNeeded = estimateExamBytes(imageIds, sourceAlreadyCached, {
+    isVolume: false,
+    hasLabelmap: true,
+  });
+  makeRoom(bytesNeeded, [examKey, ...otherKeepKeys]);
 }
 
 /**
@@ -681,8 +890,8 @@ export async function loadVolumeAndSegmentation(
   const generation = ++examLoadGeneration;
 
   // Keep previously visited exams cached (instant back-navigation), but evict
-  // the least-recently-viewed ones if this exam wouldn't fit.
-  makeRoomForExam(imageIds, [volumeId, segmentationId]);
+  // the least-recently-viewed ones if this exam and its mask wouldn't fit.
+  makeRoomForExam(imageIds, [volumeId, segmentationId], { hasLabelmap: true });
 
   let volume = cornerstone.cache.getVolume(volumeId);
   if (!volume) {

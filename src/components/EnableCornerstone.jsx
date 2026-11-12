@@ -19,6 +19,8 @@ import { ViewerFailedState } from "@/components/ErrorState";
 import configureCacheSize from "@/lib/cacheSizing";
 import { describeError } from "@/lib/describeError";
 import { openDicomRequest, uncapImageLoadPool } from "@/lib/examDownloads";
+import { installFileTrimming } from "@/lib/fileTrimming";
+import { applySavingOptions } from "@/lib/savingOptions";
 import { watchViewportBackgrounds } from "@/lib/viewportBackground";
 
 import "./EnableCornerstone.css";
@@ -52,6 +54,10 @@ function EnableCornerstone({ children }) {
       // Size the image cache from the machine's memory (more cached exams on
       // machines that can afford it) — must run before any volume loads.
       configureCacheSize();
+      // The Memory panel's switches: files kept as headers once decoded (this
+      // replaces the DICOM loader registered above), resting animations.
+      installFileTrimming();
+      applySavingOptions();
 
       imageLoader.registerImageLoader("nifti", cornerstoneNiftiImageLoader);
 

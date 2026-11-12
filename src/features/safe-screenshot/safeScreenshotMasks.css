@@ -110,7 +110,8 @@ html[data-safe-shot="everything"]
 }
 
 /* Hidden and Blurred: off even inside something allowed above. Form fields hold IDs,
-   and they sit inside labels. */
+   and they sit inside labels. The header's memory readout is a button whose
+   numbers come from the exams' sizes. */
 html[data-safe-shot]:not([data-safe-shot="everything"])
   body
   :where(
@@ -121,6 +122,7 @@ html[data-safe-shot]:not([data-safe-shot="everything"])
     .navigation-id,
     .navigation-id *,
     .iec-tile__id,
+    #cache-status .cache-usage-value,
     #seg-panel label,
     #seg-panel label *
   ) {

@@ -1,0 +1,503 @@
+/**
+ * The Memory panel, opened from the header's memory readout (CacheStatus):
+ * how much memory the cached exams hold, the limit on it, and the cached
+ * exams themselves, each of which can be freed.
+ *
+ * An exam stays cached after the curator leaves it so that going back is
+ * instant (the exam cache in utilities.js). Everything here starts at what is
+ * lightest on the computer, for curators on low-spec computers: the Low limit
+ * (lib/cacheSizing) and every switch on (lib/savingOptions). A curator with
+ * memory to spare raises the limit; anyone can see what is using it.
+ *
+ * Under a safe screenshot only buttons, labels and headings stay readable
+ * (features/safe-screenshot). So an exam's number and its size go in plain
+ * elements here, never in a button, a label or a heading.
+ */
+import React, { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { Link } from "react-router-dom";
+
+import MaterialIcon from "@/components/MaterialIcon";
+import {
+  examLabel,
+  placeOfViewerPath,
+  walkOf,
+} from "@/features/explorer/explorerPlaces";
+import {
+  AUTO_LIMIT,
+  MEMORY_LEVELS,
+  getMemoryLimit,
+  setMemoryLimit,
+  subscribeMemoryLimit,
+} from "@/lib/cacheSizing";
+import {
+  browserShareBytes,
+  canMeasureAppMemory,
+  getAppMemoryReading,
+  isWholeAppCounted,
+} from "@/lib/appMemory";
+import { examMemoryInUse } from "@/lib/examMemory";
+import { pruneLoadedExams } from "@/lib/loadedExams";
+import {
+  areSavingDefaults,
+  getSavingOptions,
+  resetSavingOptions,
+  setSavingOption,
+  subscribeSavingOptions,
+} from "@/lib/savingOptions";
+import { freeCachedExam, freeUnusedExams, listCachedExams } from "@/utilities";
+
+import "./CachePanel.css";
+
+const POLL_MS = 1000;
+const ONE_MB = 1024 ** 2;
+const ONE_GB = 1024 ** 3;
+const ONE_MINUTE_MS = 60_000;
+
+const LEVEL_NOTES = Object.freeze({
+  low: "The default, and the least memory: for low-spec computers, such as a laptop with 8 GB or less. A few exams stay ready.",
+  medium: "For most computers. A handful of exams stay ready.",
+  high: "For computers with 16 GB of memory or more.",
+  max: "For workstations with 32 GB of memory or more.",
+});
+
+/** A number of bytes for reading: "640 MB", "1.4 GB". */
+export function formatMemory(bytes) {
+  if (bytes >= ONE_GB) return `${(bytes / ONE_GB).toFixed(1)} GB`;
+  if (bytes > 0 && bytes < ONE_MB / 2) return "under 1 MB";
+  return `${Math.round(Math.max(bytes, 0) / ONE_MB)} MB`;
+}
+
+function formatAgo(timestamp, now) {
+  if (timestamp === null) return null;
+  const minutes = Math.floor((now - timestamp) / ONE_MINUTE_MS);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  return `${Math.floor(minutes / 60)} h ago`;
+}
+
+const SWITCHES = Object.freeze([
+  {
+    key: "dropFiles",
+    title: "Free downloaded files",
+    note: "Keep only each file's header once its image is decoded: about a third less memory for each exam. A file is downloaded again if it's needed.",
+  },
+  {
+    key: "restAnimations",
+    title: "Rest the assistant button",
+    note: "It floats and twinkles a few times, then stays still.",
+  },
+  {
+    key: "turnAt30",
+    title: "Turn the 3D view at 30 frames a second",
+    note: "Smooth enough to look around, with far less work than your screen's full rate.",
+  },
+  {
+    key: "countWholeApp",
+    title: "Count the whole app against the limit",
+    note: "The limit covers everything Mirabelle's tab uses, as Chrome counts it, not only the exams kept ready, so fewer exams stay ready. The browser's own share can't be measured from a page, so it's estimated.",
+    unavailableNote:
+      "This browser can't measure the whole app (Chrome and Edge can), so only the exams kept ready are counted.",
+  },
+]);
+
+// The limits on offer, from the least memory up. A limit saved from outside
+// this panel, which matches none of them, is listed as it is so the choice
+// shown is the true one.
+function limitOptions({ choice, autoGb }) {
+  const options = [
+    ...MEMORY_LEVELS.map((level) => ({ ...level, choice: level.gb })),
+    { id: "auto", label: "Auto", gb: autoGb, choice: AUTO_LIMIT },
+  ];
+  const isListed = options.some((option) => option.choice === choice);
+  if (isListed) return options;
+  return [...options, { id: "custom", label: "Custom", gb: choice, choice }];
+}
+
+function limitNote(option, { autoGb, autoKnowsMemory }) {
+  if (option.id !== "auto") {
+    return LEVEL_NOTES[option.id] ?? "Set outside this panel.";
+  }
+  return autoKnowsMemory
+    ? `Chosen from this computer's memory: ${autoGb} GB.`
+    : `This browser doesn't say how much memory the computer has, so Auto is ${autoGb} GB.`;
+}
+
+// What a cached exam is called, from the address it was opened at. Nothing
+// read from the exam itself.
+function describeExam({ kind, path }) {
+  const place = path ? placeOfViewerPath(path) : null;
+  const view = kind === "volume" ? "3D volume" : "2D stack";
+  if (!place?.examId) {
+    return { name: kind === "volume" ? "Volume" : "Linked series", view };
+  }
+  return {
+    name: `${examLabel(place.format)} ${place.examId}`,
+    workflow: walkOf(place.format, place.workflow)?.title ?? null,
+    view,
+  };
+}
+
+// What's counted against the limit: the cached exams, and with the whole app
+// counted, what the app holds besides them (`app`, null before the first
+// reading) and the browser's estimated share (`browser`, null when the whole
+// app isn't counted).
+function readUsage() {
+  const exams = examMemoryInUse();
+  const isCounted = isWholeAppCounted();
+  const reading = isCounted ? getAppMemoryReading() : null;
+  const app = reading?.appBytes ?? null;
+  const browser = isCounted ? browserShareBytes() : null;
+  return {
+    ...exams,
+    app,
+    browser,
+    appMeasuredAt: reading?.at ?? null,
+    total: exams.total + (app ?? 0) + (browser ?? 0),
+  };
+}
+
+function readCache() {
+  return {
+    usage: readUsage(),
+    exams: listCachedExams(),
+    now: Date.now(),
+  };
+}
+
+// The cache as it is now, read again every second while the panel is open,
+// and at once after `refresh`.
+function useCache() {
+  const [state, setState] = useState(readCache);
+  useEffect(() => {
+    const timer = setInterval(() => setState(readCache()), POLL_MS);
+    return () => clearInterval(timer);
+  }, []);
+  return [state, () => setState(readCache())];
+}
+
+function UsageMeter({ usage, exams, limit }) {
+  const { limitBytes, limitGb } = limit;
+  const onScreenBytes = exams
+    .filter((exam) => exam.inUse)
+    .reduce((sum, exam) => sum + exam.bytes, 0);
+  const appBytes = usage.app ?? 0;
+  const browserBytes = usage.browser ?? 0;
+  const keptBytes = Math.max(
+    usage.total - appBytes - browserBytes - onScreenBytes,
+    0,
+  );
+  const freeBytes = Math.max(limitBytes - usage.total, 0);
+  const scaleBytes = Math.max(limitBytes, usage.total);
+  const share = (bytes) => `${(bytes / scaleBytes) * 100}%`;
+  const isOver = usage.total > limitBytes;
+
+  return (
+    <section className="cache-usage" aria-label="Memory in use">
+      <p className="cache-usage-total">
+        <strong>{formatMemory(usage.total)}</strong>
+        <span> of {limitGb} GB</span>
+      </p>
+      <div
+        className={`cache-meter${isOver ? " is-over" : ""}`}
+        role="progressbar"
+        aria-label={
+          usage.app === null
+            ? "Memory used by cached exams"
+            : "Memory used by Mirabelle"
+        }
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round((usage.total / scaleBytes) * 100)}
+      >
+        <span
+          className="cache-meter-on-screen"
+          style={{ width: share(onScreenBytes) }}
+        />
+        <span
+          className="cache-meter-kept"
+          style={{ width: share(keptBytes) }}
+        />
+        <span className="cache-meter-app" style={{ width: share(appBytes) }} />
+        <span
+          className="cache-meter-browser"
+          style={{ width: share(browserBytes) }}
+        />
+      </div>
+      <ul className="cache-legend">
+        <li className="cache-legend-on-screen">
+          <span>On screen {formatMemory(onScreenBytes)}</span>
+        </li>
+        <li className="cache-legend-kept">
+          <span>Kept ready {formatMemory(keptBytes)}</span>
+        </li>
+        {usage.app !== null && (
+          <li className="cache-legend-app">
+            <span>Mirabelle itself {formatMemory(appBytes)}</span>
+          </li>
+        )}
+        {usage.browser !== null && (
+          <li className="cache-legend-browser">
+            <span>Browser, estimated {formatMemory(browserBytes)}</span>
+          </li>
+        )}
+        <li className="cache-legend-free">
+          <span>Room left {formatMemory(freeBytes)}</span>
+        </li>
+      </ul>
+      {isOver && (
+        <p className="cache-over-note" role="status">
+          <MaterialIcon icon="info" />
+          <span>
+            The exam on screen needs more than the limit. It stays loaded, and
+            nothing else is kept.
+          </span>
+        </p>
+      )}
+    </section>
+  );
+}
+
+function LimitChoice({ limit, panelId }) {
+  const options = limitOptions(limit);
+  const chosen = options.find((option) => option.choice === limit.choice);
+
+  return (
+    <fieldset className="cache-limit">
+      <legend>Memory limit</legend>
+      <div className="cache-limit-options">
+        {options.map((option) => (
+          <label key={option.id} className="cache-limit-option">
+            <input
+              type="radio"
+              name={`${panelId}-limit`}
+              value={option.id}
+              checked={option === chosen}
+              onChange={() => setMemoryLimit(option.choice)}
+            />
+            <span>
+              {option.label}
+              <small>{option.gb} GB</small>
+            </span>
+          </label>
+        ))}
+      </div>
+      <p className="cache-note" aria-live="polite">
+        {limitNote(chosen, limit)} The exam on screen always loads, whatever the
+        limit.
+      </p>
+    </fieldset>
+  );
+}
+
+function SavingSwitches({ options }) {
+  return (
+    <fieldset className="cache-switches">
+      <legend>Lighter on the computer</legend>
+      {SWITCHES.map(({ key, title, note, unavailableNote }) => (
+        <label key={key} className="cache-switch">
+          <span className="cache-switch-text">
+            <span className="cache-switch-title">{title}</span>
+            <span className="cache-switch-note">
+              {unavailableNote && !canMeasureAppMemory()
+                ? unavailableNote
+                : note}
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            name={key}
+            checked={options[key]}
+            disabled={Boolean(unavailableNote) && !canMeasureAppMemory()}
+            onChange={(event) => setSavingOption(key, event.target.checked)}
+          />
+          <span className="cache-switch-track" aria-hidden="true" />
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function CachedExam({ exam, now, onFree, onOpen }) {
+  const { name, workflow, view } = describeExam(exam);
+  const detail = [workflow, view, formatAgo(exam.lastVisited, now)]
+    .filter(Boolean)
+    .join(" · ");
+  const canOpen = Boolean(exam.path) && !exam.inUse;
+
+  return (
+    <li className={`cache-exam${exam.inUse ? " is-on-screen" : ""}`}>
+      <MaterialIcon
+        icon={exam.kind === "volume" ? "deployed_code" : "layers"}
+        className="cache-exam-icon"
+      />
+      <div className="cache-exam-text">
+        {canOpen ? (
+          <Link className="cache-exam-name" to={exam.path} onClick={onOpen}>
+            {name}
+          </Link>
+        ) : (
+          <span className="cache-exam-name">{name}</span>
+        )}
+        <span className="cache-exam-detail">{detail}</span>
+      </div>
+      <span className="cache-exam-size">{formatMemory(exam.bytes)}</span>
+      {exam.inUse ? (
+        <span className="cache-exam-state">On screen</span>
+      ) : (
+        <button
+          type="button"
+          className="cache-exam-free"
+          title="Free this exam's memory. It downloads again when reopened."
+          onClick={() => onFree(exam.key)}
+        >
+          Free
+        </button>
+      )}
+    </li>
+  );
+}
+
+function CachedExams({ exams, now, onFree, onFreeAll, onOpen }) {
+  const freeable = exams.filter((exam) => !exam.inUse);
+
+  return (
+    <section className="cache-exams" aria-label="Cached exams">
+      <div className="cache-exams-heading">
+        <h3>Exams kept ready</h3>
+        <span className="cache-exams-count">{exams.length}</span>
+        <button
+          type="button"
+          className="cache-free-all"
+          disabled={freeable.length === 0}
+          title="Free every exam that isn't on screen"
+          onClick={onFreeAll}
+        >
+          Free all
+        </button>
+      </div>
+      {exams.length === 0 ? (
+        <p className="cache-empty">
+          Nothing yet. An exam you open stays ready here, so going back to it is
+          instant.
+        </p>
+      ) : (
+        <ul className="cache-exam-list">
+          {exams.map((exam) => (
+            <CachedExam
+              key={exam.key}
+              exam={exam}
+              now={now}
+              onFree={onFree}
+              onOpen={onOpen}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/**
+ * @param {object} props
+ * @param {string} props.id the panel's element id, which its button controls
+ * @param {{ current: HTMLElement | null }} props.panelRef
+ * @param {() => void} props.onClose
+ */
+export default function CachePanel({ id, panelRef, onClose }) {
+  const limit = useSyncExternalStore(subscribeMemoryLimit, getMemoryLimit);
+  const savingOptions = useSyncExternalStore(
+    subscribeSavingOptions,
+    getSavingOptions,
+  );
+  const [{ usage, exams, now }, refresh] = useCache();
+  const isAllDefault = limit.isDefault && areSavingDefaults(savingOptions);
+  const titleId = useId();
+
+  // The Explorer marks cached exams on its tiles; freed ones lose the mark.
+  const afterFreeing = () => {
+    pruneLoadedExams();
+    refresh();
+  };
+  const freeOne = (key) => {
+    freeCachedExam(key);
+    afterFreeing();
+  };
+  const freeAll = () => {
+    freeUnusedExams();
+    afterFreeing();
+  };
+  const resetToDefaults = () => {
+    setMemoryLimit(null);
+    resetSavingOptions();
+  };
+  // A lower limit evicts at once (trimExamCache), and freeing files shrinks
+  // the exams, so show what is left.
+  useEffect(refresh, [limit, savingOptions]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div
+      className="cache-panel"
+      id={id}
+      role="dialog"
+      aria-labelledby={titleId}
+      ref={panelRef}
+    >
+      <div className="cache-panel-heading">
+        <div>
+          <h2 id={titleId}>Memory</h2>
+          <p>Exams you have opened stay ready, so going back is instant.</p>
+        </div>
+        <button
+          type="button"
+          className="cache-panel-close"
+          aria-label="Close memory settings"
+          onClick={onClose}
+        >
+          <MaterialIcon icon="close" />
+        </button>
+      </div>
+
+      <UsageMeter usage={usage} exams={exams} limit={limit} />
+      <LimitChoice limit={limit} panelId={id} />
+      <SavingSwitches options={savingOptions} />
+      <CachedExams
+        exams={exams}
+        now={now}
+        onFree={freeOne}
+        onFreeAll={freeAll}
+        onOpen={onClose}
+      />
+
+      <p className="cache-breakdown">
+        Counted: decoded images {formatMemory(usage.pixels)}, downloaded files{" "}
+        {formatMemory(usage.files)}, 3D textures {formatMemory(usage.graphics)}
+        {usage.app !== null &&
+          `, Mirabelle itself ${formatMemory(usage.app)} (measured ${formatAgo(
+            usage.appMeasuredAt,
+            now,
+          )})`}
+        {usage.app === null &&
+          isWholeAppCounted() &&
+          ", Mirabelle itself (measuring…)"}
+        {usage.browser !== null &&
+          `, the browser's own share, estimated ${formatMemory(usage.browser)}`}
+        .
+      </p>
+      <div className="cache-footer">
+        <p className="cache-saved">
+          <MaterialIcon icon="check_circle" /> Saved in this browser
+        </p>
+        <button
+          type="button"
+          className="cache-reset"
+          disabled={isAllDefault}
+          title="The Low limit and every switch on: the least memory and work"
+          onClick={resetToDefaults}
+        >
+          Reset to defaults
+        </button>
+      </div>
+    </div>
+  );
+}

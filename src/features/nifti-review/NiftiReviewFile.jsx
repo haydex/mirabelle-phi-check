@@ -30,7 +30,12 @@ import {
 import { volumeLoader } from "@cornerstonejs/core";
 import * as cornerstone from "@cornerstonejs/core";
 import * as cornerstoneTools from "@cornerstonejs/tools";
-import { toAbsoluteURL, startVolumeLoad, decacheVolume } from "@/utilities";
+import {
+  toAbsoluteURL,
+  startVolumeLoad,
+  decacheVolume,
+  makeRoomForExam,
+} from "@/utilities";
 import { getNiftiDetails, setNiftiStatus } from "@/visualreview";
 import { watchNiftiTruncation, truncationError } from "./niftiTruncation";
 import {
@@ -239,7 +244,7 @@ export default function NiftiReviewFile({
           }),
         );
         dispatch(
-          setOption({ key: "rightClick", value: Enums.RightClickOptions.ZOOM }),
+          setOption({ key: "rightClick", value: Enums.RightClickOptions.PAN }),
         );
       }
 
@@ -320,6 +325,10 @@ export default function NiftiReviewFile({
         // Before the viewer mounts: otherwise Cornerstone draws nothing until
         // the middle slice is in, half of the first volume.
         stopLoadingWindow = windowNiftiWhileLoading(imageIds, volumeId);
+        // As for a DICOM exam: this file is now the most recently viewed, and
+        // the least recently viewed exams make way if it wouldn't fit the
+        // memory limit.
+        makeRoomForExam(imageIds, [volumeId, segmentationId]);
         let volume = cornerstone.cache.getVolume(volumeId);
         if (!volume) {
           volume = await volumeLoader.createAndCacheVolume(volumeId, {

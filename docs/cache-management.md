@@ -1,20 +1,27 @@
 # Exam Cache Management — Implementation Notes
 
 How Mirabelle keeps a bounded amount of image data in memory while letting the
-curator move between exams quickly. Two halves: an **exam-level LRU** that
-decides what to evict and when, and a **header indicator** that shows how full
-the cache is.
+curator move between exams quickly. Three parts: an **exam-level LRU** that
+decides what to evict and when, a **memory limit** the curator can choose
+(with a level for low-spec computers), and the header's **Memory panel**, which
+shows what is cached and frees it.
 
-**Audience:** developers working on any route that loads images. Ported to this
-branch from `iec-list`.
+**Audience:** developers working on any route that loads images (§1 to §3, §5
+and §6), and curators choosing a limit (§4). Ported to this branch from
+`iec-list`.
 
 **Modules:**
 
 | File | Responsibility |
 |---|---|
-| [src/utilities.js](../src/utilities.js) | The eviction engine: visit tracking, size estimation, `makeRoomForExam` / `makeRoomForStackExam`, `decacheVolume`, `startVolumeLoad`, the load-generation guard |
-| [src/lib/cacheSizing.js](../src/lib/cacheSizing.js) | Picks the cache's maximum size at startup, from device memory or a localStorage override |
-| [src/components/CacheStatus.jsx](../src/components/CacheStatus.jsx) | The header's used / max readout and utilization bar |
+| [src/utilities.js](../src/utilities.js) | The eviction engine: visit tracking, size estimation, `makeRoomForExam` / `makeRoomForStackExam`, `trimExamCache`, `decacheVolume`, `startVolumeLoad`, the load-generation guard, and the list of cached exams for the panel |
+| [src/lib/examMemory.js](../src/lib/examMemory.js) | What cached exams really hold: decoded pixels, downloaded files and 3D textures |
+| [src/lib/fileTrimming.js](../src/lib/fileTrimming.js) | Cuts a DICOM file down to its header once its image is decoded, and makes every DICOM load start from a whole file |
+| [src/lib/savingOptions.js](../src/lib/savingOptions.js) | The panel's four switches (free downloaded files, rest the assistant button, 3D turn at 30 fps, count the whole app), all on by default |
+| [src/lib/appMemory.js](../src/lib/appMemory.js) | What the whole app holds in its tab, measured by the browser, for the readout and the limit |
+| [src/lib/cacheSizing.js](../src/lib/cacheSizing.js) | The memory limit: its levels, the Auto choice from device memory, and the curator's saved choice |
+| [src/components/CacheStatus.jsx](../src/components/CacheStatus.jsx) | The header's used / limit readout, a button that opens the panel |
+| [src/components/CachePanel.jsx](../src/components/CachePanel.jsx) | The Memory panel: usage, the limit, and the cached exams with a Free button each |
 | [src/components/EnableCornerstone.jsx](../src/components/EnableCornerstone.jsx) | Calls `configureCacheSize()` before any load can run |
 | [src/features/mask/MaskIEC.jsx](../src/features/mask/MaskIEC.jsx) | Frees the labelmap on teardown and on Clear; the Reload Image recovery path |
 | [src/components/VolumeViewport.jsx](../src/components/VolumeViewport.jsx) | Survives a volume evicted mid-setup |
@@ -52,18 +59,60 @@ Volume exams are keyed by `volumeId`. Stack exams are keyed by their first
 imageId, which is stable across visits — unlike the `segmentationId`, which is
 randomised per visit.
 
-**Estimating the need.** `estimateExamBytes` sizes the incoming exam: source
-slices (skipped when a previous visit already cached them) plus one Uint8
-labelmap of the same dimensions, times a 1.1 margin for per-image overhead.
-Frame geometry comes from already-parsed DICOM metadata; a fresh exam has none,
-so it falls back to a 512×512×16-bit frame. Over-reserving is the safe
-direction — the cost is one extra old exam evicted.
+**What an exam holds.** Cornerstone's cache counts decoded pixels only. A
+cached exam holds two more copies that it doesn't count
+([examMemory.js](../src/lib/examMemory.js)): the DICOM files the pixels were
+decoded from, which the loader keeps for their metadata, and, for a volume, its
+3D texture on the graphics card. Measured in Chrome on a 512 × 512 × 300 CT:
+150 MB of pixels, 150 MB of files and 150 MB of texture. So an exam costs about
+three times what the cache used to report, and a "4 GB" cache could hold
+12 GB. On a computer with no separate graphics card the texture comes out of
+the same memory as the rest. The limit covers the sum of the three.
 
-**Making room.** `makeRoom` returns immediately if
-`cache.getBytesAvailable()` already covers the need. Otherwise it walks
+**Files cut to their headers.** With the panel's **Free downloaded files**
+switch on, which is the default, the file copy mostly goes
+([fileTrimming.js](../src/lib/fileTrimming.js)). Once an image is in the cache,
+its file is swapped, through the loader's own `dataSetCacheManager.update`,
+for a copy cut off where the pixel data starts, and the image's `data` points
+at the same copy. Every other element stays at its offset, sequences' items
+included, so the metadata, the PHI check's header rules
+([dicomHeaderRules.js](../src/features/phi/dicomHeaderRules.js)) and the
+Explorer read what they read before; on an invented exam with a patient name,
+the PHI check's findings were the same with files cut or whole. A file is left
+whole if it has several frames, which still decode from it, or anything after
+its pixel data, which the cut would lose. The same CT then holds about 300 MB
+instead of 450.
+
+A cut file can't decode its image again, so the module registers its own
+`wadouri` image loader in front of the DICOM loader's: a load whose file is
+held cut lets the file go first, and the loader downloads it whole (from the
+browser's disk cache when it can). That covers an image Cornerstone or the app
+drops while something still holds its file, which the volume loader's
+read-ahead does for three files per exam.
+
+**Estimating the need.** `estimateExamBytes` sizes the incoming exam: source
+slices (skipped when a previous visit already cached them), counted once as
+pixels, once more as files for DICOM, and once more as a texture for a volume;
+plus a Uint8 labelmap of the same dimensions on the mask page, which makes one
+as the exam opens; times a 1.1 margin for per-image overhead. Frame geometry
+comes from already-parsed DICOM metadata; a fresh exam has none, so it falls
+back to a 512×512×16-bit frame.
+
+**Making room.** `makeRoom` returns immediately if the room left under the
+limit (`bytesAvailable`) already covers the need. Otherwise it walks
 `listEvictableExams` — least-recently-visited first — evicting whole exams
-until it does. If even a full sweep isn't enough, it proceeds and lets
-Cornerstone report the failure: that exam is too large for the cache on its own.
+until it does. If even a full sweep isn't enough, the exam is larger than the
+limit by itself, and it loads anyway as the only exam cached: the limit decides
+what is kept, never whether the exam on screen opens. The one refusal left is
+Cornerstone's own maximum (the pixel ceiling in §3).
+
+**Between loads.** The estimate can be too small: a fresh 1024-wide exam is
+four times the fallback frame, and a review page may add a labelmap later. So
+`trimExamCache` checks the limit again as images arrive (at most every 0.5 s),
+when the curator lowers the limit, and evicts the same way. It never evicts
+what is in use: an exam a pane is showing, or what the latest load asked to
+keep while an exam page is open (`keysInUse`). On the home page or the Explorer
+nothing is in use, so everything can be freed.
 
 `listEvictableExams` skips the keys the caller pins (the exam being loaded), and
 skips derived labelmaps whose parent volume is still cached — those are freed
@@ -90,6 +139,13 @@ Without it, every visit to a mask exam and every press of Clear leaked a
 full-size labelmap volume. It is called at three points in
 [MaskIEC.jsx](../src/features/mask/MaskIEC.jsx): the load effect's teardown, the
 Clear button, and Reload Image.
+
+Removing the images still left three of an exam's files in memory.
+Creating a volume reads its first, middle and last frame ahead of the rest,
+and the loader's hold on those files is never given back, so nothing freed
+them when the exam went. `removeCachedImages` now lets go of an exam's files
+(`releaseFiles`) unless another cached exam is read from the same ones, as the
+same series at another decimation is.
 
 ### 2.2 Guarding against evictions that land mid-flight
 
@@ -165,37 +221,134 @@ many frames at once and must still produce one toast, not dozens.
 loading it again genuinely retries the missing slices. That is Reload Image —
 offered in the details panel and on the placeholder shown after a failed load.
 
-## 3. How big the cache is
+## 3. The memory limit
 
-[cacheSizing.js](../src/lib/cacheSizing.js) runs once, from
-`EnableCornerstone` before any load:
+[cacheSizing.js](../src/lib/cacheSizing.js) holds the limit on what the cached
+exams may use, counted as in §2. `configureCacheSize()` applies it from
+`EnableCornerstone` before any load, and `setMemoryLimit()` changes it from
+the Memory panel, which trims the cache at once.
 
-1. `localStorage["mirabelle.cacheGB"]` wins if present and within 0.5–32 GB.
-2. Otherwise `navigator.deviceMemory / 2`, clamped to 0.5–4 GB. The API is
-   Chrome/Edge only and the browser caps its report at 8, so a 64 GB
-   workstation reports 8 and gets 4.
-3. Where the API is missing (Firefox, Safari), Cornerstone's 3 GB default stands.
+**The whole app.** A curator saw 1.6 GB for the tab in Chrome with the 1 GB
+limit: the limit covered only the cached exams. With **Count the whole app
+against the limit** on (the default), [appMemory.js](../src/lib/appMemory.js)
+counts what Chrome counts for the tab, in three parts:
 
-Rough capacity, using the module's own frame model: a ~300-slice CT is ~150 MB
-of source plus ~75 MB of labelmap, so ~250 MB per masked exam. A 4 GB cache
-holds roughly 16, the 3 GB default roughly 12, the 0.5 GB floor about 2 before
-eviction starts.
+- **Mirabelle itself, measured.** Every 10 seconds, `performance.measureUserAgentSpecificMemory()`,
+  which Chrome and Edge allow on a cross-origin isolated page such as this one. It
+  counts JavaScript memory with its ArrayBuffers, the DOM, canvases and the workers,
+  and a reading takes 5 to 13 seconds. The exam pixels and files in it are taken
+  out (the smaller of their sizes at the reading's start and end, since an exam
+  can load in between), as they're counted with the exams.
+- **The exams,** as in §2, with their 3D textures.
+- **The browser's own share, estimated.** No page can measure it: WebAssembly
+  memory (200 MB of it in a worker raised the tab by 200 MB and the reading by
+  1 MB), Chrome's own allocations, the shared memory that carries images to the
+  graphics card, WebGL's buffers, compositor tiles, and memory freed but kept.
+  Chrome's own memory dumps of the tab (memory-infra) against the reading, on
+  invented exams in headless Chrome, moving between pages as a curator does: 83 MB
+  on a fresh home page, then 299 to 374 MB once exam images had been shown, on an
+  exam page or off it. So the estimate is 70 MB, then 340 MB for the rest of the
+  tab's life (kept in sessionStorage, as a reload keeps the memory too).
 
-Sizing and accounting are CPU-RAM only. Volumes also occupy GPU textures, which
-nothing here measures.
+`bytesAvailable()` in utilities.js takes the first and last off the limit, and a
+new reading or the switch trims the cache. On those runs the panel's total was
+within 8% of the tab's footprint on average and 21% at worst (the first CT volume
+on screen, under), and with the 1 GB limit the tab peaked at about 1.1 GB as
+exams made way. A computer with a graphics card of its own may differ. In
+Firefox and Safari there's no such measure: the switch is greyed and only the
+exams are counted.
 
-## 4. The header indicator
+| Level | Limit | Meant for |
+|---|---|---|
+| Low | 1 GB | **the default**: low-spec computers, such as a laptop with 8 GB or less |
+| Medium | 2 GB | most computers |
+| High | 4 GB | 16 GB of memory or more |
+| Max | 8 GB | workstations with 32 GB or more |
+| Auto | a quarter of the reported memory, 1 to 8 GB | going by the computer |
 
-[CacheStatus.jsx](../src/components/CacheStatus.jsx) shows `Cache X.X / Y.Y GB`
-with a 1px utilization bar — green to 75%, amber past it, red past 90% — and
-renders nothing until Cornerstone has initialised. It is mounted in
-[Header.jsx](../src/components/Header.jsx), which renders once for the whole
-app, so it persists across routes.
+Low is the default so that a curator's low-spec computer copes without anyone
+changing a setting; a curator with memory to spare raises it. Auto reads
+`navigator.deviceMemory`, which is Chrome and Edge only and which the browser
+rounds down and caps. Where it is missing (Firefox, Safari) Auto is 2 GB. The
+choice is saved in `localStorage["mirabelle.cacheGB"]` as a number of GB or
+`auto`, and nothing saved means the default. A number from 0.5 to 32 that
+matches no level still applies, and the panel lists it as Custom.
 
-It polls twice a second rather than subscribing: per-image cache events fire
-thousands of times while a volume streams, and reading two counters is far
-cheaper than filtering that. The state object is kept identical when neither
-counter changed, so an idle app doesn't re-render its header every tick.
+**This key used to mean something else.** Before the limit counted files and
+textures, `mirabelle.cacheGB` and the automatic size were decoded pixels only,
+and nothing saved meant Auto. Auto was half the reported memory up to 4 GB of
+pixels, which on an 8 GB laptop could reach 12 GB of real memory.
+
+Rough capacity, with files cut to their headers: a ~300-slice CT holds about
+300 MB on a review page and about 450 MB with its mask (measured), so Low keeps
+three review exams or two masked ones. With whole files, 450 and 600 MB.
+
+**The processor.** A busy processor is a separate matter from memory, and the
+other two switches are for it (§4). Measured on an idle exam page after the
+PHI check had finished, as shares of one processor core:
+
+| On the page | Work |
+|---|---|
+| 3D still, assistant button resting | about 1% |
+| 3D still, assistant button animating | about 29% |
+| 3D turning at 30 frames a second | about 33% |
+| 3D turning at the screen's rate (60 Hz here) | about 50% |
+
+Runs vary by several points, so compare within a row pair, not across. Of the
+turning's cost, the PHI check reading the turning view every 2 seconds is about
+9 points. A first version of the 30 fps cap woke on every screen frame to skip
+it and saved nothing; the loop now sleeps between frames. On a 120 Hz screen
+the full rate costs more again. Motion set to Reduced in Appearance stops both
+the turning and the animation.
+
+**The pixel ceiling.** Cornerstone still refuses decoded pixels past its own
+maximum, and the patched NIfTI loader uses it to turn down a file too large to
+allocate. That stays as a last guard: half the reported memory between 0.5 and
+4 GB (3 GB where it isn't reported), or the limit if that is higher. It is not
+the limit, and the exam cache never fills it while it stays within the limit.
+
+## 4. The Memory panel
+
+[CacheStatus.jsx](../src/components/CacheStatus.jsx) is the header's readout,
+`Memory X.X / Y GB` over a thin bar, and the button that opens the panel. Below
+1260 px it becomes an icon over the bar, and below 760 px it is hidden. It
+polls once a second rather than subscribing: per-image cache events fire
+thousands of times while a volume streams, and reading the counters is far
+cheaper than filtering that.
+
+A full bar is normal: the oldest exams make way for new ones. The bar only
+changes color when the exam on screen is larger than the limit by itself.
+
+[CachePanel.jsx](../src/components/CachePanel.jsx) is the panel:
+
+- **Usage.** The total against the limit, split into the exam on screen, the
+  exams kept ready, and the room left.
+- **Memory limit.** The levels of §3, Low first and chosen by default. The
+  choice applies at once and is saved for this browser.
+- **Lighter on the computer.** Four switches, all on by default
+  ([savingOptions.js](../src/lib/savingOptions.js), saved in
+  `localStorage["mirabelle.savingOptions"]`): **Free downloaded files** (§2),
+  **Rest the assistant button**, which lets it float, pulse and twinkle three
+  times and then stay still (`data-rest-animations` on the page, read by
+  [AssistantLauncher.css](../src/features/curator-assistant/AssistantLauncher.css)),
+  **Turn the 3D view at 30 frames a second**
+  ([useAutoTurn3d.js](../src/features/volume-view/useAutoTurn3d.js)), and
+  **Count the whole app against the limit** (§3).
+- **Exams kept ready.** Each cached exam, most recently viewed first, with its
+  size and when it was last open. A kept exam's name opens it again, and
+  **Free** drops it from memory. **Free all** drops every exam that isn't on
+  screen. A freed exam downloads again when it is next opened.
+- **Counted.** The total by what holds it: decoded images, downloaded files,
+  3D textures and, with the whole app counted, Mirabelle itself and when it was
+  last measured.
+- **Reset to defaults** puts back Low and every switch on, the least memory and
+  work, and forgets what was saved.
+
+An exam is named from the address it was opened at (`IEC 9003`, `File 12`),
+never from anything read from it. Under a safe screenshot only buttons, labels
+and headings stay readable ([safe-screenshot.md](safe-screenshot.md)), so the
+names and sizes are plain elements and are hidden. The header's numbers show in
+Everything only, as before.
 
 ## 5. The dev proxy (development only)
 
@@ -220,11 +373,18 @@ change and are deliberately left uncached.
 - **Load concurrency is untuned.** `maxWebWorkers` is still hardcoded to 5, as
   is Cornerstone's default prefetch pool. Scaling these to `hardwareConcurrency`
   lives on the unmerged `general-improvements` branch (`8d01850`).
-- **A cache-full failure is generic.** When a full eviction sweep can't free
-  enough, the user gets the generic error toast with no mention of the cache or
-  the size override. An exam larger than a 0.5 GB floor cache fails this way
-  every time.
-- **Sizing is coarse off Chrome.** Firefox and Safari sit at 3 GB regardless of
-  actual RAM, and the `mirabelle.cacheGB` override is not surfaced in the UI.
-- **No GPU accounting**, and no per-exam breakdown or eviction feedback in the
-  header — the bar changing colour is the only warning before eviction begins.
+- **A pixel-ceiling failure is generic.** An exam whose decoded pixels pass
+  Cornerstone's maximum (§3) still gets the generic error toast, with no
+  mention of its size. That now takes an exam of several GB.
+- **Sizing is coarse off Chrome.** Firefox and Safari report no memory, so Auto
+  is 2 GB there whatever the computer has.
+- **The viewer's own memory isn't counted.** Decoders, the PHI check's workers
+  and the page itself take roughly another 1 GB once an exam is open, on top of
+  what the panel shows.
+- **A kept volume keeps its texture.** It could be released until the exam is
+  shown again, which would let the same limit keep more exams. Not done.
+- **Multi-frame files stay whole.** Their other frames decode from the file,
+  so tomosynthesis and enhanced multi-frame exams still hold it.
+- **A texture is freed late.** Evicting a volume drops its texture when the
+  browser next collects garbage, not at once. Measured, graphics memory stays
+  level over many evictions.

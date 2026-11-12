@@ -1,16 +1,23 @@
 /**
- * Size Cornerstone's image cache from the machine's memory.
+ * How much memory the exam cache may use, and the curator's choice of it.
  *
- * Browsers don't expose true available memory. The only broad signal is
- * navigator.deviceMemory (Chrome/Edge only): the approximate *total* device
- * RAM in GiB, quantized and capped at 8 — a 64 GB workstation still reports
- * 8. So the auto policy is deliberately conservative: half the reported RAM,
- * clamped to [0.5 GB, 4 GB]. Where the API is missing (Firefox/Safari) the
- * cache keeps Cornerstone's built-in 3 GB default.
+ * The limit covers what cached exams really hold (lib/examMemory): decoded
+ * pixels, the files they came from, and 3D textures. It decides how many
+ * exams stay cached for a quick return. The exam on screen always loads, even
+ * when it is larger than the limit by itself (makeRoom in utilities.js).
  *
- * Machines with plenty of RAM can opt into a bigger cache (more exams kept
- * for instant back-navigation) via a localStorage override, e.g.:
- *   localStorage.setItem("mirabelle.cacheGB", "8")
+ * The default is the lowest level, Low: the least memory, so a curator's
+ * low-spec computer copes without anyone changing a setting.
+ *
+ * Auto goes by the computer's memory. Browsers don't expose true available
+ * memory. The only broad signal is navigator.deviceMemory (Chrome/Edge only):
+ * the approximate *total* device RAM in GiB, rounded down and capped by the
+ * browser. So Auto is deliberately conservative: a quarter of the reported
+ * RAM, between 1 and 8 GB, and 2 GB where the API is missing (Firefox/Safari).
+ *
+ * The choice is saved in localStorage["mirabelle.cacheGB"]: a number of GB,
+ * or "auto". Nothing saved means the default. Curators set it in the header's
+ * Memory panel (components/CachePanel).
  */
 
 import * as cornerstone from "@cornerstonejs/core";
@@ -18,17 +25,57 @@ import * as cornerstone from "@cornerstonejs/core";
 import { describeError } from "@/lib/describeError";
 
 const ONE_GB = 1024 ** 3;
-const OVERRIDE_KEY = "mirabelle.cacheGB";
+const STORAGE_KEY = "mirabelle.cacheGB";
 const MIN_GB = 0.5;
-const MAX_AUTO_GB = 4;
-const MAX_OVERRIDE_GB = 32;
+const MAX_GB = 32;
+const AUTO_MIN_GB = 1;
+const AUTO_MAX_GB = 8;
+const AUTO_UNKNOWN_GB = 2;
+// Cornerstone refuses decoded pixels past its own maximum. That stays a last
+// guard against an exam the computer can't hold: half the reported RAM, in
+// this range, or Cornerstone's own 3 GB where the RAM isn't reported.
+const PIXEL_CEILING_MIN_GB = 0.5;
+const PIXEL_CEILING_MAX_GB = 4;
+const PIXEL_CEILING_UNKNOWN_GB = 3;
 
-function readOverrideGb() {
+/** The choice that goes by the computer's memory. */
+export const AUTO_LIMIT = "auto";
+
+/**
+ * The limits offered in the Memory panel, besides Auto. The first, the least
+ * memory, is the default.
+ */
+export const MEMORY_LEVELS = Object.freeze([
+  Object.freeze({ id: "low", label: "Low", gb: 1 }),
+  Object.freeze({ id: "medium", label: "Medium", gb: 2 }),
+  Object.freeze({ id: "high", label: "High", gb: 4 }),
+  Object.freeze({ id: "max", label: "Max", gb: 8 }),
+]);
+
+const DEFAULT_GB = MEMORY_LEVELS[0].gb;
+
+const listeners = new Set();
+// Replaced only when the choice changes, so useSyncExternalStore's snapshot
+// stays the same object between changes.
+let snapshot = null;
+
+const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
+
+function isValidLimitGb(gb) {
+  return Number.isFinite(gb) && gb >= MIN_GB && gb <= MAX_GB;
+}
+
+function isValidChoice(choice) {
+  return choice === AUTO_LIMIT || isValidLimitGb(choice);
+}
+
+// "auto", a number of GB, or null for nothing saved.
+function readSavedChoice() {
   let raw;
   try {
-    raw = window.localStorage?.getItem(OVERRIDE_KEY);
+    raw = window.localStorage?.getItem(STORAGE_KEY);
   } catch (error) {
-    // Storage can be unavailable (e.g. privacy mode); fall back to auto.
+    // Storage can be unavailable (e.g. privacy mode); fall back to the default.
     console.warn(
       "[cacheSizing] localStorage unavailable:",
       describeError(error),
@@ -36,36 +83,108 @@ function readOverrideGb() {
     return null;
   }
   if (!raw) return null;
+  if (raw === AUTO_LIMIT) return AUTO_LIMIT;
   const gb = Number.parseFloat(raw);
-  if (!Number.isFinite(gb) || gb < MIN_GB || gb > MAX_OVERRIDE_GB) {
-    console.warn(`[cacheSizing] ignoring invalid ${OVERRIDE_KEY}:`, raw);
+  if (!isValidLimitGb(gb)) {
+    console.warn(`[cacheSizing] ignoring invalid ${STORAGE_KEY}:`, raw);
     return null;
   }
   return gb;
 }
 
-export function configureCacheSize() {
-  const overrideGb = readOverrideGb();
-  if (overrideGb) {
-    cornerstone.cache.setMaxCacheSize(overrideGb * ONE_GB);
-    console.log(
-      `[cacheSizing] cache set to ${overrideGb} GB (${OVERRIDE_KEY} override)`,
+function saveChoice(choice) {
+  try {
+    if (choice === null) window.localStorage?.removeItem(STORAGE_KEY);
+    else window.localStorage?.setItem(STORAGE_KEY, String(choice));
+  } catch (error) {
+    // The choice still applies to this tab.
+    console.warn(
+      "[cacheSizing] couldn't save the memory limit:",
+      describeError(error),
     );
-    return;
   }
+}
 
+function autoLimitGb() {
   const deviceMemoryGb = navigator.deviceMemory;
-  if (!deviceMemoryGb) {
-    console.log(
-      "[cacheSizing] navigator.deviceMemory unavailable; keeping Cornerstone's default cache size",
-    );
-    return;
-  }
+  if (!deviceMemoryGb) return AUTO_UNKNOWN_GB;
+  return clamp(deviceMemoryGb / 4, AUTO_MIN_GB, AUTO_MAX_GB);
+}
 
-  const gb = Math.min(Math.max(deviceMemoryGb / 2, MIN_GB), MAX_AUTO_GB);
-  cornerstone.cache.setMaxCacheSize(gb * ONE_GB);
+function pixelCeilingGb(limitGb) {
+  const deviceMemoryGb = navigator.deviceMemory;
+  const deviceCeilingGb = deviceMemoryGb
+    ? clamp(deviceMemoryGb / 2, PIXEL_CEILING_MIN_GB, PIXEL_CEILING_MAX_GB)
+    : PIXEL_CEILING_UNKNOWN_GB;
+  return Math.max(deviceCeilingGb, limitGb);
+}
+
+function buildSnapshot(savedChoice) {
+  const autoGb = autoLimitGb();
+  const choice = savedChoice ?? DEFAULT_GB;
+  const limitGb = choice === AUTO_LIMIT ? autoGb : choice;
+  return Object.freeze({
+    // "auto" or a number of GB: the curator's choice, or the default's.
+    choice,
+    // Whether nothing is saved, so the default is in force.
+    isDefault: savedChoice === null,
+    autoGb,
+    // Whether Auto could go by the computer's memory (see autoLimitGb).
+    autoKnowsMemory: Boolean(navigator.deviceMemory),
+    limitGb,
+    limitBytes: limitGb * ONE_GB,
+  });
+}
+
+/**
+ * The memory limit in force.
+ *
+ * @returns {{ choice: "auto" | number, isDefault: boolean, autoGb: number, autoKnowsMemory: boolean, limitGb: number, limitBytes: number }}
+ */
+export function getMemoryLimit() {
+  snapshot ??= buildSnapshot(readSavedChoice());
+  return snapshot;
+}
+
+/** Subscribe to changes of the limit; returns an unsubscribe. */
+export function subscribeMemoryLimit(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function applyPixelCeiling() {
+  const { limitGb } = getMemoryLimit();
+  cornerstone.cache.setMaxCacheSize(pixelCeilingGb(limitGb) * ONE_GB);
+}
+
+/**
+ * Choose the memory limit, and save the choice for this browser.
+ *
+ * @param {"auto" | number | null} choice Auto, a number of GB, or null for
+ *   the default
+ */
+export function setMemoryLimit(choice) {
+  if (choice !== null && !isValidChoice(choice)) {
+    throw new RangeError(
+      `A memory limit is "${AUTO_LIMIT}" or ${MIN_GB} to ${MAX_GB} GB, not ${choice}`,
+    );
+  }
+  saveChoice(choice);
+  snapshot = buildSnapshot(choice);
+  applyPixelCeiling();
+  listeners.forEach((listener) => listener());
+}
+
+/** Apply the saved limit. Call once at startup, before any volume loads. */
+export function configureCacheSize() {
+  applyPixelCeiling();
+  const { choice, isDefault, limitGb } = getMemoryLimit();
+  const source =
+    choice === AUTO_LIMIT ? "auto" : isDefault ? "default" : "chosen";
   console.log(
-    `[cacheSizing] device reports ${deviceMemoryGb} GB RAM (browser caps at 8); cache set to ${gb} GB`,
+    `[cacheSizing] exam memory limit ${limitGb} GB (${source}); device reports ${
+      navigator.deviceMemory ?? "no"
+    } GB RAM`,
   );
 }
 

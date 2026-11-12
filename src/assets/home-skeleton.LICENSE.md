@@ -1,7 +1,11 @@
 # Mirabelle anatomical homepage model
 
-The files `home-skeleton.glb` and `home-skeleton-poster.png`, and the editable
-`output/home-character/home-skeleton.blend` project, are licensed under
+The files `home-skeleton.glb` and `home-skeleton-poster.png`, the editable
+`output/home-character/home-skeleton.blend` project, and the pictures made
+from the model for the home page's tiles (`home-scan-front.webp`,
+`home-scan-slice.webp`, `home-scan-volume.webp` and the outlines in
+`src/features/home-workflows/scanGeometry.js`, made by
+`tools/home-workflow-art/render.py`) are licensed under
 **Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)**.
 
 License: <https://creativecommons.org/licenses/by-sa/4.0/>
@@ -46,6 +50,16 @@ The model was processed in Blender using
   Y-up glTF with the anatomical front facing +Z.
 - Added cyan materials, studio lighting, a portrait camera, and a head-region
   mask outline for the fallback poster and editable Blender project.
+
+The home page's tile pictures are further changed, by
+`tools/home-workflow-art/render.py`:
+
+- Drawn as X-ray and CT-style images of the model rather than lit renders.
+- Given shapes that are not in the sources: a plain egg for a head, with no
+  face, and in the chest slice simple lungs, a heart, and vessels fitted
+  inside the ribs.
+- Shown without the arms in the chest slice, and with the skin between the
+  legs smoothed in the front view.
 
 The mask outline, lighting, and visual presentation are illustrative. No patient
 or exam data is used. This illustration is not a clinical measurement tool.

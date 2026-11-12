@@ -15,6 +15,26 @@
   -webkit-backdrop-filter: blur(24px) saturate(1.15);
 }
 
+/* On the homepage the header sits on the page's own background (home.css maps
+   the rest of the --ui-* tokens), so the bar and the hero read as one. */
+#header.home-palette {
+  --ui-header-bg: var(--home-header);
+  --ui-input: color-mix(in srgb, var(--home-surface) 70%, var(--home-bg));
+  --ui-border-strong: color-mix(
+    in srgb,
+    var(--home-muted) 30%,
+    var(--home-border)
+  );
+  --ui-accent-soft: color-mix(in srgb, var(--home-accent) 11%, transparent);
+  --ui-action-bg: var(--home-accent);
+  --ui-action-hover: var(--ui-accent-hover);
+  --ui-action-text: var(--home-on-accent);
+  --ui-active-button-bg: var(--home-accent);
+  --ui-active-button-text: var(--home-on-accent);
+  --ui-active-button-border: var(--home-accent);
+  border-bottom-color: var(--home-line);
+}
+
 #header #logo {
   display: flex;
   flex: none;
@@ -153,29 +173,6 @@
   font-size: calc(20px * var(--ui-scale, 1));
 }
 
-#cache-status {
-  width: 118px;
-  color: var(--ui-muted);
-  font-size: calc(10px * var(--ui-scale, 1));
-  font-variant-numeric: tabular-nums;
-}
-
-.cache-usage-label {
-  display: flex;
-  justify-content: space-between;
-  gap: calc(8px * var(--ui-scale, 1));
-  margin-bottom: 5px;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.cache-usage-track {
-  height: 3px;
-  overflow: hidden;
-  border-radius: 3px;
-  background: var(--ui-separator);
-}
-
 @media (max-width: 1260px) {
   #header {
     gap: calc(12px * var(--ui-scale, 1));
@@ -184,9 +181,6 @@
   }
   #header #title {
     padding-left: 14px;
-  }
-  #cache-status {
-    display: none;
   }
 }
 

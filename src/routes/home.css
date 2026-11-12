@@ -1,6 +1,8 @@
 /* The editorial anatomy stage has its own dark art direction. Explicit custom
-   colors still apply; medical-image viewports are entirely separate. */
-#home {
+   colors still apply; medical-image viewports are entirely separate. The header
+   takes the same palette on the homepage (see useHomePalette). */
+#home,
+#header.home-palette {
   --ui-bg: var(--home-bg);
   --ui-panel: var(--home-surface);
   --ui-text: var(--home-text);
@@ -33,6 +35,9 @@
   --home-blue-hover: var(--ui-accent-hover);
   --home-tint: var(--ui-accent-selected);
   --home-line: var(--ui-separator);
+}
+
+#home {
   min-width: 0;
   min-height: 0;
   overflow: hidden auto;
@@ -144,6 +149,52 @@
   background: var(--home-blue-hover);
 }
 
+/* The Explorer's way in, beside the main button and the same size, but
+   outlined: it's the second way to start. */
+.home-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+#app #home .home-secondary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 15px 24px 15px 20px;
+  border: 1px solid var(--ui-accent-border);
+  border-radius: 999px;
+  color: var(--home-text);
+  font-size: 0.8125rem;
+  font-weight: 550;
+  line-height: 1.5;
+  text-decoration: none;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    transform 160ms ease;
+}
+
+#app #home .home-secondary-button:hover {
+  transform: translateY(-2px);
+  border-color: var(--ui-accent);
+  background: var(--home-tint);
+}
+
+#app #home .home-secondary-button .home-arrow {
+  color: var(--home-blue);
+}
+
+/* It follows Appearance's corners, as the button beside it does. */
+:root:is([data-corners="square"], [data-corners="round"])
+  #app
+  #home
+  .home-secondary-button {
+  border-radius: var(--ui-radius-control);
+}
+
 .home-arrow {
   display: block;
   flex: none;
@@ -223,20 +274,6 @@
   border-color: color-mix(in srgb, var(--home-surface) 80%, transparent);
 }
 
-.home-workflows {
-  position: relative;
-  z-index: 2;
-  padding: 22px 0 0;
-}
-
-.home-section-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 20px;
-}
-
 #home h2 {
   margin: 0;
   font-size: 1.5rem;
@@ -244,206 +281,6 @@
   letter-spacing: -0.04em;
   line-height: 1.4;
   scroll-margin-top: 24px;
-}
-
-#home .home-section-heading > p {
-  margin: 0;
-  color: var(--home-muted);
-  font-size: 0.75rem;
-  line-height: 1.5;
-}
-
-.home-workflow-options {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
-#app #home .home-workflow-option {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: start;
-  gap: 15px;
-  min-width: 0;
-  min-height: 108px;
-  padding: 18px 20px;
-  border: 1px solid var(--home-line);
-  border-radius: var(--ui-radius-panel);
-  background: color-mix(in srgb, var(--home-surface) 72%, var(--home-bg));
-  color: var(--home-text);
-  text-align: left;
-  line-height: 1.5;
-  box-shadow: none;
-  transition:
-    background 160ms ease,
-    box-shadow 160ms ease,
-    translate var(--motion-base, 160ms) var(--motion-ease-out, ease);
-}
-
-#app #home .home-workflow-option:hover {
-  background: var(--ui-selected);
-}
-
-#app #home .home-workflow-option--active,
-#app #home .home-workflow-option--active:hover {
-  border-color: color-mix(in srgb, #67dbe9 48%, var(--home-border));
-  background: color-mix(in srgb, var(--home-accent) 9%, var(--home-surface));
-  color: var(--home-text);
-  box-shadow: var(--ui-selected-shadow);
-}
-
-.home-workflow-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 40px;
-  height: 44px;
-  border-radius: 12px;
-  background: var(--home-tint);
-  color: var(--home-blue);
-}
-
-.home-workflow-icon--check {
-  background: color-mix(in srgb, var(--ui-secondary) 12%, var(--home-surface));
-  color: var(--ui-secondary-ink);
-}
-
-.home-workflow-icon--dicom {
-  background: color-mix(in srgb, var(--ui-accent) 9%, var(--home-surface));
-  color: var(--home-blue);
-}
-
-.home-workflow-icon--nifti {
-  background: color-mix(in srgb, var(--ui-secondary) 9%, var(--home-surface));
-  color: var(--ui-secondary-ink);
-}
-
-.home-workflow-icon > svg {
-  width: 22px;
-  height: 22px;
-}
-
-.home-workflow-label {
-  display: grid;
-  gap: 5px;
-  min-width: 0;
-}
-
-.home-workflow-label > span {
-  color: var(--home-muted);
-  font-size: 0.625rem;
-  font-weight: 400;
-}
-
-.home-workflow-label > strong {
-  font-size: 0.9375rem;
-  font-weight: 550;
-  letter-spacing: -0.025em;
-}
-
-.home-workflow-option > .home-arrow {
-  width: 15px;
-  height: 15px;
-  margin-left: auto;
-  color: var(--home-muted);
-}
-
-.home-workflow-option--active > .home-arrow,
-.home-workflow-option--active .home-workflow-label > span {
-  color: inherit;
-}
-
-.home-workflow-option--active .home-workflow-icon {
-  background: color-mix(in srgb, currentColor 12%, transparent);
-  color: inherit;
-}
-
-.home-examples {
-  min-height: 112px;
-  margin-top: 23px;
-  padding: 0 10px;
-}
-
-.home-example-panel {
-  display: grid;
-  grid-template-columns: minmax(200px, 0.8fr) minmax(0, 1.2fr);
-  align-items: center;
-  gap: 32px;
-}
-
-.home-example-panel[hidden] {
-  display: none;
-}
-
-#home h3 {
-  margin: 0 0 5px;
-  font-size: 1rem;
-  font-weight: 550;
-  line-height: 1.5;
-}
-
-#home .home-example-introduction > p {
-  max-width: 350px;
-  margin: 0;
-  color: var(--home-muted);
-  font-size: 0.75rem;
-  line-height: 1.7;
-}
-
-#home .home-example-panel ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-#home .home-example-panel li {
-  flex: 1 1 140px;
-  min-width: 0;
-}
-
-#home .home-example-panel a {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  min-height: 52px;
-  padding: 12px 15px;
-  border: 1px solid var(--home-line);
-  border-radius: 12px;
-  background: var(--home-surface);
-  color: var(--home-text);
-  font-size: 0.75rem;
-  line-height: 1.5;
-  text-decoration: none;
-  transition:
-    border-color 150ms ease,
-    background 150ms ease,
-    translate var(--motion-base, 150ms) var(--motion-ease-out, ease);
-}
-
-#home .home-example-panel a:hover {
-  border-color: var(--ui-accent-border);
-  background: var(--ui-selected);
-}
-
-#home .home-example-panel a small {
-  display: block;
-  margin-top: 3px;
-  color: var(--home-muted);
-  font-size: 0.5625rem;
-}
-
-#home .home-example-panel .home-arrow {
-  width: 15px;
-  height: 15px;
-  color: var(--home-blue);
 }
 
 #home :is(a, button, h2):focus-visible {
@@ -518,19 +355,9 @@
   .home-hero-art {
     min-height: 545px;
   }
-  #app #home .home-workflow-option {
-    gap: 10px;
-    padding-inline: 15px;
-  }
-  .home-workflow-label > strong {
-    font-size: 0.8125rem;
-  }
 }
 
 @media (max-width: 1000px) {
-  .home-workflow-options {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .home-hero {
     min-height: 550px;
     gap: 8px;
@@ -543,13 +370,6 @@
   }
   #home .home-hero-copy > p {
     font-size: 0.875rem;
-  }
-  .home-example-panel {
-    grid-template-columns: minmax(170px, 0.7fr) minmax(0, 1.3fr);
-    gap: 25px;
-  }
-  .home-examples {
-    padding-bottom: 25px;
   }
 }
 
@@ -579,24 +399,6 @@
   .home-art-backdrop {
     width: 90%;
   }
-  .home-workflows {
-    padding-top: 28px;
-  }
-  .home-section-heading {
-    align-items: start;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .home-example-panel {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 18px;
-  }
-  .home-examples {
-    padding-inline: 4px;
-  }
-  .home-workflow-label > strong {
-    font-size: 0.875rem;
-  }
 }
 
 @media (max-width: 450px) {
@@ -616,17 +418,6 @@
   }
   .home-formats {
     margin-top: 22px;
-  }
-  .home-workflow-options {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 6px;
-  }
-  #app #home .home-workflow-option {
-    min-height: 79px;
-    padding: 14px 17px;
-  }
-  .home-workflow-label > strong {
-    font-size: 0.9375rem;
   }
   .home-footer {
     align-items: start;

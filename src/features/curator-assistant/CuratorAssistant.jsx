@@ -22,11 +22,12 @@ import {
 import "./CuratorAssistant.css";
 
 const QUICK_TOPICS = ["masking", "phi-check", "navigation", "tools"];
+// In the order of the home page's cards.
 const WORKFLOWS = [
-  ["workflow-mask", "Create a mask"],
-  ["workflow-mask-review", "Review a mask"],
-  ["workflow-dicom", "Explore DICOM"],
-  ["workflow-nifti", "Explore NIfTI"],
+  ["workflow-dicom", "Review DICOM"],
+  ["workflow-nifti", "Review NIfTI"],
+  ["workflow-mask", "Mask PHI"],
+  ["workflow-mask-review", "Check masks"],
 ];
 const FOCUSABLE =
   'button:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]';
@@ -834,7 +835,7 @@ export default function CuratorAssistant() {
                               target,
                               label,
                               explanation:
-                                "Click the outlined workflow heading to reveal its example links. Choose an example to explore, or use your assigned worklist link for your own curation task.",
+                                "The outlined card lists this workflow's examples. Choose one to explore, or use your assigned worklist link for your own curation task.",
                             },
                           ],
                         })

@@ -15,18 +15,16 @@ const defineTarget = (id, label, options = {}) =>
 
 export const ASSISTANT_TARGETS = Object.freeze({
   home: defineTarget("home", "Mirabelle home", { destination: "/" }),
-  "workflow-mask": defineTarget("workflow-mask", "Create a mask", {
+  "workflow-mask": defineTarget("workflow-mask", "Mask PHI", {
     destination: "/",
   }),
-  "workflow-mask-review": defineTarget(
-    "workflow-mask-review",
-    "Review a mask",
-    { destination: "/" },
-  ),
-  "workflow-dicom": defineTarget("workflow-dicom", "Explore DICOM", {
+  "workflow-mask-review": defineTarget("workflow-mask-review", "Check masks", {
     destination: "/",
   }),
-  "workflow-nifti": defineTarget("workflow-nifti", "Explore NIfTI", {
+  "workflow-dicom": defineTarget("workflow-dicom", "Review DICOM", {
+    destination: "/",
+  }),
+  "workflow-nifti": defineTarget("workflow-nifti", "Review NIfTI", {
     destination: "/",
   }),
   navigation: defineTarget("navigation", "Navigation", { panel: "left" }),

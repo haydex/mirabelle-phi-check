@@ -53,7 +53,7 @@ const topics = [
     label: "Go to the home page",
     keywords: ["home", "homepage", "start page", "workflow cards", "main menu"],
     answer:
-      "The Mirabelle logo in the header takes you home. Choose Create a mask, Review a mask, Explore DICOM, or Explore NIfTI. The home links are examples; use your assigned worklist link for your own curation task.",
+      "The Mirabelle logo in the header takes you home. Its cards follow an exam through curation: Review DICOM or Review NIfTI, then Mask PHI, then Check masks. The links in each card are examples; use your assigned worklist link for your own curation task.",
     steps: [
       {
         target: "home",
@@ -369,7 +369,7 @@ const topics = [
       "start over",
     ],
     answer:
-      "Under Reset in Tools, Cameras puts zoom, pan, slices and the 3D rotation back to how this image opens. Everything also resets the window, view, preset, sliders and mouse tools, and returns an expanded pane to the grid. Neither changes your selection: Clear Selection is the separate masking action that removes it. Each image keeps the view you left it in when you come back to it.",
+      "Under Reset in Tools, Cameras puts zoom, pan, slices and the 3D rotation back to how this image opens. Everything also resets the window, view, preset, sliders and mouse tools, and returns an expanded pane to the grid. Neither changes your selection: Clear Selection is the separate masking action that removes it. Each exam keeps the view, the viewport layout and the full-size pane you left it with when you come back to it.",
     steps: [
       {
         target: "reset",

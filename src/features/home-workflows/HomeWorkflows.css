@@ -1,0 +1,326 @@
+/* The home page's workflow tiles. The section sits inside #home
+   (routes/home.css) and takes its heading colours from there. The tiles are
+   picture tiles: dark in both themes, because their pictures are made of
+   light. */
+
+.home-workflows {
+  --tile-h: clamp(340px, 29vw, 430px);
+  position: relative;
+  z-index: 2;
+  padding: 56px 0 72px;
+}
+
+.home-section-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr);
+  align-items: end;
+  gap: 20px 48px;
+  margin-bottom: 36px;
+}
+
+#home .home-workflows h2 {
+  margin: 20px 0 0;
+  font-size: clamp(2.1rem, 3.7vw, 3.4rem);
+  font-weight: 600;
+  letter-spacing: -0.05em;
+  line-height: 1.04;
+}
+
+#home .home-workflows h2 > span {
+  color: color-mix(in srgb, var(--home-text) 46%, var(--home-bg));
+}
+
+#home .home-section-heading > p {
+  justify-self: end;
+  max-width: 34ch;
+  margin: 0 0 6px;
+  color: var(--home-muted);
+  font-size: 1rem;
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+
+/* Two rows that swap their wide tile from one side to the other. */
+.home-tiles {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-tile {
+  --tile-bg: #080d12;
+  --tile-ink: #f4f8fb;
+  --tile-muted: #9db0bd;
+  --tile-glow: #6fe3ea;
+  --tile-fade: 26%;
+  --art-focus: 73%;
+  --art-room: calc(100% - 122px);
+  --art-drop: 0px;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 28px;
+  grid-column: span 5;
+  min-width: 0;
+  min-height: var(--tile-h);
+  padding: clamp(22px, 2.2vw, 32px);
+  overflow: hidden;
+  border: 1px solid #ffffff14;
+  border-radius: calc(var(--ui-radius-panel) * 1.75);
+  transition: border-color 200ms ease;
+  background:
+    radial-gradient(
+      70% 90% at var(--art-focus) 46%,
+      #123a44 0,
+      #0b1c23 46%,
+      transparent 78%
+    ),
+    var(--tile-bg);
+  color: var(--tile-ink);
+}
+
+.home-tile:hover {
+  border-color: color-mix(in srgb, var(--tile-glow) 34%, #ffffff14);
+}
+
+.home-tile--wide {
+  grid-column: span 7;
+  --art-focus: 74%;
+  --art-room: 100%;
+}
+
+/* Each picture is a 4:3 drawing with its subject in the middle. It is as
+   tall as its tile allows, but no wider than the tile has room for beside
+   the words. */
+.home-tile-art {
+  position: absolute;
+  z-index: 0;
+  top: calc(50% + var(--art-drop));
+  left: var(--art-focus);
+  width: min(
+    calc(var(--tile-h) * var(--art-size, 0.86) * var(--art-shape, 4 / 3)),
+    var(--art-room)
+  );
+  aspect-ratio: var(--art-shape, 4 / 3);
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+.home-tile-art > svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* A field of dots behind each picture, fading out from its middle. */
+.home-tile-art::before {
+  content: "";
+  position: absolute;
+  inset: -12%;
+  background: radial-gradient(circle, #6fe3ea2e 1px, transparent 1.6px) 0 0 /
+    20px 20px;
+  -webkit-mask-image: radial-gradient(closest-side, #000 25%, transparent 90%);
+  mask-image: radial-gradient(closest-side, #000 25%, transparent 90%);
+}
+
+/* The Explorer: a full-width tile under the four, lower than they are,
+   with a wider picture. */
+.home-tile--explore {
+  --art-focus: 70%;
+  --art-size: 0.78;
+  --art-shape: 16 / 9;
+  --art-room: 100%;
+  min-height: calc(var(--tile-h) * 0.78);
+  margin-top: 18px;
+}
+
+.home-tile--explore .home-tile-number > svg {
+  display: block;
+  width: 17px;
+  height: 17px;
+}
+
+/* Keeps the words readable where a picture runs under them. */
+.home-tile::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    var(--tile-bg) 0,
+    color-mix(in srgb, var(--tile-bg) 94%, transparent) var(--tile-fade),
+    transparent calc(var(--tile-fade) + 30%)
+  );
+  pointer-events: none;
+}
+
+.home-tile-copy,
+.home-tile-routes {
+  position: relative;
+  z-index: 2;
+}
+
+.home-tile-copy {
+  max-width: min(100%, 21rem);
+}
+
+.home-tile-number {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid #ffffff2e;
+  border-radius: 50%;
+  color: var(--tile-glow);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  line-height: 1;
+}
+
+#home .home-tile h3 {
+  margin: 20px 0 0;
+  color: var(--tile-ink);
+  font-size: clamp(1.75rem, 2.5vw, 2.4rem);
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  line-height: 1.05;
+}
+
+#home .home-tile-copy > p {
+  max-width: 24ch;
+  margin: 12px 0 0;
+  color: var(--tile-muted);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+#home .home-tile-routes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#home .home-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 6px 0 17px;
+  border: 1px solid #ffffff2b;
+  border-radius: 999px;
+  background: #0a1117a6;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color: var(--tile-ink);
+  font-size: 0.875rem;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  text-decoration: none;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+.home-pill-arrow {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #ffffff21;
+  transition:
+    background 160ms ease,
+    color 160ms ease;
+}
+
+.home-pill-arrow > svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+
+#home .home-pill:hover {
+  border-color: #eafcfd;
+  background: #eafcfd;
+  color: #04222a;
+}
+
+#home .home-pill:hover .home-pill-arrow {
+  background: #04222a;
+  color: var(--tile-glow);
+}
+
+/* The page's own focus ring is dark in light mode; the tiles never are. */
+#home .home-pill:focus-visible {
+  outline: 2px solid var(--tile-glow);
+  outline-offset: 3px;
+}
+
+@media (max-width: 1100px) {
+  .home-workflows {
+    --tile-h: 330px;
+  }
+
+  .home-tile,
+  .home-tile--wide {
+    grid-column: 1 / -1;
+    --art-focus: 74%;
+    --art-room: 100%;
+  }
+}
+
+@media (max-width: 760px) {
+  .home-workflows {
+    padding-top: 40px;
+  }
+
+  .home-section-heading {
+    grid-template-columns: minmax(0, 1fr);
+    margin-bottom: 26px;
+  }
+
+  #home .home-section-heading > p {
+    justify-self: start;
+  }
+}
+
+/* On a phone the words take most of the tile's width, so each picture
+   shrinks into the corner beside the title and the description wraps short
+   of it. */
+@media (max-width: 560px) {
+  .home-tile,
+  .home-tile--wide {
+    --art-focus: 80%;
+    --art-size: 0.46;
+    --art-drop: -68px;
+    --tile-fade: 16%;
+  }
+
+  /* Its grid is wide, so it sits along the top, clear of the title. */
+  .home-tile--explore {
+    --art-focus: 68%;
+    --art-size: 0.34;
+    --art-drop: -112px;
+    min-height: var(--tile-h);
+  }
+
+  #home .home-tile-copy > p {
+    max-width: 19ch;
+  }
+}

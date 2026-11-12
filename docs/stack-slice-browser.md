@@ -89,9 +89,18 @@ the viewer.
   rather than `loadImageToCanvas`, which swallows render errors into an
   uncaught rejection (an error toast) and crashed on PT series with an
   identity rescale; see the module's header.
-- **Lazily.** Each thumbnail is drawn once it comes within 300px of the visible
-  part of the column (an `IntersectionObserver` on the list), so a long stack
-  only draws what the curator scrolls to.
+- **Lazily, and let go.** A thumbnail is drawn while it's within a screen of
+  the visible part of the column (an `IntersectionObserver` on the list,
+  `NEAR_MARGIN`). Beyond that its canvas is emptied, and it's drawn again when
+  it comes back. So a stack of hundreds of slices holds a few screens of
+  pictures (8 at 180px on a 900px-high window), not one per slice scrolled
+  past, which matters on low-end machines.
+- **One render at a time.** Renders wait in one queue for the whole column, and
+  the one nearest the visible part goes next. A render whose thumbnail has
+  moved away by its turn is dropped. A fast scroll therefore can't start a GPU
+  render for every slice it passes. After a jump, the slices on screen come
+  before the ones beside them. A slice whose file is still downloading waits
+  for it outside the queue, so it doesn't hold the others up.
 - **Shape.** The thumbnails take the shape of the slice on screen (height/width,
   limited to 0.5–1.6), so they're listed only once the first slice is up.
 - **Layout.** The column is rendered as soon as the stack viewer mounts, so the
@@ -101,15 +110,16 @@ the viewer.
 ### 2.5 Resizing
 
 Drag the strip between the image and the column, which grows or shrinks the
-thumbnails. It goes from 6rem to half the viewer and starts at 7.5rem. The limits
+thumbnails. It goes from 6rem to half the viewer and starts at 11.25rem (180px). The limits
 are in the stylesheet, with the handler keeping a dragged width from going
 negative (ignored) or wider than half the viewer (the layout around it would
 grow, and the 50% limit with it).
 
 - **While dragging,** the width is set on the element directly and the
   thumbnails are scaled by CSS. Storing it on every move would re-render every
-  thumbnail. Each move fires the window `resize` event the side panels use, so
-  the image's canvas follows.
+  thumbnail. The thumbnails are measured again only once the column has kept
+  one size for 150ms (`LAYOUT_SETTLE_MS`), for the same reason. Each move fires
+  the window `resize` event the side panels use, so the image's canvas follows.
 - **The image stays fitted.** Cornerstone's `resize(true, true)` keeps the
   camera, which crops the image once the pane is narrower than it. So
   `useRendererResize` puts a stack's zoom back afterwards, relative to the pane's
@@ -120,9 +130,9 @@ grow, and the 50% limit with it).
   exams through `PRESERVED_ON_RESET`, and thumbnails near the visible part of the
   list are redrawn if they now need more pixels. The others are redrawn when
   scrolled to, and a narrower column redraws nothing.
-- **Redraws of a slice run one at a time.** `renderToCanvasGPU` keys its temporary
-  viewport on the image id, and a second draw that overlaps the first never
-  finishes. They draw off screen so a thumbnail doesn't flash black.
+- **Renders never overlap** (§2.4). `renderToCanvasGPU` keys its temporary
+  viewport on the image id, and a second draw of a slice that overlaps the first
+  never finishes. They draw off screen so a thumbnail doesn't flash black.
 
 `getRenderingEngines()[0]` is still the app's `re1` engine: Cornerstone sorts
 engines whose id starts with `_` last.
@@ -143,9 +153,11 @@ moment later.
 - **Nothing flagged.** At 0 the toggle is greyed out, so curators can see the check
   ran. When the last flagged slice is ruled out the filter comes off and every
   slice shows again. It starts off on each exam.
-- **Hidden, not removed.** A filtered-out thumbnail keeps its canvas and just stops
-  being displayed. Taking it out of the list would redraw it when the filter goes
-  off, and a redraw that overlaps the first one never finishes (§2.5).
+- **Hidden, not removed.** A filtered-out thumbnail stays in the list, hidden, so
+  every slice keeps its place there (the column finds the slice on screen by
+  its place). Hidden, it counts as
+  far away and lets its picture go. It's drawn again when the filter comes off
+  (§2.4).
 - **Safe Screenshot** hides the toggle except in Everything, with the check's other
   signs. The Auto PHI masks switch beside it (§2.7) stays, as it does in the
   Mask page's review bar.
@@ -187,7 +199,8 @@ Manual. No automated tests were added.
 5. Press Left/Right while playing: the next/previous IEC loads and nothing keeps
    playing.
 6. Scroll the column to the bottom of a long stack: thumbnails are drawn as they
-   come into view.
+   come into view, the ones on screen first. Scroll back to the top: the first
+   ones are drawn again, black for a moment on a slow machine.
 7. Open a single-slice stack: no column, no counter.
 8. Drag the strip left of the column. The column and thumbnails grow, the image
    pane narrows and the image stays fitted, and the highlighted thumbnail stays

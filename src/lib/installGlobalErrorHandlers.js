@@ -46,11 +46,27 @@ function isTornDownViewportError(error) {
 const recent = new Map();
 const DEDUPE_MS = 4000;
 
+// Errors a caller already caught and dealt with, whose copy also escaped
+// unhandled from inside a library (see markErrorHandled).
+const handledErrors = new WeakSet();
+
+/**
+ * Tell the safety net that `error` was handled where it was caught, so a copy
+ * of it rejecting with no listener isn't reported again. For Cornerstone's
+ * loadAndCacheImage: it caches the frame through a second promise it never
+ * handles, so a frame that fails to load rejects twice with the same object.
+ */
+export function markErrorHandled(error) {
+  if (error && typeof error === "object") handledErrors.add(error);
+}
+
 function report(error) {
   if (!error) {
     console.warn("[errors] ignoring an empty error:", describeError(error));
     return;
   }
+
+  if (typeof error === "object" && handledErrors.has(error)) return;
 
   if (isTornDownViewportError(error)) {
     console.warn(

@@ -17,7 +17,7 @@ import React, {
   useState,
 } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Enums, metaData } from "@cornerstonejs/core";
+import { Enums, imageLoader, metaData } from "@cornerstonejs/core";
 import { utilities as toolsUtilities } from "@cornerstonejs/tools";
 
 import MaterialIcon from "@/components/MaterialIcon";
@@ -41,9 +41,24 @@ const { cine } = toolsUtilities;
 const CINE_SPEEDS = [2, 5, 10, 15, 20];
 const DEFAULT_CINE_SPEED = 5;
 
-// Thumbnails are drawn once they come within this distance of the column's
-// visible part, so a long stack only draws what the curator scrolls to.
-const DRAW_AHEAD_MARGIN = "300px";
+// A thumbnail is drawn while it's within a screen of the column's visible part
+// (the list's own height, or width in the filmstrip), and lets its picture go
+// beyond that. So a stack of hundreds of slices holds a few screens of pictures,
+// not one for every slice the curator has scrolled past.
+const NEAR_MARGIN = "100%";
+
+// The thumbnails are measured again once the column has stopped changing size
+// for this long, not on every step of a drag: each new measure re-renders every
+// thumbnail in the list.
+const LAYOUT_SETTLE_MS = 150;
+
+// Thumbnail renders waiting for their turn. They run one at a time for the
+// whole column, nearest the visible part of the list first: two overlapping
+// renders of one slice never finish (renderThumbnail), a fast scroll through a
+// long stack would otherwise start a GPU render for every slice it passed, and
+// after a jump the slices on screen come before the ones beside them.
+const waitingRenders = new Set();
+let isRendering = false;
 
 // Range of thumbnail height/width ratios, so an unusually tall or wide image
 // still gets a usable thumbnail.
@@ -156,11 +171,12 @@ export default function SliceBrowser({
   }, [activeIndex, phiOnly]);
 
   // Orientation changes switch between a side column and a bottom filmstrip.
-  // Keep the selected slice visible and redraw canvases for their new shape.
+  // Keep the selected slice visible and, once the size settles, redraw canvases
+  // for their new shape.
   useEffect(() => {
     const list = listRef.current;
-    const onResize = () => {
-      keepInView(list, list.children[activeIndexRef.current]);
+    let settleTimer;
+    const measureThumbnails = () => {
       // One the filter hasn't hidden: a hidden one measures nothing.
       const thumbnail = list.querySelector(".slice-thumbnail:not([hidden])");
       if (thumbnail) {
@@ -169,10 +185,19 @@ export default function SliceBrowser({
         );
       }
     };
+    const onResize = () => {
+      keepInView(list, list.children[activeIndexRef.current]);
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(measureThumbnails, LAYOUT_SETTLE_MS);
+    };
     const observer = new ResizeObserver(onResize);
     observer.observe(list);
-    onResize();
-    return () => observer.disconnect();
+    keepInView(list, list.children[activeIndexRef.current]);
+    measureThumbnails();
+    return () => {
+      observer.disconnect();
+      clearTimeout(settleTimer);
+    };
   }, [viewport]);
 
   // Play while isPlaying, restarting at a new speed. Stopped on pause and on
@@ -329,9 +354,9 @@ export default function SliceBrowser({
   );
 }
 
-// One slice's thumbnail, drawn once it nears the visible part of the list, and
-// again after the column settles at a new width. The filter hides it rather
-// than removing it, so it keeps its picture for when the filter comes off.
+// One slice's thumbnail, drawn while it's near the visible part of the list
+// (NEAR_MARGIN) and emptied once it's further away, and redrawn after the
+// column settles at a new width. A thumbnail the filter hides is far away too.
 const SliceThumbnail = memo(function SliceThumbnail({
   imageId,
   index,
@@ -345,32 +370,51 @@ const SliceThumbnail = memo(function SliceThumbnail({
 }) {
   const buttonRef = useRef(null);
   const canvasRef = useRef(null);
-  const lastDrawRef = useRef(Promise.resolve());
+  const nearRef = useRef(false);
   // The slice as drawn, kept so the boxes can be painted again without
-  // rendering it again.
+  // rendering it again. Null while it isn't drawn.
   const pictureRef = useRef(null);
   const boxesRef = useRef(phiBoxes);
   boxesRef.current = phiBoxes;
 
+  const drawIfNear = useCallback(async () => {
+    const canvas = canvasRef.current;
+    const picture = await drawThumbnail(canvas, imageId, {
+      isWanted: () => nearRef.current,
+      distance: () => distanceFromView(listRef.current, buttonRef.current),
+    });
+    // It may have moved away while it was drawn.
+    if (!picture || !nearRef.current) return;
+    pictureRef.current = picture;
+    paintThumbnail(canvas, picture, boxesRef.current);
+  }, [imageId, listRef]);
+
   useEffect(() => {
+    const canvas = canvasRef.current;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        observer.disconnect();
-        const canvas = canvasRef.current;
-        // One at a time; drawThumbnail says why.
-        lastDrawRef.current = lastDrawRef.current.then(async () => {
-          const picture = await drawThumbnail(canvas, imageId);
-          if (!picture) return;
-          pictureRef.current = picture;
-          paintThumbnail(canvas, picture, boxesRef.current);
-        });
+        nearRef.current = entries[entries.length - 1].isIntersecting;
+        if (nearRef.current) {
+          drawIfNear();
+        } else {
+          pictureRef.current = null;
+          emptyCanvas(canvas);
+        }
       },
-      { root: listRef.current, rootMargin: DRAW_AHEAD_MARGIN },
+      { root: listRef.current, rootMargin: NEAR_MARGIN },
     );
     observer.observe(buttonRef.current);
-    return () => observer.disconnect();
-  }, [imageId, listRef, columnWidth]);
+    return () => {
+      nearRef.current = false;
+      observer.disconnect();
+    };
+  }, [listRef, drawIfNear]);
+
+  // A wider column needs more pixels. Far thumbnails are drawn at the new size
+  // when they come near.
+  useEffect(() => {
+    if (nearRef.current) drawIfNear();
+  }, [columnWidth, drawIfNear]);
 
   // The scan's results come in after the slice is drawn, and the curator's
   // decisions change them.
@@ -411,12 +455,78 @@ const SliceThumbnail = memo(function SliceThumbnail({
   );
 });
 
-// Draw `imageId` off screen at the canvas's laid-out size, with the image's
-// own window/level, for paintThumbnail. It goes through the image cache, so a
-// frame the stack already loaded (or is loading) isn't fetched again. A canvas
-// with enough pixels already is left alone (null): a narrower column only
-// scales it down.
-async function drawThumbnail(canvas, imageId) {
+// Draw `imageId` for paintThumbnail once its file is in and its turn comes
+// (waitingRenders), if `isWanted()` still says so then. `distance()` places it
+// in the queue. Null when there's nothing to paint.
+async function drawThumbnail(canvas, imageId, { isWanted, distance }) {
+  // The file is waited for outside the queue, so a slice still downloading
+  // doesn't hold up the ones already in. It goes through the image cache, so a
+  // frame the stack already loaded (or is loading) isn't fetched again.
+  try {
+    await imageLoader.loadAndCacheImage(imageId);
+  } catch (error) {
+    console.warn(
+      "[SliceBrowser] couldn't load thumbnail",
+      describeError(error),
+    );
+    return null;
+  }
+  return new Promise((resolve, reject) => {
+    waitingRenders.add({
+      canvas,
+      imageId,
+      isWanted,
+      distance,
+      resolve,
+      reject,
+    });
+    renderNext();
+  });
+}
+
+// Start the waiting render nearest the visible part of the list, unless one is
+// running. Renders no longer wanted are dropped (null).
+async function renderNext() {
+  if (isRendering) return;
+  let next = null;
+  let nearest = Infinity;
+  for (const waiting of waitingRenders) {
+    if (!waiting.isWanted()) {
+      waitingRenders.delete(waiting);
+      waiting.resolve(null);
+    } else if (waiting.distance() < nearest) {
+      nearest = waiting.distance();
+      next = waiting;
+    }
+  }
+  if (!next) return;
+  waitingRenders.delete(next);
+  isRendering = true;
+  try {
+    next.resolve(await renderThumbnail(next.canvas, next.imageId));
+  } catch (error) {
+    next.reject(error);
+  } finally {
+    isRendering = false;
+    renderNext();
+  }
+}
+
+// How far `item` is from the visible part of `list`, in px: 0 when on screen.
+function distanceFromView(list, item) {
+  const view = list.getBoundingClientRect();
+  const rect = item.getBoundingClientRect();
+  const below = rect.top - view.bottom;
+  const above = view.top - rect.bottom;
+  const after = rect.left - view.right;
+  const before = view.left - rect.right;
+  return Math.max(below, above, 0) + Math.max(after, before, 0);
+}
+
+// Render `imageId` off screen at the canvas's laid-out size, with the image's
+// own window/level. A canvas with enough pixels already is left alone (null):
+// a narrower column only scales it down.
+async function renderThumbnail(canvas, imageId) {
   const { width, height } = canvas.getBoundingClientRect();
   const pixelWidth = Math.round(width * devicePixelRatio);
   const pixelHeight = Math.round(height * devicePixelRatio);
@@ -447,6 +557,13 @@ async function drawThumbnail(canvas, imageId) {
   // viewport and never finish, so the next draw waits for that timeout to pass.
   await new Promise((resolve) => setTimeout(resolve));
   return picture;
+}
+
+// Let go of a far thumbnail's pixels. Its laid-out size stays (the stylesheet
+// sets it), so the list doesn't move.
+function emptyCanvas(canvas) {
+  canvas.width = 0;
+  canvas.height = 0;
 }
 
 // The slice as drawn, and a box round each piece of its flagged text, filled

@@ -11,9 +11,16 @@
  * So the image is loaded through the cache (a frame already loaded or loading
  * isn't fetched again) and a copy of it that always has `preScale` is
  * rendered, which also leaves the cached image as it is.
+ *
+ * A frame that can't be downloaded or decoded rejects here, for the caller to
+ * handle, and again from the cache's own promise, which nothing awaits. That
+ * second copy is marked handled, or every broken thumbnail would raise a
+ * "Something went wrong" toast.
  */
 
 import { imageLoader, metaData, utilities } from "@cornerstonejs/core";
+
+import { markErrorHandled } from "@/lib/installGlobalErrorHandlers";
 
 /**
  * @param {HTMLCanvasElement} canvas drawn at its width and height
@@ -21,7 +28,13 @@ import { imageLoader, metaData, utilities } from "@cornerstonejs/core";
  * @returns {Promise<void>} rejects if the image can't be loaded or drawn
  */
 export async function renderImageToCanvas(canvas, imageId) {
-  const image = await imageLoader.loadAndCacheImage(imageId);
+  let image;
+  try {
+    image = await imageLoader.loadAndCacheImage(imageId);
+  } catch (error) {
+    markErrorHandled(error);
+    throw error;
+  }
   const { modality } = metaData.get("generalSeriesModule", imageId) ?? {};
   // Not rescaled is exactly what a missing preScale means.
   const renderable = {

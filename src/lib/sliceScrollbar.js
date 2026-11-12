@@ -17,6 +17,8 @@
 
 import { Enums } from "@cornerstonejs/core";
 
+import { attachSliceHoverStrip } from "@/lib/sliceHoverStrip";
+
 const SCROLLBAR_CLASS = "viewport-slice-scrollbar";
 const THUMB_CLASS = "viewport-slice-scrollbar-thumb";
 const LABEL_CLASS = "viewport-slice-scrollbar-label";
@@ -199,8 +201,16 @@ export function attachSliceScrollbar(viewport, element) {
   track.addEventListener("keydown", onKeyDown);
   element.addEventListener(Enums.Events.IMAGE_RENDERED, update);
   update();
+  // Hovering the track opens a column of every slice's thumbnail beside it.
+  const detachStrip = attachSliceHoverStrip(
+    viewport,
+    element,
+    track,
+    () => activePointerId !== null,
+  );
 
   return () => {
+    detachStrip();
     element.removeEventListener(Enums.Events.IMAGE_RENDERED, update);
     endDrag();
     track.removeEventListener("pointerdown", onPointerDown);

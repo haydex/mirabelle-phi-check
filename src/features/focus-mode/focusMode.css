@@ -316,20 +316,23 @@ html[data-focus-overlay] .viewport-label {
   left: calc(8px + var(--pane-inset-left, 0px));
 }
 
-html[data-focus-overlay] .viewport-expand-button {
+html[data-focus-overlay] .viewport-expand-button,
+html[data-focus-overlay] .viewport-fit-button,
+html[data-focus-overlay] .viewport-reset-button,
+html[data-focus-overlay] .viewport-turn-button {
   top: calc(6px + var(--pane-inset-top, 0px));
-  right: calc(6px + var(--pane-inset-right, 0px));
+  right: calc(var(--corner-button-right) + var(--pane-inset-right, 0px));
 }
 
 html[data-focus-overlay] .viewport-slice-scrollbar {
-  top: calc(8px + var(--pane-inset-top, 0px));
+  top: calc(var(--slice-scrollbar-top) + var(--pane-inset-top, 0px));
   right: calc(4px + var(--pane-inset-right, 0px));
   bottom: calc(8px + var(--pane-inset-bottom, 0px));
 }
 
 html[data-focus-overlay] .viewport-slice-counter {
   top: calc(6px + var(--pane-inset-top, 0px));
-  right: calc(20px + var(--pane-inset-right, 0px));
+  right: calc(var(--slice-counter-right) + var(--pane-inset-right, 0px));
 }
 
 html[data-focus-overlay] .phi-pane-note {
@@ -537,6 +540,120 @@ html[data-focus-overlay] .rail-icon .material-symbols-rounded {
     #right-panel
     :is(.rail-icon, .dock-frame) {
     pointer-events: none;
+  }
+}
+
+/* The tab on each edge (FocusEdgeHandles): what shows that controls wait
+   there. Pointing at one brings its side back. They lie under the controls
+   they bring back, and go see-through while their side is showing; they keep
+   their box then, so the pane controls that step aside for them don't jump. */
+.focus-edge-handle {
+  display: none;
+}
+
+@media (hover: hover) {
+  html[data-focus-mode="auto-hide"] .focus-edge-handle {
+    --edge-tab-long: calc(56px * var(--ui-scale, 1));
+    --edge-tab-short: calc(20px * var(--ui-scale, 1));
+    position: fixed;
+    z-index: 55;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: 1px solid var(--ui-separator);
+    background: var(--focus-glass);
+    -webkit-backdrop-filter: var(--focus-blur);
+    backdrop-filter: var(--focus-blur);
+    box-shadow: var(--ui-control-shadow);
+    color: var(--ui-text);
+    transition:
+      opacity 0.18s ease,
+      background-color 0.18s ease,
+      border-color 0.18s ease,
+      color 0.18s ease;
+  }
+
+  html[data-focus-mode="auto-hide"] .focus-edge-handle:hover {
+    border-color: var(--ui-accent-border);
+  }
+
+  html[data-focus-mode="auto-hide"]
+    .focus-edge-handle
+    .material-symbols-rounded {
+    font-size: calc(20px * var(--ui-scale, 1));
+  }
+
+  html[data-focus-mode="auto-hide"]
+    :is(.focus-edge-handle--top, .focus-edge-handle--bottom) {
+    left: 50%;
+    width: var(--edge-tab-long);
+    height: var(--edge-tab-short);
+    translate: -50% 0;
+  }
+
+  html[data-focus-mode="auto-hide"]
+    :is(.focus-edge-handle--left, .focus-edge-handle--right) {
+    top: 50%;
+    width: var(--edge-tab-short);
+    height: var(--edge-tab-long);
+    translate: 0 -50%;
+  }
+
+  html[data-focus-mode="auto-hide"] .focus-edge-handle--top {
+    top: env(safe-area-inset-top, 0px);
+    border-top: 0;
+    border-radius: 0 0 var(--ui-radius-control) var(--ui-radius-control);
+  }
+
+  html[data-focus-mode="auto-hide"] .focus-edge-handle--bottom {
+    bottom: env(safe-area-inset-bottom, 0px);
+    border-bottom: 0;
+    border-radius: var(--ui-radius-control) var(--ui-radius-control) 0 0;
+  }
+
+  html[data-focus-mode="auto-hide"] .focus-edge-handle--left {
+    left: env(safe-area-inset-left, 0px);
+    border-left: 0;
+    border-radius: 0 var(--ui-radius-control) var(--ui-radius-control) 0;
+  }
+
+  html[data-focus-mode="auto-hide"] .focus-edge-handle--right {
+    right: env(safe-area-inset-right, 0px);
+    border-right: 0;
+    border-radius: var(--ui-radius-control) 0 0 var(--ui-radius-control);
+  }
+
+  html[data-focus-mode="auto-hide"][data-focus-show~="top"]
+    .focus-edge-handle--top,
+  html[data-focus-mode="auto-hide"][data-focus-show~="left"]
+    .focus-edge-handle--left,
+  html[data-focus-mode="auto-hide"][data-focus-show~="right"]
+    .focus-edge-handle--right,
+  html[data-focus-mode="auto-hide"][data-focus-show~="bottom"]
+    .focus-edge-handle--bottom {
+    border-color: transparent;
+    background-color: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+    color: transparent;
+  }
+
+  /* No tab for a side with nothing behind it: a page with no review actions,
+     and narrow screens, where the side panels are drawers that don't hide. */
+  html:not(:has(#operations-panel)) .focus-edge-handle--bottom {
+    display: none;
+  }
+
+  @media (max-width: 1100px) {
+    html[data-focus-mode="auto-hide"] .focus-edge-handle--left,
+    html[data-focus-mode="auto-hide"]:not(:has(.slice-browser))
+      .focus-edge-handle--right {
+      display: none;
+    }
   }
 }
 

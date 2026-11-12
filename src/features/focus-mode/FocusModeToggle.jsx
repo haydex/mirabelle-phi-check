@@ -9,7 +9,7 @@
  *   images. Nothing covers them; a panel opens from its icon.
  * - Floating: the header, panels and bars stay on screen, over the images.
  * - Auto-hide: they wait out of sight until the pointer reaches their edge
- *   of the screen (revealOnHover.js).
+ *   of the screen, or the tab on it (revealOnHover.js, FocusEdgeHandles).
  * - Icons: they fold into icons over the images, and open when pointed at.
  *
  * It also asks the browser for full screen. The browser keeps Esc for leaving
@@ -20,6 +20,7 @@ import React, { useEffect, useState } from "react";
 import MaterialIcon from "@/components/MaterialIcon";
 import { shortcutProps } from "@/features/shortcuts/shortcuts";
 import useShortcut from "@/features/shortcuts/useShortcut";
+import FocusEdgeHandles from "./FocusEdgeHandles";
 import FocusIcons from "./FocusIcons";
 import { setFocusStyle } from "./focusStore";
 import { followPaneInsets } from "./paneInsets";
@@ -59,8 +60,9 @@ const DEFAULT_STYLE = "clear";
 const STYLE_KEY = "mirabelle.focusControls";
 // The styles that lay the controls over the images, on one shared grid.
 const OVERLAY_STYLES = new Set(["floating", "auto-hide", "icons"]);
-// Of those, the ones that leave something over the panes all the time.
-const COVERING_STYLES = new Set(["floating", "icons"]);
+// The ones that leave something over the panes all the time (Auto-hide leaves
+// its edge tabs).
+const COVERING_STYLES = OVERLAY_STYLES;
 
 function enterFullScreen() {
   const root = document.documentElement;
@@ -216,6 +218,7 @@ export default function FocusModeToggle({ available }) {
         <MaterialIcon icon={active ? "fullscreen_exit" : "fullscreen"} />
       </button>
       {active && style === "icons" && <FocusIcons />}
+      {active && style === "auto-hide" && <FocusEdgeHandles />}
     </div>
   );
 }

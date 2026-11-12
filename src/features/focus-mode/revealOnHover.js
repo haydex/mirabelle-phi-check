@@ -24,12 +24,14 @@ const HIDE_DELAY = 400;
 // open, the next icon opens its part at once.
 const SHOW_DELAY = 110;
 
-// What each edge brings back.
+// What each edge brings back. The edge's own tab (FocusEdgeHandles) counts as
+// part of it, so pointing at the tab shows the side and keeps it shown.
 const EDGE_PARTS = {
-  top: "#header, #filter-panel, .workspace-mobile-toolbar",
-  left: "#left-panel, #viewer-resizer .left-btn",
-  right: "#right-panel, #viewer-resizer .right-btn, .slice-browser",
-  bottom: "#operations-panel",
+  top: "#header, #filter-panel, .workspace-mobile-toolbar, [data-focus-edge='top']",
+  left: "#left-panel, #viewer-resizer .left-btn, [data-focus-edge='left']",
+  right:
+    "#right-panel, #viewer-resizer .right-btn, .slice-browser, [data-focus-edge='right']",
+  bottom: "#operations-panel, [data-focus-edge='bottom']",
 };
 const EDGES = Object.keys(EDGE_PARTS);
 

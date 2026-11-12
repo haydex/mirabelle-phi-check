@@ -31,6 +31,9 @@ const GAP = 8;
 const EDGE = 6;
 
 const HELD_TITLE = "data-tip-title";
+// A rail icon whose panel is open needs no name: the panel is right beside
+// it, under its own title, and a tooltip there would lie over it.
+const OPEN_PART = "[data-part-icon][aria-expanded='true']";
 
 function isFrozen() {
   return document.documentElement.dataset.safeShot !== undefined;
@@ -41,6 +44,7 @@ function controlFor(element) {
   if (!(element instanceof Element)) return null;
   const control = element.closest(CONTROL);
   if (!control || control.closest(EXAM_CONTENT)) return null;
+  if (control.matches(OPEN_PART)) return null;
   const text = textOf(control);
   return text ? control : null;
 }
@@ -159,6 +163,10 @@ export function startTooltips() {
   // again, and the tooltip says the new words.
   const retitled = new MutationObserver(() => {
     if (!current) return;
+    if (current.matches(OPEN_PART)) {
+      hide();
+      return;
+    }
     holdTitle(current);
     fill(tip, current);
     place(tip, current);
@@ -177,13 +185,19 @@ export function startTooltips() {
 
   const show = (control) => {
     pending = null;
-    if (isFrozen() || !control.isConnected) return;
+    // Its panel may have opened, or the page changed, while it waited.
+    if (isFrozen() || !control.isConnected || control.matches(OPEN_PART)) {
+      restoreTitle(control);
+      return;
+    }
     current = control;
     holdTitle(control);
     fill(tip, control);
     tip.setAttribute("data-shown", "");
     place(tip, control);
-    retitled.observe(control, { attributeFilter: ["title", "data-tip"] });
+    retitled.observe(control, {
+      attributeFilter: ["title", "data-tip", "aria-expanded"],
+    });
   };
 
   const ask = (control) => {

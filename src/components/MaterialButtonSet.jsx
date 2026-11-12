@@ -46,7 +46,7 @@ const CURATOR_TARGETS = Object.freeze({
  * there and moves it, so a switch reads as one thing moving, not two buttons
  * changing colour. A set with no chosen button (navigation, reset) has none.
  */
-function useChoiceMarker(listRef, activeName, buttonCount) {
+function useChoiceMarker(listRef, activeName, activeDisabled, buttonCount) {
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!list) return undefined;
@@ -76,7 +76,9 @@ function useChoiceMarker(listRef, activeName, buttonCount) {
     const sizes = new ResizeObserver(place);
     sizes.observe(list);
     return () => sizes.disconnect();
-  }, [listRef, activeName, buttonCount]);
+    // Placed again when the chosen button becomes usable (Select, once the
+    // image is ready), so the marker stops being dimmed with it.
+  }, [listRef, activeName, activeDisabled, buttonCount]);
 }
 
 function MaterialButtonSet({
@@ -87,9 +89,11 @@ function MaterialButtonSet({
 }) {
   const [activeButton, setActiveButton] = useState(initialActiveButton);
   const listRef = useRef(null);
+  const chosen = buttonConfig.find((item) => item.name === activeButton);
   useChoiceMarker(
     listRef,
     noRemember ? null : activeButton,
+    Boolean(chosen?.disabled),
     buttonConfig.length,
   );
 

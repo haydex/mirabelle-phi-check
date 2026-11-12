@@ -70,6 +70,12 @@
   opacity: 0.5;
 }
 
+/* Previous and Next already show an arrow each, so the arrow key is left to
+   their tooltips. */
+#navigation-panel button[data-keys]::after {
+  display: none;
+}
+
 /* A screen with no keyboard has no use for them. */
 @media (hover: none) and (pointer: coarse) {
   :where(#operations-panel, .material-button-set) button[data-keys]::after {

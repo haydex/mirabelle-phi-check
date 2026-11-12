@@ -13,6 +13,7 @@ import { resetOptions, setLoading, setOption } from "@/features/optionSlice";
 import { setVisualReviewConfig, reset } from "@/features/presentationSlice";
 import DicomReviewVR from "@/features/dicom-review/DicomReviewVR";
 import { IecExplorerContext } from "@/components/IecExplorerContext";
+import { lastExamPath, useRememberLastExam } from "@/lib/lastExamInVr";
 
 import "./RouteDicomReviewVR.css";
 
@@ -27,6 +28,7 @@ export default function RouteDicomReviewVR() {
   } = useParams();
   const reviewStatus = rawReviewStatus || "All";
   const dicomType = rawDicomType || "All";
+  useRememberLastExam("review/dicom", vr, iec && iec !== "*" ? iec : null);
   // The list is refetched on every IEC change (so filtered browsing reflects
   // work just submitted), but it must not be blanked while that is in flight:
   // next/previous are derived from it, and a null list mid-navigation looks
@@ -89,6 +91,14 @@ export default function RouteDicomReviewVR() {
           // No results: stop loading and notify
           dispatch(setLoading(false));
           notify.info(messages.filters.noResults);
+          return;
+        }
+        // Opening the VR (no exam in the address) resumes at the exam the
+        // curator was last on, if it's still in the VR. A filter change ("*")
+        // starts at the first.
+        const resumed = !iec && lastExamPath("review/dicom", vr, iecs);
+        if (resumed) {
+          navigate(resumed, { replace: true });
           return;
         }
         // If IEC is '*' or missing, redirect to the FIRST IEC from these fresh results

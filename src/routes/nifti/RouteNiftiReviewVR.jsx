@@ -12,6 +12,7 @@ import { IecExplorerContext } from "@/components/IecExplorerContext";
 import RouteLayout from "@/components/RouteLayout";
 import ViewportPlaceholder from "@/components/ViewportPlaceholder";
 import { rememberReviewOrder } from "@/features/nifti-review/niftiReviewOrder";
+import { lastExamPath, useRememberLastExam } from "@/lib/lastExamInVr";
 
 import "./RouteNiftiReviewVR.css";
 
@@ -19,6 +20,7 @@ export default function RouteNiftiReviewVR() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { vr, file } = useParams();
+  useRememberLastExam("review/nifti", vr, file ?? null);
 
   const [fileList, setFileList] = useState(null);
   const [listFailed, setListFailed] = useState(false);
@@ -47,8 +49,9 @@ export default function RouteNiftiReviewVR() {
     };
   }, [vr, dispatch]);
 
-  // With no file in the address, go to the first. It replaces the address so that
-  // Back leaves the review rather than landing here again.
+  // With no file in the address, go back to the file the curator was last on
+  // in this VR if it's still listed, else to the first. It replaces the
+  // address so that Back leaves the review rather than landing here again.
   useEffect(() => {
     if (!fileList) return;
     if (fileList.length === 0) {
@@ -56,7 +59,11 @@ export default function RouteNiftiReviewVR() {
       return;
     }
     if (file === undefined) {
-      navigate(`/review/nifti/vr/${vr}/${fileList[0]}`, { replace: true });
+      navigate(
+        lastExamPath("review/nifti", vr, fileList) ??
+          `/review/nifti/vr/${vr}/${fileList[0]}`,
+        { replace: true },
+      );
     }
   }, [vr, file, fileList, dispatch, navigate]);
 

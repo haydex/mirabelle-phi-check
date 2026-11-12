@@ -36,6 +36,29 @@
   flex-direction: row-reverse;
 }
 
+/* On a VR page, First and Last sit either side as icons only, and Next keeps
+   its arrow on the far side. */
+#navigation-panel.has-list-ends .material-button-set li:first-child,
+#navigation-panel.has-list-ends .material-button-set li:last-child {
+  flex: none;
+}
+
+#navigation-panel.has-list-ends .material-button-set li:first-child button,
+#navigation-panel.has-list-ends .material-button-set li:last-child button {
+  padding-inline: calc(7px * var(--ui-scale, 1));
+}
+
+#navigation-panel.has-list-ends
+  .material-button-set
+  li:nth-last-child(2)
+  button {
+  flex-direction: row-reverse;
+}
+
+#navigation-panel .material-button-set .tool-button-label:empty {
+  display: none;
+}
+
 @media (any-pointer: coarse) {
   #navigation-panel .material-button-set.has-labels button {
     min-height: 44px;

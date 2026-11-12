@@ -11,6 +11,9 @@ The local curator guide and its PHI boundary are documented in
 Saved interface themes, custom colors, calm presets, and the interactive homepage
 figure are documented in [appearance](appearance.md).
 
+The Explorer's pages, where curators start from the images, are documented in
+[explorer](explorer.md).
+
 ## Root Level Files
 
 ```
@@ -40,6 +43,10 @@ assets/
 ├── home-skeleton-poster.png        # Transparent Cycles poster for loading and WebGL fallback
 ├── home-skeleton.LICENSE.md        # Model sources, modifications, and CC BY-SA attribution
 ├── home-skeleton.CC-BY-SA-4.0.txt   # Full license for the anatomy assets and derived renders
+├── home-scan-front.webp             # The home model from the front as an X-ray, with a plain head, for the tile pictures
+├── home-scan-slice.webp             # A slice through its chest as a CT
+├── home-scan-volume.webp            # Its chest as a volume block; all three made with Blender
+│                                    #   by tools/home-workflow-art at the repository root (CC BY-SA, as the model)
 ├── mirabelle-assistant.png          # Retained generated fruit illustration (unused)
 ├── mirabelle-assistant.prompt.txt   # Reproduction prompt for the retained illustration
 ├── mirabelle-logo-dark.svg
@@ -67,7 +74,9 @@ components/
 ├── AppearanceControl.jsx            # Saved presets, custom colors, fonts, corners, and motion
 ├── AppearanceControl.test.jsx       # Appearance controls and focus behavior
 ├── AppearanceCustomization.jsx      # Color picker, hex entry, contrast guidance, and style editor
-├── CacheStatus.jsx                  # Header image-cache usage indicator
+├── CachePanel.css
+├── CachePanel.jsx                   # Memory panel: usage, the limit, cached exams with Free
+├── CacheStatus.jsx                  # Header memory readout; opens the Memory panel
 ├── Context.js                       # React context definitions
 ├── Counter.css
 ├── Counter.jsx                      # Counter component
@@ -85,8 +94,10 @@ components/
 ├── Header.jsx                       # Consistent workflow header with authored, non-exam labels
 ├── Header.test.jsx                  # Navigation, stable controls, and sensitive-text exclusion
 ├── IecExplorer.css
-├── IecExplorer.jsx                  # Thumbnail grid of the review's exams, under Navigation
+├── IecExplorer.jsx                  # Thumbnail grid of the review's exams: a card under Navigation, or the Explorer's whole page
 ├── IecExplorerContext.js            # What each VR route shows in the IEC Explorer
+├── ModalityChip.css
+├── ModalityChip.jsx                 # A modality in its colour, and each kind of scan's colour
 ├── LabelingPanel.css
 ├── LabelingPanel.jsx                # Image labeling interface
 ├── LoadingOverlay.css
@@ -123,7 +134,8 @@ components/
 ├── VolumeViewport.css
 ├── VolumeViewport.jsx               # Volume rendering viewport
 ├── VolumeViewport3d.css
-└── VolumeViewport3d.jsx             # 3D volume viewport
+├── VolumeViewport3d.jsx             # 3D volume viewport
+└── useGridKeys.js                   # The IEC Explorer's keyboard when it is the Explorer's page
 ```
 
 ## config/
@@ -187,7 +199,30 @@ features/
 │   ├── DicomReviewVR.css
 │   └── DicomReviewVR.jsx            # DICOM review (Volume Rendering)
 │
+├── explorer/                        # Start from the images: a library of reviews, then one review as a workspace
+│   ├── ExamFacts.jsx                # What is known of the chosen exam, under its preview, and its Open button
+│   ├── Explorer.css                 # Both pages, their panels and cards, and the IEC Explorer's page layout
+│   ├── ExplorerCloseButton.css
+│   ├── ExplorerCloseButton.jsx      # The viewer's way back, in the header, on exams opened from the Explorer
+│   ├── ExplorerLibrary.jsx          # The front page: search, list and format in one row, number lookup, cards
+│   ├── ExplorerReview.jsx           # One review: a top row, the grid across the page, the chosen exam's preview
+│   ├── PlaceCard.jsx                # A review or exam as a card: up to four pictures and one line
+│   ├── Segmented.jsx                # Choices drawn as one control (tabs, lists, 3D or slices)
+│   ├── explorerPlaces.js            # What a place is, and its Explorer and viewer addresses
+│   ├── explorerReturn.js            # Where the close button goes back to (this tab)
+│   ├── index.js                     # Module exports
+│   ├── preview/
+│   │   ├── ExamPreview.css
+│   │   ├── ExamPreview.jsx          # The chosen exam in 3D or as slices, with its controls and keys
+│   │   ├── previewVolume.js         # A reduced copy of an exam: up to 72 slices, 144 voxels across
+│   │   └── volumeRenderer.js        # Draws the copy in 3D (three.js): surface or projection, turn and zoom
+│   ├── recentPlaces.js              # Reviews and exams opened in this browser
+│   ├── requestTurns.js              # Lets the Explorer's requests through a few at a time
+│   ├── reviewDirectory.js           # Open reviews, exam lists, counts, activity names, number lookup
+│   └── reviewSummary.js             # Counts in words, and hooks for facts that arrive late
+│
 ├── focus-mode/                      # Images fill the screen; controls float, auto-hide or fold into icons
+│   ├── FocusEdgeHandles.jsx         # The auto-hide style's tabs on the screen edges
 │   ├── FocusIcons.jsx               # The icons style's icons, on the side each panel is docked
 │   ├── FocusModeToggle.jsx          # Header button, the three styles, full screen
 │   ├── focusMode.css                # The overlay grid and each style's rules
@@ -202,6 +237,13 @@ features/
 │   ├── characterInteraction.test.js # Gesture and keyboard behavior
 │   ├── characterScene.js            # Three.js GLB scene, cyan lighting, bloom, and cleanup
 │   └── characterScene.test.js       # Model loading, geometry preparation, and resource lifecycle
+│
+├── home-workflows/                  # The homepage's four workflow tiles, their example links, and the Explorer tile
+│   ├── HomeWorkflows.css            # Tile grid, each picture's size and place, and the route buttons
+│   ├── HomeWorkflows.jsx            # The section: heading, one picture tile per workflow, the Explorer tile
+│   ├── WorkflowArt.jsx              # The tile pictures: scan views of the home model in panes, with lines and marks
+│   ├── scanGeometry.js              # Generated: where the scan pictures sit in the model, and the lines round its block
+│   └── workflows.js                 # Titles, example routes, assistant targets, and each tile's picture
 │
 ├── mask/
 │   ├── MaskIEC.css
@@ -248,9 +290,13 @@ features/
 │   ├── phi3dMarks.js                # Boxes on the 3D pane; checks what's on screen
 │   ├── phiMarkGeometry.js           # What the 2D and 3D marks share
 │   ├── phiScanner.js                # Scans an exam's slices as they arrive
+│   ├── phiSliceNumbers.js           # Dev-only numbers readout of the 2D image on screen
 │   ├── phiStatus.js                 # The one-line state, for the chip and the panel
 │   ├── phiStore.js                  # What's been found on the exam on screen
 │   ├── phiViewportMarks.js          # Brackets on panes, ticks on the scrollbar
+│   ├── shownRange.js                # The range an image is shown over; which images get extra looks
+│   ├── softLettering.js             # Parts soft lettering (lead markers, glowing captions) from its glow
+│   ├── stitchedLettering.js         # Stitched lettering found by its strokes, with no character to go by
 │   ├── textLines.js                 # The detector's second stage: shapes into lines
 │   ├── textModels.js                # Its two trained models, made by tools/phi-benchmark
 │   ├── textPatterns.js              # Patterns for dates, names, numbers and so on
@@ -341,7 +387,7 @@ lib/
 ├── appearanceColors.test.js         # Accent contrast and monochrome checks
 ├── appearanceCustomization.js       # Validated custom colors, effective palette, and style choices
 ├── appearanceCustomization.test.js  # Color validation, overrides, and readable foregrounds
-├── cacheSizing.js                    # Sizes the image cache from device memory
+├── cacheSizing.js                    # The exam memory limit: Low by default, levels, Auto
 ├── clampedRectangleScissors.js       # Drawing limits and cancellable touch masks
 ├── clampedRectangleScissors.test.js  # Touch drawing, taps and interrupted strokes
 ├── cornerstoneTouchCancel.test.js   # Patched Cornerstone touch lifecycle
@@ -349,6 +395,9 @@ lib/
 ├── describeError.js                  # An error's type, status and frames, safe to log
 ├── dicomFileStreams.js               # Streams stack files, bytes readable as they arrive
 ├── examDownloads.js                  # Queues, pauses and resumes exam downloads
+├── examMemory.js                     # What cached exams hold: pixels, files, 3D textures
+├── fileTrimming.js                   # DICOM files cut to their headers once decoded
+├── homePalette.js                    # The homepage palette, shared with the header on that page
 ├── iecExplorerData.js                # IEC Explorer tiles' details, thumbnails, text on them, size estimates
 ├── loadedExams.js                    # Which exams are wholly in the image cache
 ├── loadingProgress.js                # The loading indicator's percentage
@@ -357,6 +406,8 @@ lib/
 ├── pageHeader.test.js                # Route coverage, allowlisted views, and non-reflection
 ├── panelLayout.js                    # Each side panel's column, order and height, and column widths, saved
 ├── renderImageToCanvas.js            # Draws a thumbnail, safe for unscaled PT images
+├── appMemory.js                      # What the whole app holds in its tab, measured by the browser
+├── savingOptions.js                  # Memory panel switches: free files, rest animations, 30 fps turn, whole app
 ├── sliceScrollbar.js                 # Pointer and keyboard slice-position controls
 ├── sliceScrollbar.test.js            # Scrubbing, keyboard and pointer cleanup
 ├── stackFramePreview.js              # Draws a stack frame while its file arrives
@@ -375,7 +426,11 @@ Route-level components for different views:
 ```
 routes/
 ├── home.css
-├── home.jsx                         # Workflows, example navigation, and interactive 3D illustration
+├── home.jsx                         # Hero, interactive 3D illustration, workflow tiles, and footer
+│
+├── explore/
+│   ├── RouteExplorer.jsx            # /explore: the Explorer's library
+│   └── RouteExplorerReview.jsx      # /explore/dicom/:vr[/mask|/check] and /explore/nifti/:vr
 │
 ├── dicom/
 │   ├── RouteDicomReviewIEC.css

@@ -29,7 +29,8 @@ export const messages = {
       "3d": { name: "3D only", detail: "One large 3D view" },
     },
     pickOwn: "Or pick them",
-    remembered: "Every exam opens this way until you change it.",
+    remembered:
+      "This exam keeps this layout. Exams you haven't opened yet start with it.",
     show: (name) => `Show the ${name} viewport`,
     hide: (name) => `Hide the ${name} viewport`,
     lastOne: "One viewport always stays on.",
@@ -260,6 +261,10 @@ export const messages = {
         "Stop flagging this exact value on every exam, in this browser",
       marksOn: "Hide marks on the image",
       marksOff: "Show marks on the image",
+      everydayLabelsOn:
+        "Labelling markers and captions Non-PHI text on the image. Click to hide those labels",
+      everydayLabelsOff:
+        "Label markers and captions (side markers, view counts, rotation) Non-PHI text on the image",
     },
     decided: {
       notPhi: "Not PHI",
@@ -299,6 +304,15 @@ export const messages = {
         side: "Seen from the side. On the slices it's only a thin line.",
         top: "Seen from above, through the slices.",
       },
+      raisedFrom: {
+        front:
+          "Seen from the front, standing proud of the clothing or the skin: stitching or embossing.",
+      },
+      stitchedTitle: "Stitched lettering or a logo",
+      stitchedFrom: {
+        front:
+          "Seen from the front: a patch of thin raised strokes that turn every way, as joined-up lettering or a stitched logo does. The check can't read it.",
+      },
       screenTitle: "Text-like marks on screen",
       seenOnScreen: {
         front: "Seen in the 3D view, from the front.",
@@ -313,6 +327,14 @@ export const messages = {
         clear: "This view checked",
         flagged: "Text seen in this view",
       },
+    },
+    numbers: {
+      idle: "Copy numbers",
+      busy: "Reading…",
+      copied: "Numbers copied",
+      failed: "Couldn't copy",
+      title:
+        "Copies counts, sizes, densities and scores of what this pane shows, for tuning the check. No picture and no text. Dev server only.",
     },
     objects: {
       title: "Objects on the patient",

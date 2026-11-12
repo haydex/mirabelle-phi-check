@@ -9,9 +9,12 @@ import CacheStatus from "./CacheStatus";
 import AppearanceControl from "@/components/AppearanceControl";
 import { PhiStatusChip } from "@/features/phi";
 import { SafeScreenshot } from "@/features/safe-screenshot";
+import { ExplorerCloseButton } from "@/features/explorer";
 import { FocusModeToggle } from "@/features/focus-mode";
 import { ShortcutsButton } from "@/features/shortcuts";
 import ViewportPanesControl from "@/features/volume-view/ViewportPanesControl";
+import MaskReviewSwitch from "@/features/mask/MaskReviewSwitch";
+import { useHomePalette } from "@/lib/homePalette";
 import packageInfo from "../../package.json";
 
 import "./Header.css";
@@ -20,6 +23,9 @@ function Header() {
   const { pathname } = useLocation();
   const view = useSelector((state) => state.options.view);
   const page = getPageHeader(pathname, view);
+  // On the homepage the header wears the page's palette so the two match.
+  const homePalette = useHomePalette();
+  const onHome = pathname === "/";
   const phiPlaceholder = (
     <span
       className="phi-chip phi-chip--clear"
@@ -36,7 +42,11 @@ function Header() {
   }, [page.title]);
 
   return (
-    <header id="header">
+    <header
+      id="header"
+      className={onHome ? "home-palette" : undefined}
+      style={onHome ? homePalette.style : undefined}
+    >
       <div id="logo">
         <Link to="/" aria-label="Mirabelle home" data-curator-target="home">
           <MirabelleLogo />
@@ -57,6 +67,7 @@ function Header() {
               <span>{page.view.label}</span>
             </span>
           )}
+          <MaskReviewSwitch />
         </div>
         <p className="header-subtitle">{page.description}</p>
       </div>
@@ -77,6 +88,7 @@ function Header() {
         <MaterialIcon icon="account_circle" />
         <span>Curator</span>
       </div>
+      <ExplorerCloseButton />
     </header>
   );
 }

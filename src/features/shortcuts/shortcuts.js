@@ -25,6 +25,7 @@ export const SHORTCUT_GROUPS = Object.freeze([
   "Mouse tools",
   "View",
   "PHI Check",
+  "Explorer",
   "Panels and screen",
   "Help",
 ]);
@@ -60,6 +61,8 @@ export const SHORTCUTS = Object.freeze({
 
   "nav.next": external("Worklist", "Next exam", "right, tab"),
   "nav.previous": external("Worklist", "Previous exam", "left"),
+  "nav.first": bound("Worklist", "First exam", "shift+left"),
+  "nav.last": bound("Worklist", "Last exam", "shift+right"),
 
   "phi.next": external("PHI Check", "Next flag", "j", { when: ".phi-card" }),
   "phi.previous": external("PHI Check", "Previous flag", "k", {
@@ -128,6 +131,71 @@ export const SHORTCUTS = Object.freeze({
     "shift+v",
   ),
 
+  // ————— The Explorer's pages (features/explorer) —————
+  "explorer.search": bound("Explorer", "Search", "/", {
+    useKey: true,
+    preventDefault: true,
+  }),
+  "explorer.left": bound("Explorer", "Move left", "left", {
+    repeats: true,
+    preventDefault: true,
+  }),
+  "explorer.right": bound("Explorer", "Move right", "right", {
+    repeats: true,
+    preventDefault: true,
+  }),
+  "explorer.up": bound("Explorer", "Move up", "up", {
+    repeats: true,
+    preventDefault: true,
+  }),
+  "explorer.down": bound("Explorer", "Move down", "down", {
+    repeats: true,
+    preventDefault: true,
+  }),
+  "explorer.first": bound("Explorer", "First in the list", "home", {
+    preventDefault: true,
+  }),
+  "explorer.last": bound("Explorer", "Last in the list", "end", {
+    preventDefault: true,
+  }),
+  "explorer.open": bound("Explorer", "Open the exam in its viewer", "enter"),
+  "explorer.resume": bound(
+    "Explorer",
+    "Resume where you left off",
+    "shift+enter",
+  ),
+  // The library's lists share 1 to 3 with a review's tabs: only one of the
+  // two pages is on screen.
+  "explorer.listAll": bound("Explorer", "Library: every list", "1"),
+  "explorer.listRecent": bound("Explorer", "Library: recent", "2"),
+  "explorer.listOpen": bound("Explorer", "Library: in progress", "3"),
+  "explorer.listExamples": bound("Explorer", "Library: examples", "4"),
+  "explorer.format": bound("Explorer", "Library: next format", "f"),
+  "explorer.review": bound("Explorer", "Review tab", "1"),
+  "explorer.mask": bound("Explorer", "Mask tab", "2"),
+  "explorer.check": bound("Explorer", "Check masks tab", "3"),
+  "explorer.previewMode": bound("Explorer", "Preview in 3D or as slices", "v"),
+  "explorer.previewLook": bound("Explorer", "Surface or projection", "m"),
+  "explorer.previewColours": bound("Explorer", "Next colours", "c"),
+  "explorer.previewTurn": bound("Explorer", "Turn the preview by itself", "r"),
+  "explorer.previewReset": bound("Explorer", "Reset the preview's view", "0"),
+  "explorer.previewExpand": bound("Explorer", "Larger or smaller preview", "e"),
+  "explorer.sliceBack": bound(
+    "Explorer",
+    "Previous slice in the preview",
+    "shift+up",
+    { repeats: true, preventDefault: true },
+  ),
+  "explorer.sliceOn": bound(
+    "Explorer",
+    "Next slice in the preview",
+    "shift+down",
+    { repeats: true, preventDefault: true },
+  ),
+  // In the viewer: back to the Explorer page the exam was opened from. On a
+  // review's page: back to the library.
+  "explorer.close": bound("Explorer", "Close and go back", "shift+x"),
+
   "panel.left": bound(
     "Panels and screen",
     "Show or hide the left panels",
@@ -177,6 +245,7 @@ const KEY_NAMES = {
   home: "Home",
   end: "End",
   escape: "Esc",
+  enter: "↵",
 };
 const MODIFIER_NAMES = IS_MAC
   ? { mod: "⌘", ctrl: "⌃", alt: "⌥", shift: "⇧", meta: "⌘" }

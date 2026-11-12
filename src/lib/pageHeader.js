@@ -13,6 +13,17 @@ const VIEWS = new Map(
  * an exam is selected; identifiers and other route content are never returned.
  * Never accept metadata, Redux title/titleDetail, or server text as labels.
  */
+// The base path the app is served under (the router's basename in index.js).
+const APP_BASE = "/mira";
+
+/** The address within the app, as the router's own paths are written. */
+export function appPath() {
+  const { pathname } = window.location;
+  return pathname.startsWith(APP_BASE)
+    ? pathname.slice(APP_BASE.length)
+    : pathname;
+}
+
 export function getPageHeader(pathname, view) {
   const parts = pathname.split("/").filter(Boolean);
   let title = "Mirabelle";
@@ -23,6 +34,9 @@ export function getPageHeader(pathname, view) {
 
   if (parts.length === 0) {
     title = "Home";
+  } else if (parts[0] === "explore") {
+    title = "Explorer";
+    description = "Browse reviews and exams";
   } else if (parts[0] === "mask" && parts[1] === "review") {
     title = "Review a mask";
     description = "Mask quality assurance";

@@ -1,0 +1,29 @@
+/* Same chip shape as the header's view label (.header-view), but a link. */
+.mask-review-switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 1px solid var(--ui-separator);
+  border-radius: 6px;
+  color: var(--ui-accent-ink);
+  font-size: calc(10px * var(--ui-scale, 1));
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.mask-review-switch:hover {
+  background: var(--ui-action-hover);
+}
+
+.mask-review-switch:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 1px;
+}
+
+.mask-review-switch .material-symbols-rounded {
+  font-size: calc(14px * var(--ui-scale, 1));
+}

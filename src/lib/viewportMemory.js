@@ -1,19 +1,20 @@
 /**
- * What the viewport panes are showing, carried from one image to the next, and
- * the resets that put the panes back the way they open.
+ * What each exam's viewport panes are showing, remembered per exam, and the
+ * resets that put the panes back the way they open.
  *
- * Moving to another image tears the panes down. As each one goes, it files
- * what the curator changed (slice, zoom, pan, 3D rotation, window) under its
- * place on screen, and the pane that takes that place for the next image opens
- * the same way. Images differ in size, so the slice is carried as a position
- * through the image and the zoom and pan relative to the pane. A pane left as
- * it opened files nothing, so the next image opens at its own default.
+ * Moving to another exam tears the panes down. As each one goes, it files what
+ * the curator changed (slice, zoom, pan, 3D rotation, window, full size) under
+ * its exam, and gets it back when that exam is shown again. The slice is kept
+ * as a position through the image and the zoom and pan relative to the pane,
+ * so they still fit after a change of layout or Decimate. A pane left as it
+ * opened files nothing, so its exam opens at its default again.
  *
- * Kept for the lifetime of the tab (a plain Map, like lib/maskViewPrefs), and
- * numbers only.
+ * Kept for the lifetime of the tab (a plain Map, like lib/maskViewPrefs). The
+ * views are numbers only. The keys hold exam and image ids, so they are never
+ * logged.
  */
 
-import { Enums, cache, metaData } from "@cornerstonejs/core";
+import { Enums } from "@cornerstonejs/core";
 import {
   CrosshairsTool,
   Enums as ToolsEnums,
@@ -31,8 +32,8 @@ const FIRST_SLICE = 0;
 const savedViews = new Map();
 // The panes on screen, which the reset buttons act on.
 const attachedPanes = new Set();
-// The viewKey of the pane the curator left full size, if any.
-let expandedViewKey = null;
+// examKey → the viewKey of the pane the curator left full size on that exam.
+const expandedPanes = new Map();
 
 const isStack = (viewport) => viewport.type === ViewportType.STACK;
 const is3d = (viewport) => viewport.type === ViewportType.VOLUME_3D;
@@ -41,13 +42,13 @@ const isProjection = (viewport) =>
   !is3d(viewport) &&
   viewport.getBlendMode() !== BlendModes.COMPOSITE;
 
-// Zoom and pan, relative to the pane, so they mean the same on any image.
+// Zoom and pan, relative to the pane, so they still fit a resized pane.
 function readPresentation(viewport) {
   if (isStack(viewport)) return viewport.getViewPresentation();
   return viewport.getViewPresentation({ zoom: true, pan: true });
 }
 
-// Only the 3D pane's direction is carried. A 2D pane's plane comes from its
+// Only the 3D pane's direction is kept. A 2D pane's plane comes from its
 // place on screen, and Crosshairs keeps the three planes in step.
 function readDirection(viewport) {
   const { viewPlaneNormal, viewUp } = viewport.getCamera();
@@ -76,18 +77,6 @@ function sliceAtFraction(fraction, count) {
   return Math.min(count - 1, Math.max(0, Math.round(fraction * (count - 1))));
 }
 
-// A window only makes sense on the modality it was set on: a CT window on an
-// MR would show nothing.
-function modalityOf(viewport) {
-  if (isStack(viewport)) {
-    const imageId = viewport.getCurrentImageId();
-    return imageId
-      ? metaData.get("generalSeriesModule", imageId)?.modality
-      : undefined;
-  }
-  return cache.getVolume(viewport.getVolumeId())?.metadata?.Modality;
-}
-
 function readVolumeWindow(viewport) {
   return viewport.getProperties(viewport.getVolumeId())?.voiRange;
 }
@@ -106,7 +95,7 @@ function defaultWindowOf(pane) {
   return pane.liveDefaultWindow?.() ?? pane.opening.voiRange;
 }
 
-// The window to carry, or nothing if it's the automatic one. Carrying an
+// The window to remember, or nothing if it's the automatic one. Remembering an
 // automatic window would pin a NIfTI's placeholder from a load left half way,
 // or a stack's first per-slice window onto its other slices.
 function curatorWindow(pane) {
@@ -116,8 +105,8 @@ function curatorWindow(pane) {
     const { voiRange, isComputedVOI } = viewport.getProperties();
     return isComputedVOI ? undefined : voiRange;
   }
-  // A projection can have a window of its own, and the next image opens as
-  // Volume, so the window carried into this one goes on.
+  // A projection can have a window of its own, and the exam reopens as
+  // Volume, so the window saved before stays.
   if (isProjection(viewport)) {
     return savedViews.get(pane.viewKey)?.window?.voiRange;
   }
@@ -142,13 +131,13 @@ function changesSinceOpening(pane) {
     if (differs(direction, opening.direction)) view.direction = direction;
   }
   const slice = readSlice(viewport);
-  // A stack opens on the slice carried into it, so compare with its first.
+  // A stack opens on its saved slice, so compare with its first.
   const openingIndex = isStack(viewport) ? FIRST_SLICE : opening.slice?.index;
   if (slice && slice.index !== openingIndex) {
     view.sliceFraction = fractionOf(slice);
   }
   const voiRange = curatorWindow(pane);
-  if (voiRange) view.window = { voiRange, modality: modalityOf(viewport) };
+  if (voiRange) view.window = { voiRange };
   return view;
 }
 
@@ -164,7 +153,7 @@ function saveChanges(pane) {
 
 // Turns the 3D pane about its centre, keeping its distance and scale. A refit
 // would fit the turned volume's outline, which is a different size, and the
-// carried zoom would no longer mean what it did.
+// saved zoom would no longer mean what it did.
 function turn3d(viewport, { viewPlaneNormal, viewUp }) {
   const { focalPoint, position } = viewport.getCamera();
   const distance = Math.hypot(...position.map((p, i) => p - focalPoint[i]));
@@ -201,8 +190,8 @@ function writeFramingAgainAfterFirstSize(pane, saved) {
   observer.observe(pane.viewport.element);
 }
 
-// A stack opens on its carried slice (see carriedSliceIndex), so only a
-// volume pane moves here.
+// A stack opens on its saved slice (see savedSliceIndex), so only a volume
+// pane moves here.
 function writeVolumeSlice(viewport, fraction) {
   const slice = readSlice(viewport);
   if (!slice) return;
@@ -210,19 +199,21 @@ function writeVolumeSlice(viewport, fraction) {
   if (delta !== 0) viewport.scroll(delta);
 }
 
-// Full size is carried too. Only the pane that was full size changes it, so
-// the others tearing down in any order can't clear it.
-function saveExpanded({ viewKey, isExpanded }) {
-  if (!viewKey || !isExpanded) return;
+// Each exam keeps the pane it was left with full size, like its layout. Only
+// the pane that was full size changes it, so the others tearing down in any
+// order can't clear it.
+function saveExpanded({ viewKey, examKey, isExpanded }) {
+  if (!viewKey || !examKey || !isExpanded) return;
   if (isExpanded()) {
-    expandedViewKey = viewKey;
-  } else if (expandedViewKey === viewKey) {
-    expandedViewKey = null;
+    expandedPanes.set(examKey, viewKey);
+  } else if (expandedPanes.get(examKey) === viewKey) {
+    expandedPanes.delete(examKey);
   }
 }
 
-function restoreExpanded({ viewKey, isExpanded, toggleExpanded }) {
-  if (!viewKey || expandedViewKey !== viewKey || !toggleExpanded) return;
+function restoreExpanded({ viewKey, examKey, isExpanded, toggleExpanded }) {
+  if (!viewKey || !examKey || !toggleExpanded) return;
+  if (expandedPanes.get(examKey) !== viewKey) return;
   if (!isExpanded()) toggleExpanded();
 }
 
@@ -237,7 +228,7 @@ function restoreSavedView(pane) {
   if (saved.sliceFraction !== undefined && !isStack(viewport)) {
     writeVolumeSlice(viewport, saved.sliceFraction);
   }
-  if (saved.window && saved.window.modality === modalityOf(viewport)) {
+  if (saved.window) {
     writeWindow(viewport, saved.window.voiRange);
   }
 }
@@ -286,6 +277,7 @@ function recenterActiveCrosshairs() {
 
 function resetPaneCamera(pane) {
   const { viewport } = pane;
+  pane.onResetCamera?.();
   if (!isStack(viewport) || viewport.getCurrentImageIdIndex() === FIRST_SLICE) {
     fitToPane(pane);
     return;
@@ -318,23 +310,26 @@ function resetPaneWindow(pane) {
 }
 
 /**
- * Open a pane the way the curator left the pane in its place on the last
- * image, and keep track of it from here on. Call it once the pane is set up
- * and at its default framing.
+ * Open a pane the way the curator left it on this exam, and keep track of it
+ * from here on. Call it once the pane is set up and at its default framing.
  *
  * @param {object} viewport
  * @param {object} options
- * @param {string} [options.viewKey] Names this pane's place on screen. Without
- *   one the pane can be reset, but nothing is carried into or out of it.
+ * @param {string} [options.viewKey] Names this pane on this exam. Without one
+ *   the pane can be reset, but nothing is remembered for it.
  * @param {number} [options.marginZoom] The zoom a reset leaves a 2D pane at.
  * @param {() => object|null} [options.liveDefaultWindow] The default window,
  *   when it can change after the pane opens (a NIfTI's does as it loads).
+ * @param {() => void} [options.onResetCamera] The pane's own part of a camera
+ *   reset, before its camera is reset.
  * @param {() => void} [options.onResetEverything] The pane's own part of
  *   Reset everything, before its camera and window are reset.
+ * @param {string} [options.examKey] Names the exam, for what each exam keeps
+ *   for itself (the pane left full size).
  * @param {() => boolean} [options.isExpanded] Whether the pane fills the grid.
  * @param {() => void} [options.toggleExpanded] Makes it fill the grid, or not.
- * @returns {() => void} Stops tracking and files the view for the next image.
- *   Call it while the viewport is still enabled.
+ * @returns {() => void} Stops tracking and files the view for this exam. Call
+ *   it while the viewport is still enabled.
  */
 export function attachViewMemory(viewport, options) {
   const pane = { viewport, ...options };
@@ -348,8 +343,10 @@ export function attachViewMemory(viewport, options) {
     }
   });
   attachedPanes.add(pane);
-  runForPane(pane, restoreSavedView);
+  // Full size first: pan is kept in screen pixels, so the view goes back at
+  // the size it was saved at.
   runForPane(pane, restoreExpanded);
+  runForPane(pane, restoreSavedView);
   return () => {
     attachedPanes.delete(pane);
     runForPane(pane, saveChanges);
@@ -357,8 +354,8 @@ export function attachViewMemory(viewport, options) {
   };
 }
 
-/** The slice a stack opens on: the same place through it as the last one. */
-export function carriedSliceIndex(viewKey, frameCount) {
+/** The slice a stack opens on: where the curator left it. */
+export function savedSliceIndex(viewKey, frameCount) {
   const fraction = savedViews.get(viewKey)?.sliceFraction;
   if (fraction === undefined) return FIRST_SLICE;
   return sliceAtFraction(fraction, frameCount);
@@ -367,6 +364,39 @@ export function carriedSliceIndex(viewKey, frameCount) {
 /** Zoom, pan, slices and 3D rotation back to how the image opens. */
 export function resetViewportCameras() {
   attachedPanes.forEach((pane) => runForPane(pane, resetPaneCamera));
+  recenterActiveCrosshairs();
+}
+
+// A 2D pane's reset moves to the middle slice, so go back to the one it was
+// on. A 3D pane's reset keeps the direction it finds, so the rotation stays.
+function refitKeepingPlace({ viewport, marginZoom }) {
+  const slice = isStack(viewport) ? undefined : readSlice(viewport);
+  // Events off for the same reasons as fitToPane.
+  viewport.resetCamera({ suppressEvents: true });
+  if (marginZoom) viewport.setZoom(marginZoom, false);
+  if (slice) writeVolumeSlice(viewport, fractionOf(slice));
+  viewport.render();
+}
+
+function findPane(viewportId) {
+  return [...attachedPanes].find(({ viewport }) => viewport.id === viewportId);
+}
+
+/**
+ * Brings one pane's image back into view after it was zoomed or panned away:
+ * zoom and pan as it opens, but the slice and 3D rotation are kept.
+ */
+export function fitViewportToPane(viewportId) {
+  const pane = findPane(viewportId);
+  if (!pane) return;
+  runForPane(pane, refitKeepingPlace);
+}
+
+/** One pane's zoom, pan, slice and 3D rotation back to how it opens. */
+export function resetViewportCamera(viewportId) {
+  const pane = findPane(viewportId);
+  if (!pane) return;
+  runForPane(pane, resetPaneCamera);
   recenterActiveCrosshairs();
 }
 

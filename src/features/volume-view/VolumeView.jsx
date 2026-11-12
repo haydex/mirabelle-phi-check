@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useRef } from "react";
-import { useSelector } from "react-redux";
+import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import { useParams } from "react-router-dom";
 
 import { RenderingEngine } from "@cornerstonejs/core";
 import * as cornerstone from "@cornerstonejs/core";
@@ -15,9 +16,17 @@ import { get3dViewports } from "@/utilities";
 import OperationsPanel from "@/components/OperationsPanel";
 
 import "./VolumeView.css";
-import { hiddenPaneIds } from "./viewportPanes";
+import { setOption } from "@/features/optionSlice";
+import {
+  closeExamLayout,
+  examKeyFrom,
+  hiddenPaneIds,
+  openExamLayout,
+  sameLayout,
+} from "./viewportPanes";
 import ViewerResizer from "@/components/ViewerResizer";
 import { ClampedRectangleScissorsTool } from "@/lib/clampedRectangleScissors";
+import { resizeKeepingZoom } from "@/lib/viewportView";
 
 const {
   ToolGroupManager,
@@ -28,24 +37,6 @@ const {
 } = cornerstoneTools;
 
 const { MouseBindings } = csToolsEnums;
-
-/**
- * Fits the panes to the sizes a new choice of viewports gave them. Cornerstone
- * keeps each camera through a resize, so a picture stays the size it was: cropped
- * in a pane that got narrower, and framed for a square in a pane that was off
- * (1 px across) until now. Each pane keeps its zoom relative to its own fit
- * instead, as a stack does in useRendererResize.
- */
-function fitPanesToNewLayout(renderingEngine) {
-  // A pane still setting up has no picture to fit.
-  const panes = renderingEngine
-    .getViewports()
-    .filter((pane) => pane.getActors().length > 0);
-  const zooms = panes.map((pane) => pane.getZoom());
-  renderingEngine.resize(true, true);
-  panes.forEach((pane, index) => pane.setZoom(zooms[index]));
-  renderingEngine.render();
-}
 
 export default function VolumeView({
   volumeId,
@@ -67,6 +58,18 @@ export default function VolumeView({
   // all go through every pane, and a pane added later would miss what they drew.
   const shownPanes = useSelector((state) => state.options.shownPanes);
   const gridRef = useRef(null);
+  const dispatch = useDispatch();
+  const examKey = examKeyFrom(useParams());
+
+  // Each exam opens with the layout it was left with. A layout effect, so the
+  // switch lands before the panes set up and they open at their real size.
+  useLayoutEffect(() => {
+    const remembered = openExamLayout(examKey, shownPanes);
+    if (remembered && !sameLayout(remembered, shownPanes)) {
+      dispatch(setOption({ key: "shownPanes", value: remembered }));
+    }
+    return () => closeExamLayout(examKey);
+  }, [examKey]);
 
   useRendererResize(renderingEngine);
 
@@ -141,7 +144,8 @@ export default function VolumeView({
     gridRef.current
       ?.querySelector(".viewport.expanded .viewport-expand-button")
       ?.click();
-    fitPanesToNewLayout(renderingEngine);
+    // Each pane keeps its zoom relative to its new size.
+    resizeKeepingZoom(renderingEngine);
   }, [shownPanes]);
 
   if (renderingEngine == null) {

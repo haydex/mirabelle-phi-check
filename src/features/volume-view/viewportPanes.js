@@ -1,7 +1,8 @@
 /**
- * Which of a volume exam's four viewports the curator keeps on. It decides what
- * every exam opens with, so it's kept across a reload. No Cornerstone in here,
- * because the option slice reads the choice when the store is created.
+ * Which of a volume exam's four viewports the curator keeps on. Each exam
+ * keeps its own; the last choice is what an exam not opened yet starts with,
+ * and that is kept across a reload. No Cornerstone in here, because the
+ * option slice reads the choice when the store is created.
  *
  * Kept in localStorage, which can be missing or blocked (private windows,
  * previews): the choice then lasts until the page is closed.
@@ -69,12 +70,58 @@ export function readShownPanes() {
   }
 }
 
+// For this exam, and as the layout exams not opened yet start with.
 export function saveShownPanes(panes) {
+  rememberExamLayout(panes);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(panes));
   } catch (error) {
     console.warn("[viewportPanes] couldn't save the viewport choice", error);
   }
+}
+
+// Each exam keeps the layout it was last shown with, for the life of the tab.
+// Keys are exam ids from the URL (an IEC or a NIfTI file), never patient data.
+const examLayouts = new Map();
+let currentExam = null;
+
+/** The exam a volume viewer is open on, as a key, or null if it has none. */
+export function examKeyFrom({ iec, file }) {
+  if (iec && iec !== "*") return `iec:${iec}`;
+  if (file && file !== "*") return `file:${file}`;
+  return null;
+}
+
+/**
+ * A volume viewer opening on `examKey`. Returns the layout that exam was left
+ * with, or null on a first visit, which keeps `shownPanes` as its layout.
+ */
+export function openExamLayout(examKey, shownPanes) {
+  currentExam = examKey;
+  if (!examKey) return null;
+  const remembered = examLayouts.get(examKey);
+  if (remembered) return remembered;
+  examLayouts.set(examKey, shownPanes);
+  return null;
+}
+
+/** The viewer on `examKey` closing. */
+export function closeExamLayout(examKey) {
+  if (currentExam === examKey) currentExam = null;
+}
+
+/** The exam the viewer is open on, for what the panes remember per exam. */
+export function currentExamKey() {
+  return currentExam;
+}
+
+function rememberExamLayout(panes) {
+  if (currentExam) examLayouts.set(currentExam, panes);
+}
+
+/** Whether two choices show the same panes, in any order. */
+export function sameLayout(a, b) {
+  return a.length === b.length && a.every((id) => b.includes(id));
 }
 
 /** The panes `shownPanes` leaves out, as CSS reads them from the viewer. */

@@ -14,10 +14,11 @@ import { attachDataFrame } from "@/lib/viewportFrame";
 import { attachFramePreview } from "@/lib/stackFramePreview";
 import { attachSliceScrollbar, attachSliceCounter } from "@/lib/sliceScrollbar";
 import { getViewportBackground } from "@/lib/viewportBackground";
-import { attachViewMemory, carriedSliceIndex } from "@/lib/viewportMemory";
+import { attachViewMemory, savedSliceIndex } from "@/lib/viewportMemory";
 import { attachPhiMarks } from "@/features/phi";
 import { setOption } from "@/features/optionSlice";
 import ViewportLabel from "@/components/ViewportLabel";
+import ViewportResetButton from "@/components/ViewportResetButton";
 
 import "./StackViewport.css";
 
@@ -235,10 +236,12 @@ function StackViewport({
       );
 
       // A pane shown beside the exam under review isn't that exam's view.
-      const viewKey = companion ? undefined : viewportId;
+      const viewKey = companion
+        ? undefined
+        : `${viewportId}:${frames[0]}:${frames.length}`;
       // A slice carried over from the Stack or Tomo view is the newer one.
       const openingSlice =
-        initialImageIdIndex || carriedSliceIndex(viewKey, frames.length);
+        initialImageIdIndex || savedSliceIndex(viewKey, frames.length);
 
       await viewport.setStack(frames, openingSlice);
 
@@ -248,7 +251,7 @@ function StackViewport({
       // frame) are visible inside the panel.
       viewport.setZoom(MARGIN_ZOOM, false);
 
-      // Open the way the curator left this pane on the last image.
+      // Back to where the curator left this image, if they've been here.
       viewMemoryDetachRef.current = attachViewMemory(viewport, {
         viewKey,
         marginZoom: MARGIN_ZOOM,
@@ -356,6 +359,7 @@ function StackViewport({
         }`}
       >
         <ViewportLabel text={label} />
+        <ViewportResetButton viewportId={viewportId} />
       </div>
     </>
   );

@@ -2,7 +2,13 @@
  * Simple volume display panel. Assumes the volume has already
  * been created and loaded into the cache. Accepts volumeId as a prop
  **/
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useCallback,
+} from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { setOption } from "@/features/optionSlice";
 import { describeError } from "@/lib/describeError";
@@ -10,6 +16,7 @@ import { attachDataFrame, removeMaskBox2D } from "@/lib/viewportFrame";
 import { attachSliceScrollbar } from "@/lib/sliceScrollbar";
 import { getViewportBackground } from "@/lib/viewportBackground";
 import { attachViewMemory } from "@/lib/viewportMemory";
+import { currentExamKey } from "@/features/volume-view/viewportPanes";
 import { attachPhiMarks } from "@/features/phi";
 import {
   acquisitionPaneOrientation,
@@ -17,6 +24,8 @@ import {
 } from "@/lib/viewportView";
 import ViewportLabel from "@/components/ViewportLabel";
 import ViewportExpandButton from "@/components/ViewportExpandButton";
+import ViewportFitButton from "@/components/ViewportFitButton";
+import ViewportResetButton from "@/components/ViewportResetButton";
 import { niftiViewWindow } from "@/features/nifti-review/niftiViewWindow";
 
 import * as cornerstone from "@cornerstonejs/core";
@@ -107,9 +116,27 @@ function VolumeViewport({
   // Expand this pane to fill the grid (or restore it), keeping the button icon
   // in sync with the DOM the toggle just mutated. Shared by the double-click
   // gesture and the on-pane expand button.
+  // Also kept in a ref for the view memory: by the time a pane tears down,
+  // React has rewritten its classes and the "expanded" one is gone.
+  const expandedRef = useRef(false);
   const handleToggleExpand = useCallback(() => {
-    setExpanded(toggleViewportExpanded(elementRef.current, renderingEngine));
+    const nowExpanded = toggleViewportExpanded(
+      elementRef.current,
+      renderingEngine,
+    );
+    expandedRef.current = nowExpanded;
+    setExpanded(nowExpanded);
   }, [renderingEngine]);
+
+  // React rewrites the class list whenever it changes (a pane becoming active,
+  // a projection), dropping the classes the toggle set by hand. Put them back
+  // before the browser paints.
+  useLayoutEffect(() => {
+    const wrapper = elementRef.current;
+    if (!wrapper?.parentElement?.classList.contains("expanded")) return;
+    wrapper.classList.toggle("expanded", expandedRef.current);
+    wrapper.classList.toggle("minimized", !expandedRef.current);
+  });
 
   useEffect(() => {
     const wrapper = elementRef.current;
@@ -311,18 +338,18 @@ function VolumeViewport({
       // frame) are visible inside the panel.
       viewport.setZoom(MARGIN_ZOOM, false);
 
-      // Open the way the curator left this pane on the last image. The
-      // wrapper is held here: React clears the ref before the teardown asks.
-      const paneWrapper = elementRef.current;
+      // Back to where the curator left this pane on this exam, if they've been
+      // here. Without an exam in the URL, nothing is remembered.
+      const examKey = currentExamKey();
       viewMemoryDetachRef.current = attachViewMemory(viewport, {
-        viewKey: viewportId,
+        viewKey: examKey ? `${examKey}:${viewportId}` : undefined,
         marginZoom: MARGIN_ZOOM,
         liveDefaultWindow: () => {
           const volume = cornerstone.cache.getVolume(volumeId);
           return volume ? niftiViewWindow(volume, "volume") : null;
         },
-        isExpanded: () =>
-          Boolean(paneWrapper?.classList.contains("expanded")),
+        examKey,
+        isExpanded: () => expandedRef.current,
         toggleExpanded: handleToggleExpand,
         onResetEverything: () => {
           if (elementRef.current?.classList.contains("expanded")) {
@@ -476,6 +503,8 @@ function VolumeViewport({
           expanded={expanded}
           onToggle={handleToggleExpand}
         />
+        <ViewportFitButton viewportId={viewportId} />
+        <ViewportResetButton viewportId={viewportId} />
       </div>
     </>
   );

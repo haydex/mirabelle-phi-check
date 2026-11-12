@@ -133,6 +133,23 @@ export function acquisitionPaneOrientation(volume, pane) {
 }
 
 /**
+ * Resizes every pane to its box, keeping each one's zoom relative to its own
+ * fit. Cornerstone keeps each camera through a resize, so a picture would stay
+ * the size it was: cropped in a pane that got smaller, small in one that got
+ * bigger, and framed for a square in a pane set up while tucked away at 1 px.
+ */
+export function resizeKeepingZoom(renderingEngine) {
+  // A pane still setting up has no picture to fit.
+  const panes = renderingEngine
+    .getViewports()
+    .filter((pane) => pane.getActors().length > 0);
+  const zooms = panes.map((pane) => pane.getZoom());
+  renderingEngine.resize(true, true);
+  panes.forEach((pane, index) => pane.setZoom(zooms[index]));
+  renderingEngine.render();
+}
+
+/**
  * Expand `wrapper` to fill the viewport grid (or restore it if already
  * expanded), minimizing its sibling panes to ~1px. Shared by the double-click
  * handler and the on-pane expand button so both take exactly the same path.
@@ -150,9 +167,7 @@ export function toggleViewportExpanded(wrapper, renderingEngine) {
   const expanded = wrapper.classList.toggle("expanded");
   wrapper.parentElement.classList.toggle("expanded");
 
-  /* A hack to force-render the resized viewports */
-  renderingEngine.resize(true, true);
-  renderingEngine.render();
+  resizeKeepingZoom(renderingEngine);
 
   return expanded;
 }

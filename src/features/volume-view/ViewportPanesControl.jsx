@@ -2,7 +2,8 @@
  * The title bar's choice of which viewports a volume exam shows. One button
  * names the current layout and opens a menu of ready-made layouts, each drawn
  * as a small picture of the panes (3D in the accent colour), plus a toggle per
- * viewport for any other mix. It applies at once and to every exam after this.
+ * viewport for any other mix. It applies at once; this exam keeps it, and exams
+ * not opened yet start with it.
  */
 import React, { useEffect, useId, useRef, useState } from "react";
 import { useSelector } from "react-redux";

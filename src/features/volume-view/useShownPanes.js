@@ -4,7 +4,7 @@ import { setOption } from "@/features/optionSlice";
 
 import { saveShownPanes } from "./viewportPanes";
 
-/** The viewports the curator keeps on, and how to change them for every exam. */
+/** The viewports the curator keeps on, and how to change them for this exam. */
 export default function useShownPanes() {
   const dispatch = useDispatch();
   const shownPanes = useSelector((state) => state.options.shownPanes);

@@ -45,8 +45,10 @@
    takes pointer events so it can be dragged to scrub slices; the thumb marks
    the current slice within the stack (see lib/sliceScrollbar). */
 .viewport-slice-scrollbar {
+  /* Starts below the corner buttons (6px down, 26px tall) with a 6px gap. */
+  --slice-scrollbar-top: calc(12px + 26px * var(--ui-scale, 1));
   position: absolute;
-  top: 8px;
+  top: var(--slice-scrollbar-top);
   bottom: 8px;
   right: 4px;
   width: 8px;
@@ -128,6 +130,86 @@
 .viewport-slice-scrollbar.dragging .viewport-slice-scrollbar-label,
 .viewport-slice-scrollbar:focus-visible .viewport-slice-scrollbar-label {
   opacity: 1;
+}
+
+/* Thumbnails of every slice, opened beside the scrollbar on hover (see
+   lib/sliceHoverStrip). The side padding and row gap are mirrored in its
+   ROW_INSET_PX and ROW_GAP_PX. */
+.viewport-slice-strip {
+  position: absolute;
+  top: var(--slice-scrollbar-top, calc(12px + 26px * var(--ui-scale, 1)));
+  bottom: 8px;
+  right: 20px;
+  width: min(calc(108px * var(--ui-scale, 1)), 40%);
+  box-sizing: border-box;
+  padding: 0 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.88);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+  z-index: 5;
+}
+
+.viewport-slice-strip[hidden] {
+  display: none;
+}
+
+/* The column numbers every slice; the thumb's own label would sit on it. */
+.viewport-slice-scrollbar.has-slice-strip .viewport-slice-scrollbar-label {
+  opacity: 0;
+}
+
+.viewport-slice-strip-row {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: calc(var(--row-height) - 6px);
+  margin-top: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: #000;
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.viewport-slice-strip-row canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.viewport-slice-strip-row.is-pointed,
+.viewport-slice-strip-row:hover,
+.viewport-slice-strip-row:focus-visible {
+  outline-color: rgba(226, 232, 240, 0.7);
+}
+
+.viewport-slice-strip-row.is-current {
+  outline-color: rgba(147, 197, 253, 1);
+}
+
+.viewport-slice-strip-number {
+  position: absolute;
+  left: 4px;
+  bottom: 3px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(15, 23, 42, 0.8);
+  color: rgba(226, 232, 240, 0.95);
+  font-size: calc(10px * var(--ui-scale, 1));
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.viewport-slice-strip-row.is-current .viewport-slice-strip-number {
+  background: rgba(147, 197, 253, 0.95);
+  color: #0f172a;
 }
 
 @media (pointer: coarse) {

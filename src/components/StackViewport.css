@@ -21,12 +21,14 @@
 }
 
 /* The "N / total" slice counter (lib/sliceScrollbar attachSliceCounter): the
-   corner label's look, in the top-right corner clear of the slice scrollbar
-   (4–14px in from the edge), and click-through so the tools work under it. */
+   corner label's look, top right, just left of the camera reset button
+   (ViewportResetButton) with a 4px gap, and click-through so the tools work
+   under it. */
 .viewport-slice-counter {
+  --slice-counter-right: calc(10px + 26px * var(--ui-scale, 1));
   position: absolute;
   top: 6px;
-  right: 20px;
+  right: var(--slice-counter-right);
   z-index: 13;
   pointer-events: none;
   user-select: none;
@@ -41,7 +43,8 @@
 
 @media (pointer: coarse) {
   .viewport-slice-counter {
-    right: 8px;
+    --slice-counter-right: 54px;
+    right: var(--slice-counter-right);
     top: 8px;
   }
 }

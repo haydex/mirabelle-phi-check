@@ -1,6 +1,12 @@
 /**
  **/
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useCallback,
+} from "react";
 
 import * as cornerstone from "@cornerstonejs/core";
 import * as cornerstoneTools from "@cornerstonejs/tools";
@@ -11,11 +17,16 @@ import { setOption } from "@/features/optionSlice";
 import { describeError } from "@/lib/describeError";
 import { getViewportBackground } from "@/lib/viewportBackground";
 import { attachViewMemory } from "@/lib/viewportMemory";
+import { currentExamKey } from "@/features/volume-view/viewportPanes";
 import { toggleViewportExpanded } from "@/lib/viewportView";
 import { thresholdedOpacityCurve } from "@/lib/volumePresets";
 import ViewportLabel from "@/components/ViewportLabel";
 import ViewportExpandButton from "@/components/ViewportExpandButton";
+import ViewportFitButton from "@/components/ViewportFitButton";
+import ViewportResetButton from "@/components/ViewportResetButton";
+import ViewportTurnButton from "@/components/ViewportTurnButton";
 import { attachPhi3dMarks, PhiPaneNote } from "@/features/phi";
+import { useAutoTurn3d } from "@/features/volume-view/useAutoTurn3d";
 
 import "./VolumeViewport3d.css";
 
@@ -114,6 +125,24 @@ function VolumeViewport3d({
   const viewMemoryDetachRef = useRef(null);
   // The preset this exam opens with, for Reset everything.
   const openingPresetRef = useRef(null);
+  // The volume this pane has finished setting up. It turns by itself only
+  // after that, so the view it opens with is the one Reset goes back to.
+  const [readyVolumeId, setReadyVolumeId] = useState(null);
+  const {
+    turning,
+    toggleTurning,
+    hold: holdTurning,
+  } = useAutoTurn3d({
+    renderingEngine,
+    viewportId,
+    elementRef,
+    volumeId,
+    ready: readyVolumeId === volumeId,
+  });
+  // A camera reset stops the turning, or the view would leave where it went
+  // back to. Read through a ref: view memory keeps the first callback it gets.
+  const holdTurningRef = useRef(holdTurning);
+  holdTurningRef.current = holdTurning;
 
   const opacity = useSelector((state) => state.options.opacity);
   const threshold = useSelector((state) => state.options.volumeThreshold);
@@ -137,9 +166,27 @@ function VolumeViewport3d({
   // Expand this pane to fill the grid (or restore it), keeping the button icon
   // in sync with the DOM the toggle just mutated. Shared by the double-click
   // gesture and the on-pane expand button.
+  // Also kept in a ref for the view memory: by the time a pane tears down,
+  // React has rewritten its classes and the "expanded" one is gone.
+  const expandedRef = useRef(false);
   const handleToggleExpand = useCallback(() => {
-    setExpanded(toggleViewportExpanded(elementRef.current, renderingEngine));
+    const nowExpanded = toggleViewportExpanded(
+      elementRef.current,
+      renderingEngine,
+    );
+    expandedRef.current = nowExpanded;
+    setExpanded(nowExpanded);
   }, [renderingEngine]);
+
+  // React rewrites the class list whenever it changes (a pane becoming active,
+  // a projection), dropping the classes the toggle set by hand. Put them back
+  // before the browser paints.
+  useLayoutEffect(() => {
+    const wrapper = elementRef.current;
+    if (!wrapper?.parentElement?.classList.contains("expanded")) return;
+    wrapper.classList.toggle("expanded", expandedRef.current);
+    wrapper.classList.toggle("minimized", !expandedRef.current);
+  });
 
   useEffect(() => {
     const wrapper = elementRef.current;
@@ -381,14 +428,15 @@ function VolumeViewport3d({
       //   );
       // }
 
-      // Open the way the curator left this pane on the last image. The
-      // wrapper is held here: React clears the ref before the teardown asks.
-      const paneWrapper = elementRef.current;
+      // Back to where the curator left this pane on this exam, if they've been
+      // here. Without an exam in the URL, nothing is remembered.
+      const examKey = currentExamKey();
       viewMemoryDetachRef.current = attachViewMemory(viewport, {
-        viewKey: viewportId,
-        isExpanded: () =>
-          Boolean(paneWrapper?.classList.contains("expanded")),
+        viewKey: examKey ? `${examKey}:${viewportId}` : undefined,
+        examKey,
+        isExpanded: () => expandedRef.current,
         toggleExpanded: handleToggleExpand,
+        onResetCamera: () => holdTurningRef.current(),
         onResetEverything: () => {
           if (elementRef.current?.classList.contains("expanded")) {
             handleToggleExpand();
@@ -407,6 +455,7 @@ function VolumeViewport3d({
         viewport,
         elementRef.current,
       );
+      setReadyVolumeId(volumeId);
     };
 
     setup().catch((error) => {
@@ -497,6 +546,9 @@ function VolumeViewport3d({
       <ViewportLabel text="3D" />
       <PhiPaneNote />
       <ViewportExpandButton expanded={expanded} onToggle={handleToggleExpand} />
+      <ViewportFitButton viewportId={viewportId} />
+      <ViewportResetButton viewportId={viewportId} />
+      <ViewportTurnButton turning={turning} onToggle={toggleTurning} />
     </div>
   );
 }

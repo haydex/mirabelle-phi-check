@@ -1,19 +1,25 @@
 /* ViewportExpandButton.css */
 
-/* Top-right corner button mirroring the viewport-label badge on the left.
-   Sits above the canvas and the frame / mask-box overlays (z-index 10–13),
-   and — unlike the label — takes pointer events so it can be clicked. Fades in
-   on pane hover to stay out of the way otherwise. */
-.viewport-expand-button {
+/* Top-right corner buttons (expand, fit-to-view beside it, the camera reset
+   beside that, and the 3D pane's turn button last) mirroring the viewport-label badge on the left.
+   They sit above the canvas and the frame /
+   mask-box overlays (z-index 10–13), and — unlike the label — take pointer
+   events so they can be clicked. The slice scrollbar starts below them (see
+   VolumeViewport.css), so neither covers it. */
+.viewport-expand-button,
+.viewport-fit-button,
+.viewport-reset-button,
+.viewport-turn-button {
+  --corner-button-size: calc(26px * var(--ui-scale, 1));
   position: absolute;
   top: 6px;
-  right: 6px;
+  right: var(--corner-button-right);
   z-index: 16;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: calc(26px * var(--ui-scale, 1));
-  height: calc(26px * var(--ui-scale, 1));
+  width: var(--corner-button-size);
+  height: var(--corner-button-size);
   padding: 0;
   border: none;
   border-radius: 5px;
@@ -25,24 +31,51 @@
     color 0.12s ease;
 }
 
-/* The scrollbar strip lives on the right edge (right: 4px, up to 10px wide,
-   z-index 15) and overlaps the button's rightmost few pixels. The button is
-   stacked above it so the whole 26px target stays clickable; the strip is
-   still grabbable everywhere below the button. */
+.viewport-expand-button {
+  --corner-button-right: 6px;
+}
 
-.viewport-expand-button:hover {
+/* Left of the expand button, with a 4px gap. */
+.viewport-fit-button {
+  --corner-button-right: calc(10px + var(--corner-button-size));
+}
+
+/* Left of the fit button, with the same gap. */
+.viewport-reset-button {
+  --corner-button-right: calc(14px + 2 * var(--corner-button-size));
+}
+
+/* Left of the reset button, with the same gap. */
+.viewport-turn-button {
+  --corner-button-right: calc(18px + 3 * var(--corner-button-size));
+}
+
+/* A stack pane has no expand or fit button, so the reset takes the corner. */
+.stack-viewport .viewport-reset-button {
+  --corner-button-right: 6px;
+}
+
+.viewport-expand-button:hover,
+.viewport-fit-button:hover,
+.viewport-reset-button:hover,
+.viewport-turn-button:hover {
   background: rgba(30, 41, 59, 0.85);
   color: rgba(255, 255, 255, 1);
 }
 
-.viewport-expand-button .material-symbols-rounded {
+.viewport-expand-button .material-symbols-rounded,
+.viewport-fit-button .material-symbols-rounded,
+.viewport-reset-button .material-symbols-rounded,
+.viewport-turn-button .material-symbols-rounded {
   font-size: calc(18px * var(--ui-scale, 1));
   line-height: 1;
 }
 
 @media (pointer: coarse) {
-  .viewport-expand-button {
-    width: 44px;
-    height: 44px;
+  .viewport-expand-button,
+  .viewport-fit-button,
+  .viewport-reset-button,
+  .viewport-turn-button {
+    --corner-button-size: 44px;
   }
 }

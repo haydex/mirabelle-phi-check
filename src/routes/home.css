@@ -298,11 +298,9 @@
   border-top: 1px solid var(--home-line);
 }
 
+/* Letters as tall as the original wordmark's capitals at its 168px footer size. */
 .home-footer .mirabelle-logo {
-  width: calc(168px * var(--ui-scale, 1));
-  max-width: 100%;
-  height: auto;
-  aspect-ratio: 147 / 28;
+  --mirabelle-letters: calc(18.9px * var(--ui-scale, 1));
 }
 
 .home-logo-link {

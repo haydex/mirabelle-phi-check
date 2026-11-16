@@ -54,7 +54,7 @@ assets/
 ├── mirabelle-logo-light.svg
 ├── mirabelle-logo.png
 ├── mirabelle-logo.svg
-├── mirabelle-mark.svg                # Original fruit symbol in gold, coral, and green
+├── mirabelle-mark.svg                # Three-plum mark in three golds with a brown stem
 ├── mirabelle-wordmark.svg            # Original bold lettering in teal, blue, and violet
 ├── quince-small-logo.svg
 ├── uams-logo-light.svg               # Official white-lettering UAMS logo for dark themes
@@ -109,7 +109,7 @@ components/
 ├── MaterialIcon.css
 ├── MaterialIcon.jsx                 # Material design icons
 ├── MirabelleLogo.css
-├── MirabelleLogo.jsx                # Colorful original fruit and bold wordmark
+├── MirabelleLogo.jsx                # Three-plum mark and Lexend "mirabelle" wordmark
 ├── MaybeVolumeViewport3d.jsx        # Conditional 3D viewport
 ├── NavigationPanel.css
 ├── NavigationPanel.jsx              # Navigation controls

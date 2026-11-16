@@ -1,23 +1,59 @@
+/* Dark grounds use the design's own dark-shirt colors: a lighter stem and
+   cream lettering. Light grounds use the design's brown stem and ink.
+
+   --mirabelle-letters is the height of the tall letters (l, b); the word's
+   picture is 1.0316x that because of its half-unit margin. The plums default
+   to the design's proportion (2.85x the letters); the header overrides it so
+   they span the word and the version. */
 .mirabelle-logo {
-  --mirabelle-teal: #45e0d0;
-  --mirabelle-blue: #76b2ff;
-  --mirabelle-violet: #cf93ff;
+  --mirabelle-stem: #c08a52;
+  --mirabelle-ink: #fffdf8;
+  --mirabelle-letters: calc(13.2px * var(--ui-scale, 1));
+  --mirabelle-mark: calc(var(--mirabelle-letters) * 2.85);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: calc(var(--mirabelle-letters) * 0.6);
+}
+
+.mirabelle-logo-mark {
   display: block;
   flex: none;
-  width: calc(117px * var(--ui-scale, 1));
-  height: calc(23px * var(--ui-scale, 1));
+  width: auto;
+  height: var(--mirabelle-mark);
+  aspect-ratio: 83 / 94.75;
+}
+
+.mirabelle-logo-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(3px * var(--ui-scale, 1));
+}
+
+.mirabelle-logo-word {
+  display: block;
+  width: auto;
+  height: calc(var(--mirabelle-letters) * 1.0316);
+  aspect-ratio: 175.32 / 33.64;
+}
+
+.mirabelle-logo-stem {
+  stroke: var(--mirabelle-stem);
+}
+
+.mirabelle-logo-lettering {
+  fill: var(--mirabelle-ink);
 }
 
 :root[data-theme="light"] .mirabelle-logo {
-  --mirabelle-teal: #007d82;
-  --mirabelle-blue: #315fd1;
-  --mirabelle-violet: #9040b9;
+  --mirabelle-stem: #7a4a22;
+  --mirabelle-ink: #3a2413;
 }
 
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) .mirabelle-logo {
-    --mirabelle-teal: #007d82;
-    --mirabelle-blue: #315fd1;
-    --mirabelle-violet: #9040b9;
+    --mirabelle-stem: #7a4a22;
+    --mirabelle-ink: #3a2413;
   }
 }

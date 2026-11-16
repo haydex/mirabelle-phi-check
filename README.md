@@ -76,9 +76,10 @@ The layout supports safe areas, touch controls, and portrait/landscape changes.
 See [responsive layouts](docs/responsive-layout.md) for the breakpoints and
 phone, iPad, and desktop verification matrix.
 
-The header keeps the original Mirabelle fruit symbol and bold vector lettering,
-with a gold-to-coral fruit, a green leaf, and a teal-blue-violet wordmark. The
-favicon uses the matching colorful fruit symbol.
+The header and home footer show the Mirabelle "Cluster, stem" logo: three plums
+in three golds with a short brown stem, beside a lowercase "mirabelle" wordmark
+set in Lexend SemiBold and stored as vector outlines. Dark themes use a lighter
+stem and cream lettering. The favicon is the plum mark on its own.
 
 The home-page footer includes the original UAMS vector logo, linked to the
 university homepage. The unmodified artwork comes from

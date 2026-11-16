@@ -13,14 +13,14 @@
 // What can sit over the panes in each style, by the side it comes in from.
 const COVERS = {
   floating: {
-    top: "#app > #header, #middle-panel > #filter-panel",
+    top: "#app > #header",
     left: "#left-panel:not(.is-rail), #left-panel.is-rail > .panel-rail, #viewer-resizer .left-btn",
     right:
       "#right-panel:not(.is-rail), #right-panel.is-rail > .panel-rail, #viewer-resizer .right-btn, #stack-view > .slice-browser",
     bottom: "#middle-panel > #operations-panel",
   },
   icons: {
-    top: "#header #logo a, #header .header-status, #header .focus-mode-controls, #header .safe-shot-trigger, #header .appearance-control",
+    top: "#header #logo a, #header #filter-panel, #header .header-search, #header .header-status, #header .focus-mode-controls, #header .safe-shot-trigger, #header .appearance-control",
     left: "#left-panel > .panel-rail",
     right: "#right-panel > .panel-rail",
     bottom: ".focus-icons--bottom .rail-icon",

@@ -1,7 +1,8 @@
-import React from "react";
+import React, { useMemo } from "react";
 import quinceLogo from "@/assets/quince-small-logo.svg";
 import MaterialIcon from "@/components/MaterialIcon";
 import { DECISION, PhiValue, usePhiSnapshot } from "@/features/phi";
+import { useSearchSource } from "@/features/search";
 
 import { describeError } from "@/lib/describeError";
 import { notify } from "@/lib/notify";
@@ -41,6 +42,9 @@ function download(details) {
   document.body.removeChild(link);
 }
 
+// Download plumbing, not exam details.
+const IGNORED_KEYS = ["download_path", "download_name"];
+
 // Rows a safe screenshot can show in full: counts, statuses and settings, none of
 // them free text. Anything else, or a row added later, stays hidden.
 const SHAREABLE_ROWS = new Set([
@@ -68,11 +72,14 @@ function rowFlag({ findings, blackingOut }, key) {
 
 export default function DetailsPanel({ details, onReload }) {
   const phiSnapshot = usePhiSnapshot();
-  const ignoredKeys = ["download_path", "download_name"];
   const handleDownload = "File ID" in details ? downloadFile : download;
-  const entries = Object.entries(details).filter(
-    ([key]) => !ignoredKeys.includes(key),
+  const entries = useMemo(
+    () =>
+      Object.entries(details).filter(([key]) => !IGNORED_KEYS.includes(key)),
+    [details],
   );
+  // The title-bar search finds a row by its words and points at it here.
+  useSearchSource("details", entries);
   const examKeys = ["IEC", "File ID", "Images in IEC", "Review Status"];
   const isMaskKey = (key) => /^(mask|other parameters)/i.test(key);
   const groups = [
@@ -130,6 +137,7 @@ export default function DetailsPanel({ details, onReload }) {
                       key={key}
                       className={`detail-item${isCompact ? " detail-item--compact" : ""}${flag ? ` has-phi is-${flag.severity}` : ""}`}
                       data-shareable={SHAREABLE_ROWS.has(key) || undefined}
+                      data-detail-key={key}
                       title={
                         flag
                           ? messages.phi.details.flagged(flag.detail)

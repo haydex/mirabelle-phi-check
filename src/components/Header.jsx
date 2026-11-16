@@ -14,6 +14,8 @@ import { FocusModeToggle } from "@/features/focus-mode";
 import { ShortcutsButton } from "@/features/shortcuts";
 import ViewportPanesControl from "@/features/volume-view/ViewportPanesControl";
 import MaskReviewSwitch from "@/features/mask/MaskReviewSwitch";
+import { HEADER_FILTERS_SLOT } from "@/components/FilterPanel";
+import { HeaderSearch } from "@/features/search";
 import { useHomePalette } from "@/lib/homePalette";
 import packageInfo from "../../package.json";
 
@@ -49,14 +51,15 @@ function Header() {
     >
       <div id="logo">
         <Link to="/" aria-label="Mirabelle home" data-curator-target="home">
-          <MirabelleLogo />
+          <MirabelleLogo>
+            <span
+              className="header-version"
+              aria-label={`Version ${packageInfo.version}`}
+            >
+              v{packageInfo.version}
+            </span>
+          </MirabelleLogo>
         </Link>
-        <span
-          className="header-version"
-          aria-label={`Version ${packageInfo.version}`}
-        >
-          v{packageInfo.version}
-        </span>
       </div>
       <div id="title">
         <div className="header-title-row">
@@ -71,6 +74,9 @@ function Header() {
         </div>
         <p className="header-subtitle">{page.description}</p>
       </div>
+      {/* The page's exam filters portal in here (components/FilterPanel). */}
+      <div id={HEADER_FILTERS_SLOT} className="header-filters" />
+      <HeaderSearch />
       <div className="header-status">
         {page.examSelected ? (
           <PhiStatusChip fallback={phiPlaceholder} />

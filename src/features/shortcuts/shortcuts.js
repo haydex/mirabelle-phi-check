@@ -15,6 +15,9 @@
  *
  * `when` is a selector that says the shortcut applies to this page, for one
  * that has no button of its own to go by.
+ *
+ * `inFields` lets a chord that can't be typed work while the cursor is in a
+ * text field; every other shortcut is off there.
  */
 
 export const SHORTCUT_GROUPS = Object.freeze([
@@ -219,6 +222,16 @@ export const SHORTCUTS = Object.freeze({
 
   // Prevented, or the ? would be typed into the sheet's search box.
   "help.shortcuts": bound("Help", "Keyboard shortcuts", "?", {
+    useKey: true,
+    preventDefault: true,
+  }),
+  // The title bar's search (features/search). Prevented, so the browser's own
+  // ⌘K / Ctrl+K stays out of the way and "/" isn't typed into the field.
+  "search.open": bound("Help", "Search this page", "mod+k", {
+    preventDefault: true,
+    inFields: true,
+  }),
+  "search.slash": bound("Help", "Search this page", "/", {
     useKey: true,
     preventDefault: true,
   }),

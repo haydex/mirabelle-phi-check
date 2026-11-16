@@ -1,11 +1,115 @@
 import React from "react";
 
-import { useState, useEffect } from "react";
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
+import { createPortal } from "react-dom";
 import { useSelector } from "react-redux";
 import { getValuesForDicomVR } from "@/utilities";
 import MaterialIcon from "@/components/MaterialIcon";
+import {
+  getFocusStyle,
+  subscribeFocusStyle,
+} from "@/features/focus-mode/focusStore";
 
 import "./FilterPanel.css";
+
+/* The exam filters live in the title bar (Header renders this slot), so they
+   take no row above the images. The page that owns them still renders
+   <FilterPanel>; it is portalled up into the slot. */
+export const HEADER_FILTERS_SLOT = "header-filters";
+
+const DEFAULT_VALUES = {
+  type: "All",
+  vr: "",
+  iec: "",
+  file: "",
+  series: "",
+  timepoint: "",
+  maskingStatus: "All",
+  reviewStatus: "All",
+  processingStatus: "All",
+  dicomType: "All",
+};
+
+/** The title bar's slot, once it is in the document (it commits with us). */
+function useHeaderSlot() {
+  const [slot, setSlot] = useState(null);
+  useLayoutEffect(() => {
+    setSlot(document.getElementById(HEADER_FILTERS_SLOT));
+  }, []);
+  return slot;
+}
+
+/**
+ * Whether the fields fit side by side in the title bar's free space. The
+ * natural width is measured from the inline layout; whenever what's shown may
+ * have changed width (`layoutKey`), the fields go inline again to be measured,
+ * before the browser paints. While the CSS folds them anyway (`measurable` is
+ * false: Full screen's Icons style) there is nothing to measure.
+ */
+function useFieldsFit(slot, formRef, layoutKey, measurable) {
+  const [fits, setFits] = useState(true);
+  const naturalWidth = useRef(null);
+
+  useLayoutEffect(() => {
+    naturalWidth.current = null;
+    setFits(true);
+  }, [layoutKey]);
+
+  useLayoutEffect(() => {
+    if (!slot || !formRef.current || !measurable) return undefined;
+    if (fits && naturalWidth.current === null) {
+      naturalWidth.current = formRef.current.offsetWidth;
+    }
+    const update = () => setFits(slot.clientWidth >= naturalWidth.current);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(slot);
+    return () => observer.disconnect();
+  }, [slot, formRef, fits, measurable]);
+
+  return fits;
+}
+
+/** Closes the folded filters on a click outside them or Esc. */
+function useCloseOnOutside(open, setOpen, containerRef, triggerRef) {
+  useEffect(() => {
+    if (!open) return undefined;
+    function onPointerDown(event) {
+      if (!containerRef.current?.contains(event.target)) setOpen(false);
+    }
+    function onKeyDown(event) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setOpen(false);
+      triggerRef.current?.focus();
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, setOpen, containerRef, triggerRef]);
+}
+
+function visibleValues(values, visibility) {
+  return Object.keys(visibility).reduce((acc, key) => {
+    if (visibility[key]) acc[key] = values[key];
+    return acc;
+  }, {});
+}
+
+function countActive(values) {
+  return Object.entries(values).filter(
+    ([key, value]) => value && value !== DEFAULT_VALUES[key],
+  ).length;
+}
 
 function FilterPanel({
   type: initialType,
@@ -22,7 +126,9 @@ function FilterPanel({
   onAction,
 }) {
   const filterConfig = useSelector((state) => state.presentation.filterConfig);
-  const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const [open, setOpen] = useState(false);
+  const formRef = useRef(null);
+  const triggerRef = useRef(null);
 
   // Local state for all supported fields (only visible ones will render)
   const [type, setType] = useState(initialType || "All");
@@ -114,71 +220,82 @@ function FilterPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialVr, providedDicomTypeOptions]);
 
+  const visibility = (filterConfig && filterConfig.visibility) || {};
+  const values = {
+    type,
+    vr,
+    iec,
+    file,
+    series,
+    timepoint,
+    maskingStatus,
+    reviewStatus,
+    processingStatus,
+    dicomType,
+  };
+  const shown = visibleValues(values, visibility);
+  const activeCount = countActive(shown);
+
+  const slot = useHeaderSlot();
+  const focusStyle = useSyncExternalStore(subscribeFocusStyle, getFocusStyle);
+  const layoutKey = [
+    Object.keys(shown).join(),
+    dicomTypeOptions.join(),
+    focusStyle,
+  ].join("|");
+  const fits = useFieldsFit(slot, formRef, layoutKey, focusStyle !== "icons");
+  useCloseOnOutside(open, setOpen, formRef, triggerRef);
+
+  /** Sends the visible fields, with `changes` applied over what's typed. */
+  const applyFilters = (changes = {}) => {
+    if (!onAction) return;
+    onAction(visibleValues({ ...values, ...changes }, visibility));
+  };
+
+  // A dropdown applies as soon as it changes; there is nothing to confirm.
+  const selectChanged = (key, setValue) => (event) => {
+    setValue(event.target.value);
+    applyFilters({ [key]: event.target.value });
+  };
+
+  // Typed fields apply on Enter.
   const submitOnEnter = (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      handleFilter();
+      applyFilters();
     }
   };
 
-  const handleFilter = () => {
-    if (!onAction) return;
-
-    // Build payload using only visible fields
-    const vis = (filterConfig && filterConfig.visibility) || {};
-    const values = {
-      type,
-      vr,
-      iec,
-      file,
-      series,
-      timepoint,
-      maskingStatus,
-      reviewStatus,
-      processingStatus,
-      dicomType,
-    };
-
-    const payload = Object.keys(vis).reduce((acc, key) => {
-      if (vis[key]) acc[key] = values[key];
-      return acc;
-    }, {});
-
-    onAction(payload);
-    setFiltersExpanded(false);
-  };
-
-  const visibility = (filterConfig && filterConfig.visibility) || {};
-
-  return (
+  const form = (
     <form
       id="filter-panel"
+      ref={formRef}
       data-curator-target="filters"
-      className={filtersExpanded ? "filters-expanded" : undefined}
+      data-fits={fits ? "true" : "false"}
+      data-open={open ? "true" : "false"}
       aria-label="Exam filters"
       onSubmit={(event) => {
         event.preventDefault();
-        handleFilter();
+        applyFilters();
       }}
     >
-      <div className="filter-panel-heading">
+      <button
+        type="button"
+        ref={triggerRef}
+        className="filter-fold-button"
+        aria-expanded={open}
+        aria-controls="exam-filter-fields"
+        onClick={() => setOpen((isOpen) => !isOpen)}
+      >
         <MaterialIcon icon="filter_list" />
         <span>Filters</span>
-        <button
-          type="button"
-          className="filter-toggle"
-          aria-label={
-            filtersExpanded ? "Hide exam filters" : "Show exam filters"
-          }
-          aria-expanded={filtersExpanded}
-          aria-controls="exam-filter-fields"
-          onClick={() => setFiltersExpanded((expanded) => !expanded)}
-        >
-          <MaterialIcon
-            icon={filtersExpanded ? "expand_less" : "expand_more"}
-          />
-        </button>
-      </div>
+        {activeCount > 0 && (
+          <span className="filter-count" aria-label={`${activeCount} active`}>
+            {activeCount}
+          </span>
+        )}
+        <MaterialIcon icon={open ? "expand_less" : "expand_more"} />
+      </button>
       <div className="filter-fields" id="exam-filter-fields">
         {visibility.type && (
           <label>
@@ -186,8 +303,7 @@ function FilterPanel({
             <select
               id="filter-type"
               value={type}
-              onChange={(e) => setType(e.target.value)}
-              onKeyDown={submitOnEnter}
+              onChange={selectChanged("type", setType)}
             >
               <option>All</option>
               <option>DICOM</option>
@@ -204,7 +320,7 @@ function FilterPanel({
               type="text"
               placeholder="VR"
               maxLength="4"
-              size="10"
+              size="6"
               value={vr}
               onChange={(e) => setVr(e.target.value)}
               onKeyDown={submitOnEnter}
@@ -220,7 +336,7 @@ function FilterPanel({
               type="text"
               placeholder="IEC"
               maxLength="8"
-              size="10"
+              size="8"
               value={iec}
               onChange={(e) => setIec(e.target.value)}
               onKeyDown={submitOnEnter}
@@ -236,7 +352,7 @@ function FilterPanel({
               type="text"
               placeholder="File"
               maxLength="8"
-              size="10"
+              size="8"
               value={file}
               onChange={(e) => setFile(e.target.value)}
               onKeyDown={submitOnEnter}
@@ -251,7 +367,7 @@ function FilterPanel({
               id="filter-series"
               type="text"
               placeholder="Series"
-              size="50"
+              size="18"
               value={series}
               onChange={(e) => setSeries(e.target.value)}
               onKeyDown={submitOnEnter}
@@ -267,7 +383,7 @@ function FilterPanel({
               type="text"
               placeholder="Timepoint"
               maxLength="4"
-              size="10"
+              size="6"
               value={timepoint}
               onChange={(e) => setTimepoint(e.target.value)}
               onKeyDown={submitOnEnter}
@@ -281,8 +397,7 @@ function FilterPanel({
             <select
               id="filter-masking-status"
               value={maskingStatus}
-              onChange={(e) => setMaskingStatus(e.target.value)}
-              onKeyDown={submitOnEnter}
+              onChange={selectChanged("maskingStatus", setMaskingStatus)}
             >
               <option>All</option>
               <option>created</option>
@@ -304,8 +419,7 @@ function FilterPanel({
             <select
               id="filter-review-status"
               value={reviewStatus}
-              onChange={(e) => setReviewStatus(e.target.value)}
-              onKeyDown={submitOnEnter}
+              onChange={selectChanged("reviewStatus", setReviewStatus)}
             >
               <option>All</option>
               <option>Unreviewed</option>
@@ -325,8 +439,7 @@ function FilterPanel({
             <select
               id="filter-processing-status"
               value={processingStatus}
-              onChange={(e) => setProcessingStatus(e.target.value)}
-              onKeyDown={submitOnEnter}
+              onChange={selectChanged("processingStatus", setProcessingStatus)}
             >
               <option>All</option>
             </select>
@@ -339,8 +452,7 @@ function FilterPanel({
             <select
               id="filter-dicom-type"
               value={dicomType}
-              onChange={(e) => setDicomType(e.target.value)}
-              onKeyDown={submitOnEnter}
+              onChange={selectChanged("dicomType", setDicomType)}
             >
               {dicomTypeOptions.map((opt) => (
                 <option key={opt} value={opt}>
@@ -351,12 +463,10 @@ function FilterPanel({
           </label>
         )}
       </div>
-      <button type="submit" className="filter-submit">
-        <MaterialIcon icon="filter_alt" />
-        Apply filters
-      </button>
     </form>
   );
+
+  return slot ? createPortal(form, slot) : form;
 }
 
 export default FilterPanel;

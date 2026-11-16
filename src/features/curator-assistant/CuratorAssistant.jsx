@@ -10,6 +10,7 @@ import {
   resolveAssistantQuestion,
 } from "./assistantKnowledge";
 import { requestAssistantTopic } from "./assistantClient";
+import { ASSISTANT_TOPIC_EVENT } from "./assistantEvents";
 import { prepareAssistantTarget } from "./assistantNavigation";
 import AssistantLauncher from "./AssistantLauncher";
 import MirabelleCharacter from "./MirabelleCharacter";
@@ -505,6 +506,20 @@ export default function CuratorAssistant() {
     setTopic(answer);
     setBusy(false);
   }
+
+  // The title-bar search opens the assistant on a topic (assistantEvents).
+  // Only an authored topic id arrives; anything else is ignored.
+  const openTopicRef = useRef(null);
+  openTopicRef.current = (id) => {
+    if (safeShot || !getAssistantTopic(id)) return;
+    launch();
+    ask(id);
+  };
+  useEffect(() => {
+    const onOpenTopic = (event) => openTopicRef.current?.(event.detail?.id);
+    window.addEventListener(ASSISTANT_TOPIC_EVENT, onOpenTopic);
+    return () => window.removeEventListener(ASSISTANT_TOPIC_EVENT, onOpenTopic);
+  }, []);
 
   function startGuide(nextTopic, stepIndex = 0) {
     close();

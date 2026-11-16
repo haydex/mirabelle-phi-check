@@ -5,8 +5,7 @@
  * open until a click elsewhere (features/focus-mode/revealOnHover follows the
  * pointer, RouteLayout shows the panel).
  *
- * In the Full screen styles that fold them, the Filters bar and the stack's
- * slice browser get an icon here too.
+ * The exam filters aren't here: they sit in the header in every style.
  */
 import React from "react";
 import { flushSync } from "react-dom";
@@ -66,16 +65,6 @@ export default function PanelRail({ side, ids, openPart }) {
       className={`panel-rail panel-rail--${side}`}
       aria-label={side === "left" ? "Left panels" : "Right panels"}
     >
-      {side === "left" && (
-        <RailIcon
-          id="filters"
-          icon="filter_list"
-          label="Filters"
-          open={openPart === "filters"}
-          tipSide={tipSide}
-          page
-        />
-      )}
       {ids.map((id) => (
         <RailIcon
           key={id}

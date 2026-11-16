@@ -331,25 +331,12 @@ button {
     calc(var(--motion-stagger) * 3) backwards;
 }
 
-/* The filter bar comes down and the review actions come up. Auto-hide
-   focus mode slides these itself. */
-:where(html:not([data-focus-mode="auto-hide"]) #middle-panel > #filter-panel) {
-  animation: motion-drop var(--motion-enter) var(--motion-ease-out) backwards;
-}
-
+/* The review actions come up. Auto-hide focus mode slides them itself. */
 :where(
   html:not([data-focus-mode="auto-hide"]) #middle-panel > #operations-panel
 ) {
   animation: motion-rise var(--motion-enter) var(--motion-ease-out)
     calc(var(--motion-stagger) * 2) backwards;
-}
-
-:where(
-  html[data-focus-mode]:not([data-focus-mode="auto-hide"])
-    #middle-panel
-    > #filter-panel
-) {
-  animation-name: motion-drop-again;
 }
 
 :where(

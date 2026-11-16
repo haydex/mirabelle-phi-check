@@ -27,7 +27,7 @@ const SHOW_DELAY = 110;
 // What each edge brings back. The edge's own tab (FocusEdgeHandles) counts as
 // part of it, so pointing at the tab shows the side and keeps it shown.
 const EDGE_PARTS = {
-  top: "#header, #filter-panel, .workspace-mobile-toolbar, [data-focus-edge='top']",
+  top: "#header, .workspace-mobile-toolbar, [data-focus-edge='top']",
   left: "#left-panel, #viewer-resizer .left-btn, [data-focus-edge='left']",
   right:
     "#right-panel, #viewer-resizer .right-btn, .slice-browser, [data-focus-edge='right']",
@@ -36,9 +36,9 @@ const EDGE_PARTS = {
 const EDGES = Object.keys(EDGE_PARTS);
 
 // The parts of the page outside the panel dock that can fold into an icon.
-// Side panels are named by their dock frame's data-panel.
+// Side panels are named by their dock frame's data-panel. (The exam filters
+// live in the header and fold into their own button there.)
 export const PAGE_PARTS = {
-  filters: "#filter-panel",
   actions: "#operations-panel",
   slices: ".slice-browser",
 };
@@ -46,8 +46,7 @@ export const PAGE_PARTS = {
 // Which of them each Full screen style folds. Anywhere else they are plain
 // parts of the page, and pointing at one opens nothing.
 const FOLDED_PARTS = {
-  icons: ["filters", "actions", "slices"],
-  clear: ["filters"],
+  icons: ["actions", "slices"],
 };
 
 // A field a curator is working in holds its part open however it got focus.
@@ -295,7 +294,7 @@ function setOpenPart(part) {
   partListeners.forEach((listener) => listener());
 }
 
-/** The part that is open now ("tools", "filters"…), or null. */
+/** The part that is open now ("tools", "actions"…), or null. */
 export function getOpenPart() {
   return openPart;
 }

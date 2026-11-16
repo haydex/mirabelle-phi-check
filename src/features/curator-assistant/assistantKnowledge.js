@@ -240,13 +240,13 @@ const topics = [
       "dicom type",
     ],
     answer:
-      "Worklist routes can show filters for the statuses and image types supported by that workflow. Expand Filters, choose the available values, and apply the filter. If nothing matches, broaden the choices. Filters may not be present on a single-exam route. Enter any worklist identifiers directly in Mirabelle controls, outside the assistant.",
+      "Worklist routes can show filters for the statuses and image types supported by that workflow. Choose the available values in the title bar's filters (or open its Filters button when the window is narrow); each choice applies at once. If nothing matches, broaden the choices. Filters may not be present on a single-exam route. Enter any worklist identifiers directly in Mirabelle controls, outside the assistant.",
     steps: [
       {
         target: "filters",
         label: "Find the filters",
         explanation:
-          "Expand Filters above the viewer, select the criteria you need, then apply the filter using the panel's action.",
+          "The filters sit in the title bar, after the page name. Pick a value and it applies at once; typed fields apply on Enter. On a narrow window, open the Filters button first.",
       },
     ],
     related: ["navigation", "home"],

@@ -130,40 +130,9 @@ html[data-focus-mode="clear"] #operations-panel {
     display: none;
   }
 
-  /* The Filters bar opens from its icon on the left rail, across the top of
-     the images, and takes no row of its own. */
+  /* Viewer and actions only: the exam filters are in the header. */
   html[data-focus-mode="clear"] #main #middle-panel {
     grid-template-rows: minmax(0, 1fr) auto;
-  }
-
-  html[data-focus-mode="clear"] #middle-panel > #filter-panel {
-    position: absolute;
-    top: 0;
-    right: 0;
-    left: 0;
-    z-index: 60;
-    width: auto;
-    visibility: hidden;
-    opacity: 0;
-    translate: 0 calc(var(--motion-rise) * -1);
-    box-shadow: var(--ui-shadow);
-    transition:
-      opacity var(--motion-fast) var(--motion-ease-out),
-      translate var(--motion-fast) var(--motion-ease-out),
-      visibility 0s linear var(--motion-fast);
-  }
-
-  html[data-focus-mode="clear"][data-open-part="filters"]
-    #middle-panel
-    > #filter-panel {
-    visibility: visible;
-    opacity: 1;
-    translate: none;
-    transition-delay: 0s;
-  }
-
-  html[data-focus-mode="clear"] [data-part-icon="filters"] {
-    display: flex;
   }
 }
 
@@ -244,19 +213,12 @@ html[data-focus-overlay] #middle-panel > .viewer-loading-indicator {
 
 /* What floats over the images is frosted, so they still show faintly behind. */
 html[data-focus-overlay] #main > :is(#left-panel, #right-panel) .side-panel,
-html[data-focus-overlay] #middle-panel > :is(#filter-panel, #operations-panel),
+html[data-focus-overlay] #middle-panel > #operations-panel,
 html[data-focus-overlay] #stack-view > .slice-browser,
 html[data-focus-overlay] .workspace-mobile-toolbar button {
   background: var(--focus-glass);
   -webkit-backdrop-filter: var(--focus-blur);
   backdrop-filter: var(--focus-blur);
-}
-
-html[data-focus-overlay] #middle-panel > #filter-panel {
-  grid-area: filters;
-  width: auto;
-  margin: var(--focus-gap) var(--focus-gap) 0;
-  z-index: 60;
 }
 
 html[data-focus-overlay] #middle-panel > #operations-panel {
@@ -449,12 +411,7 @@ html[data-focus-overlay] .rail-icon .material-symbols-rounded {
   html[data-focus-mode="auto-hide"] #app > #header,
   html[data-focus-mode="auto-hide"] #app > #header > *,
   html[data-focus-mode="auto-hide"]
-    :is(
-      #filter-panel,
-      .workspace-mobile-toolbar,
-      #operations-panel,
-      .slice-browser
-    ) {
+    :is(.workspace-mobile-toolbar, #operations-panel, .slice-browser) {
     transition:
       opacity 0.18s ease,
       translate 0.18s ease,
@@ -485,7 +442,8 @@ html[data-focus-overlay] .rail-icon .material-symbols-rounded {
   }
 
   html[data-focus-mode="auto-hide"]:not([data-focus-show~="top"])
-    :is(#middle-panel > #filter-panel, #main > .workspace-mobile-toolbar) {
+    #main
+    > .workspace-mobile-toolbar {
     opacity: 0;
     translate: 0 -12px;
     pointer-events: none;
@@ -728,6 +686,8 @@ html[data-focus-overlay] .rail-icon .material-symbols-rounded {
     > #header
     :is(
       #logo a,
+      #filter-panel,
+      .header-search,
       .header-status,
       .focus-mode-controls,
       .safe-shot-trigger,
@@ -798,7 +758,6 @@ html[data-focus-overlay] .rail-icon .material-symbols-rounded {
     display: flex;
   }
 
-  html[data-focus-mode="icons"] #middle-panel > #filter-panel,
   html[data-focus-mode="icons"] #stack-view > .slice-browser {
     visibility: hidden;
     opacity: 0;
@@ -808,18 +767,11 @@ html[data-focus-overlay] .rail-icon .material-symbols-rounded {
       visibility 0s linear 0.15s;
   }
 
-  html[data-focus-mode="icons"] #middle-panel > #filter-panel {
-    translate: 0 -8px;
-  }
-
   html[data-focus-mode="icons"] #stack-view > .slice-browser {
     margin-right: var(--focus-gap);
     translate: 8px 0;
   }
 
-  html[data-focus-mode="icons"][data-open-part="filters"]
-    #middle-panel
-    > #filter-panel,
   html[data-focus-mode="icons"][data-open-part="slices"]
     #stack-view
     > .slice-browser {
@@ -831,7 +783,6 @@ html[data-focus-overlay] .rail-icon .material-symbols-rounded {
 }
 
 /* No icon for a part this page doesn't have. */
-html:not(:has(#filter-panel)) [data-part-icon="filters"],
 html:not(:has(#operations-panel)) [data-part-icon="actions"],
 html:not(:has(.slice-browser)) [data-part-icon="slices"] {
   display: none;

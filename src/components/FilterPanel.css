@@ -1,80 +1,61 @@
-#filter-panel {
-  container: filter-toolbar / inline-size;
+/* The exam filters sit in the title bar (Header's #header-filters slot), after
+   the page title. Side by side while they fit; otherwise, and always in Full
+   screen's Icons style, they fold into one Filters button that opens them in a
+   drop-down. FilterPanel.jsx measures the fit and writes data-fits. */
+
+#header .header-filters {
   display: flex;
+  flex: 1 1 0;
   align-items: center;
-  flex-wrap: wrap;
-  gap: calc(12px * var(--ui-scale, 1));
-  width: 100%;
   min-width: 0;
-  padding: calc(9px * var(--ui-scale, 1)) calc(12px * var(--ui-scale, 1));
-  border: 1px solid var(--ui-separator);
-  border-radius: 13px;
-  background: var(--ui-panel);
-  color: var(--ui-text);
-  box-shadow: var(--ui-panel-shadow);
-  align-self: start;
 }
 
-.filter-toggle {
-  display: none;
+/* Folded, the slot keeps room for its button. */
+#header .header-filters:has(> #filter-panel[data-fits="false"]),
+html[data-focus-mode="icons"] #header .header-filters {
+  min-width: max-content;
 }
 
-#filter-panel .filter-panel-heading {
+/* Keep the open drop-down above the viewer and the floating assistant. */
+#header:has(#filter-panel[data-open="true"]) {
+  z-index: 300;
+}
+
+#filter-panel {
+  position: relative;
   display: flex;
-  flex-shrink: 0;
   align-items: center;
-  gap: calc(7px * var(--ui-scale, 1));
-  padding-right: 4px;
-  color: var(--ui-muted);
-  font-size: calc(12px * var(--ui-scale, 1));
-  font-weight: 500;
-}
-
-#filter-panel .filter-panel-heading .material-symbols-rounded {
-  color: var(--ui-accent-ink);
-  font-size: calc(18px * var(--ui-scale, 1));
+  width: max-content;
+  padding-left: calc(16px * var(--ui-scale, 1));
+  border-left: 1px solid var(--ui-separator);
+  color: var(--ui-text);
 }
 
 #filter-panel .filter-fields {
   display: flex;
-  flex: 1 1 260px;
-  flex-wrap: wrap;
-  justify-content: flex-start;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: calc(10px * var(--ui-scale, 1)) calc(12px * var(--ui-scale, 1));
-  min-width: 0;
+  gap: calc(14px * var(--ui-scale, 1));
 }
 
 #filter-panel label {
   display: flex;
-  flex: 0 1 220px;
   align-items: center;
-  gap: calc(8px * var(--ui-scale, 1));
-  min-width: 0;
-  max-width: 100%;
+  gap: calc(7px * var(--ui-scale, 1));
+  white-space: nowrap;
 }
 
 #filter-panel label > span {
-  flex-shrink: 0;
   color: var(--ui-muted);
-  font-size: calc(11.5px * var(--ui-scale, 1));
+  font-size: calc(11px * var(--ui-scale, 1));
   line-height: 1.4;
-}
-
-#filter-panel label.filter-field--series {
-  flex-basis: 300px;
-}
-
-#filter-panel label.filter-field--image-type {
-  flex-basis: 228px;
 }
 
 #filter-panel select,
 #filter-panel input {
-  width: 100%;
   min-width: 0;
-  height: calc(32px * var(--ui-scale, 1));
-  padding: 0 calc(9px * var(--ui-scale, 1));
+  height: calc(28px * var(--ui-scale, 1));
+  padding: 0 calc(8px * var(--ui-scale, 1));
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-control);
   background: var(--ui-input);
@@ -84,121 +65,141 @@
 }
 
 #filter-panel select {
+  max-width: calc(200px * var(--ui-scale, 1));
   padding-right: 24px;
   cursor: pointer;
 }
 
 #filter-panel select:hover,
 #filter-panel input:hover {
-  border-color: var(--ui-border);
+  border-color: var(--ui-border-strong);
 }
 
 #filter-panel input::placeholder {
   color: var(--ui-muted);
 }
 
-#filter-panel .filter-submit {
+/* ---------- Folded ---------- */
+
+.filter-fold-button {
+  display: none;
+}
+
+:is(
+    #filter-panel[data-fits="false"],
+    html[data-focus-mode="icons"] #filter-panel
+  )
+  .filter-fold-button {
   display: inline-flex;
-  flex-shrink: 0;
   align-items: center;
-  justify-content: center;
   gap: calc(6px * var(--ui-scale, 1));
-  min-height: calc(32px * var(--ui-scale, 1));
-  margin-left: auto;
-  padding: 0 calc(12px * var(--ui-scale, 1));
-  border: 1px solid var(--ui-accent);
+  height: calc(32px * var(--ui-scale, 1));
+  padding: 0 calc(6px * var(--ui-scale, 1)) 0 calc(9px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-control);
-  background: var(--ui-action-bg);
-  color: var(--ui-action-text);
+  background: var(--ui-input);
+  color: var(--ui-text);
   box-shadow: var(--ui-control-shadow);
-  font-size: calc(11.5px * var(--ui-scale, 1));
+  font-size: calc(11px * var(--ui-scale, 1));
   font-weight: 600;
   white-space: nowrap;
 }
 
-#filter-panel .filter-submit:hover {
-  background: var(--ui-action-hover);
+.filter-fold-button:hover {
+  border-color: var(--ui-border-strong);
+  background: var(--ui-selected);
 }
 
-#filter-panel .filter-submit .material-symbols-rounded {
-  font-size: calc(16px * var(--ui-scale, 1));
+.filter-fold-button[aria-expanded="true"] {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-selected);
 }
 
-/* Respond to the viewer's available width, including when a sidebar opens. */
-@container filter-toolbar (max-width: 620px) {
-  #filter-panel .filter-panel-heading {
-    display: none;
-  }
-
-  #filter-panel .filter-fields {
-    gap: calc(8px * var(--ui-scale, 1));
-  }
-
-  #filter-panel label,
-  #filter-panel label.filter-field--series,
-  #filter-panel label.filter-field--image-type {
-    flex: 1 1 110px;
-    flex-direction: column;
-    align-items: stretch;
-    gap: calc(4px * var(--ui-scale, 1));
-  }
-
-  #filter-panel label > span {
-    font-size: calc(10.5px * var(--ui-scale, 1));
-  }
-
-  #filter-panel .filter-submit {
-    align-self: flex-end;
-    padding-inline: calc(10px * var(--ui-scale, 1));
-  }
+.filter-fold-button .material-symbols-rounded {
+  font-size: calc(18px * var(--ui-scale, 1));
 }
 
-@media (max-width: 600px), (max-width: 1100px) and (max-height: 600px) {
+.filter-fold-button .material-symbols-rounded:last-child {
+  color: var(--ui-muted);
+}
+
+.filter-count {
+  min-width: calc(16px * var(--ui-scale, 1));
+  padding: 0 calc(4px * var(--ui-scale, 1));
+  border-radius: 999px;
+  background: var(--ui-accent);
+  color: var(--ui-on-accent);
+  font-size: calc(10px * var(--ui-scale, 1));
+  line-height: calc(16px * var(--ui-scale, 1));
+  text-align: center;
+}
+
+:is(
+    #filter-panel[data-fits="false"],
+    html[data-focus-mode="icons"] #filter-panel
+  )
+  .filter-fields {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 200;
+  display: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: calc(10px * var(--ui-scale, 1));
+  width: calc(280px * var(--ui-scale, 1));
+  max-width: calc(100vw - 24px);
+  padding: calc(12px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-separator);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-panel);
+  box-shadow: var(--ui-shadow);
+}
+
+:is(
+    #filter-panel[data-fits="false"][data-open="true"],
+    html[data-focus-mode="icons"] #filter-panel[data-open="true"]
+  )
+  .filter-fields {
+  display: flex;
+}
+
+:is(
+    #filter-panel[data-fits="false"],
+    html[data-focus-mode="icons"] #filter-panel
+  )
+  label {
+  display: grid;
+  grid-template-columns: calc(100px * var(--ui-scale, 1)) minmax(0, 1fr);
+}
+
+:is(
+    #filter-panel[data-fits="false"],
+    html[data-focus-mode="icons"] #filter-panel
+  )
+  :is(select, input) {
+  width: 100%;
+  max-width: none;
+  height: calc(32px * var(--ui-scale, 1));
+}
+
+/* The Icons style shows only the button, without the divider before it. */
+html[data-focus-mode="icons"] #filter-panel {
+  padding-left: 0;
+  border-left: 0;
+}
+
+@media (max-width: 760px) {
   #filter-panel {
-    padding: calc(2px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
-    gap: calc(8px * var(--ui-scale, 1));
-  }
-  #filter-panel .filter-panel-heading {
-    display: flex;
-    width: 100%;
-  }
-  #filter-panel .filter-toggle {
-    display: inline-flex;
-    min-width: 44px;
-    min-height: calc(40px * var(--ui-scale, 1));
-    padding: calc(8px * var(--ui-scale, 1));
-    margin-left: auto;
-    border-color: transparent;
-    background: transparent;
-  }
-  #filter-panel:not(.filters-expanded) .filter-fields,
-  #filter-panel:not(.filters-expanded) .filter-submit {
-    display: none;
-  }
-  #filter-panel.filters-expanded {
-    max-height: 40dvh;
-    overflow-y: auto;
-    padding-bottom: 8px;
-  }
-  #filter-panel select,
-  #filter-panel input {
-    height: calc(44px * var(--ui-scale, 1));
-    font-size: calc(16px * var(--ui-scale, 1));
-  }
-  #filter-panel .filter-fields {
-    flex-basis: 100%;
-  }
-  #filter-panel .filter-submit {
-    width: 100%;
-    min-height: calc(44px * var(--ui-scale, 1));
+    padding-left: 0;
+    border-left: 0;
   }
 }
 
 @media (any-pointer: coarse) {
   #filter-panel input,
   #filter-panel select,
-  #filter-panel .filter-submit,
-  #filter-panel .filter-toggle {
+  #filter-panel .filter-fold-button {
     min-height: 44px;
   }
 

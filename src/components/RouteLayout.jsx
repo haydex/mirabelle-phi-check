@@ -23,6 +23,7 @@ import useOpenPart from "@/features/focus-mode/useOpenPart";
 import { PhiPanel } from "@/features/phi";
 import { setCompactPanel } from "@/features/presentationSlice";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import { ExamSearchSource } from "@/features/search";
 import {
   DEFAULT_COLUMNS,
   FILL_PANELS,
@@ -240,6 +241,7 @@ export default function RouteLayout({
       )}
       <ErrorBoundary>
         <div id="middle-panel" inert={!!activePanel}>
+          <ExamSearchSource />
           {middlePanel}
           <ViewerLoadingIndicator />
         </div>

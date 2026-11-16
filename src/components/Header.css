@@ -51,23 +51,29 @@
   min-height: 32px;
 }
 
-/* Keep the complete wordmark proportional in the shared header on every page. */
+/* The version sits under the word (it is the logo's second line), so the plums
+   run from the top of the tall letters to the version's baseline: the word,
+   the 3px gap and the top 10px of the version's 12px line. Letters match the
+   height of the original wordmark's capitals. */
 #header .mirabelle-logo {
-  max-width: 100%;
-  height: auto;
-  aspect-ratio: 147 / 28;
+  --mirabelle-letters: calc(13.2px * var(--ui-scale, 1));
+  --mirabelle-mark: calc(
+    var(--mirabelle-letters) * 1.0316 + 13.1px * var(--ui-scale, 1)
+  );
+  align-items: flex-start;
 }
 
 .header-version {
-  margin-left: calc(27px * var(--ui-scale, 1));
   color: var(--ui-muted);
   font-size: calc(10px * var(--ui-scale, 1));
-  line-height: 12px;
+  line-height: calc(12px * var(--ui-scale, 1));
   font-variant-numeric: tabular-nums;
 }
+/* The title takes the room its words need; the exam filters after it
+   (.header-filters, FilterPanel.css) take the rest. */
 #header #title {
   display: flex;
-  flex: 1;
+  flex: 0 1 auto;
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
@@ -213,10 +219,6 @@
   #header #logo a {
     min-height: 32px;
   }
-  #header .mirabelle-logo {
-    max-width: 100%;
-    height: auto;
-  }
   #header .focus-mode-controls {
     grid-area: 1 / 2;
   }
@@ -241,7 +243,6 @@
     display: none;
   }
   .header-version {
-    margin-left: calc(25px * var(--ui-scale, 1));
     font-size: 10px;
   }
   #header #title {
@@ -265,8 +266,14 @@
   #header #username {
     display: none;
   }
+  #header .header-filters {
+    grid-area: 2 / 2;
+  }
+  #header .header-search {
+    grid-area: 2 / 3;
+  }
   #header .header-status {
-    grid-area: 2 / 2 / 3 / 5;
+    grid-area: 2 / 4;
     justify-self: end;
     width: 100%;
     max-width: calc(150px * var(--ui-scale, 1));
@@ -295,12 +302,8 @@
     padding-bottom: 0;
   }
   #header #logo {
-    width: calc(100px * var(--ui-scale, 1));
+    width: auto;
     min-height: 48px;
-  }
-  #header .mirabelle-logo {
-    width: 100%;
-    height: auto;
   }
   #header .header-version,
   #header #username {

@@ -38,6 +38,8 @@ export default function useShortcut(id, handler, { enabled = true } = {}) {
     enabled,
     useKey: shortcut.useKey,
     preventDefault: shortcut.preventDefault,
+    // A chord that can't be typed (⌘K) may work while the cursor is in a field.
+    enableOnFormTags: shortcut.inFields ?? false,
     // Holding a key is one press, except where stepping is the point.
     ignoreEventWhen: shortcut.repeats ? undefined : (event) => event.repeat,
   });

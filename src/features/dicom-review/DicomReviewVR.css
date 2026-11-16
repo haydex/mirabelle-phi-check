@@ -1,3 +1,4 @@
 #main.dicom-review-vr #middle-panel {
-  @apply grid-rows-[auto,1fr,auto];
+  /* Viewer + operations. The exam filters sit in the title bar. */
+  grid-template-rows: minmax(0, 1fr) auto;
 }

@@ -17,15 +17,16 @@ stores one mask per exam (see [§4](#4-what-saving-more-than-one-box-needs)).
 |---|---|
 | Review bar | **Auto PHI masks** turns the mode on and off. The choice is kept across exams and reloads |
 | DICOM review page | The same switch in the stack's slice column. The boxes are a preview there: shown, and removable with × or Not PHI, but not drawn, moved or saved ([§2.7 of the slice browser](stack-slice-browser.md#27-auto-mask-boxes)) |
-| Panes | A solid box for each flag, in the flag's colour, labelled Text box, Face box or Added box. The 3D pane shows them too, read-only |
+| Panes | A solid box for each flag, in the flag's colour, labelled Text box, Face box or Added box. Each added box has a colour of its own. The 3D pane shows them too, read-only |
 | Slice scrollbar | A tick for each box |
 | Stack's slice thumbnails | The same boxes, each on the slices its pane shows it on. [PHI?](stack-slice-browser.md#26-phi-filter) lists the flagged slices and any with a drawn box |
-| PHI Check panel | How many boxes there are, how many were removed, and the boxes the curator drew |
+| PHI Check panel | How many boxes there are, how many were removed, and the boxes the curator drew, each with its colour |
 
 | To | Do |
 |---|---|
 | Remove a box | The × on it, **Delete** with it chosen, or **Not PHI** on its flag |
-| Add a box | Draw on the image under the selection tool. Each rectangle is its own box, a slice either side of the one drawn on, and can be stretched from the other panes |
+| Add a box | Draw on the image under the selection tool. Each rectangle is its own box, a slice either side of the one drawn on, so in a volume's other panes it is a line |
+| Give a box depth | Draw a rectangle across its line in another pane, and the box grows to cover both, as two rectangles make one selection outside this mode. Or drag the line's handles, which sit outside a thin box so they don't cover one another. Once a box has depth, a rectangle drawn across it is a new box |
 | Change a box | Click its label to choose it, then drag it or its handles. Until it's chosen a box lets the mouse through, so a new box can be drawn inside a big one. Detected boxes can't be changed until the scan finishes, because the next slice's results would undo the change |
 | Take back a change | Undo and Redo. Clear removes added boxes and puts reshaped ones back, and leaves removed ones removed |
 

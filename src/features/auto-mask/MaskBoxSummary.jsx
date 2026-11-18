@@ -21,14 +21,21 @@ function AddedBoxRow({ box }) {
         className="auto-mask-added-go"
         onClick={() => selectFinding(box.id)}
       >
+        <span
+          className="auto-mask-added-color"
+          style={{ background: box.color }}
+          aria-hidden="true"
+        />
         {`${autoMask.labels.added} · ${slices}`}
       </button>
       <button
         type="button"
         className="auto-mask-added-remove"
+        title={autoMask.removeBox}
+        aria-label={autoMask.removeBox}
         onClick={() => removeMaskBox(box)}
       >
-        {autoMask.removeBox}
+        {autoMask.removeBoxShort}
       </button>
     </li>
   );

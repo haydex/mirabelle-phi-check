@@ -141,6 +141,16 @@ export function volumeCoordsOf(finding) {
 }
 
 /**
+ * A box the curator drew has a colour of its own, in place of its tone's.
+ *
+ * @param {HTMLElement | SVGElement} element one of the box's marks
+ * @param {object} finding
+ */
+export function applyOwnColor(element, finding) {
+  if (finding.color) element.style.setProperty("--phi-tone", finding.color);
+}
+
+/**
  * @param {object} finding
  * @returns {string} what the flag's mark on the image says
  */

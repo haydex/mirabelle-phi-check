@@ -20,6 +20,7 @@ import { placeBoxFrame } from "@/lib/viewportFrame";
 
 import { DECISION } from "./phiDecisions";
 import {
+  applyOwnColor,
   blackoutBox,
   dot,
   labelFor,
@@ -151,6 +152,7 @@ function styleMark(entry, finding, selected) {
   if (entry.flashing) classes.push("is-flashing");
   const name = classes.join(" ");
   if (mark.className !== name) mark.className = name;
+  applyOwnColor(mark, finding);
   const text = labelFor(finding);
   if (label.textContent !== text) label.textContent = text;
 }
@@ -242,6 +244,7 @@ function drawTicks(layer, viewport, element, snapshot) {
     for (const [from, to] of ranges) {
       const tick = document.createElement("div");
       tick.className = `phi-scrollbar-tick phi-tone-${finding.severity}`;
+      applyOwnColor(tick, finding);
       tick.style.top = `${from * travel + thumbShare / 2}%`;
       tick.style.height = `${(to - from) * travel}%`;
       layer.appendChild(tick);

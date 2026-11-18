@@ -24,13 +24,20 @@ import { isCheckRunning } from "@/features/phi/phiStatus";
 import { fromSeriesSlices, toSeriesSlices } from "@/lib/maskDrafts";
 import { messages } from "@/lib/messages";
 
-import { BOX_KIND, boxesFromFindings, isFlatBox } from "./autoMaskBoxes";
+import {
+  BOX_KIND,
+  DRAWN_BOX_COLORS,
+  boxesFromFindings,
+  isFlatBox,
+} from "./autoMaskBoxes";
 
 // A rectangle drawn on one slice has no depth. Each side of it gets this much, so
 // it's a box the server can apply; the other panes can stretch it from there.
 const DRAWN_BOX_HALF_DEPTH = 1;
 
-// Per exam: { added: [{id, coords}], edits: Map(box id -> coords) }.
+const AXES = ["i", "j", "k"];
+
+// Per exam: { added: [{id, coords, color, drawnAxis}], edits: Map(box id -> coords) }.
 const drafts = new Map();
 const historyListeners = new Set();
 let exam = null;
@@ -97,8 +104,8 @@ function toShownBox(box, scanning) {
 }
 
 function addedBoxes() {
-  return draftOf(exam.iec).added.map(({ id, coords }) => ({
-    id,
+  return draftOf(exam.iec).added.map(({ coords, ...box }) => ({
+    ...box,
     kind: BOX_KIND.ADDED,
     severity: BOX_KIND.ADDED,
     coords: toLoadedSlices(coords),
@@ -170,19 +177,79 @@ function withDepth(bounds, dimensions) {
   };
 }
 
+// The first colour no box on the exam is using, so removing a box frees its colour.
+function unusedColor(added) {
+  const used = new Set(added.map(({ color }) => color));
+  return (
+    DRAWN_BOX_COLORS.find((color) => !used.has(color)) ??
+    DRAWN_BOX_COLORS[added.length % DRAWN_BOX_COLORS.length]
+  );
+}
+
+// The slice direction of the pane a rectangle was drawn on.
+const flatAxisOf = (bounds) =>
+  AXES.find((axis) => bounds[axis].min === bounds[axis].max);
+
+const overlaps = (a, b) =>
+  AXES.every(
+    (axis) => a[axis].min <= b[axis].max && b[axis].min <= a[axis].max,
+  );
+
+function unionOf(a, b) {
+  const span = (axis) => ({
+    min: Math.min(a[axis].min, b[axis].min),
+    max: Math.max(a[axis].max, b[axis].max),
+  });
+  return { i: span("i"), j: span("j"), k: span("k") };
+}
+
+// Still only as deep as it was drawn, so the other panes show it as a line.
+function isStillFlat(box, coords) {
+  const { min, max } = coords[box.drawnAxis];
+  return max - min <= 2 * DRAWN_BOX_HALF_DEPTH;
+}
+
+// A rectangle drawn across that line from another pane is the curator giving the
+// box its depth, as two rectangles make one selection outside this mode. Once a
+// box has depth its handles are easy to reach, and a rectangle is a new box again.
+function flatBoxCrossedBy(bounds) {
+  // A stack has one pane, so there's no other side to draw a box from.
+  if (!exam.volumetric) return undefined;
+  const drawnAxis = flatAxisOf(bounds);
+  return addedBoxes()
+    .reverse()
+    .map((box) => ({ box, coords: displayedCoords(box) }))
+    .find(
+      ({ box, coords }) =>
+        box.drawnAxis &&
+        box.drawnAxis !== drawnAxis &&
+        isStillFlat(box, coords) &&
+        overlaps(bounds, coords),
+    );
+}
+
 /**
- * Add a box for a rectangle the curator drew.
+ * Add a box for a rectangle the curator drew, or give depth to the flat box it
+ * was drawn across.
  *
  * @param {{i: object, j: object, k: object}} bounds
  * @param {number[]} [dimensions] the volume's, to give a flat rectangle some depth
  */
 export function addDrawnBox(bounds, dimensions) {
+  const crossed = flatBoxCrossedBy(bounds);
+  if (crossed) {
+    commitMaskBoxEdit(crossed.box, unionOf(crossed.coords, bounds));
+    selectFindingInPlace(crossed.box.id);
+    return;
+  }
+  const draft = draftOf(exam.iec);
   const box = {
     id: `added:${nextAddedId}`,
     coords: toStoredSlices(withDepth(bounds, dimensions)),
+    color: unusedColor(draft.added),
+    drawnAxis: flatAxisOf(bounds),
   };
   nextAddedId += 1;
-  const draft = draftOf(exam.iec);
   runStep({
     apply: () => draft.added.push(box),
     revert: () => {

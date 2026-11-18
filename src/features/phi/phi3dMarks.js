@@ -16,6 +16,7 @@ import { messages } from "@/lib/messages";
 
 import { DECISION } from "./phiDecisions";
 import {
+  applyOwnColor,
   dot,
   labelFor,
   shownFindings,
@@ -338,6 +339,8 @@ export function attachPhi3dMarks(viewport, element) {
       entry.back.setAttribute("d", drawing.back);
       entry.front.setAttribute("d", drawing.front);
       entry.label.className = `phi-mark-label phi-3d-label phi-tone-${finding.severity}`;
+      applyOwnColor(entry.group, finding);
+      applyOwnColor(entry.label, finding);
       entry.label.textContent = labelFor(finding);
       placeLabel(entry.label, drawing.points, element);
     }

@@ -15,6 +15,15 @@
     transparent
   );
   touch-action: none;
+  /* Lets its handles tell when it's thin (see VolumeViewport.css). */
+  container-type: size;
+}
+
+/* A thin box's handles sit above its top edge, where the label would be. */
+@container (max-height: 24px) {
+  .phi-mark.is-selected .phi-mark-label {
+    bottom: calc(100% + 16px);
+  }
 }
 
 .phi-mark.is-mask-box .viewport-mask-box-handle {
@@ -43,6 +52,12 @@
 
 .auto-mask-remove:hover {
   filter: brightness(1.12);
+}
+
+/* A chosen box has a handle on this corner, which would cover the ×. */
+.phi-mark.is-selected:not(.label-inside) .auto-mask-remove {
+  top: -26px;
+  right: -26px;
 }
 
 /* At the pane's top edge the corner would be cut off, so it comes inside. */
@@ -99,6 +114,7 @@
 
 #phi-panel button.auto-mask-added-go {
   flex: 1;
+  justify-content: flex-start;
   min-width: 0;
   padding: calc(3px * var(--ui-scale, 1)) calc(6px * var(--ui-scale, 1));
   border: 0;
@@ -112,6 +128,16 @@
 
 #phi-panel button.auto-mask-added-go:hover {
   background: var(--ui-selected);
+}
+
+/* The box's own colour, as on the image. The outline keeps a pale one visible on
+   a light panel. */
+.auto-mask-added-color {
+  flex: none;
+  width: calc(10px * var(--ui-scale, 1));
+  height: calc(10px * var(--ui-scale, 1));
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-text) 30%, transparent);
 }
 
 #phi-panel button.auto-mask-added-remove {

@@ -39,6 +39,8 @@
   border-radius: 6px;
   z-index: 11;
   touch-action: none;
+  /* Lets its handles tell when it's thin (see the handles below). */
+  container-type: size;
 }
 
 /* Slice-position scrollbar down the right edge of a 2D viewport. The track
@@ -259,13 +261,51 @@
   box-sizing: border-box;
   width: 12px;
   height: 12px;
-  transform: translate(-50%, -50%);
+  transform: translate(
+    var(--handle-shift-x, -50%),
+    var(--handle-shift-y, -50%)
+  );
   background: rgba(74, 222, 128, 0.95);
   border: 1px solid rgba(0, 0, 0, 0.55);
   border-radius: 2px;
   pointer-events: auto;
   z-index: 12;
   touch-action: none;
+}
+
+/* A rectangle drawn on one slice is a line in the other panes, a few pixels
+   thick. Centred on its edges, the handles of its two long sides cover one
+   another, and only the top one of each pile can be grabbed, so the line can't be
+   pulled into a box. On a box thinner than two handles they sit outside the
+   edges instead, and the two at its ends go out past the corners. */
+@container (max-height: 24px) {
+  .viewport-mask-box-handle[data-y="min"] {
+    --handle-shift-y: -100%;
+  }
+  .viewport-mask-box-handle[data-y="max"] {
+    --handle-shift-y: 0%;
+  }
+  .viewport-mask-box-handle[data-y="mid"][data-x="min"] {
+    --handle-shift-x: -150%;
+  }
+  .viewport-mask-box-handle[data-y="mid"][data-x="max"] {
+    --handle-shift-x: 50%;
+  }
+}
+
+@container (max-width: 24px) {
+  .viewport-mask-box-handle[data-x="min"] {
+    --handle-shift-x: -100%;
+  }
+  .viewport-mask-box-handle[data-x="max"] {
+    --handle-shift-x: 0%;
+  }
+  .viewport-mask-box-handle[data-x="mid"][data-y="min"] {
+    --handle-shift-y: -150%;
+  }
+  .viewport-mask-box-handle[data-x="mid"][data-y="max"] {
+    --handle-shift-y: 50%;
+  }
 }
 
 @media (pointer: coarse) {
@@ -283,5 +323,36 @@
     border-radius: 2px;
     background: rgba(74, 222, 128, 0.95);
     pointer-events: none;
+  }
+
+  /* The same for a finger's larger handles. */
+  @container (max-height: 56px) {
+    .viewport-mask-box-handle[data-y="min"] {
+      --handle-shift-y: -100%;
+    }
+    .viewport-mask-box-handle[data-y="max"] {
+      --handle-shift-y: 0%;
+    }
+    .viewport-mask-box-handle[data-y="mid"][data-x="min"] {
+      --handle-shift-x: -150%;
+    }
+    .viewport-mask-box-handle[data-y="mid"][data-x="max"] {
+      --handle-shift-x: 50%;
+    }
+  }
+
+  @container (max-width: 56px) {
+    .viewport-mask-box-handle[data-x="min"] {
+      --handle-shift-x: -100%;
+    }
+    .viewport-mask-box-handle[data-x="max"] {
+      --handle-shift-x: 0%;
+    }
+    .viewport-mask-box-handle[data-x="mid"][data-y="min"] {
+      --handle-shift-y: -150%;
+    }
+    .viewport-mask-box-handle[data-x="mid"][data-y="max"] {
+      --handle-shift-y: 50%;
+    }
   }
 }

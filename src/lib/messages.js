@@ -67,7 +67,7 @@ export const messages = {
     labels: { text: "Text box", face: "Face box", added: "Added box" },
     summaryLabel: "Mask boxes",
     count: (n) => `${count(n)} mask ${n === 1 ? "box" : "boxes"}`,
-    hint: "Not PHI on a flag removes its box. Draw on the image to add one. Click a box's label to move or resize it.",
+    hint: "Not PHI on a flag removes its box. Draw on the image to add one. On a volume it starts as a line in the other panes: draw across the line to give the box depth. Click a box's label to move or resize it.",
     previewHint:
       "Not PHI on a flag, or × on its box, removes the box. Boxes are drawn, moved and saved on the Mask page.",
     chooseBox: "Click to move or resize this box",
@@ -78,6 +78,7 @@ export const messages = {
     oneBoxOnly: (n) =>
       `The server saves one mask per exam for now, and this exam has ${count(n)}. Remove boxes until one is left to accept.`,
     removeBox: "Remove this box",
+    removeBoxShort: "Remove",
     addedDetail: (from, to) =>
       from === to ? `Slice ${from + 1}` : `Slices ${from + 1}–${to + 1}`,
   },

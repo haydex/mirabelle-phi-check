@@ -608,6 +608,10 @@ export function attachBoxInteractions(viewport, frame, hooks) {
     handle.style.left = spec.left;
     handle.style.top = spec.top;
     handle.style.cursor = spec.cursor;
+    // Which side of the box it's on, for the stylesheet: on a thin box the
+    // handles move out past the edges so they don't cover one another.
+    handle.dataset.x = spec.cx ?? "mid";
+    handle.dataset.y = spec.cy ?? "mid";
 
     handle.addEventListener("pointerdown", (downEvent) => {
       if (

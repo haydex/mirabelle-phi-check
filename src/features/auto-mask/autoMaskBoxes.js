@@ -20,6 +20,19 @@ export const BOX_KIND = Object.freeze({
   ADDED: "added",
 });
 
+// A box the curator draws gets a colour of its own, to tell it from the others on
+// every pane and in the panel's list. They keep clear of the colours that already
+// mean something on the image: a flag's rose, orange and sky, and the submitted
+// mask's amber.
+export const DRAWN_BOX_COLORS = Object.freeze([
+  "#4ade80",
+  "#a78bfa",
+  "#2dd4bf",
+  "#e879f9",
+  "#bef264",
+  "#60a5fa",
+]);
+
 const { BLACKOUT, MASK } = Enums.FunctionOptions;
 const { CUBOID, CYLINDER } = Enums.FormOptions;
 

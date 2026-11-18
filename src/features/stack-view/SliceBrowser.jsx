@@ -85,6 +85,7 @@ function marksBySlice(snapshot) {
       bySlice.get(slice).push({
         box,
         severity: shown.severity,
+        ownColor: shown.color,
         fillAlpha: shown.isMaskBox ? shown.fillOpacity * FULL_FILL_ALPHA : 0,
       });
     });
@@ -582,8 +583,9 @@ function paintThumbnail(canvas, { drawing, rows, columns }, boxes) {
   const top = (canvas.height - rows * scale) / 2;
   const line = Math.max(1.5, 1.5 * devicePixelRatio);
   context.lineWidth = line;
-  for (const { box, severity, fillAlpha } of boxes) {
-    const color = PHI_TONE_COLORS[severity] ?? PHI_TONE_COLORS.possible;
+  for (const { box, severity, ownColor, fillAlpha } of boxes) {
+    const color =
+      ownColor ?? PHI_TONE_COLORS[severity] ?? PHI_TONE_COLORS.possible;
     const outline = [
       left + box.x * scale - line,
       top + box.y * scale - line,

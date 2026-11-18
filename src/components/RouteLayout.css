@@ -152,7 +152,10 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border-radius: 10px;
+  /* Follows the frame around it (.viewer, 4px padding + 1px border) so the
+     two edges bend together when Corners is Round or Square; 10px at the
+     default 16px panel radius, as before. */
+  border-radius: max(2px, calc(var(--ui-radius-panel) - 6px));
   background: var(--ui-viewport-bg);
 }
 

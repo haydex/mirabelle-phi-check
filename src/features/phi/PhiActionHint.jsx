@@ -21,10 +21,11 @@ export default function PhiActionHint() {
     <button
       type="button"
       className="phi-action-hint"
+      aria-label={label}
       onClick={() => selectAdjacentFinding(1)}
     >
       <MaterialIcon icon="gpp_maybe" />
-      {label}
+      <span className="operation-label">{label}</span>
     </button>
   );
 }

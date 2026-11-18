@@ -1,0 +1,133 @@
+/* simpleLayout.css: the Simple layout (Appearance > Layout).
+
+   Simple keeps in view what a curator uses on every exam: moving between
+   exams, the mouse tool, the mask or review decision, and the PHI check.
+   Everything else stays in the app, out of view:
+
+   - Tools: the right mouse button, Reset, Display and the mask's fine
+     settings wait under "More tools" (features/tools/MoreToolsToggle).
+   - Each pane's corner buttons show when the pane is pointed at.
+   - The title bar drops what isn't a control, and Memory and the shortcut
+     list (the ? key still opens the list).
+   - Key caps on buttons go; each tooltip still shows its key.
+
+   Nothing is unmounted, so every shortcut works as in Standard. The PHI chip,
+   the PHI Check panel and the PHI count beside the decision are never
+   hidden. Set by lib/appearance as <html data-ui-layout="simple">. */
+
+/* Only the Simple layout has the button. */
+.tools-more-toggle {
+  display: none;
+}
+
+/* ————— Title bar ————— */
+html[data-ui-layout="simple"] #header .header-subtitle,
+html[data-ui-layout="simple"] #header .header-view,
+html[data-ui-layout="simple"] #header #username,
+html[data-ui-layout="simple"] #header .shortcuts-button,
+html[data-ui-layout="simple"] #header .appearance-trigger-label,
+html[data-ui-layout="simple"] #header .viewport-layout-label {
+  display: none;
+}
+
+/* Memory stays out of the way until the exam is over its limit. */
+html[data-ui-layout="simple"] #header #cache-status:not(.is-over) {
+  display: none;
+}
+
+/* ————— Tools ————— */
+html[data-ui-layout="simple"]
+  #tools-panel:not([data-all-tools])
+  [data-tools-extra] {
+  display: none;
+}
+
+/* A section left with nothing to show loses its heading too. */
+html[data-ui-layout="simple"]
+  #tools-panel:not([data-all-tools])
+  .tools-section:not(:has(.tools-section-body > :not([data-tools-extra]))) {
+  display: none;
+}
+
+html[data-ui-layout="simple"] #tools-panel .tools-more-toggle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: calc(4px * var(--ui-scale, 1));
+  width: 100%;
+  min-height: calc(30px * var(--ui-scale, 1));
+  padding: calc(4px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
+  border: 1px dashed var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  color: var(--ui-muted);
+  font-size: calc(11.5px * var(--ui-scale, 1));
+  font-weight: 500;
+}
+
+html[data-ui-layout="simple"] #tools-panel .tools-more-toggle:hover {
+  border-color: var(--ui-accent-border);
+  background: var(--ui-accent-soft);
+  color: var(--ui-text);
+}
+
+html[data-ui-layout="simple"]
+  #tools-panel
+  .tools-more-toggle
+  .material-symbols-rounded {
+  font-size: calc(17px * var(--ui-scale, 1));
+}
+
+/* ————— The exam list ————— */
+html[data-ui-layout="simple"] .iec-explorer__sizes {
+  display: none;
+}
+
+/* ————— Review actions —————
+   Undo and Redo are their arrows, and the bar has no heading. */
+html[data-ui-layout="simple"] #operations-panel .operations-context,
+html[data-ui-layout="simple"]
+  #operations-panel
+  :is(#undo-selection, #redo-selection)
+  .operation-label {
+  display: none;
+}
+
+/* ————— Key caps ————— */
+html[data-ui-layout="simple"] #operations-panel button[data-keys]::after,
+html[data-ui-layout="simple"] .material-button-set button[data-keys]::after,
+html[data-ui-layout="simple"] .phi-keys {
+  display: none;
+}
+
+/* ————— Panes —————
+   A pane's corner buttons show while it is pointed at or has the keyboard.
+   The button that puts an enlarged pane back always shows. A screen with no
+   pointer to hover with keeps them all. */
+@media (hover: hover) {
+  html[data-ui-layout="simple"]
+    .viewport
+    :is(
+      .viewport-expand-button,
+      .viewport-fit-button,
+      .viewport-reset-button,
+      .viewport-turn-button
+    ) {
+    transition:
+      opacity var(--motion-fast, 0.14s) ease,
+      background 0.12s ease,
+      color 0.12s ease;
+  }
+
+  html[data-ui-layout="simple"]
+    .viewport:not(:hover, :focus-within)
+    :is(
+      .viewport-expand-button:not([aria-label="Restore viewport"]),
+      .viewport-fit-button,
+      .viewport-reset-button,
+      .viewport-turn-button
+    ) {
+    opacity: 0;
+  }
+}

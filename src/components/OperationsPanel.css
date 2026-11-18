@@ -1,9 +1,13 @@
+/* One row. When the row is too full the bar gives up room in steps, measured
+   by useFitLevel (OperationsPanel.jsx); the levels are further down. */
 #operations-panel {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: calc(8px * var(--ui-scale, 1));
   width: 100%;
+  /* Its buttons never widen the column the images are in. */
+  min-width: 0;
   padding: calc(12px * var(--ui-scale, 1)) calc(14px * var(--ui-scale, 1));
   border: 1px solid var(--ui-separator);
   border-radius: var(--ui-radius-panel);
@@ -31,6 +35,7 @@
 }
 
 #operations-panel button {
+  flex: none;
   min-height: calc(34px * var(--ui-scale, 1));
   padding: calc(8px * var(--ui-scale, 1)) calc(12px * var(--ui-scale, 1));
   border: 1px solid var(--ui-border);
@@ -64,6 +69,53 @@
   border-color: var(--ui-danger-ink);
 }
 
+/* ————— Giving up room —————
+   Each level keeps what the ones before it gave up. Decisions keep their
+   names longest, and the PHI count keeps its words until the last level
+   before the bar wraps. */
+
+/* 1: no heading, and less air. */
+#operations-panel[data-fit~="1"] {
+  gap: calc(6px * var(--ui-scale, 1));
+  padding-inline: calc(10px * var(--ui-scale, 1));
+}
+
+#operations-panel[data-fit~="1"] .operations-context {
+  display: none;
+}
+
+#operations-panel[data-fit~="1"] button {
+  padding-inline: calc(9px * var(--ui-scale, 1));
+}
+
+/* 2: names lose their second word ("Clear", "Skip", "Accept"). */
+#operations-panel[data-fit~="2"] .operation-label-rest {
+  display: none;
+}
+
+/* 3: Undo, Redo and the Auto PHI masks switch are their icons. */
+#operations-panel[data-fit~="3"] button.operation-quiet .operation-label {
+  display: none;
+}
+
+/* 4: every button but the main decision is its icon. Each still says its
+   name and key in its tooltip. */
+#operations-panel[data-fit~="4"]:not([data-fit~="5"])
+  button:not(.operation-primary)
+  .operation-label {
+  display: none;
+}
+
+/* 5: not even the icons fit (a phone, or the largest interface size), so
+   the bar becomes rows of named buttons. */
+#operations-panel[data-fit~="5"] {
+  flex-wrap: wrap;
+}
+
+#operations-panel[data-fit~="5"] button {
+  flex: 1 1 auto;
+}
+
 @media (max-width: 1440px) {
   .operations-context span {
     display: none;
@@ -80,8 +132,10 @@
   }
 }
 
+/* A phone held upright has rows of named buttons from the start. */
 @media (max-width: 600px) {
   #operations-panel {
+    flex-wrap: wrap;
     padding: calc(6px * var(--ui-scale, 1));
     gap: calc(6px * var(--ui-scale, 1));
   }
@@ -101,7 +155,8 @@
 
 /* Keep review decisions within reach without consuming the image in landscape. */
 @media (max-width: 1100px) and (max-height: 600px) {
-  #operations-panel {
+  #operations-panel,
+  #operations-panel[data-fit] {
     flex-wrap: nowrap;
     overflow-x: auto;
     padding: 6px;
@@ -109,7 +164,8 @@
     scrollbar-width: thin;
   }
 
-  #operations-panel button {
+  #operations-panel button,
+  #operations-panel[data-fit] button {
     flex: 0 0 auto;
   }
 }

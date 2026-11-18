@@ -1,0 +1,95 @@
+/* SidePanelFit.css: side panels that adapt to their own width.
+
+   A column is 200 to 520 px wide (curators drag it, lib/panelLayout), narrower
+   windows shrink it, and a rail opens a panel at its own width. So a panel's
+   contents answer to the panel's width, not the window's: each panel is a
+   query container. The widths below are the room inside the panel's
+   padding (30px less than the column), in em because a panel's text is 13px
+   times the interface size (AppLayout.css): 16em is 208px at Standard and
+   270px at Extra large, the point where the same words stop fitting.
+
+   The rules for each panel's normal look stay in its own stylesheet. */
+
+#main .side-panel {
+  container: side-panel / inline-size;
+}
+
+/* ————— Navigation —————
+   With First and Last beside them, Previous and Next sit closer so both
+   words fit at the default column width... */
+@container side-panel (max-width: 22.5em) {
+  #navigation-panel.has-list-ends .material-button-set li:first-child button,
+  #navigation-panel.has-list-ends .material-button-set li:last-child button {
+    padding-inline: calc(4px * var(--ui-scale, 1));
+  }
+
+  #navigation-panel.has-list-ends .material-button-set.has-labels button {
+    gap: calc(4px * var(--ui-scale, 1));
+  }
+}
+
+/* ...and in a narrower column the four are their arrows, each the same
+   width. Their names stay in their tooltips. */
+@container side-panel (max-width: 16.7em) {
+  #navigation-panel.has-list-ends .material-button-set .tool-button-label {
+    display: none;
+  }
+
+  #navigation-panel.has-list-ends .material-button-set li:first-child,
+  #navigation-panel.has-list-ends .material-button-set li:last-child {
+    flex: 1;
+  }
+}
+
+/* ————— Tool buttons —————
+   Three or four named buttons in a row: a narrow column gives each name a
+   little more room, and a name of two words takes two lines rather than
+   lose its end ("Cut slices"). */
+@container side-panel (max-width: 15.4em) {
+  .material-button-set.has-labels {
+    gap: calc(2px * var(--ui-scale, 1));
+    padding: calc(2px * var(--ui-scale, 1));
+  }
+
+  .material-button-set.has-labels button {
+    padding-inline: calc(1px * var(--ui-scale, 1));
+  }
+
+  .material-button-set .tool-button-label {
+    font-size: calc(10px * var(--ui-scale, 1));
+    line-height: 1.1;
+    text-align: center;
+    white-space: normal;
+  }
+
+  /* The explorer's title keeps its words and gives up its icon. */
+  #iec-explorer
+    h2#title
+    > .iec-explorer__fold
+    > .material-symbols-rounded:first-child {
+    display: none;
+  }
+}
+
+/* ————— PHI Check —————
+   Front, Side, Top and This view: two rows of two once four across would
+   push the last one out of the panel. */
+@container side-panel (max-width: 17.6em) {
+  .phi-3d-chips {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ————— Details —————
+   Reload image and Download: one under the other when side by side would
+   cut their names. */
+@container side-panel (max-width: 15.8em) {
+  #details-panel .details-actions {
+    flex-direction: column;
+  }
+
+  #details-panel .details-actions button {
+    flex: none;
+    justify-content: center;
+  }
+}

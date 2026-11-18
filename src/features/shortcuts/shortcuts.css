@@ -70,6 +70,15 @@
   opacity: 0.5;
 }
 
+/* A button that is only its icon (the bar's levels 3 and 4, in
+   OperationsPanel.css) is narrower than some key caps, so its key is left to
+   its tooltip. */
+#operations-panel[data-fit~="3"] button.operation-quiet[data-keys]::after,
+#operations-panel[data-fit~="4"]:not([data-fit~="5"])
+  button:not(.operation-primary)[data-keys]::after {
+  display: none;
+}
+
 /* Previous and Next already show an arrow each, so the arrow key is left to
    their tooltips. */
 #navigation-panel button[data-keys]::after {

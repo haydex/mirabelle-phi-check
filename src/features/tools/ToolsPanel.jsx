@@ -19,6 +19,7 @@ import useToolsManager from "./toolsManager";
 import useToolsConfigs from "./toolsConfig";
 import ToolsSection from "./ToolsSection";
 import ViewResetControls from "./ViewResetControls";
+import MoreToolsToggle, { useShowsAllTools } from "./MoreToolsToggle";
 
 import "./ToolsPanel.css";
 
@@ -268,8 +269,18 @@ export default function ToolsPanel({
     onPresetChange(newPreset);
   };
 
+  // The Simple layout keeps the tools marked `data-tools-extra` under its
+  // More tools button (simpleLayout.css). They stay mounted, so their keys
+  // work either way.
+  const showsAllTools = useShowsAllTools();
+
   return (
-    <div id="tools-panel" className="side-panel" data-curator-target="tools">
+    <div
+      id="tools-panel"
+      className="side-panel"
+      data-curator-target="tools"
+      data-all-tools={showsAllTools ? "" : undefined}
+    >
       <h2 id="title">
         <MaterialIcon icon="tune" />
         <span>Tools</span>
@@ -307,7 +318,7 @@ export default function ToolsPanel({
               </div>
             )}
             {globalToolsConfig.rightClickToolGroup.visible && (
-              <div>
+              <div data-tools-extra="">
                 <p className="tool-control-label">
                   <span className="mouse-tool-label">Right mouse button</span>
                   <span className="touch-tool-label">Two fingers</span>
@@ -413,6 +424,7 @@ export default function ToolsPanel({
               <div
                 className="mask-control prev-mask-control"
                 data-curator-target="mask-visibility"
+                data-tools-extra=""
               >
                 <p className="tool-control-label value-label">
                   Submitted opacity
@@ -465,7 +477,7 @@ export default function ToolsPanel({
               </div>
             )}
             {globalToolsConfig.filterToolGroup.visible && (
-              <div className="mask-filters">
+              <div className="mask-filters" data-tools-extra="">
                 <div className="noise-control">
                   <label
                     htmlFor="mask-noise"
@@ -507,7 +519,12 @@ export default function ToolsPanel({
         {(decimateToolGroup.visible ||
           globalToolsConfig.presetToolGroup.visible ||
           opacityToolGroup.visible) && (
-          <ToolsSection id="display" title="Display" label="Display settings">
+          <ToolsSection
+            id="display"
+            title="Display"
+            label="Display settings"
+            data-tools-extra=""
+          >
             {decimateToolGroup.visible && (
               <div
                 className="decimate-control"
@@ -621,6 +638,7 @@ export default function ToolsPanel({
             )}
           </ToolsSection>
         )}
+        <MoreToolsToggle />
       </div>
     </div>
   );

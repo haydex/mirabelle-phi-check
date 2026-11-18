@@ -1289,6 +1289,13 @@ body {
   animation: none;
 }
 
+/* A bar being measured for its fit level (hooks/useFitLevel): a size that
+   eased to its new value would be read at its old one. */
+#app [data-fitting],
+#app [data-fitting] * {
+  transition: none !important;
+}
+
 @media (pointer: coarse) {
   #app .side-panel button {
     min-width: 44px;

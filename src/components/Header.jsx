@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { useSelector } from "react-redux";
 
 import { Link, useLocation } from "react-router-dom";
@@ -17,11 +17,30 @@ import MaskReviewSwitch from "@/features/mask/MaskReviewSwitch";
 import { HEADER_FILTERS_SLOT } from "@/components/FilterPanel";
 import { HeaderSearch } from "@/features/search";
 import { useHomePalette } from "@/lib/homePalette";
+import useFitLevel, { childrenStickOut } from "@/hooks/useFitLevel";
 import packageInfo from "../../package.json";
 
 import "./Header.css";
+import "./HeaderFit.css";
+
+// How many times the bar can give up room (the levels are in HeaderFit.css).
+const FIT_LEVELS = 7;
+
+/**
+ * The bar is too full when a control runs off its end, or when the page
+ * title is cut short to keep the controls on. A title a page has taken out of
+ * the row (the Mask | Review switch stands in for it) isn't part of the fit.
+ */
+function headerIsCramped(header) {
+  if (childrenStickOut(header)) return true;
+  const title = header.querySelector(".header-title");
+  if (!title || getComputedStyle(title).position === "absolute") return false;
+  return title.scrollWidth > title.clientWidth + 1;
+}
 
 function Header() {
+  const headerRef = useRef(null);
+  useFitLevel(headerRef, FIT_LEVELS, headerIsCramped);
   const { pathname } = useLocation();
   const view = useSelector((state) => state.options.view);
   const page = getPageHeader(pathname, view);
@@ -46,6 +65,7 @@ function Header() {
   return (
     <header
       id="header"
+      ref={headerRef}
       className={onHome ? "home-palette" : undefined}
       style={onHome ? homePalette.style : undefined}
     >
@@ -64,13 +84,13 @@ function Header() {
       <div id="title">
         <div className="header-title-row">
           <h1 className="header-title">{page.title}</h1>
+          <MaskReviewSwitch />
           {page.view && (
             <span className="header-view">
               <MaterialIcon icon={page.view.icon} />
               <span>{page.view.label}</span>
             </span>
           )}
-          <MaskReviewSwitch />
         </div>
         <p className="header-subtitle">{page.description}</p>
       </div>

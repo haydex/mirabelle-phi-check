@@ -1,0 +1,122 @@
+/* HeaderFit.css: what the title bar gives up when it is too full.
+
+   Header.jsx measures the bar (hooks/useFitLevel) and writes the level as
+   `data-fit`. Each level keeps what the ones before it gave up. The page
+   title, the exam filters' button and the PHI chip are never given up: the
+   words beside icons go first, then the search box's width.
+
+   Measured rather than set by window width, because how full the bar is
+   depends on the page, the PHI chip's words and the interface size. The
+   width-based rules in Header.css and each control's own stylesheet still
+   apply; these only act sooner when the bar needs it. */
+
+/* 1: the account pill is its icon. */
+#header[data-fit~="1"] #username {
+  width: auto;
+  padding: calc(4px * var(--ui-scale, 1));
+  border: 0;
+}
+
+#header[data-fit~="1"] #username span:not(.material-symbols-rounded) {
+  display: none;
+}
+
+/* 2: Appearance, Viewports and Memory are their icons. */
+#header[data-fit~="2"] .appearance-trigger-label,
+#header[data-fit~="2"] .viewport-layout-label {
+  display: none;
+}
+
+#header[data-fit~="2"] #cache-status {
+  width: auto;
+  min-width: calc(34px * var(--ui-scale, 1));
+  text-align: center;
+}
+
+#header[data-fit~="2"] .cache-usage-label {
+  display: none;
+}
+
+#header[data-fit~="2"] .cache-usage-icon {
+  display: block;
+  margin-bottom: 3px;
+}
+
+/* 3: a shorter search box, no view chip beside the title, closer spacing. */
+#header[data-fit~="3"] {
+  gap: calc(10px * var(--ui-scale, 1));
+}
+
+#header[data-fit~="3"] .header-search {
+  width: calc(140px * var(--ui-scale, 1));
+}
+
+#header[data-fit~="3"] .header-view {
+  display: none;
+}
+
+/* 4: search is an icon until it has the cursor, then a full field over its
+   neighbours (as HeaderSearch.css does on narrow windows). */
+#header[data-fit~="4"] .header-search {
+  width: calc(32px * var(--ui-scale, 1));
+  min-width: 0;
+}
+
+#header[data-fit~="4"] .header-search:not(:focus-within) input {
+  padding-right: 0;
+  cursor: pointer;
+}
+
+#header[data-fit~="4"] .header-search:not(:focus-within) input::placeholder,
+#header[data-fit~="4"] .header-search:not(:focus-within) .header-search-key {
+  color: transparent;
+  border-color: transparent;
+}
+
+#header[data-fit~="4"] .header-search:focus-within .header-search-field {
+  z-index: 210;
+  width: min(calc(280px * var(--ui-scale, 1)), calc(100vw - 24px));
+}
+
+/* 5: no account icon, and the logo, the title and the PHI chip take only the
+   room their own words need. */
+#header[data-fit~="5"] {
+  gap: calc(8px * var(--ui-scale, 1));
+  padding-right: max(12px, env(safe-area-inset-right, 0px));
+  padding-left: max(12px, env(safe-area-inset-left, 0px));
+}
+
+#header[data-fit~="5"] #username {
+  display: none;
+}
+
+#header[data-fit~="5"] #logo {
+  width: auto;
+}
+
+#header[data-fit~="5"] #title {
+  padding-left: calc(10px * var(--ui-scale, 1));
+}
+
+#header[data-fit~="5"] .header-status {
+  width: auto;
+}
+
+/* 6: Memory and the keyboard-shortcut list leave the bar (the ? key still
+   opens the list), as they do on a phone. */
+#header[data-fit~="6"] #cache-status,
+#header[data-fit~="6"] .shortcuts-button {
+  display: none;
+}
+
+#header[data-fit~="6"] .viewport-layout-chevron {
+  display: none;
+}
+
+/* 7: still too full (an upright tablet at a large interface size), so the
+   bar takes a second row rather than cut the title or lose a control. */
+#header[data-fit~="7"] {
+  flex-wrap: wrap;
+  row-gap: calc(6px * var(--ui-scale, 1));
+  padding-block: calc(6px * var(--ui-scale, 1));
+}

@@ -46,6 +46,24 @@ export const VIEWPORT_BACKGROUNDS = [
   { id: "black", label: "Black" },
   { id: "blend", label: "Blend" },
 ];
+// How much of the interface is in view. "simple" keeps the controls used on
+// every exam and puts the rest one click away (see simpleLayout.css). Nothing
+// is removed: a hidden control's shortcut still works.
+export const INTERFACE_LAYOUTS = [
+  {
+    id: "standard",
+    label: "Standard",
+    icon: "dashboard",
+    description: "Every control in view.",
+  },
+  {
+    id: "simple",
+    label: "Simple",
+    icon: "space_dashboard",
+    description:
+      "The controls used on every exam. The rest is under More tools, and a pane's buttons show when you point at it.",
+  },
+];
 export const APPEARANCE_CONTRASTS = [
   {
     id: "low",
@@ -421,6 +439,7 @@ const DEFAULT_PREFERENCES = {
   corners: "soft",
   motion: "system",
   viewportBackground: "black",
+  layout: "standard",
 };
 
 /** Selecting a calm preset also restores its intended quiet presentation. */
@@ -511,6 +530,9 @@ function readPreferences(value) {
       )
         ? parsed.viewportBackground
         : DEFAULT_PREFERENCES.viewportBackground,
+      layout: INTERFACE_LAYOUTS.some(({ id }) => id === parsed?.layout)
+        ? parsed.layout
+        : DEFAULT_PREFERENCES.layout,
     };
   } catch {
     return { ...DEFAULT_PREFERENCES };
@@ -552,6 +574,7 @@ export function createAppearanceStore({
       preferences.corners !== snapshot.corners ||
       preferences.motion !== snapshot.motion ||
       preferences.viewportBackground !== snapshot.viewportBackground ||
+      preferences.layout !== snapshot.layout ||
       JSON.stringify(preferences.customColors) !==
         JSON.stringify(snapshot.customColors) ||
       resolvedTheme !== snapshot.resolvedTheme;
@@ -572,6 +595,7 @@ export function createAppearanceStore({
       root.dataset.corners = preferences.corners;
       root.dataset.motion = preferences.motion;
       root.dataset.viewportBackground = preferences.viewportBackground;
+      root.dataset.uiLayout = preferences.layout;
       const theme = APPEARANCE_THEMES.find(
         ({ id }) => id === preferences.palette,
       );

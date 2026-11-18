@@ -23,6 +23,7 @@ import { NotFoundState } from "@/components/ErrorState";
 import ErrorPage from "./error-page";
 import "./index.css";
 import "./motion.css";
+import "./simpleLayout.css";
 
 import { LoadingPage } from "@/components/LoadingSpinner";
 

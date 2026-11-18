@@ -179,6 +179,41 @@
   font-size: calc(20px * var(--ui-scale, 1));
 }
 
+/* ---------- A bar holding the Mask | Review switch ---------- */
+
+/* A title can be cut short to make room; the switch (features/mask) can't, or
+   a step would go missing. So on those pages the title area keeps its width
+   and the bar gives up other things first: the search box narrows, then the
+   words beside icons go, then the view chip. */
+#header #title:has(.mask-review-switch) {
+  flex-shrink: 0;
+}
+
+/* Only while the search is a box: narrower windows and Full screen's Icons
+   style make it an icon (HeaderSearch.css). */
+@media (min-width: 1101px) {
+  html:not([data-focus-mode="icons"])
+    #header:has(.mask-review-switch)
+    .header-search {
+    flex-shrink: 1;
+    min-width: calc(110px * var(--ui-scale, 1));
+  }
+}
+
+@media (max-width: 1560px) {
+  #header:has(.mask-review-switch) #username,
+  #header:has(.mask-review-switch) .appearance-trigger-label,
+  #header:has(.mask-review-switch) .viewport-layout-label {
+    display: none;
+  }
+}
+
+@media (max-width: 1350px) {
+  #header:has(.mask-review-switch) .header-view {
+    display: none;
+  }
+}
+
 @media (max-width: 1260px) {
   #header {
     gap: calc(12px * var(--ui-scale, 1));

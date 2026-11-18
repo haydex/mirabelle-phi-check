@@ -30,13 +30,14 @@ export default function AutoMaskToggle({ preview = false }) {
     <button
       id="auto-mask-toggle"
       type="button"
-      className="auto-mask-toggle"
+      className="auto-mask-toggle operation-quiet"
+      aria-label={messages.autoMask.toggle}
       aria-pressed={on}
       title={toggleTitle(on, preview)}
       onClick={flip}
     >
       <MaterialIcon icon="auto_fix_high" />
-      {messages.autoMask.toggle}
+      <span className="operation-label">{messages.autoMask.toggle}</span>
     </button>
   );
 }

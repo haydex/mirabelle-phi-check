@@ -55,6 +55,9 @@ html[data-safe-shot]
     .header-subtitle,
     .header-view,
     .header-view *,
+    /* The Mask | Review switch: two fixed step names. */
+    .mask-review-switch,
+    .mask-review-switch *,
     .header-version,
     .operations-context,
     .operations-context *,

@@ -34,6 +34,7 @@ import {
 } from "@/lib/panelLayout";
 
 import "./RouteLayout.css";
+import "./SidePanelFit.css";
 
 // Made once, so a re-render of the layout (a drag updates it at every
 // pointer move) doesn't re-render the panel.

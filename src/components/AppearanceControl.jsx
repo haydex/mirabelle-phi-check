@@ -18,6 +18,7 @@ import {
   ACCENT_BRIGHTNESSES,
   BACKGROUND_BRIGHTNESSES,
   INTERFACE_SIZES,
+  INTERFACE_LAYOUTS,
   getAppearance,
   getThemePreferences,
   resetAppearance,
@@ -269,6 +270,32 @@ export default function AppearanceControl() {
               aria-labelledby={panelId + "-tab-presets"}
               hidden={activeTab !== "presets"}
             >
+              <fieldset className="appearance-layouts">
+                <legend>Layout</legend>
+                <div className="appearance-mode-options">
+                  {INTERFACE_LAYOUTS.map((layout) => (
+                    <label key={layout.id} className="appearance-mode">
+                      <input
+                        type="radio"
+                        name={`${panelId}-layout`}
+                        value={layout.id}
+                        checked={appearance.layout === layout.id}
+                        onChange={() => setAppearance({ layout: layout.id })}
+                      />
+                      <span>
+                        <MaterialIcon icon={layout.icon} />
+                        {layout.label}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <p className="appearance-mode-note" aria-live="polite">
+                  {
+                    INTERFACE_LAYOUTS.find(({ id }) => id === appearance.layout)
+                      ?.description
+                  }
+                </p>
+              </fieldset>
               <fieldset className="appearance-modes">
                 <legend>Display mode</legend>
                 <div className="appearance-mode-options">

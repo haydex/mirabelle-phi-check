@@ -88,6 +88,7 @@ export default function ViewResetControls({ manager, selectionReady }) {
       title="Reset"
       label="Reset"
       data-curator-target="reset"
+      data-tools-extra=""
     >
       <MaterialButtonSet
         noRemember

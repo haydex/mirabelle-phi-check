@@ -1,9 +1,10 @@
-import React from "react";
+import React, { useRef } from "react";
 import { useSelector } from "react-redux";
 import MaterialIcon from "@/components/MaterialIcon";
 import AutoMaskToggle from "@/features/auto-mask/AutoMaskToggle";
 import { PhiActionHint } from "@/features/phi";
 import { shortcutProps } from "@/features/shortcuts/shortcuts";
+import useFitLevel from "@/hooks/useFitLevel";
 
 import "./OperationsPanel.css";
 
@@ -33,7 +34,49 @@ const ACTION_HINTS = {
   ],
 };
 
+// The first word of a long name: what the button reads once the bar is too
+// full for the whole name (OperationsPanel.css, level 2).
+const SHORT_LABELS = {
+  "Clear Selection": "Clear",
+  "Skip Mask": "Skip",
+  "Reject Mask": "Reject",
+  "Flag for Masking": "Flag",
+  "Accept Mask": "Accept",
+  "Accept Selection": "Accept",
+};
+
+// Actions that turn into their icon first: they change no exam's status.
+const QUIET_ACTIONS = new Set(["undo-selection", "redo-selection"]);
+
+// How many times the bar can give up room before it wraps (see the levels in
+// OperationsPanel.css).
+const FIT_LEVELS = 5;
+
+function actionClassName(id, tone) {
+  const names = [];
+  if (tone) names.push(`operation-${tone}`);
+  if (QUIET_ACTIONS.has(id)) names.push("operation-quiet");
+  return names.length > 0 ? names.join(" ") : undefined;
+}
+
+/** An action's name, with the words it can lose marked for the stylesheet. */
+function ActionLabel({ label }) {
+  const short = SHORT_LABELS[label];
+  return (
+    <span className="operation-label">
+      {short ?? label}
+      {short && (
+        <span className="operation-label-rest">
+          {label.slice(short.length)}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function OperationsPanel({ onAction, canUndo = false, canRedo = false }) {
+  const panelRef = useRef(null);
+  useFitLevel(panelRef, FIT_LEVELS);
   const buttonConfig = useSelector((state) => state.presentation.buttonConfig);
   const masker = buttonConfig.masker.visibility;
   const review = buttonConfig.maskerReview.visibility;
@@ -91,6 +134,7 @@ function OperationsPanel({ onAction, canUndo = false, canRedo = false }) {
   return (
     <div
       id="operations-panel"
+      ref={panelRef}
       role="group"
       aria-label="Review actions"
       data-curator-target="review-actions"
@@ -113,14 +157,16 @@ function OperationsPanel({ onAction, canUndo = false, canRedo = false }) {
                 : undefined
             }
             type="button"
-            className={tone ? `operation-${tone}` : undefined}
+            className={actionClassName(id, tone)}
+            // The name stays with the button when the bar shows only its icon.
+            aria-label={label}
             disabled={disabled}
             data-tip={ACTION_HINTS[id]?.[1]}
             {...shortcutProps(ACTION_HINTS[id]?.[0])}
             onClick={() => onAction(action)}
           >
             <MaterialIcon icon={icon} />
-            {label}
+            <ActionLabel label={label} />
           </button>
         ))}
     </div>

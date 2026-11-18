@@ -18,7 +18,6 @@ import { HEADER_FILTERS_SLOT } from "@/components/FilterPanel";
 import { HeaderSearch } from "@/features/search";
 import { useHomePalette } from "@/lib/homePalette";
 import useFitLevel, { childrenStickOut } from "@/hooks/useFitLevel";
-import packageInfo from "../../package.json";
 
 import "./Header.css";
 import "./HeaderFit.css";
@@ -71,14 +70,7 @@ function Header() {
     >
       <div id="logo">
         <Link to="/" aria-label="Mirabelle home" data-curator-target="home">
-          <MirabelleLogo>
-            <span
-              className="header-version"
-              aria-label={`Version ${packageInfo.version}`}
-            >
-              v{packageInfo.version}
-            </span>
-          </MirabelleLogo>
+          <MirabelleLogo />
         </Link>
       </div>
       <div id="title">

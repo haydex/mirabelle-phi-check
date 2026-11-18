@@ -93,8 +93,6 @@ describe("consistent PHI-conscious application header", () => {
         .width,
       logoRatio: getComputedStyle(header.querySelector(".mirabelle-logo"))
         .aspectRatio,
-      versionOffset: getComputedStyle(header.querySelector(".header-version"))
-        .marginLeft,
       titlePadding: getComputedStyle(header.querySelector("#title"))
         .paddingLeft,
     });

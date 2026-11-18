@@ -312,3 +312,18 @@
     height: 44px;
   }
 }
+
+/* The app's version: a small card of its own under the Tools panel (it used
+   to sit under the logo in the title bar). Selectors carry #main to beat the
+   dock's rule that stretches every panel in a frame. */
+#main .dock-frame > .side-panel.app-version-panel,
+.side-panel.app-version-panel {
+  flex: none;
+  margin-top: calc(12px * var(--ui-scale, 1));
+  padding: calc(6px * var(--ui-scale, 1)) calc(14px * var(--ui-scale, 1));
+  color: var(--ui-muted);
+  font-size: calc(10px * var(--ui-scale, 1));
+  line-height: 1.2;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

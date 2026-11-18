@@ -51,23 +51,14 @@
   min-height: 32px;
 }
 
-/* The version sits under the word (it is the logo's second line), so the plums
-   run from the top of the tall letters to the version's baseline: the word,
-   the 3px gap and the top 10px of the version's 12px line. Letters match the
-   height of the original wordmark's capitals. */
+/* The plums keep the size they had when the version sat under the word (the
+   version now lives at the foot of the Tools panel). Letters match the height
+   of the original wordmark's capitals. */
 #header .mirabelle-logo {
   --mirabelle-letters: calc(13.2px * var(--ui-scale, 1));
   --mirabelle-mark: calc(
     var(--mirabelle-letters) * 1.0316 + 13.1px * var(--ui-scale, 1)
   );
-  align-items: flex-start;
-}
-
-.header-version {
-  color: var(--ui-muted);
-  font-size: calc(10px * var(--ui-scale, 1));
-  line-height: calc(12px * var(--ui-scale, 1));
-  font-variant-numeric: tabular-nums;
 }
 /* The title takes the room its words need; the exam filters after it
    (.header-filters, FilterPanel.css) take the rest. */
@@ -277,9 +268,6 @@
   #header .appearance-trigger .material-symbols-rounded {
     display: none;
   }
-  .header-version {
-    font-size: 10px;
-  }
   #header #title {
     grid-area: 2 / 1;
     flex-direction: column;
@@ -340,7 +328,6 @@
     width: auto;
     min-height: 48px;
   }
-  #header .header-version,
   #header #username {
     display: none;
   }

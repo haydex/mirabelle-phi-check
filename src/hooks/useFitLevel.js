@@ -1,5 +1,14 @@
 import { useLayoutEffect } from "react";
 
+/**
+ * A pop-up a control opens (the Memory panel, say) floats over the page and
+ * takes no room in the bar, so where it ends says nothing about the fit.
+ */
+function takesRoomInBar(child) {
+  const { position } = getComputedStyle(child);
+  return position !== "fixed" && position !== "absolute";
+}
+
 /** True when one of the bar's own children ends past the bar's inner edge. */
 export function childrenStickOut(bar) {
   const style = getComputedStyle(bar);
@@ -7,9 +16,9 @@ export function childrenStickOut(bar) {
     bar.getBoundingClientRect().right -
     parseFloat(style.paddingRight) -
     parseFloat(style.borderRightWidth);
-  return [...bar.children].some(
-    (child) => child.getBoundingClientRect().right > innerRight + 0.5,
-  );
+  return [...bar.children]
+    .filter(takesRoomInBar)
+    .some((child) => child.getBoundingClientRect().right > innerRight + 0.5);
 }
 
 function writeLevel(bar, level) {

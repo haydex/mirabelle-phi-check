@@ -103,19 +103,26 @@ function CacheStatus() {
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((wasOpen) => !wasOpen)}
       >
-        <MaterialIcon icon="memory" className="cache-usage-icon" />
-        <span className="cache-usage-label">
-          <span>Memory</span>
-          <span className="cache-usage-value">
-            {(usedBytes / ONE_GB).toFixed(1)} / {limitGb} GB
+        <span className="cache-usage-readout">
+          <MaterialIcon icon="memory" className="cache-usage-icon" />
+          <span className="cache-usage-label">
+            <span>Memory</span>
+            <span className="cache-usage-value">
+              {(usedBytes / ONE_GB).toFixed(1)} / {limitGb} GB
+            </span>
+          </span>
+          <span className="cache-usage-track">
+            <span
+              className="cache-usage-fill"
+              style={{ width: `${fraction * 100}%` }}
+            />
           </span>
         </span>
-        <span className="cache-usage-track">
-          <span
-            className="cache-usage-fill"
-            style={{ width: `${fraction * 100}%` }}
-          />
-        </span>
+        {/* Marks it as a menu, like the Viewports and Appearance buttons. */}
+        <MaterialIcon
+          icon={open ? "expand_less" : "expand_more"}
+          className="cache-usage-chevron"
+        />
       </button>
       {open && (
         <CachePanel

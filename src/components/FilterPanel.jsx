@@ -71,7 +71,9 @@ function useFieldsFit(slot, formRef, layoutKey, measurable) {
     const observer = new ResizeObserver(update);
     observer.observe(slot);
     return () => observer.disconnect();
-  }, [slot, formRef, fits, measurable]);
+    // layoutKey: the width was just cleared above, so it is measured again
+    // here; without it a change that left `fits` true compared against nothing.
+  }, [slot, formRef, fits, measurable, layoutKey]);
 
   return fits;
 }

@@ -9,10 +9,13 @@
 /* ---------- The readout in the header ---------- */
 
 #cache-status {
-  display: block;
+  display: flex;
   flex: none;
-  width: calc(124px * var(--ui-scale, 1));
-  padding: calc(6px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
+  align-items: center;
+  gap: calc(4px * var(--ui-scale, 1));
+  width: calc(144px * var(--ui-scale, 1));
+  padding: calc(6px * var(--ui-scale, 1)) calc(6px * var(--ui-scale, 1))
+    calc(6px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
   border: 1px solid transparent;
   border-radius: var(--ui-radius-control);
   background: transparent;
@@ -28,6 +31,19 @@
   border-color: var(--ui-border);
   background: var(--ui-selected);
   color: var(--ui-text);
+}
+
+/* The words, or the icon, over the bar; the chevron sits beside them. */
+.cache-usage-readout {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cache-usage-chevron {
+  flex: none;
+  color: var(--ui-muted);
+  font-size: calc(18px * var(--ui-scale, 1));
 }
 
 .cache-usage-label {

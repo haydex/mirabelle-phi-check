@@ -192,7 +192,6 @@
 }
 
 @media (max-width: 1560px) {
-  #header:has(.mask-review-switch) #username,
   #header:has(.mask-review-switch) .appearance-trigger-label,
   #header:has(.mask-review-switch) .viewport-layout-label {
     display: none;

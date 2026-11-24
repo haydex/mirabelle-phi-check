@@ -7,6 +7,9 @@
  * rather than as a toast per failed request. The banner goes away by itself as
  * soon as a request gets through again.
  *
+ * Not being signed in also brings up the sign-in screen (SignInDialog), which
+ * signs in to Posda from here (lib/posdaSession).
+ *
  * A request still waiting after SLOW_AFTER_MS shows there too: off the VPN, a
  * request can hang for over a minute before it fails.
  */
@@ -36,9 +39,10 @@ const SLOW_AFTER_MS = 10_000;
 // eslint-disable-next-line no-undef
 export const ON_DEV_SERVER = process.env.NODE_ENV === "development";
 
-// Posda's sign-in page. A built Mirabelle is served by Posda's own server, so
-// /posda there is the right Posda wherever it runs. The dev server proxies only
-// /papi and /files, so it links to production's.
+// Posda's own sign-in page, offered on the sign-in screen as the other way in.
+// A built Mirabelle is served by Posda's own server, so /posda there is the
+// right Posda wherever it runs. The dev server proxies only /papi and /files,
+// so it links to production's.
 export const POSDA_SIGN_IN_URL = ON_DEV_SERVER
   ? "https://posda.uams.edu/posda"
   : "/posda";
@@ -145,20 +149,32 @@ function isOffline() {
  * @property {boolean} changeFailed   a request that saves something failed
  * @property {boolean} slow           a request has waited SLOW_AFTER_MS
  * @property {string | null} hidden   what the curator closed the banner on
+ * @property {boolean} signInOpen     the sign-in screen is up (SignInDialog)
  */
 
 const NO_PROBLEM = { problem: null, status: null, changeFailed: false };
 
-let notice = { ...NO_PROBLEM, slow: false, hidden: null };
+let notice = { ...NO_PROBLEM, slow: false, hidden: null, signInOpen: false };
 let slowRequests = 0;
+let anyRequestWorked = false;
 const listeners = new Set();
 
 function update(changes) {
   const next = { ...notice, ...changes };
   // Once there's nothing to show, a closed banner comes back for what's next.
   if (shownKind(next) === null) next.hidden = null;
+  if (asksForSignIn(notice, next)) next.signInOpen = true;
   notice = next;
   listeners.forEach((listener) => listener());
+}
+
+// The sign-in screen comes up by itself when a request first finds the curator
+// signed out. After that it is theirs to put away and bring back, so it never
+// returns on its own while they stay signed out. Not on the dev server, whose
+// requests are signed in by MIRA_API_TOKEN whatever the curator types.
+function asksForSignIn(before, after) {
+  if (ON_DEV_SERVER) return false;
+  return after.problem === "signedOut" && before.problem !== "signedOut";
 }
 
 /**
@@ -191,7 +207,28 @@ export function reportConnectionProblem(
 
 /** A request got through, so whatever was stopping them is over. */
 export function reportConnectionWorks() {
+  anyRequestWorked = true;
   if (notice.problem !== null) update(NO_PROBLEM);
+}
+
+/**
+ * Whether any request has got through since the page was opened. While none
+ * has, nothing is loaded, so there is no work on screen to lose.
+ *
+ * @returns {boolean}
+ */
+export function hasAnyRequestWorked() {
+  return anyRequestWorked;
+}
+
+/** Bring up the sign-in screen (the banner's Sign in button). */
+export function openSignIn() {
+  update({ signInOpen: true });
+}
+
+/** Put the sign-in screen away: signed in, or "Not now". */
+export function closeSignIn() {
+  update({ signInOpen: false });
 }
 
 /** The curator closed the banner: it stays closed until something else is wrong. */

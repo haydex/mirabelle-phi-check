@@ -1,0 +1,65 @@
+/* The account pill as a button. Its size, border and fitting are the title
+   bar's (#username in Header.css and HeaderFit.css); this only undoes what the
+   global button rule adds, and gives it a hover. */
+#header #username.account-pill {
+  justify-content: flex-start;
+  background: transparent;
+  font-weight: inherit;
+  line-height: inherit;
+}
+
+#header #username.account-pill:hover,
+#header #username.account-pill[aria-expanded="true"] {
+  border-color: var(--ui-border-strong);
+  background: var(--ui-selected);
+  color: var(--ui-text);
+}
+
+/* Under the pill, where the Memory panel opens too. */
+.account-panel {
+  position: fixed;
+  top: calc(72px * var(--ui-scale, 1));
+  right: 18px;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  width: calc(270px * var(--ui-scale, 1));
+  max-width: calc(100vw - 28px);
+  padding: calc(18px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-separator);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  box-shadow: var(--ui-shadow);
+  font-size: calc(13px * var(--ui-scale, 1));
+  line-height: 1.45;
+  animation: motion-pop-in var(--motion-base) var(--motion-ease-out) backwards;
+}
+
+.account-panel p {
+  margin: 0;
+}
+
+.account-panel__label,
+.account-panel__username,
+.account-panel__note {
+  color: var(--ui-muted);
+  font-size: 0.93em;
+}
+
+.account-panel__name {
+  overflow: hidden;
+  font-size: 1.15em;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-panel__sign-out {
+  margin: calc(14px * var(--ui-scale, 1)) 0 calc(10px * var(--ui-scale, 1));
+  font-weight: 600;
+}
+
+.account-panel__sign-out .material-symbols-rounded {
+  font-size: 1.35em;
+}

@@ -44,6 +44,7 @@ export const messages = {
     notMaskable: "Marked as not maskable",
     expanded: "Selection expanded",
     submitted: "Submitted for masking",
+    selectionRemoved: "Selection removed",
   },
 
   // Masking workflow validation (user needs to do something first).
@@ -53,11 +54,24 @@ export const messages = {
       "The selection must be a 3D box — draw across at least two planes, not a single slice.",
   },
 
-  // The Mask page's auto-mask mode.
+  // The Mask page's Single | Multi switch.
+  maskMode: {
+    label: "Mask mode",
+    single: "Single",
+    multi: "Multi",
+    // The second word, which the bar drops first when it runs out of room.
+    nameRest: " mask",
+    singleTitle:
+      "Single mask: everything you draw makes one selection. Choosing it turns Auto PHI masks off.",
+    multiTitle:
+      "Multi mask: every rectangle you draw is a box of its own, with a name and a colour.",
+  },
+
+  // Auto PHI masks, and the boxes of the Mask page's Multi mode.
   autoMask: {
     toggle: "Auto PHI masks",
     toggleOff:
-      "Off: draw your own selection. Turn on to get a mask box for everything the PHI check flags.",
+      "Off: only the masks you draw. Turn on to get a mask box for everything the PHI check flags, in the Multi mode.",
     toggleOn:
       "On: each PHI flag on the image gets a mask box. Check them, remove mistakes, and draw any that are missing.",
     previewOff:
@@ -68,6 +82,8 @@ export const messages = {
     summaryLabel: "Mask boxes",
     count: (n) => `${count(n)} mask ${n === 1 ? "box" : "boxes"}`,
     hint: "Not PHI on a flag removes its box. Draw on the image to add one. On a volume it starts as a line in the other panes: draw across the line to give the box depth. Click a box's label to move or resize it.",
+    hintDrawn:
+      "Draw on the image to add a box. On a volume it starts as a line in the other panes: draw across the line to give the box depth. Click a box's label to move or resize it.",
     previewHint:
       "Not PHI on a flag, or × on its box, removes the box. Boxes are drawn, moved and saved on the Mask page.",
     chooseBox: "Click to move or resize this box",
@@ -396,6 +412,9 @@ export const messages = {
     noFiles: "There are no files in this review.",
     noImage: "No image to display",
     noMaskedImages: "No masked images to review for this exam yet.",
+    submittedMaskLabel: "Previously submitted mask",
+    selectionLabel: "Selection",
+    removeSelection: "Remove the selection",
   },
 
   // Actions on the toasts themselves.
@@ -403,17 +422,62 @@ export const messages = {
     clearAllErrors: (n) => `Clear all ${count(n)} errors`,
   },
 
+  // The sign-in screen (SignInDialog): Posda's own username and password,
+  // asked for inside Mirabelle.
+  signIn: {
+    title: "Sign in",
+    subtitle: "Use your Posda username and password.",
+    username: "Username",
+    password: "Password",
+    showPassword: "Show password",
+    hidePassword: "Hide password",
+    submit: "Sign in",
+    submitting: "Signing in…",
+    close: "Not now",
+    missing: "Enter your username and password.",
+    wrong: "That username or password isn't right.",
+    failed: "Couldn't sign in. Try again in a moment.",
+    // Why Posda couldn't even be asked.
+    problems: {
+      unreachable:
+        "Couldn't reach Posda. If you're off campus, connect to the UAMS VPN, then try again.",
+      offline: "You're offline. Reconnect to the internet, then try again.",
+      serverDown: "Posda isn't responding. Wait a minute, then try again.",
+    },
+    help: "No account, or forgot your password? Ask a Posda admin.",
+    posdaPage: "Use Posda's sign-in page instead",
+    devServer:
+      "On this dev server every request keeps using MIRA_API_TOKEN from your .env file, so signing in here changes nothing.",
+    // Toasts once signed in with an exam already on screen.
+    doneRedoChange: "Signed in. Make your last change again.",
+    doneMayReload: "Signed in. Reload the page if something is missing.",
+  },
+
+  // The title bar's account pill and the panel under it (AccountMenu).
+  account: {
+    unknown: "Curator",
+    unknownLabel: "Curator workspace",
+    signIn: "Sign in",
+    title: "Account",
+    signedInAs: "Signed in to Posda as",
+    signOut: "Sign out",
+    signOutNote:
+      "Signing out closes the exam on screen and goes back to the home page.",
+    devServer:
+      "This dev server is signed in by MIRA_API_TOKEN from your .env file, so you'll still be signed in afterwards.",
+  },
+
   // Problems reaching Posda, in the banner under the header
   // (ConnectionNotice). Each says what's wrong and what to do about it.
   connection: {
-    signIn: "Sign in to Posda",
+    signIn: "Sign in",
     reload: "Reload page",
     hide: "Hide this message",
     signedOut: {
       title: "You're not signed in to Posda",
-      body: "Mirabelle loads and saves exams with your Posda sign-in. Sign in to Posda in the new tab, then come back and reload this page.",
+      body: "Mirabelle loads and saves exams with your Posda sign-in. Sign in again to carry on.",
       bodyAfterChange:
-        "Your last change wasn't saved. Sign in to Posda in the new tab, then come back and make the change again.",
+        "Your last change wasn't saved. Sign in, then make the change again.",
       forbidden:
         "Already signed in? Your account may not have access to this review. Ask a Posda admin.",
       devServer:

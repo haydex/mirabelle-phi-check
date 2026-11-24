@@ -1,10 +1,11 @@
 import React from "react";
 
 import MaterialIcon from "@/components/MaterialIcon";
+import SignInDialog from "@/components/SignInDialog";
 import {
   hideConnectionNotice,
   ON_DEV_SERVER,
-  POSDA_SIGN_IN_URL,
+  openSignIn,
   shownKind,
   useConnectionNotice,
 } from "@/lib/connectionProblems";
@@ -26,6 +27,9 @@ const LOOK = {
  * long (lib/connectionProblems). It says what to do, and goes away by itself
  * once requests get through again.
  *
+ * Not being signed in also brings up the sign-in screen (SignInDialog), which
+ * the banner's Sign in button reopens after a "Not now".
+ *
  * Its slot is always rendered, even when empty: it's a row of the app's grid.
  */
 export default function ConnectionNotice() {
@@ -36,6 +40,7 @@ export default function ConnectionNotice() {
       {kind && kind !== notice.hidden && (
         <Banner key={kind} kind={kind} notice={notice} />
       )}
+      {notice.signInOpen && <SignInDialog notice={notice} />}
     </div>
   );
 }
@@ -64,16 +69,16 @@ function Banner({ kind, notice }) {
         ))}
       </div>
       <div className="connection-notice__actions">
-        {kind === "signedOut" && (
-          <a
+        {/* The dev server is signed in by its .env token, not by a curator. */}
+        {kind === "signedOut" && !ON_DEV_SERVER && (
+          <button
+            type="button"
             className="connection-notice__action connection-notice__action--primary"
-            href={POSDA_SIGN_IN_URL}
-            target="_blank"
-            rel="noreferrer"
+            onClick={openSignIn}
           >
+            <MaterialIcon icon="login" />
             {messages.connection.signIn}
-            <MaterialIcon icon="open_in_new" />
-          </a>
+          </button>
         )}
         {offersReload(kind, notice) && (
           <button

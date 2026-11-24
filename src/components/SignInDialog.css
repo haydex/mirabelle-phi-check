@@ -1,0 +1,260 @@
+/* The sign-in screen: one card in the middle of the window, over the page it
+   will let back in. Sizes follow the interface scale, colours the theme. */
+.sign-in {
+  --sign-in-pad: calc(28px * var(--ui-scale, 1));
+  box-sizing: border-box;
+  width: min(calc(400px * var(--ui-scale, 1)), calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  margin: auto;
+  padding: var(--sign-in-pad);
+  overflow-y: auto;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  box-shadow: var(--ui-shadow-base);
+  font-size: calc(14px * var(--ui-scale, 1));
+  line-height: 1.45;
+  animation: motion-pop-in var(--motion-base) var(--motion-ease-out) backwards;
+}
+
+/* Enough of the page shows through to tell it is still there, not enough to
+   read it. The fallbacks are for browsers whose backdrop can't see :root. */
+.sign-in::backdrop {
+  background: color-mix(in srgb, var(--ui-bg, #17181b) 78%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  animation: motion-fade var(--motion-base, 220ms) ease-out backwards;
+}
+
+.sign-in__logo {
+  display: flex;
+  justify-content: center;
+  margin-bottom: calc(22px * var(--ui-scale, 1));
+}
+
+.sign-in__logo .mirabelle-logo {
+  --mirabelle-letters: calc(19px * var(--ui-scale, 1));
+}
+
+.sign-in__title {
+  margin: 0;
+  font-size: calc(20px * var(--ui-scale, 1));
+  font-weight: 650;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.sign-in__subtitle {
+  margin: calc(4px * var(--ui-scale, 1)) 0 0;
+  color: var(--ui-muted);
+  text-align: center;
+}
+
+.sign-in__form {
+  display: flex;
+  flex-direction: column;
+  gap: calc(14px * var(--ui-scale, 1));
+  margin-top: calc(22px * var(--ui-scale, 1));
+}
+
+.sign-in__note {
+  margin: 0;
+  padding: calc(9px * var(--ui-scale, 1)) calc(11px * var(--ui-scale, 1));
+  border-radius: var(--ui-radius-control);
+  background: color-mix(in srgb, var(--ui-warning-ink) 12%, transparent);
+  font-size: 0.93em;
+}
+
+.sign-in__field {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px * var(--ui-scale, 1));
+}
+
+.sign-in__field label {
+  font-size: 0.93em;
+  font-weight: 600;
+}
+
+/* The icon, the field and the eye button share one outlined box. */
+.sign-in__input {
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale, 1));
+  height: calc(42px * var(--ui-scale, 1));
+  padding: 0 calc(6px * var(--ui-scale, 1)) 0 calc(12px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-input);
+  color: var(--ui-muted);
+  transition: border-color var(--motion-fast);
+}
+
+.sign-in__input:focus-within {
+  border-color: var(--ui-accent);
+  outline: 3px solid var(--ui-accent-soft);
+}
+
+.sign-in__input:has(input[aria-invalid="true"]) {
+  border-color: var(--ui-danger-ink);
+}
+
+.sign-in__input > .material-symbols-rounded {
+  flex: none;
+  font-size: calc(20px * var(--ui-scale, 1));
+}
+
+/* The box shows the focus, so the field inside it needs no ring of its own. */
+.sign-in__input input,
+.sign-in__input input:focus-visible {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ui-text);
+  font: inherit;
+}
+
+/* A browser paints a field it filled in pale blue or yellow, whatever the
+   theme. The inset shadow keeps it the colour of its box. */
+.sign-in__input input:-webkit-autofill,
+.sign-in__input input:autofill {
+  -webkit-text-fill-color: var(--ui-text);
+  box-shadow: 0 0 0 100px var(--ui-input) inset;
+  caret-color: var(--ui-text);
+}
+
+.sign-in__reveal {
+  flex: none;
+  width: calc(32px * var(--ui-scale, 1));
+  height: calc(32px * var(--ui-scale, 1));
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ui-muted);
+}
+
+.sign-in__reveal:hover {
+  background: var(--ui-selected);
+  color: var(--ui-text);
+}
+
+.sign-in__reveal .material-symbols-rounded {
+  font-size: calc(20px * var(--ui-scale, 1));
+}
+
+.sign-in__error {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(7px * var(--ui-scale, 1));
+  margin: 0;
+  color: var(--ui-danger-ink);
+  font-size: 0.93em;
+  font-weight: 500;
+}
+
+.sign-in__error .material-symbols-rounded {
+  flex: none;
+  font-size: 1.35em;
+}
+
+.sign-in__submit {
+  height: calc(44px * var(--ui-scale, 1));
+  margin-top: calc(4px * var(--ui-scale, 1));
+  gap: calc(9px * var(--ui-scale, 1));
+  border-color: var(--ui-accent);
+  background: var(--ui-accent);
+  color: var(--ui-on-accent);
+  font-size: 1.04em;
+  font-weight: 650;
+}
+
+.sign-in__submit:hover:not(:disabled) {
+  border-color: var(--ui-accent-hover);
+  background: var(--ui-accent-hover);
+}
+
+.sign-in__submit:disabled {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+.sign-in__spinner {
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: sign-in-spin 800ms linear infinite;
+}
+
+@keyframes sign-in-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+/* With motion off, "Signing in…" on the button says it alone. */
+@media (prefers-reduced-motion: reduce) {
+  .sign-in__spinner {
+    display: none;
+  }
+}
+
+.sign-in__footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale, 1));
+  margin-top: calc(22px * var(--ui-scale, 1));
+  padding-top: calc(16px * var(--ui-scale, 1));
+  border-top: 1px solid var(--ui-separator);
+  color: var(--ui-muted);
+  font-size: 0.93em;
+  text-align: center;
+}
+
+.sign-in__footer p {
+  margin: 0;
+}
+
+.sign-in__footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sign-in__footer a .material-symbols-rounded {
+  font-size: 1.15em;
+}
+
+.sign-in__dev {
+  padding-top: calc(8px * var(--ui-scale, 1));
+  font-size: 0.93em;
+}
+
+/* In the card's corner, though it comes last in the keyboard's order. */
+.sign-in__close {
+  position: absolute;
+  top: calc(12px * var(--ui-scale, 1));
+  right: calc(12px * var(--ui-scale, 1));
+  width: calc(32px * var(--ui-scale, 1));
+  height: calc(32px * var(--ui-scale, 1));
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ui-muted);
+}
+
+.sign-in__close:hover {
+  background: var(--ui-selected);
+  color: var(--ui-text);
+}
+
+.sign-in__close .material-symbols-rounded {
+  font-size: calc(20px * var(--ui-scale, 1));
+}

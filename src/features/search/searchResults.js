@@ -62,6 +62,15 @@ const HEADER_SETTINGS = [
     words: "capture picture phi blur hide everything",
     trigger: ".safe-shot-trigger",
   },
+  {
+    // Found here even where a layout hides the pill itself (Simple, Full
+    // screen), so signing out is always within reach.
+    id: "account",
+    label: "Account",
+    icon: "account_circle",
+    words: "sign out log out logout user posda",
+    trigger: ".account-trigger",
+  },
 ];
 
 /** The words of a query, lower case. */

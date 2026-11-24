@@ -5,6 +5,7 @@ import { notify } from "@/lib/notify";
 import { messages } from "@/lib/messages";
 import { ApiError } from "@/lib/http";
 import {
+  openSignIn,
   reportConnectionProblem,
   reportConnectionWorks,
   watchForSlowRequest,
@@ -151,6 +152,14 @@ const CONNECTION = [
       notify.error(new ApiError(messages.errors.loadImage, { status: 502 })),
   ],
   ["Offline", () => reportConnectionProblem("offline")],
+  [
+    // Opened by hand: on the dev server it doesn't come up by itself.
+    "Sign-in screen",
+    () => {
+      reportConnectionProblem("signedOut", { status: 401 });
+      openSignIn();
+    },
+  ],
   [
     "Slow request (shows at 10 s, ends at 25 s)",
     () => {

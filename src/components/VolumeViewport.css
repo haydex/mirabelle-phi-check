@@ -159,6 +159,41 @@
   display: none;
 }
 
+/* Drag handle on the column's left edge; lib/sliceHoverStrip sets its right. */
+.viewport-slice-strip-handle {
+  position: absolute;
+  top: var(--slice-scrollbar-top, calc(12px + 26px * var(--ui-scale, 1)));
+  bottom: 8px;
+  width: 10px;
+  transform: translateX(50%);
+  cursor: ew-resize;
+  touch-action: none;
+  pointer-events: auto;
+  z-index: 6;
+}
+
+.viewport-slice-strip-handle::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4px;
+  height: 36px;
+  transform: translate(-50%, -50%);
+  border-radius: 2px;
+  background: rgba(226, 232, 240, 0.45);
+  transition: background 120ms ease;
+}
+
+.viewport-slice-strip-handle:hover::after,
+.viewport-slice-strip-handle.is-dragging::after {
+  background: rgba(147, 197, 253, 0.95);
+}
+
+.viewport-slice-strip-handle[hidden] {
+  display: none;
+}
+
 /* The column numbers every slice; the thumb's own label would sit on it. */
 .viewport-slice-scrollbar.has-slice-strip .viewport-slice-scrollbar-label {
   opacity: 0;
@@ -250,6 +285,115 @@
   z-index: 10;
 }
 
+/* "Previously submitted mask" (or the curator's own name for it, from
+   Settings), hung below the box's bottom-left corner: outside the box,
+   and clear of the selection box's corner handle. Full strength at every
+   opacity, like the outline. */
+.viewport-prev-mask-box-label {
+  position: absolute;
+  top: 100%;
+  left: 10px;
+  margin-top: 4px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(251, 191, 36, 0.95);
+  color: #1c1405;
+  font-size: calc(10px * var(--ui-scale, 1));
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* The 3D pane's copy sits on the pane itself; lib/viewportFrame places it. */
+.viewport-prev-mask-box-label.is-3d {
+  margin-top: 0;
+  z-index: 10;
+}
+
+/* "Selection", above the green box's top-left corner: the submitted mask's
+   name hangs below its box, so one drawn over the other leaves both readable.
+   Click-through, so it never takes a press meant for a handle. */
+.viewport-mask-box-label {
+  position: absolute;
+  bottom: 100%;
+  left: 10px;
+  margin-bottom: 4px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(74, 222, 128, 0.95);
+  color: #052e16;
+  font-size: calc(10px * var(--ui-scale, 1));
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* A box against the pane's top edge has no room above it. */
+.viewport-mask-box.label-inside .viewport-mask-box-label {
+  top: 4px;
+  bottom: auto;
+  margin-bottom: 0;
+}
+
+/* The 3D pane's copy sits on the pane itself; lib/viewportFrame places it. */
+.viewport-mask-box-label.is-3d {
+  bottom: auto;
+  margin-bottom: 0;
+  z-index: 11;
+}
+
+/* × on the green box's top-right corner: removes the selection, as Backspace
+   does. The same button as a Multi box's (auto-mask-remove in autoMask.css).
+   It takes the press even while the box itself is click-through. */
+.viewport-mask-box-remove {
+  --remove-size: 20px;
+  /* How far the corner handle reaches past the corner. */
+  --handle-reach: 6px;
+  position: absolute;
+  top: calc(var(--remove-size) / -2);
+  right: calc(var(--remove-size) / -2);
+  width: var(--remove-size);
+  height: var(--remove-size);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(74, 222, 128, 0.95);
+  color: #052e16;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: var(--remove-size);
+  text-align: center;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  z-index: 13;
+}
+
+.viewport-mask-box-remove:hover {
+  filter: brightness(1.12);
+}
+
+/* While the box can be resized there is a handle on this corner, which would
+   cover the ×: it moves out past the handle. */
+.viewport-mask-box.has-handles .viewport-mask-box-remove {
+  top: calc(-1 * (var(--remove-size) + var(--handle-reach)));
+  right: calc(-1 * (var(--remove-size) + var(--handle-reach)));
+}
+
+/* Against the pane's top or right edge it would be cut off, so it comes
+   inside the box, clear of the corner handle. */
+.viewport-mask-box.remove-inside .viewport-mask-box-remove {
+  top: 2px;
+  right: 2px;
+}
+
+.viewport-mask-box.remove-inside.has-handles .viewport-mask-box-remove {
+  top: calc(var(--handle-reach) + 4px);
+  right: calc(var(--handle-reach) + 4px);
+}
+
 /* Drag handles on the mask-selection box for resizing it in the slice plane.
    A non-editable box is click-through (pointer-events: none); an editable one
    opts into pointer events in JS (see attachBoxInteractions) so its body can be
@@ -314,6 +458,11 @@
     height: 28px;
     border: 0;
     background: transparent;
+  }
+  /* A finger's ×, and the larger handle it has to clear. */
+  .viewport-mask-box-remove {
+    --remove-size: 32px;
+    --handle-reach: 14px;
   }
   .viewport-mask-box-handle::after {
     content: "";

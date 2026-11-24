@@ -11,6 +11,9 @@
  * pane's volume, cut in the pane's own orientation, with the pane's window
  * and level, so a thumbnail looks like the slice it opens. An oblique volume
  * pane is cut along the volume axis nearest its view.
+ *
+ * The handle on the column's left edge drags its width; the width is kept in
+ * localStorage for every pane and the next visit.
  */
 
 import { Enums, imageLoader } from "@cornerstonejs/core";
@@ -22,8 +25,13 @@ const OPEN_DELAY_MS = 180;
 const CLOSE_DELAY_MS = 260;
 // Rows kept in the DOM above and below the visible ones.
 const OVERSCAN_ROWS = 3;
-// Thumbnail pixels across; the CSS sets the shown size.
+// Thumbnail pixels across, at least; wider columns draw finer, up to the max.
 const DRAW_WIDTH = 128;
+const MAX_DRAW_WIDTH = 384;
+// The column's width range when dragged, in px and as a share of the pane.
+const MIN_STRIP_WIDTH_PX = 64;
+const MAX_STRIP_SHARE = 0.7;
+const WIDTH_STORAGE_KEY = "mirabelle.sliceStripWidth";
 // Range of height/width ratios, so an odd image still gets a usable row.
 const MIN_ASPECT = 0.5;
 const MAX_ASPECT = 2;
@@ -233,6 +241,32 @@ function paintGray(canvas, gray, width, height) {
   context.putImageData(picture, 0, 0);
 }
 
+// --- Saved width ------------------------------------------------------------
+
+function loadStripWidth() {
+  try {
+    const saved = Number(localStorage.getItem(WIDTH_STORAGE_KEY));
+    return saved > 0 ? saved : null;
+  } catch (error) {
+    console.warn("[SliceHoverStrip] couldn't read width", describeError(error));
+    return null;
+  }
+}
+
+function saveStripWidth(width) {
+  try {
+    localStorage.setItem(WIDTH_STORAGE_KEY, String(Math.round(width)));
+  } catch (error) {
+    console.warn("[SliceHoverStrip] couldn't save width", describeError(error));
+  }
+}
+
+// Pixels to draw a thumbnail shown `shownWidth` CSS px across.
+function drawWidthFor(shownWidth) {
+  const wanted = Math.round(shownWidth * (window.devicePixelRatio || 1));
+  return clamp(wanted, DRAW_WIDTH, MAX_DRAW_WIDTH);
+}
+
 // --- The column ---------------------------------------------------------------
 
 function createRow(slice, onPick) {
@@ -265,10 +299,20 @@ export function attachSliceHoverStrip(viewport, element, track, isScrubbing) {
   spacer.className = `${STRIP_CLASS}-spacer`;
   strip.appendChild(spacer);
   element.appendChild(strip);
+  // A sibling, not a child: the column scrolls, the handle mustn't.
+  const handle = document.createElement("div");
+  handle.className = `${STRIP_CLASS}-handle`;
+  handle.hidden = true;
+  handle.setAttribute("role", "separator");
+  handle.setAttribute("aria-orientation", "vertical");
+  handle.setAttribute("aria-label", "Resize slice thumbnails");
+  handle.title = "Drag to resize";
+  element.appendChild(handle);
 
   let openTimer = null;
   let closeTimer = null;
   let session = null;
+  let resizing = null;
 
   const rowHeight = () => session?.rowHeight ?? 1;
 
@@ -293,8 +337,10 @@ export function attachSliceHoverStrip(viewport, element, track, isScrubbing) {
     const own = session;
     own.drawing = true;
     try {
-      const gray = await own.draw(slice);
-      if (session !== own) return;
+      const { width, height } = own;
+      const gray = await own.draw(slice, width, height);
+      // Dropped if the column closed or its draw size changed meanwhile.
+      if (session !== own || own.width !== width) return;
       own.drawn.set(slice, gray);
       const canvas = own.rows.get(slice)?.querySelector("canvas");
       if (canvas) paintGray(canvas, gray, own.width, own.height);
@@ -368,16 +414,17 @@ export function attachSliceHoverStrip(viewport, element, track, isScrubbing) {
     const layout = stack ? null : volumeLayout(viewport);
     if (!stack && !layout) return null;
     const aspect = stack ? stackAspect(viewport) : layout.aspect;
-    const width = DRAW_WIDTH;
-    const height = Math.round(DRAW_WIDTH * aspect);
     const toGray = grayMapping(viewport) ?? ((value) => value);
     const draw = stack
-      ? (slice) => drawStackSlice(viewport, slice, width, height, toGray)
-      : async (slice) => drawVolumeSlice(layout, slice, width, height, toGray);
+      ? (slice, width, height) =>
+          drawStackSlice(viewport, slice, width, height, toGray)
+      : async (slice, width, height) =>
+          drawVolumeSlice(layout, slice, width, height, toGray);
     return {
       total,
-      width,
-      height,
+      aspect,
+      width: DRAW_WIDTH,
+      height: Math.round(DRAW_WIDTH * aspect),
       draw,
       rows: new Map(),
       drawn: new Map(),
@@ -387,20 +434,66 @@ export function attachSliceHoverStrip(viewport, element, track, isScrubbing) {
     };
   };
 
+  const removeRows = () => {
+    for (const row of strip.querySelectorAll(`.${STRIP_CLASS}-row`)) {
+      row.remove();
+    }
+    session?.rows.clear();
+  };
+
+  // Set the draw size for the thumbnails' shown width; a change redraws them.
+  const fitDrawSize = (thumbnailWidth) => {
+    const width = drawWidthFor(thumbnailWidth);
+    if (width === session.width) return;
+    session.width = width;
+    session.height = Math.round(width * session.aspect);
+    session.drawn.clear();
+  };
+
+  // A row is the thumbnail at the column's width plus its gap, in px.
+  const measureRows = () => {
+    const thumbnailWidth = strip.clientWidth - ROW_INSET_PX;
+    session.rowHeight =
+      Math.round(thumbnailWidth * session.aspect) + ROW_GAP_PX;
+    strip.style.setProperty("--row-height", `${session.rowHeight}px`);
+    spacer.style.height = `${session.total * session.rowHeight}px`;
+    const elementBox = element.getBoundingClientRect();
+    const stripBox = strip.getBoundingClientRect();
+    handle.style.right = `${elementBox.right - stripBox.left}px`;
+  };
+
+  // The largest width the column may take in this pane, in px.
+  const maxStripWidth = () =>
+    Math.max(MIN_STRIP_WIDTH_PX, element.clientWidth * MAX_STRIP_SHARE);
+
+  const applySavedWidth = () => {
+    const saved = loadStripWidth();
+    if (saved === null) return;
+    const width = clamp(saved, MIN_STRIP_WIDTH_PX, maxStripWidth());
+    strip.style.width = `${width}px`;
+  };
+
   const open = () => {
     if (session || isScrubbing()) return;
     session = startSession();
     if (!session) return;
+    applySavedWidth();
     strip.hidden = false;
+    handle.hidden = false;
     track.classList.add("has-slice-strip");
-    // A row is the thumbnail at the column's width plus its gap, in px.
-    const thumbnailWidth = strip.clientWidth - ROW_INSET_PX;
-    session.rowHeight =
-      Math.round((thumbnailWidth * session.height) / session.width) +
-      ROW_GAP_PX;
-    strip.style.setProperty("--row-height", `${session.rowHeight}px`);
-    spacer.style.height = `${session.total * session.rowHeight}px`;
+    fitDrawSize(strip.clientWidth - ROW_INSET_PX);
+    measureRows();
     centerOn(currentSlice(viewport));
+  };
+
+  // Change the column's width, keeping the slice in its middle in place.
+  const resizeTo = (width) => {
+    const middle =
+      (strip.scrollTop + strip.clientHeight / 2) / rowHeight() - 0.5;
+    strip.style.width = `${width}px`;
+    measureRows();
+    removeRows();
+    centerOn(clamp(middle, 0, session.total - 1));
   };
 
   const close = () => {
@@ -409,12 +502,13 @@ export function attachSliceHoverStrip(viewport, element, track, isScrubbing) {
     openTimer = null;
     closeTimer = null;
     if (!session) return;
+    removeRows();
     session = null;
+    resizing = null;
     strip.hidden = true;
+    handle.hidden = true;
+    handle.classList.remove("is-dragging");
     track.classList.remove("has-slice-strip");
-    for (const row of strip.querySelectorAll(`.${STRIP_CLASS}-row`)) {
-      row.remove();
-    }
   };
 
   const keepOpen = (event) => {
@@ -431,6 +525,7 @@ export function attachSliceHoverStrip(viewport, element, track, isScrubbing) {
   };
 
   const closeSoon = () => {
+    if (resizing) return;
     clearTimeout(openTimer);
     openTimer = null;
     clearTimeout(closeTimer);
@@ -474,6 +569,45 @@ export function attachSliceHoverStrip(viewport, element, track, isScrubbing) {
   // Clicks on the column mustn't start the pane's drawing or W/L tools.
   const stopViewportGesture = (event) => event.stopPropagation();
 
+  // The handle sits on the column's left edge, so dragging left widens it.
+  const onHandleDown = (event) => {
+    if (!session || event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    handle.setPointerCapture(event.pointerId);
+    handle.classList.add("is-dragging");
+    resizing = { startX: event.clientX, startWidth: strip.offsetWidth };
+  };
+
+  const onHandleMove = (event) => {
+    if (!resizing || !session) return;
+    const { startX, startWidth } = resizing;
+    const width = clamp(
+      startWidth + (startX - event.clientX),
+      MIN_STRIP_WIDTH_PX,
+      maxStripWidth(),
+    );
+    resizeTo(width);
+  };
+
+  const onHandleUp = (event) => {
+    if (!resizing) return;
+    resizing = null;
+    handle.classList.remove("is-dragging");
+    if (handle.hasPointerCapture(event.pointerId)) {
+      handle.releasePointerCapture(event.pointerId);
+    }
+    if (!session) return;
+    saveStripWidth(strip.offsetWidth);
+    // Draw finer (or coarser) thumbnails for the new width.
+    fitDrawSize(strip.clientWidth - ROW_INSET_PX);
+    removeRows();
+    layoutRows();
+    // Released away from the column: shut it as a leave would have.
+    const over = document.elementFromPoint(event.clientX, event.clientY);
+    if (!strip.contains(over) && !handle.contains(over)) closeSoon();
+  };
+
   const onKeyDown = (event) => {
     if (event.key === "Escape" && session) close();
   };
@@ -492,6 +626,13 @@ export function attachSliceHoverStrip(viewport, element, track, isScrubbing) {
   strip.addEventListener("pointerdown", stopViewportGesture);
   strip.addEventListener("mousedown", stopViewportGesture);
   strip.addEventListener("touchstart", stopViewportGesture, { passive: true });
+  handle.addEventListener("pointerenter", keepOpen);
+  handle.addEventListener("pointerleave", closeSoon);
+  handle.addEventListener("pointerdown", onHandleDown);
+  handle.addEventListener("pointermove", onHandleMove);
+  handle.addEventListener("pointerup", onHandleUp);
+  handle.addEventListener("pointercancel", onHandleUp);
+  handle.addEventListener("mousedown", stopViewportGesture);
   window.addEventListener("keydown", onKeyDown);
   element.addEventListener(Enums.Events.IMAGE_RENDERED, onRendered);
 
@@ -504,5 +645,6 @@ export function attachSliceHoverStrip(viewport, element, track, isScrubbing) {
     window.removeEventListener("keydown", onKeyDown);
     element.removeEventListener(Enums.Events.IMAGE_RENDERED, onRendered);
     strip.remove();
+    handle.remove();
   };
 }

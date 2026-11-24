@@ -47,6 +47,8 @@ export const PAGE_PARTS = {
 // parts of the page, and pointing at one opens nothing.
 const FOLDED_PARTS = {
   icons: ["actions", "slices"],
+  // The review actions stay on screen there, as the bottom dock.
+  dock: ["slices"],
 };
 
 // A field a curator is working in holds its part open however it got focus.

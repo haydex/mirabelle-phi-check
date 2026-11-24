@@ -12,6 +12,7 @@ import { useSelector } from "react-redux";
 import { getValuesForDicomVR } from "@/utilities";
 import MaterialIcon from "@/components/MaterialIcon";
 import {
+  FILTER_FOLD_STYLES,
   getFocusStyle,
   subscribeFocusStyle,
 } from "@/features/focus-mode/focusStore";
@@ -245,7 +246,10 @@ function FilterPanel({
     dicomTypeOptions.join(),
     focusStyle,
   ].join("|");
-  const fits = useFieldsFit(slot, formRef, layoutKey, focusStyle !== "icons");
+  // Two Full screen styles fold the filters whatever the room.
+  const foldedByStyle = FILTER_FOLD_STYLES.has(focusStyle);
+  const fits =
+    useFieldsFit(slot, formRef, layoutKey, !foldedByStyle) && !foldedByStyle;
   useCloseOnOutside(open, setOpen, formRef, triggerRef);
 
   /** Sends the visible fields, with `changes` applied over what's typed. */
@@ -285,6 +289,8 @@ function FilterPanel({
         type="button"
         ref={triggerRef}
         className="filter-fold-button"
+        // Its name, where the Dock style shows only its icon.
+        data-tip="Exam filters"
         aria-expanded={open}
         aria-controls="exam-filter-fields"
         onClick={() => setOpen((isOpen) => !isOpen)}

@@ -1,0 +1,293 @@
+/* focusDock.css: Full screen's Dock style.
+
+   The images fill the screen, as in the other overlay styles (the shared grid,
+   and the pane controls that step aside, are in focusMode.css). The controls
+   gather into four docks, each in the middle of its edge of the screen:
+
+     top     the header: logo, the page's switch, filters, search, the PHI
+             chip and the header's buttons, as icons
+     left    one icon for each panel docked on the left
+     right   the same for the right, and the slice browser's
+     bottom  the review actions as icons; the main decision keeps its name
+
+   A dock is one solid, outlined bar, not see-through glass, so it is found at
+   a glance over any image, and the corners of the screen stay clear. An icon
+   lights and grows a little under the pointer; a side icon opens its panel
+   beside its dock, centred on it, so the pointer has a short way to go.
+
+   The header and the review actions become icons through their own fit
+   levels (hooks/useFitLevel, started part-way up by focusStore's
+   dockFitLevel), so this file only places and dresses them. Loaded after
+   focusMode.css. */
+
+html[data-focus-mode="dock"] {
+  --dock-icon: calc(38px * var(--ui-scale, 1));
+  --dock-pad: calc(6px * var(--ui-scale, 1));
+  /* How tall the top and bottom docks are, and so how far a side panel
+     keeps clear of them. */
+  --dock-bar: calc(48px * var(--ui-scale, 1));
+  --dock-clear: calc(var(--dock-bar) + var(--focus-gap));
+  --dock-rail: calc(var(--dock-icon) + 2 * var(--dock-pad) + 2px);
+  /* Corners that follow the buttons inside them. */
+  --dock-radius: calc(var(--ui-radius-control) + var(--dock-pad));
+  --dock-surface: color-mix(in srgb, var(--ui-panel-raised) 94%, transparent);
+  /* A hairline in the text's colour: it shows on black and on bright bone. */
+  --dock-line: color-mix(in srgb, var(--ui-text) 26%, transparent);
+  --dock-shadow: 0 0 0 1px rgb(0 0 0 / 35%), 0 10px 30px rgb(0 0 0 / 45%);
+}
+
+/* A finger needs a larger icon. */
+@media (pointer: coarse) {
+  html[data-focus-mode="dock"] {
+    --dock-icon: 44px;
+  }
+}
+
+/* ————— What every dock looks like ————— */
+html[data-focus-mode="dock"] #app > header#header,
+html[data-focus-mode="dock"] #main .is-rail > .panel-rail,
+html[data-focus-mode="dock"] #main #middle-panel > #operations-panel {
+  border: 1px solid var(--dock-line);
+  border-radius: var(--dock-radius);
+  background: var(--dock-surface);
+  -webkit-backdrop-filter: var(--focus-blur);
+  backdrop-filter: var(--focus-blur);
+  box-shadow: var(--dock-shadow);
+  transition: border-color var(--motion-fast) var(--motion-ease-out);
+}
+
+/* The dock the pointer (or the keyboard) is in. */
+html[data-focus-mode="dock"] #app > header#header:is(:hover, :focus-within),
+html[data-focus-mode="dock"]
+  #main
+  .is-rail
+  > .panel-rail:is(:hover, :focus-within),
+html[data-focus-mode="dock"]
+  #main
+  #middle-panel
+  > #operations-panel:is(:hover, :focus-within) {
+  border-color: var(--ui-accent-border);
+}
+
+/* ————— Top: the header —————
+   As wide as what it holds, in the middle. Phones keep the header's own
+   two-row layout (Header.css). */
+@media (min-width: 761px) {
+  html[data-focus-mode="dock"] #app > header#header {
+    justify-self: center;
+    gap: calc(6px * var(--ui-scale, 1));
+    width: fit-content;
+    max-width: calc(100% - 2 * var(--focus-gap));
+    min-height: var(--dock-bar);
+    margin: max(var(--focus-gap), env(safe-area-inset-top, 0px)) 0 0;
+    padding: calc(4px * var(--ui-scale, 1)) calc(10px * var(--ui-scale, 1));
+  }
+
+  html[data-focus-mode="dock"] #header #logo {
+    width: auto;
+    min-height: 0;
+  }
+
+  /* The page's name and its line of help are words; the Mask | Review switch
+     is a control and stays. Screen readers still get the heading. */
+  html[data-focus-mode="dock"] #header .header-title,
+  html[data-focus-mode="dock"] #header #title:not(:has(.mask-review-switch)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  html[data-focus-mode="dock"] #header :is(.header-subtitle, .header-view) {
+    display: none;
+  }
+
+  html[data-focus-mode="dock"] #header #title {
+    padding-left: calc(10px * var(--ui-scale, 1));
+  }
+
+  /* The exam filters are their button (FilterPanel folds them), and the
+     button is its icon and its count. */
+  html[data-focus-mode="dock"] #header .header-filters {
+    flex: none;
+  }
+
+  html[data-focus-mode="dock"] #header .header-filters:empty {
+    display: none;
+  }
+
+  html[data-focus-mode="dock"] #header #filter-panel {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  html[data-focus-mode="dock"] #header #filter-panel .filter-fold-button {
+    justify-content: center;
+    min-width: calc(32px * var(--ui-scale, 1));
+    padding: 0 calc(6px * var(--ui-scale, 1));
+  }
+
+  html[data-focus-mode="dock"] .filter-fold-button > span:not([class]),
+  html[data-focus-mode="dock"]
+    .filter-fold-button
+    > .material-symbols-rounded:last-child {
+    display: none;
+  }
+
+  /* Search is its icon until it has the cursor (HeaderFit.css, level 4),
+     on the Mask pages too, where Header.css keeps it a box. */
+  html[data-focus-mode="dock"] #app > #header .header-search {
+    flex: none;
+    min-width: 0;
+  }
+
+  /* The PHI chip takes the room its words need, and keeps them. */
+  html[data-focus-mode="dock"] #header .header-status {
+    width: auto;
+  }
+
+  html[data-focus-mode="dock"] #header .explorer-close {
+    width: calc(32px * var(--ui-scale, 1));
+    padding: 0;
+  }
+
+  html[data-focus-mode="dock"] .explorer-close-label {
+    display: none;
+  }
+}
+
+/* ————— Bottom: the review actions —————
+   Never wider than the room between the side docks: past that the bar's own
+   last fit level turns it into rows. */
+html[data-focus-mode="dock"] #main #middle-panel > #operations-panel {
+  max-width: calc(100% - 2 * var(--focus-gap));
+  min-height: var(--dock-bar);
+  padding-block: calc(6px * var(--ui-scale, 1));
+}
+
+/* How many PHI flags are open is said in words here as everywhere: it is
+   what the decision beside it waits on. */
+html[data-focus-mode="dock"]
+  #operations-panel[data-fit]
+  button.phi-action-hint
+  .operation-label {
+  display: inline;
+}
+
+/* ————— Left and right: the panels' icons ————— */
+@media (min-width: 1101px) {
+  /* The column runs the whole height of the screen, so its dock sits in the
+     middle of the edge, not of the room under the header. */
+  html[data-focus-mode="dock"]
+    main#main
+    > :is(#left-panel, #right-panel).is-rail {
+    grid-row: 1 / -1;
+    justify-content: center;
+    width: var(--dock-rail);
+  }
+
+  html[data-focus-mode="dock"] #main .is-rail > .panel-rail {
+    gap: calc(4px * var(--ui-scale, 1));
+    height: auto;
+    padding: var(--dock-pad);
+    pointer-events: auto;
+  }
+
+  html[data-focus-mode="dock"] #main .rail-icon {
+    width: var(--dock-icon);
+    height: var(--dock-icon);
+    border-color: transparent;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    color: var(--ui-text);
+    transition:
+      background-color var(--motion-fast) var(--motion-ease-out),
+      border-color var(--motion-fast) var(--motion-ease-out),
+      color var(--motion-fast) var(--motion-ease-out),
+      scale var(--motion-fast) var(--motion-ease-out);
+  }
+
+  html[data-focus-mode="dock"] #main .rail-icon .material-symbols-rounded {
+    font-size: calc(22px * var(--ui-scale, 1));
+  }
+
+  html[data-focus-mode="dock"] #main .rail-icon:hover {
+    border-color: var(--ui-accent-border);
+    background: var(--ui-accent-soft);
+    scale: calc(1 + 0.1 * var(--motion-scale));
+  }
+
+  html[data-focus-mode="dock"] #main .rail-icon[aria-expanded="true"] {
+    border-color: var(--ui-accent);
+    background: var(--ui-accent-selected);
+    color: var(--ui-accent-ink);
+  }
+
+  /* Both columns are docks here, so there is nothing to tuck away. */
+  html[data-focus-mode="dock"] #viewer-resizer {
+    display: none;
+  }
+
+  /* No dock for a side with nothing to open. */
+  html[data-focus-mode="dock"]
+    #main
+    .is-rail:not(:has(.side-panel))
+    > .panel-rail--left,
+  html[data-focus-mode="dock"]:not(:has(.slice-browser))
+    #main
+    .is-rail:not(:has(.side-panel))
+    > .panel-rail--right {
+    display: none;
+  }
+
+  /* The panel an icon opens: beside its dock and centred on it, as tall as
+     what it holds, and clear of the top and bottom docks. (PanelRail.css
+     slides it in.) */
+  html[data-focus-mode="dock"] #main .is-rail .dock-frame {
+    top: var(--dock-clear);
+    bottom: var(--dock-clear);
+    height: fit-content;
+    max-height: calc(100% - 2 * var(--dock-clear));
+    margin-block: auto;
+  }
+
+  /* The explorer's grid takes the height it is given, so it gets all of it. */
+  html[data-focus-mode="dock"]
+    #main
+    .is-rail
+    .dock-frame[data-panel="explorer"]:not(:has(> .is-folded)) {
+    bottom: var(--dock-clear);
+    height: auto;
+  }
+}
+
+/* The slice browser waits behind its icon on the right dock, where there is
+   one. Touch screens and narrow ones have no such icon and keep it on
+   screen. */
+@media (hover: hover) and (min-width: 1101px) {
+  html[data-focus-mode="dock"]:has(.slice-browser) .rail-icon--page {
+    display: flex;
+  }
+
+  html[data-focus-mode="dock"] #stack-view > .slice-browser {
+    margin-right: var(--focus-gap);
+    visibility: hidden;
+    opacity: 0;
+    translate: var(--motion-rise) 0;
+    transition:
+      opacity var(--motion-fast) var(--motion-ease-out),
+      translate var(--motion-fast) var(--motion-ease-out),
+      visibility 0s linear var(--motion-fast);
+  }
+
+  html[data-focus-mode="dock"][data-open-part="slices"]
+    #stack-view
+    > .slice-browser {
+    visibility: visible;
+    opacity: 1;
+    translate: none;
+    transition-delay: 0s;
+  }
+}

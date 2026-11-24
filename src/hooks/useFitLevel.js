@@ -43,11 +43,15 @@ function writeLevel(bar, level) {
  * the page, the PHI findings, the interface size and the columns' widths.
  * The levels are tried before the browser paints, so no in-between state
  * shows. It runs again when the bar's size or its contents change.
+ *
+ * `minLevel` is where the bar starts instead of with everything shown: Full
+ * screen's Dock style keeps its bars as icons however much room there is.
  */
 export default function useFitLevel(
   ref,
   maxLevel,
   isCramped = childrenStickOut,
+  minLevel = 0,
 ) {
   useLayoutEffect(() => {
     const bar = ref.current;
@@ -57,7 +61,7 @@ export default function useFitLevel(
       // A width that is easing to its new value would be measured at its old
       // one, so nothing eases while the levels are tried (see index.css).
       bar.setAttribute("data-fitting", "");
-      let level = 0;
+      let level = Math.min(minLevel, maxLevel);
       writeLevel(bar, level);
       while (level < maxLevel && isCramped(bar)) {
         level += 1;
@@ -96,5 +100,5 @@ export default function useFitLevel(
       sizeObserver.disconnect();
       contentObserver.disconnect();
     };
-  }, [ref, maxLevel, isCramped]);
+  }, [ref, maxLevel, isCramped, minLevel]);
 }

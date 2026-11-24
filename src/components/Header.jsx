@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useSyncExternalStore } from "react";
 import { useSelector } from "react-redux";
 
 import { Link, useLocation } from "react-router-dom";
@@ -11,6 +11,11 @@ import { PhiStatusChip } from "@/features/phi";
 import { SafeScreenshot } from "@/features/safe-screenshot";
 import { ExplorerCloseButton } from "@/features/explorer";
 import { FocusModeToggle } from "@/features/focus-mode";
+import {
+  dockFitLevel,
+  getFocusStyle,
+  subscribeFocusStyle,
+} from "@/features/focus-mode/focusStore";
 import { ShortcutsButton } from "@/features/shortcuts";
 import ViewportPanesControl from "@/features/volume-view/ViewportPanesControl";
 import MaskReviewSwitch from "@/features/mask/MaskReviewSwitch";
@@ -24,6 +29,9 @@ import "./HeaderFit.css";
 
 // How many times the bar can give up room (the levels are in HeaderFit.css).
 const FIT_LEVELS = 7;
+// Where Full screen's Dock style starts the bar: search, Appearance,
+// Viewports, Memory and the account are their icons.
+const DOCK_FIT_LEVEL = 4;
 
 /**
  * The bar is too full when a control runs off its end, or when the page
@@ -39,7 +47,13 @@ function headerIsCramped(header) {
 
 function Header() {
   const headerRef = useRef(null);
-  useFitLevel(headerRef, FIT_LEVELS, headerIsCramped);
+  const focusStyle = useSyncExternalStore(subscribeFocusStyle, getFocusStyle);
+  useFitLevel(
+    headerRef,
+    FIT_LEVELS,
+    headerIsCramped,
+    dockFitLevel(focusStyle, DOCK_FIT_LEVEL),
+  );
   const { pathname } = useLocation();
   const view = useSelector((state) => state.options.view);
   const page = getPageHeader(pathname, view);

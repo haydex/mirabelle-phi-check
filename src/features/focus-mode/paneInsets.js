@@ -3,7 +3,8 @@
  * bar and its notes) out from under what Full screen lays over the images.
  *
  * In the Floating and Icons styles the header, the side panels, the rails and
- * the bars sit on top of the panes, and in Auto-hide the edge tabs do. This
+ * the bars sit on top of the panes, in Auto-hide the edge tabs do, and in Dock
+ * the four docks do. This
  * measures how far each of them reaches into each pane, and writes that on the
  * pane as --pane-inset-top, -right, -bottom and -left. focusMode.css moves the
  * pane's controls in by as much.
@@ -24,6 +25,13 @@ const COVERS = {
     left: "#left-panel > .panel-rail",
     right: "#right-panel > .panel-rail",
     bottom: ".focus-icons--bottom .rail-icon",
+  },
+  // One dock in the middle of each edge (focusDock.css).
+  dock: {
+    top: "#app > #header",
+    left: "#left-panel > .panel-rail",
+    right: "#right-panel > .panel-rail",
+    bottom: "#middle-panel > #operations-panel",
   },
   // Only the edge tabs stay on screen; the controls they bring back come and
   // go over the panes.

@@ -3,7 +3,7 @@
  * all CSS (focusMode.css), keyed on <html data-focus-mode>, the way Safe
  * Screenshot keys its masks on <html data-safe-shot>.
  *
- * Four styles say where the controls go, picked beside this button and
+ * Five styles say where the controls go, picked beside this button and
  * remembered:
  * - Clear: a slim bar on top and a rail of icons each side, beside the
  *   images. Nothing covers them; a panel opens from its icon.
@@ -11,6 +11,9 @@
  * - Auto-hide: they wait out of sight until the pointer reaches their edge
  *   of the screen, or the tab on it (revealOnHover.js, FocusEdgeHandles).
  * - Icons: they fold into icons over the images, and open when pointed at.
+ * - Dock: they gather into one dock of icons in the middle of each edge of
+ *   the screen: the header on top, the panels' icons on the two sides and the
+ *   review actions at the bottom (focusDock.css).
  *
  * It also asks the browser for full screen. The browser keeps Esc for leaving
  * full screen, so leaving full screen leaves focus mode too. Where full screen
@@ -27,6 +30,8 @@ import { followPaneInsets } from "./paneInsets";
 import { revealEdges } from "./revealOnHover";
 
 import "./focusMode.css";
+// After focusMode.css: the Dock style builds on its overlay rules.
+import "./focusDock.css";
 
 const STYLES = [
   {
@@ -55,13 +60,21 @@ const STYLES = [
     label:
       "Icons: the controls fold into icons over the images and open when pointed at.",
   },
+  {
+    id: "dock",
+    icon: "dock_to_bottom",
+    name: "Dock",
+    label:
+      "Dock: the controls gather into a dock of icons in the middle of each edge.",
+  },
 ];
-const DEFAULT_STYLE = "clear";
+// What a browser with no style saved gets. A curator's own pick is kept.
+const DEFAULT_STYLE = "dock";
 const STYLE_KEY = "mirabelle.focusControls";
 // The styles that lay the controls over the images, on one shared grid.
-const OVERLAY_STYLES = new Set(["floating", "auto-hide", "icons"]);
+const OVERLAY_STYLES = new Set(["floating", "auto-hide", "icons", "dock"]);
 // The ones that leave something over the panes all the time (Auto-hide leaves
-// its edge tabs).
+// its edge tabs, Dock its docks).
 const COVERING_STYLES = OVERLAY_STYLES;
 
 function enterFullScreen() {

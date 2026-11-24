@@ -5,7 +5,19 @@
  */
 
 /** The styles whose side columns are always icon rails. */
-export const RAIL_STYLES = new Set(["clear", "icons"]);
+export const RAIL_STYLES = new Set(["clear", "icons", "dock"]);
+
+/** The styles that fold the exam filters into their button, whatever the room. */
+export const FILTER_FOLD_STYLES = new Set(["icons", "dock"]);
+
+/**
+ * The Dock style shows the header and the review actions as docks of icons,
+ * so each of those bars starts at the fit level that leaves it icons
+ * (hooks/useFitLevel; the bar's stylesheet says what its levels give up).
+ */
+export function dockFitLevel(style, level) {
+  return style === "dock" ? level : 0;
+}
 
 const listeners = new Set();
 let focusStyle = null;

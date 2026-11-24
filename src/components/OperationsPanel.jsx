@@ -1,10 +1,15 @@
-import React, { useRef } from "react";
+import React, { useRef, useSyncExternalStore } from "react";
 import { useSelector } from "react-redux";
 import MaterialIcon from "@/components/MaterialIcon";
 import AutoMaskToggle from "@/features/auto-mask/AutoMaskToggle";
+import {
+  dockFitLevel,
+  getFocusStyle,
+  subscribeFocusStyle,
+} from "@/features/focus-mode/focusStore";
 import { PhiActionHint } from "@/features/phi";
 import { shortcutProps } from "@/features/shortcuts/shortcuts";
-import useFitLevel from "@/hooks/useFitLevel";
+import useFitLevel, { childrenStickOut } from "@/hooks/useFitLevel";
 
 import "./OperationsPanel.css";
 
@@ -51,6 +56,9 @@ const QUIET_ACTIONS = new Set(["undo-selection", "redo-selection"]);
 // How many times the bar can give up room before it wraps (see the levels in
 // OperationsPanel.css).
 const FIT_LEVELS = 5;
+// Where Full screen's Dock style starts the bar: every button but the main
+// decision is its icon.
+const DOCK_FIT_LEVEL = 4;
 
 function actionClassName(id, tone) {
   const names = [];
@@ -76,7 +84,13 @@ function ActionLabel({ label }) {
 
 function OperationsPanel({ onAction, canUndo = false, canRedo = false }) {
   const panelRef = useRef(null);
-  useFitLevel(panelRef, FIT_LEVELS);
+  const focusStyle = useSyncExternalStore(subscribeFocusStyle, getFocusStyle);
+  useFitLevel(
+    panelRef,
+    FIT_LEVELS,
+    childrenStickOut,
+    dockFitLevel(focusStyle, DOCK_FIT_LEVEL),
+  );
   const buttonConfig = useSelector((state) => state.presentation.buttonConfig);
   const masker = buttonConfig.masker.visibility;
   const review = buttonConfig.maskerReview.visibility;

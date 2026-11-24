@@ -1,7 +1,7 @@
 # Rails, Full Screen Styles, Shortcuts and Tooltips — Implementation Notes
 
 How the review pages help a curator find a control and work from the keyboard:
-hidden side panels fold into icon rails, Full screen has four styles, every
+hidden side panels fold into icon rails, Full screen has five styles, every
 shortcut lives in one catalog and shows on its button, and one tooltip serves
 the whole app.
 
@@ -21,7 +21,8 @@ or any keyboard shortcut.
 | [src/features/focus-mode/FocusEdgeHandles.jsx](../src/features/focus-mode/FocusEdgeHandles.jsx) | The edge tabs of the Auto-hide style |
 | [src/features/focus-mode/focusStore.js](../src/features/focus-mode/focusStore.js) | Which Full screen style is on, for RouteLayout |
 | [src/features/focus-mode/paneInsets.js](../src/features/focus-mode/paneInsets.js) | Moves each pane's own controls out from under what covers it |
-| [src/features/focus-mode/focusMode.css](../src/features/focus-mode/focusMode.css) | The four Full screen layouts |
+| [src/features/focus-mode/focusMode.css](../src/features/focus-mode/focusMode.css) | The Clear, Floating, Auto-hide and Icons layouts, and the overlay grid |
+| [src/features/focus-mode/focusDock.css](../src/features/focus-mode/focusDock.css) | The Dock layout |
 | [src/features/shortcuts/shortcuts.js](../src/features/shortcuts/shortcuts.js) | The catalog of every shortcut |
 | [src/features/shortcuts/useShortcut.js](../src/features/shortcuts/useShortcut.js) | Binds a catalog entry; `ShortcutBinding` for lists |
 | [src/features/shortcuts/keyFeedback.js](../src/features/shortcuts/keyFeedback.js) | The flash on a button, and the note for a key press |
@@ -57,15 +58,16 @@ keep their drawers and never show a rail.
 
 ## 2. Full screen styles
 
-`FocusModeToggle` sets `<html data-focus-mode>` to one of four styles. The
-three that lay controls over the images also get `data-focus-overlay`.
+`FocusModeToggle` sets `<html data-focus-mode>` to one of five styles. The
+four that lay controls over the images also get `data-focus-overlay`.
 
 | Style | What it does |
 |---|---|
-| `clear` (default) | The normal layout made compact: a 44 px header, both columns as rails, Filters behind a rail icon. Nothing lies over the images. |
+| `clear` | The normal layout made compact: a 44 px header, both columns as rails, Filters behind a rail icon. Nothing lies over the images. |
 | `floating` | Header, panels and bars stay on screen over the images. |
 | `auto-hide` | They hide until the pointer reaches their edge of the screen, or the tab on it. |
 | `icons` | They fold into icons over the images. |
+| `dock` (default) | They gather into one dock of icons in the middle of each edge: the header on top, the panels' icons left and right, the review actions at the bottom. |
 
 In `auto-hide`, `FocusEdgeHandles` puts a small tab on each edge that has
 controls behind it, so there is something to see and point at. A tab counts as
@@ -73,12 +75,32 @@ part of its side in `revealOnHover.js` (`EDGE_PARTS`): pointing at it, or
 reaching it with Tab, shows that side. While its side is showing the tab turns
 see-through but keeps its box.
 
-`clear` and `icons` fold both columns whatever the curator chose
-(`RAIL_STYLES`). The three overlay styles leave something over the panes all
-the time (in `auto-hide`, the edge tabs), so `paneInsets.js` measures how far each cover reaches into each pane and
+`clear`, `icons` and `dock` fold both columns whatever the curator chose
+(`RAIL_STYLES`). The four overlay styles leave something over the panes all
+the time (in `auto-hide`, the edge tabs; in `dock`, the docks), so `paneInsets.js` measures how far each cover reaches into each pane and
 writes `--pane-inset-top/right/bottom/left` on it. `focusMode.css` moves the
 pane's name, expand button, slice bar, slice counter and PHI notes in by that
 much. The pictures are never moved.
+
+### Dock
+
+`focusDock.css` holds the whole layout. It builds on the overlay grid in
+`focusMode.css`, so it is imported after it.
+
+- **Top.** The header is as wide as what it holds and sits in the middle.
+  The page title is hidden from sight (screen readers keep it); the
+  Mask | Review switch and the PHI chip stay whole.
+- **Sides.** Each column runs the full height of the screen, so its rail
+  sits in the middle of the edge. A panel opens beside its dock, centred on
+  it, and keeps clear of the top and bottom docks (`--dock-clear`). The
+  slice browser waits behind the Slices icon (`FOLDED_PARTS.dock`).
+- **Bottom.** The review actions stay on screen, centred.
+
+The two bars become icons through their own fit levels, not through rules
+of their own: `useFitLevel` takes a `minLevel`, and `Header` and
+`OperationsPanel` pass `dockFitLevel(style, 4)` from `focusStore.js`. The
+exam filters fold for every style in `FILTER_FOLD_STYLES`. A bar that is
+still too full moves up its remaining levels as usual.
 
 **Adding something to a pane's corner:** give it a rule beside the other
 `--pane-inset-*` rules in `focusMode.css`, or it will sit under the header in

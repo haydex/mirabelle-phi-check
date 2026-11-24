@@ -354,7 +354,7 @@ export function attachPhiMarks(viewport, element) {
       const top = parseFloat(entry.mark.style.top) || 0;
       entry.mark.classList.toggle("label-inside", top < LABEL_HEIGHT_PX);
       if (finding.isMaskBox) {
-        syncMaskBoxControls(entry, finding, coords, selected, viewport);
+        syncMaskBoxControls(entry, finding, coords, selected, viewport, gate);
       } else {
         disposeMaskBoxControls(entry);
       }

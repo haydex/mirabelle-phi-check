@@ -77,7 +77,7 @@ const topics = [
       "mask",
     ],
     answer:
-      "In the masking workflow, choose the masking function and shape available for the current image, then choose Select. Draw the region in a 2D image pane and inspect its extent through the slices. Clear Selection removes the current selection. Accept Selection submits it, so check the region before clicking. Available functions differ between stacks and volumes.",
+      "In the masking workflow, choose the masking function and shape available for the current image, then choose Select. Draw the region in a 2D image pane and inspect its extent through the slices. Clear Selection removes the current selection, and so does the × on the green box's corner, or Backspace or Delete. Undo brings it back. Accept Selection submits it, so check the region before clicking. Available functions differ between stacks and volumes.",
     steps: [
       {
         target: "tools",
@@ -119,9 +119,9 @@ const topics = [
     steps: [
       {
         target: "mask-visibility",
-        label: "Inspect the submitted overlay",
+        label: "Inspect the previous mask",
         explanation:
-          "Use Submitted opacity and its eye button in Tools to show or hide the submitted mask. A value of none means no submitted overlay is available.",
+          "Use Previous opacity and its eye button in Tools to show or hide the previous mask, the amber box of what was submitted. A value of none means the exam has no previous mask.",
       },
       {
         target: "phi-check",
@@ -467,23 +467,27 @@ const topics = [
     keywords: [
       "mask opacity",
       "selection opacity",
+      "previous opacity",
       "submitted opacity",
       "mask visibility",
       "show mask",
       "hide mask",
+      "previous mask",
+      "show previous mask",
+      "hide previous mask",
       "show submitted mask",
       "hide submitted mask",
       "overlay",
       "transparent",
     ],
     answer:
-      "The Mask section in Tools separates the current selection from the submitted mask. Each has its own eye button and opacity slider. Hiding an overlay only changes its display; it does not remove or undo a mask. Submitted opacity reads none when no submitted overlay is available.",
+      "The Mask section in Tools separates the current selection from the previous mask, the amber box of what was submitted before. Each has its own eye button and opacity slider. Hiding an overlay only changes its display; it does not remove or undo a mask. Previous opacity reads none when the exam has no previous mask.",
     steps: [
       {
         target: "mask-visibility",
         label: "Find the overlay controls",
         explanation:
-          "Use the eye button beside Selection opacity or Submitted opacity to show or hide that overlay, then adjust its slider as needed.",
+          "Use the eye button beside Selection opacity or Previous opacity to show or hide that overlay, then adjust its slider as needed.",
       },
     ],
     related: ["masking", "mask-review", "phi-check"],

@@ -126,8 +126,8 @@ const presentationSlice = createSlice({
         min: 0,
         max: 1,
         step: 0.05,
-        // Mirrors optionSlice's `maskOpacity` and MaskIEC's DEFAULT_MASK_VIEW;
-        // all three are the same starting point and must move together.
+        // The built-in default; curators set their own in Settings
+        // (features/settings), which is what exams start at.
         defaultValue: 0.5,
       },
       // The previously submitted mask's box (the amber overlay). Its own entry
@@ -140,7 +140,7 @@ const presentationSlice = createSlice({
         min: 0,
         max: 1,
         step: 0.05,
-        // Mirrors optionSlice's `prevMaskOpacity`; the two must move together.
+        // The built-in default; curators set their own in Settings.
         defaultValue: 0.2,
       },
       presetToolGroup: {

@@ -10,6 +10,7 @@ import store from "./store";
 import { Provider } from "react-redux";
 
 import installGlobalErrorHandlers from "@/lib/installGlobalErrorHandlers";
+import installUnsavedWorkWarning from "@/features/mask/unsavedMaskWork";
 import { initializeAppearance } from "@/lib/appearance";
 
 import EnableCornerstone from "@/components/EnableCornerstone";
@@ -251,6 +252,9 @@ const root = ReactDOM.createRoot(document.getElementById("root"));
 // Catch errors that escape component-level handling (e.g. async failures deep
 // in Cornerstone) and surface them as toasts instead of raw runtime errors.
 installGlobalErrorHandlers();
+
+// Ask before a reload or closed tab throws away mask drafts that weren't accepted.
+installUnsavedWorkWarning();
 
 if (
   typeof navigator !== "undefined" &&

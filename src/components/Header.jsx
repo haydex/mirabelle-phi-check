@@ -6,6 +6,7 @@ import MirabelleLogo from "@/components/MirabelleLogo";
 import { getPageHeader } from "@/lib/pageHeader";
 import MaterialIcon from "@/components/MaterialIcon";
 import CacheStatus from "./CacheStatus";
+import AccountMenu from "./AccountMenu";
 import AppearanceControl from "@/components/AppearanceControl";
 import { PhiStatusChip } from "@/features/phi";
 import { SafeScreenshot } from "@/features/safe-screenshot";
@@ -17,6 +18,7 @@ import {
   subscribeFocusStyle,
 } from "@/features/focus-mode/focusStore";
 import { ShortcutsButton } from "@/features/shortcuts";
+import { SettingsButton } from "@/features/settings";
 import ViewportPanesControl from "@/features/volume-view/ViewportPanesControl";
 import MaskReviewSwitch from "@/features/mask/MaskReviewSwitch";
 import { HEADER_FILTERS_SLOT } from "@/components/FilterPanel";
@@ -114,12 +116,10 @@ function Header() {
       <FocusModeToggle available={page.showsImages} />
       <SafeScreenshot />
       <ShortcutsButton />
+      <SettingsButton />
       <AppearanceControl />
       <CacheStatus />
-      <div id="username" aria-label="Curator workspace">
-        <MaterialIcon icon="account_circle" />
-        <span>Curator</span>
-      </div>
+      <AccountMenu />
       <ExplorerCloseButton />
     </header>
   );

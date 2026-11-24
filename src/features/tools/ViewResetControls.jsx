@@ -5,10 +5,17 @@ import MaterialButtonSet from "@/components/MaterialButtonSet";
 import { setOption } from "@/features/optionSlice";
 import { Enums } from "@/features/presentationSlice";
 import {
+  defaultMaskView,
+  settingValue,
+} from "@/features/settings/settingsStore";
+import {
+  VOLUME_VIEWS,
+  defaultMouseTools,
+} from "@/features/settings/toolDefaults";
+import {
   resetViewportCameras,
   resetViewportsCompletely,
 } from "@/lib/viewportMemory";
-import { THRESHOLD_OFF } from "@/lib/volumePresets";
 
 import ToolsSection from "./ToolsSection";
 
@@ -17,45 +24,42 @@ const RESET_LABELS = {
   "Reset everything": "Everything",
 };
 
-const PROJECTION_VIEWS = [
-  Enums.ViewOptions.PROJECTION,
-  Enums.ViewOptions.MIN_PROJECTION,
-];
-
 export default function ViewResetControls({ manager, selectionReady }) {
   const dispatch = useDispatch();
   const toolsConfig = useSelector((state) => state.presentation.toolsConfig);
   const view = useSelector((state) => state.options.view);
 
+  // Back to the curator's defaults from Settings (features/settings).
   function resetDisplayOptions() {
+    const maskView = defaultMaskView();
     const defaults = {
-      opacity: toolsConfig.opacityToolGroup.defaultValue,
-      volumeThreshold: THRESHOLD_OFF,
-      maskOpacity: toolsConfig.maskToolGroup.defaultValue,
-      maskVisible: true,
-      prevMaskOpacity: toolsConfig.prevMaskToolGroup.defaultValue,
-      prevMaskVisible: true,
-      noise: toolsConfig.filterToolGroup.noiseDefaultValue,
-      fill: toolsConfig.filterToolGroup.fillDefaultValue,
+      opacity: settingValue("volumeOpacity"),
+      volumeThreshold: settingValue("volumeThreshold"),
+      maskOpacity: maskView.opacity,
+      maskVisible: maskView.visible,
+      prevMaskOpacity: maskView.prevOpacity,
+      prevMaskVisible: maskView.prevVisible,
+      noise: settingValue("noise"),
+      fill: settingValue("fill"),
     };
     Object.entries(defaults).forEach(([key, value]) =>
       dispatch(setOption({ key, value })),
     );
-    // Only out of a projection: Stack or Tomo is the way the curator chose to
-    // read this exam, and neither has a Volume to go back to.
-    if (PROJECTION_VIEWS.includes(view)) {
-      dispatch(setOption({ key: "view", value: Enums.ViewOptions.VOLUME }));
+    // Only on a volume: Stack or Tomo is the way the curator chose to read
+    // this exam, and neither has a Volume, MIP or MinIP to go back to.
+    if (VOLUME_VIEWS.includes(view)) {
+      dispatch(setOption({ key: "view", value: settingValue("volumeView") }));
     }
   }
 
   function resetMouseTools() {
-    const leftClick = toolsConfig.leftClickToolGroup.defaultValue;
+    const { left, right } = defaultMouseTools(toolsConfig);
     // The selection tool throws until its segmentation is active, and
     // ToolsPanel arms it by itself when that happens.
-    if (leftClick !== Enums.LeftClickOptions.SELECTION || selectionReady) {
-      manager.switchLeftClickMode(leftClick);
+    if (left !== Enums.LeftClickOptions.SELECTION || selectionReady) {
+      manager.switchLeftClickMode(left);
     }
-    manager.switchRightClickMode(toolsConfig.rightClickToolGroup.defaultValue);
+    manager.switchRightClickMode(right);
   }
 
   function resetEverything() {

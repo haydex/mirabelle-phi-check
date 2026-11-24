@@ -251,9 +251,8 @@ export function hasMaskDraft(iec) {
 }
 
 /**
- * Apply an arbitrary IJK bounding box as the exam's selection — the shared
- * write path for restoring a draft and for seeding the selection from the
- * exam's already-submitted mask. Fires the segmentation-data-modified event
+ * Apply an arbitrary IJK bounding box as the exam's selection — the write
+ * path for restoring a draft. Fires the segmentation-data-modified event
  * on success so the selection box overlays redraw. Returns whether it was
  * applied.
  */
@@ -305,28 +304,4 @@ export function restoreMaskSelection(iec, segmentationId, sourceIndices) {
   if (applyMaskSelection(segmentationId, bounds)) return true;
   restoredBounds.delete(key);
   return false;
-}
-
-/**
- * Whether the current selection is exactly the given bounds. This is how the
- * draft savers tell an untouched seed (the selection MaskIEC pre-fills from
- * the exam's submitted mask) from curator work: a selection still equal to
- * the seed is not unfinished work and must not flag the exam as drafted.
- */
-export function selectionMatchesBounds(segmentationId, bounds) {
-  if (!bounds || !segmentationId || !segmentationExists(segmentationId)) {
-    return false;
-  }
-  let current;
-  try {
-    current = readSelectionBounds(segmentationId);
-  } catch (error) {
-    console.warn(
-      "[maskDrafts] could not read the selection to compare",
-      describeError(error),
-    );
-    return false;
-  }
-  if (!current) return false;
-  return boundsEqual(current, bounds);
 }

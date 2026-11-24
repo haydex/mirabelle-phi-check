@@ -223,3 +223,37 @@
   border-color: var(--ui-accent-ink);
   color: var(--ui-accent-ink);
 }
+
+/* Single | Multi in the review bar: two buttons sharing one outline, the
+   chosen one in the accent like the switch beside it. */
+.mask-mode-switch {
+  display: flex;
+  flex: none;
+}
+
+#operations-panel .mask-mode-switch button {
+  position: relative;
+  border-radius: 0;
+}
+
+#operations-panel .mask-mode-switch button:first-child {
+  border-radius: var(--ui-radius-control) 0 0 var(--ui-radius-control);
+}
+
+#operations-panel .mask-mode-switch button:last-child {
+  margin-left: -1px;
+  border-radius: 0 var(--ui-radius-control) var(--ui-radius-control) 0;
+}
+
+#operations-panel .mask-mode-switch button[aria-pressed="false"] {
+  background: transparent;
+  color: var(--ui-muted);
+  box-shadow: none;
+}
+
+/* Above its neighbour, whose border it overlaps by the pixel they share. */
+#operations-panel .mask-mode-switch button[aria-pressed="true"] {
+  z-index: 1;
+  border-color: var(--ui-accent-ink);
+  color: var(--ui-accent-ink);
+}

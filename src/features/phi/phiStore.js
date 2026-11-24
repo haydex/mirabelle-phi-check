@@ -62,6 +62,10 @@ let blackingOut = false;
 // Set while the Mask page is in its auto-mask mode: turns the flags into mask
 // boxes, which the marks then draw in place of the flags. See features/auto-mask.
 let maskBoxSource = null;
+// Set while the Mask page is in its Single mode: no flag is marked on the image,
+// not as an outline and not as a Non-PHI text label. A safe screenshot still
+// blacks every flag out.
+let flagMarksOff = false;
 let emitTimer = null;
 let lastEmitAt = -Infinity;
 let view3dRequest = { key: null, nonce: 0 };
@@ -93,6 +97,7 @@ const EMPTY_SNAPSHOT = Object.freeze({
   imageIds: [],
   imageSize: null,
   maskBoxes: null,
+  flagMarksOff: false,
 });
 
 let snapshot = EMPTY_SNAPSHOT;
@@ -436,6 +441,7 @@ function buildSnapshot() {
     imageIds: exam.imageIds,
     imageSize: exam.imageSize,
     maskBoxes: null,
+    flagMarksOff,
   });
 }
 
@@ -905,6 +911,16 @@ export function setBlackingOut(on) {
  */
 export function setMaskBoxSource(source) {
   maskBoxSource = source;
+  emitNow();
+}
+
+/**
+ * Keep every flag's mark off the image, or draw them again.
+ *
+ * @param {boolean} off
+ */
+export function setFlagMarksOff(off) {
+  flagMarksOff = off;
   emitNow();
 }
 

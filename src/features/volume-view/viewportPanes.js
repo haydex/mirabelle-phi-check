@@ -1,7 +1,8 @@
 /**
  * Which of a volume exam's four viewports the curator keeps on. Each exam
- * keeps its own; the last choice is what an exam not opened yet starts with,
- * and that is kept across a reload. No Cornerstone in here, because the
+ * keeps its own. The last choice is kept across a reload; what an exam not
+ * opened yet starts with is the Settings default (features/settings), which
+ * is that last choice until the curator picks one. No Cornerstone in here, because the
  * option slice reads the choice when the store is created.
  *
  * Kept in localStorage, which can be missing or blocked (private windows,
@@ -94,15 +95,16 @@ export function examKeyFrom({ iec, file }) {
 
 /**
  * A volume viewer opening on `examKey`. Returns the layout that exam was left
- * with, or null on a first visit, which keeps `shownPanes` as its layout.
+ * with, or on a first visit `firstLayout()`: the layout it starts with.
  */
-export function openExamLayout(examKey, shownPanes) {
+export function openExamLayout(examKey, firstLayout) {
   currentExam = examKey;
   if (!examKey) return null;
   const remembered = examLayouts.get(examKey);
   if (remembered) return remembered;
-  examLayouts.set(examKey, shownPanes);
-  return null;
+  const first = firstLayout();
+  examLayouts.set(examKey, first);
+  return first;
 }
 
 /** The viewer on `examKey` closing. */

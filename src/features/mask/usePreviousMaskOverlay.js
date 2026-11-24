@@ -31,7 +31,9 @@ import { maskingParametersToBounds } from "@/lib/maskingParameters";
 import { stackMaskSpacing } from "@/lib/stackMaskSpacing";
 import {
   addPreviousMaskBox2D,
+  addPreviousMaskLabel3D,
   removePreviousMaskBox2D,
+  removePreviousMaskLabel3D,
 } from "@/lib/viewportFrame";
 
 // Which pane a viewport id belongs to, for the box overlays. Shared by the
@@ -238,17 +240,6 @@ export function watchViewportVolumeAttach(draw) {
   };
 }
 
-/**
- * The submitted mask's IJK bounds for whatever the host route has loaded —
- * the same resolution this overlay draws from, exposed so the mask route can
- * seed the live selection with it (the curator starts from the exam's last
- * submitted state instead of an empty box). Null when the exam has no usable
- * masking record, or when the volume/first frame isn't loaded yet.
- */
-export function resolveSubmittedMaskBounds(exam) {
-  return resolveBounds(exam).bounds;
-}
-
 // A stack's stored box numbers its frames through the whole series, while Decimate
 // may be showing only some of them.
 function boundsOnShownFrames(parameters, geometry, sourceIndices) {
@@ -398,14 +389,17 @@ export function usePreviousMaskOverlay({
         if (!is3d && !is2d) return;
 
         if (!previousBounds || !prevMaskVisible) {
-          if (is3d) removePreviousMaskBox(item);
-          else removePreviousMaskBox2D(item);
+          if (is3d) {
+            removePreviousMaskBox(item);
+            removePreviousMaskLabel3D(item);
+          } else removePreviousMaskBox2D(item);
         } else if (is3d) {
           if (!volume) return;
           addPreviousMaskBox(item, volume, previousBounds, {
             ...PREVIOUS_BOX_STYLE.box3d,
             opacity: prevMaskOpacityRef.current,
           });
+          addPreviousMaskLabel3D(item, volume.imageData, previousBounds);
         } else {
           addPreviousMaskBox2D(item, previousBounds, {
             ...PREVIOUS_BOX_STYLE.box2d,
@@ -441,8 +435,10 @@ export function usePreviousMaskOverlay({
       );
       const renderingEngine = cornerstone.getRenderingEngines()[0];
       renderingEngine?.getViewports().forEach((item) => {
-        if (is3dViewport(item.id)) removePreviousMaskBox(item);
-        else if (is2dViewport(item.id)) removePreviousMaskBox2D(item);
+        if (is3dViewport(item.id)) {
+          removePreviousMaskBox(item);
+          removePreviousMaskLabel3D(item);
+        } else if (is2dViewport(item.id)) removePreviousMaskBox2D(item);
       });
     };
   }, [isInitialized, previousBounds, prevMaskVisible, volumeId, volumetric]);

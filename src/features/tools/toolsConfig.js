@@ -1,6 +1,7 @@
 import { useSelector, useDispatch } from "react-redux";
 import { Enums } from "@/features/presentationSlice";
 import { setOption } from "@/features/optionSlice";
+import { rememberChoice } from "@/features/settings/settingsStore";
 
 const maybe = (condition, item) => (condition ? [item] : []);
 
@@ -9,6 +10,11 @@ export default function useToolsConfigs({ manager, selectionReady = true }) {
   const globalToolsConfig = useSelector(
     (state) => state.presentation.toolsConfig,
   );
+  // Volume, MIP and MinIP are kept for Settings' "Whole review" too.
+  const chooseVolumeView = (value) => {
+    rememberChoice("volumeView", value);
+    dispatch(setOption({ key: "view", value }));
+  };
 
   const viewGroupButtonConfig = [
     ...maybe(globalToolsConfig.viewToolGroup.visibility.volume, {
@@ -16,39 +22,21 @@ export default function useToolsConfigs({ manager, selectionReady = true }) {
       shortcut: "view.volume",
       tip: "Volume: the 3D rendering beside the three planes",
       icon: "deployed_code",
-      action: () =>
-        dispatch(
-          setOption({
-            key: "view",
-            value: Enums.ViewOptions.VOLUME,
-          }),
-        ),
+      action: () => chooseVolumeView(Enums.ViewOptions.VOLUME),
     }),
     ...maybe(globalToolsConfig.viewToolGroup.visibility.projection, {
       name: "Maximum Intensity Projection",
       shortcut: "view.mip",
       tip: "MIP: the brightest value along each line of sight",
       icon: "light_mode",
-      action: () =>
-        dispatch(
-          setOption({
-            key: "view",
-            value: Enums.ViewOptions.PROJECTION,
-          }),
-        ),
+      action: () => chooseVolumeView(Enums.ViewOptions.PROJECTION),
     }),
     ...maybe(globalToolsConfig.viewToolGroup.visibility.minProjection, {
       name: "Minimum Intensity Projection",
       shortcut: "view.minip",
       tip: "MinIP: the darkest value along each line of sight",
       icon: "dark_mode",
-      action: () =>
-        dispatch(
-          setOption({
-            key: "view",
-            value: Enums.ViewOptions.MIN_PROJECTION,
-          }),
-        ),
+      action: () => chooseVolumeView(Enums.ViewOptions.MIN_PROJECTION),
     }),
     ...maybe(globalToolsConfig.viewToolGroup.visibility.stack, {
       name: "Stack",

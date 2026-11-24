@@ -45,11 +45,17 @@ export const BOX_NAME_MAX_LENGTH = 24;
 const drafts = new Map();
 const historyListeners = new Set();
 let exam = null;
-let view = { visible: true, opacity: 0.5, editable: false };
+let view = { visible: true, opacity: 0.5, editable: false, effect: null };
+// Whether the PHI check's flags get boxes (the Auto PHI masks switch). Off, the
+// boxes are only the ones the curator drew.
+let detects = true;
 // The box being dragged: every pane follows it, and nothing is saved until release.
 let liveEdit = null;
 let past = [];
 let future = [];
+// The exam the undo steps belong to. They outlast a switch to Single and back,
+// as the boxes themselves do, and go when another exam opens.
+let historyIec = null;
 let history = { canUndo: false, canRedo: false };
 let nextAddedId = 1;
 
@@ -91,6 +97,17 @@ function stackPlacement({ i, j, k }) {
   };
 }
 
+// What the Result preview paints in a box: the panel's settings, except that a
+// detected box brings its own function and shape, as it does on Accept.
+function effectOf(box) {
+  if (!view.effect) return null;
+  return {
+    ...view.effect,
+    fn: box.maskFunction ?? view.effect.fn,
+    form: box.maskForm ?? view.effect.form,
+  };
+}
+
 function toShownBox(box, scanning) {
   const coords = displayedCoords(box);
   const isAdded = box.kind === BOX_KIND.ADDED;
@@ -104,6 +121,7 @@ function toShownBox(box, scanning) {
     editable: view.editable && (isAdded || !scanning),
     hidden: !view.visible || Boolean(box.hiddenByCurator),
     fillOpacity: view.opacity,
+    effect: effectOf(box),
   };
 }
 
@@ -122,9 +140,8 @@ function addedBoxes() {
 function maskBoxesFor(findings, { imageSize, sliceCount, scanning }) {
   if (!exam) return [];
   const frame = { imageSize, sliceCount, volumetric: exam.volumetric };
-  return [...boxesFromFindings(findings, frame), ...addedBoxes()].map((box) =>
-    toShownBox(box, scanning),
-  );
+  const detected = detects ? boxesFromFindings(findings, frame) : [];
+  return [...detected, ...addedBoxes()].map((box) => toShownBox(box, scanning));
 }
 
 function runStep(step) {
@@ -135,13 +152,20 @@ function runStep(step) {
   refreshMaskBoxes();
 }
 
-/** Start the mode on the exam being loaded. */
-export function startAutoMask({ iec, volumetric, sourceIndices }) {
-  exam = { iec: String(iec), volumetric, sourceIndices };
-  liveEdit = null;
+function forgetHistory() {
   past = [];
   future = [];
   publishHistory();
+}
+
+/** Start the mode on the exam being loaded, or on going back to Multi. */
+export function startAutoMask({ iec, volumetric, sourceIndices }) {
+  exam = { iec: String(iec), volumetric, sourceIndices };
+  liveEdit = null;
+  if (historyIec !== exam.iec) {
+    historyIec = exam.iec;
+    forgetHistory();
+  }
   setMaskBoxSource(maskBoxesFor);
 }
 
@@ -154,16 +178,40 @@ export function stopAutoMask() {
 /**
  * How the boxes look, and whether they can be moved (only under the selection tool).
  *
- * @param {{visible: boolean, opacity: number, editable: boolean}} next
+ * @param {{visible: boolean, opacity: number, editable: boolean,
+ *   effect: {fn: string, form: string, noise: number, fill: number} | null}} next
+ *   `effect` is the Mask panel's Result preview, or null while it's off
  */
 export function setAutoMaskView(next) {
   view = next;
   refreshMaskBoxes();
 }
 
+/**
+ * Say whether the PHI check's flags get boxes too (Auto PHI masks), or only the
+ * rectangles the curator draws.
+ *
+ * @param {boolean} on
+ */
+export function setMaskBoxDetection(on) {
+  if (detects === on) return;
+  detects = on;
+  refreshMaskBoxes();
+}
+
 /** Drop what the curator added and reshaped on an exam they've finished with. */
 export function forgetAutoMaskDraft(iec) {
-  if (iec != null) drafts.delete(String(iec));
+  if (iec == null) return;
+  drafts.delete(String(iec));
+  // Its steps would act on the boxes just dropped.
+  if (historyIec === String(iec)) forgetHistory();
+}
+
+/** Whether any exam has boxes the curator added or reshaped and hasn't accepted. */
+export function hasAutoMaskDrafts() {
+  return [...drafts.values()].some(
+    ({ added, edits }) => added.length > 0 || edits.size > 0,
+  );
 }
 
 function withDepth(bounds, dimensions) {
@@ -462,7 +510,8 @@ export function useAutoMaskHistory() {
  */
 export function boxToAccept(volumetric) {
   const snapshot = getPhiSnapshot();
-  if (isCheckRunning(snapshot)) {
+  // Only a scan that can still add boxes has to be waited for.
+  if (detects && isCheckRunning(snapshot)) {
     return { problem: messages.autoMask.scanStillRunning };
   }
   const kept = (snapshot.maskBoxes ?? []).filter((box) => !box.removed);

@@ -4,6 +4,7 @@ import { useSelector, useDispatch } from "react-redux";
 import { setFunction, setForm } from "@/features/maskingSlice";
 import { Enums } from "@/features/presentationSlice";
 import { setOption } from "@/features/optionSlice";
+import { rememberChoice } from "@/features/settings/settingsStore";
 import { ClampedRectangleScissorsTool } from "@/lib/clampedRectangleScissors";
 
 // Use this global to track when the tools have been added globally
@@ -48,6 +49,9 @@ export default function useToolsManager({
   toolGroup3d,
   defaultLeftClickMode,
   defaultRightClickMode,
+  // The Settings entry the left button's choice is kept under, for Settings'
+  // "Whole review" (features/settings).
+  leftClickSetting,
 }) {
   const _maskingOperation = useSelector((state) => state.masking.operation);
   const dispatch = useDispatch();
@@ -103,6 +107,7 @@ export default function useToolsManager({
     // selection tool is active, staying frozen and click-through under window
     // level / crosshairs.
     dispatch(setOption({ key: "leftClick", value: new_mode }));
+    if (leftClickSetting) rememberChoice(leftClickSetting, new_mode);
 
     toolGroup.setToolActive(newTool.toolName, {
       bindings: [
@@ -140,6 +145,7 @@ export default function useToolsManager({
     }
 
     dispatch(setOption({ key: "rightClick", value: new_mode }));
+    rememberChoice("rightClick", new_mode);
 
     toolGroup.setToolActive(newTool.toolName, {
       bindings: [

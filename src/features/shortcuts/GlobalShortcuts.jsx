@@ -76,7 +76,7 @@ function useMaskOverlayShortcuts(onViewer) {
   });
   useShortcut(
     "mask.toggleSubmitted",
-    flip("prevMaskVisible", "Submitted mask"),
+    flip("prevMaskVisible", "Previously submitted mask"),
     {
       enabled:
         onViewer && toolsConfig.prevMaskToolGroup.visible && submittedAvailable,

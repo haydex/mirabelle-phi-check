@@ -2,6 +2,7 @@ import React, { useRef, useSyncExternalStore } from "react";
 import { useSelector } from "react-redux";
 import MaterialIcon from "@/components/MaterialIcon";
 import AutoMaskToggle from "@/features/auto-mask/AutoMaskToggle";
+import MaskModeSwitch from "@/features/auto-mask/MaskModeSwitch";
 import {
   dockFitLevel,
   getFocusStyle,
@@ -158,6 +159,7 @@ function OperationsPanel({ onAction, canUndo = false, canRedo = false }) {
         <span>{masker.accept ? "Mask selection" : "Review image"}</span>
       </div>
       <PhiActionHint />
+      {masker.accept && <MaskModeSwitch />}
       {masker.accept && <AutoMaskToggle />}
       {actions
         .filter(([visible]) => visible)

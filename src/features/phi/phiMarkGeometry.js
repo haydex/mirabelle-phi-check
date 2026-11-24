@@ -105,11 +105,14 @@ function labeledEverydayText(snapshot) {
  * of them, with their margins, while they're being blacked out. In the auto-mask
  * mode, the mask boxes instead, with the Non-PHI text labels: a safe screenshot
  * still blacks out the flags. Non-PHI text is left out while its labels are off.
+ * Nothing at all while the marks are off (the Mask page's Single mode), short of
+ * a safe screenshot.
  *
  * @param {object} snapshot
  * @returns {object[]}
  */
 export function shownFindings(snapshot) {
+  if (snapshot.flagMarksOff && !snapshot.blackingOut) return [];
   if (snapshot.maskBoxes && !snapshot.blackingOut) {
     const boxes = snapshot.maskBoxes.filter(
       (box) => !box.removed && !box.hidden,

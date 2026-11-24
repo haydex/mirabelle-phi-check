@@ -54,10 +54,14 @@ import {
 } from "@/lib/maskBox";
 import { describeMaskingParameters } from "@/lib/maskingParameters";
 import { stackMaskSpacing } from "@/lib/stackMaskSpacing";
-import { addMaskBox2D, removeMaskBox2D } from "@/lib/viewportFrame";
+import {
+  addMaskBox2D,
+  addMaskLabel3D,
+  removeMaskBox2D,
+  removeMaskLabel3D,
+} from "@/lib/viewportFrame";
 import {
   usePreviousMaskOverlay,
-  resolveSubmittedMaskBounds,
   watchViewportVolumeAttach,
   is2dViewport,
   is3dViewport,
@@ -68,16 +72,13 @@ import {
   MASK_LIVE_DRAW_EVENT,
 } from "@/lib/clampedRectangleScissors";
 import {
-  applyMaskSelection,
   clearPaintedVoxels,
   forgetMaskDraft,
-  isSameSelection,
   readMaskSelection,
   replaceMaskSelection,
   toSeriesSlices,
   rememberMaskSelection,
   restoreMaskSelection,
-  selectionMatchesBounds,
 } from "@/lib/maskDrafts";
 import useMaskSelectionHistory from "@/features/mask/useMaskSelectionHistory";
 import { useAutoMask } from "@/features/auto-mask/useAutoMask";
@@ -88,7 +89,17 @@ import {
   redoAutoMask,
   undoAutoMask,
 } from "@/features/auto-mask/autoMaskStore";
-import { getMaskView, rememberMaskView } from "@/lib/maskViewPrefs";
+import {
+  getLastMaskView,
+  getMaskView,
+  rememberMaskView,
+} from "@/lib/maskViewPrefs";
+import { SCOPES } from "@/features/settings/settingsCatalog";
+import {
+  examStartMaskView,
+  settingScope,
+} from "@/features/settings/settingsStore";
+import { examStartVolumeView } from "@/features/settings/toolDefaults";
 
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { VolumeView } from "@/features/volume-view";
@@ -100,6 +111,7 @@ import IecExplorer from "@/components/IecExplorer";
 import FilterPanel from "@/components/FilterPanel";
 import { DetailsPanel } from "@/features/details";
 import { beginPhiCheck, scanExamForPhi, usePhiCheck } from "@/features/phi";
+import useShortcut from "@/features/shortcuts/useShortcut";
 
 import RouteLayout from "@/components/RouteLayout";
 import ViewportPlaceholder from "@/components/ViewportPlaceholder";
@@ -146,19 +158,11 @@ const SELECTION_BOX_STYLE = {
   },
 };
 
-// How the mask boxes look on an exam nobody has adjusted yet: the selection at
-// half opacity — solid enough to read as a region, transparent enough to check
-// the anatomy underneath — and the previously submitted mask shown faintly
-// behind it at 20%. Matches optionSlice's defaults and must stay in step with
-// them, or an exam would open at one value and the panel would show another.
-// Exams the curator HAS adjusted reopen at their own remembered setting (see
-// lib/maskViewPrefs).
-const DEFAULT_MASK_VIEW = {
-  opacity: 0.5,
-  visible: true,
-  prevOpacity: 0.2,
-  prevVisible: true,
-};
+// How the mask boxes look on an exam nobody has adjusted yet comes from the
+// Settings dialog (built in: the selection at half opacity, the previously
+// submitted mask faintly behind it at 20%). Exams the curator HAS adjusted
+// reopen at their own remembered setting (see lib/maskViewPrefs).
+const startingMaskView = () => examStartMaskView(getLastMaskView());
 
 // (Viewport-id helpers is3dViewport / is2dViewport are shared with the review
 // route — see features/mask/usePreviousMaskOverlay.)
@@ -261,6 +265,21 @@ export default function MaskIEC({
   // re-run it (see the style-only effect that applies them in place).
   const maskOpacityRef = useRef(maskOpacity);
   maskOpacityRef.current = maskOpacity;
+  // The Result preview: what Function, Shape, Noise and Fill will do, drawn
+  // inside the 2D boxes (see lib/maskEffect2D). Null while it's off. Read
+  // through a ref by the box effect, like the opacity, and applied in place
+  // by its own effect below.
+  const maskPreview = useSelector((state) => state.options.maskPreview);
+  const maskEffect = maskPreview
+    ? {
+        fn: optionsFunction,
+        form: optionsForm,
+        noise: optionsNoise,
+        fill: optionsFill,
+      }
+    : null;
+  const maskEffectRef = useRef(maskEffect);
+  maskEffectRef.current = maskEffect;
   // The previously submitted mask's pair — the overlay itself is run by
   // usePreviousMaskOverlay below; these feed the per-exam view memory.
   const prevMaskOpacity = useSelector((state) => state.options.prevMaskOpacity);
@@ -305,15 +324,6 @@ export default function MaskIEC({
   // so the load effect's cleanup doesn't re-save the now-irrelevant selection
   // as a draft after we forget it.
   const skipDraftSaveRef = useRef(false);
-  // The bounds the selection was seeded with from the exam's already-submitted
-  // mask (null when nothing was seeded, or once the curator edits). The draft
-  // savers compare against it: a selection still equal to the seed is the
-  // exam's stored state, not unfinished curator work, and saving it would flag
-  // every previously-masked exam as drafted just for being opened.
-  const seededBoundsRef = useRef(null);
-  // The same seed, kept past the first edit so undoing back to it can tell
-  // that the exam is as it opened.
-  const openingSeedRef = useRef(null);
   const selectionHistory = useMaskSelectionHistory();
   const autoMask = useAutoMask({
     iec,
@@ -322,8 +332,6 @@ export default function MaskIEC({
     sourceIndices: sourceIndicesRef.current,
     segmentationId,
     isInitialized,
-    isUntouchedSeed: (bounds) =>
-      isSameSelection(bounds, seededBoundsRef.current),
   });
   // The load and edit listeners outlive a render, so they read the mode here.
   const autoMaskOnRef = useRef(autoMask.on);
@@ -464,16 +472,10 @@ export default function MaskIEC({
     // VolumeReallyLoaded that Clear fires can't resurrect the draft it just
     // discarded.
     //
-    // With no draft, the selection is instead seeded from the exam's
-    // already-submitted mask, so the curator starts from the exam's last
-    // submitted state rather than an empty box. Priority order: the curator's
-    // own unfinished draft always beats the seed.
+    // With no draft the selection stays empty, also on an exam that already
+    // has a submitted mask: that mask shows as the amber box alone, and a
+    // green box on top of it read to curators as a selection of their own.
     let draftRestored = false;
-    // What the seed needs from initialize(), captured before the loads it
-    // awaits can fire the events this handler runs on.
-    let seedContext = null;
-    seededBoundsRef.current = null;
-    openingSeedRef.current = null;
     selectionHistory.startFrom(null);
     const restoreDraft = (evt) => {
       const segId = evt.detail?.segmentationId;
@@ -485,26 +487,10 @@ export default function MaskIEC({
         return;
       }
       draftRestored = true;
+      // In Multi the draft waits until Single is chosen (see useAutoMask).
+      if (autoMaskOnRef.current) return;
       if (restoreMaskSelection(iec, segId, sourceIndicesRef.current)) {
         selectionHistory.startFrom(readMaskSelection(segId));
-        return;
-      }
-      // The auto-mask mode starts from what the PHI check found. The submitted
-      // mask is still there to see, in amber.
-      if (!seedContext || autoMaskOnRef.current) return;
-      // Same geometry resolution the amber overlay draws from, so the green
-      // box lands exactly where the amber one shows the submitted mask.
-      const seedBounds = resolveSubmittedMaskBounds(seedContext);
-      if (!seedBounds) return;
-      // The ref must be set before the apply: applying fires the
-      // data-modified event synchronously, and the live draft saver reads the
-      // ref to know this edit is the seed, not the curator.
-      seededBoundsRef.current = seedBounds;
-      if (applyMaskSelection(segId, seedBounds)) {
-        openingSeedRef.current = seedBounds;
-        selectionHistory.startFrom(readMaskSelection(segId));
-      } else {
-        seededBoundsRef.current = null;
       }
     };
     cornerstone.eventTarget.addEventListener(
@@ -602,13 +588,6 @@ export default function MaskIEC({
       setVolumetric(volumetric); // still update state
       setSegmentationId(segmentationId);
       activeSegmentationIdRef.current = segmentationId;
-      seedContext = {
-        volumetric,
-        volumeId,
-        imageIds,
-        sourceIndices: iecInfo.sourceIndices,
-        maskingDetails,
-      };
 
       // Configure the UI for this exam type NOW — as soon as we know whether
       // it's a volume or a stack, and before the (slow) image load. This is
@@ -619,17 +598,24 @@ export default function MaskIEC({
       if (volumetric) {
         dispatch(setTitle("Mask Volume"));
         dispatch(setVolumeConfig());
-        dispatch(setOption({ key: "view", value: Enums.ViewOptions.VOLUME }));
+        dispatch(setOption({ key: "view", value: examStartVolumeView() }));
+        // Back to what the curator had before the stack, where Settings
+        // carries Function and Shape across the review. Otherwise this exam
+        // starts at the default, which resetOptions has set.
         if (chosenMaskingRef.current) {
-          dispatch(
-            setOption({
-              key: "function",
-              value: chosenMaskingRef.current.function,
-            }),
-          );
-          dispatch(
-            setOption({ key: "form", value: chosenMaskingRef.current.form }),
-          );
+          if (settingScope("function") === SCOPES.REVIEW) {
+            dispatch(
+              setOption({
+                key: "function",
+                value: chosenMaskingRef.current.function,
+              }),
+            );
+          }
+          if (settingScope("form") === SCOPES.REVIEW) {
+            dispatch(
+              setOption({ key: "form", value: chosenMaskingRef.current.form }),
+            );
+          }
           chosenMaskingRef.current = null;
         }
       } else {
@@ -757,18 +743,11 @@ export default function MaskIEC({
       // route) doesn't lose the work — it's restored on the next visit. Skip
       // this when the exam was just submitted/skipped: that draft was already
       // forgotten and must not be resurrected from the still-drawn box.
+      // In Multi the labelmap is only scratch for new boxes, and the Single
+      // selection is already in its draft, so there is nothing to save.
       if (skipDraftSaveRef.current) {
         skipDraftSaveRef.current = false;
-      } else if (
-        !seededBoundsRef.current ||
-        !selectionMatchesBounds(
-          activeSegmentationIdRef.current,
-          seededBoundsRef.current,
-        )
-      ) {
-        // A selection still equal to the seed is the exam's stored state, not
-        // curator work — leaving without touching it must not flag the exam
-        // as drafted.
+      } else if (!autoMaskOnRef.current) {
         rememberMaskSelection(
           iec,
           activeSegmentationIdRef.current,
@@ -783,7 +762,7 @@ export default function MaskIEC({
       // VolumeReallyLoaded AFTER the next exam's listeners are attached, and
       // with the ref stale that event passes the identity gate and consumes
       // the new load's one-shot restore before the new exam's own ready event
-      // arrives — the seed/draft then silently never applies. (This is timing
+      // arrives — the draft then silently never applies. (This is timing
       // dependent: it only bites when the previous volume outlives the
       // navigation, which is what made the missing box intermittent.)
       activeSegmentationIdRef.current = null;
@@ -856,6 +835,18 @@ export default function MaskIEC({
 
   const runExamAction = useExamAction(iec);
 
+  // The × on the green box calls the latest render's removeSelection: the box
+  // effect below outlives a render.
+  const removeSelectionRef = useRef(removeSelection);
+  removeSelectionRef.current = removeSelection;
+  // Backspace or Delete does what that × does. In the Multi mode the same keys
+  // remove the chosen box instead (see useAutoMask).
+  useShortcut(
+    "mask.removeSelection",
+    () => (removeSelection() ? messages.mask.selectionRemoved : false),
+    { enabled: !autoMask.on },
+  );
+
   useHotkeys("c", () => handleOperationAction("clear"), ONE_PRESS);
   useHotkeys("a", () => handleOperationAction("accept"), ONE_PRESS);
   useHotkeys("s", () => handleOperationAction("skip mask"), ONE_PRESS);
@@ -889,6 +880,7 @@ export default function MaskIEC({
     const box2dStyle = () => ({
       ...SELECTION_BOX_STYLE.box2d,
       opacity: maskOpacityRef.current,
+      effect: maskEffectRef.current,
     });
     const box3dStyle = () => ({
       ...SELECTION_BOX_STYLE.box3d,
@@ -969,6 +961,7 @@ export default function MaskIEC({
             ...box3dStyle(),
             previewOnly: true,
           });
+          addMaskLabel3D(item, volume.imageData, previewCoords);
         } else if (is2dViewport(item.id)) {
           // Push the in-progress coords into each 2D box so the non-dragged
           // panes follow. The dragged pane already updated itself, so re-setting
@@ -1157,10 +1150,13 @@ export default function MaskIEC({
         // bounds stay in the labelmap either way, so unhiding brings the box
         // back exactly where it was.
         if (!bounds || !maskVisible) {
-          if (is3d) removeMaskBox(item);
-          else removeMaskBox2D(item);
+          if (is3d) {
+            removeMaskBox(item);
+            removeMaskLabel3D(item);
+          } else removeMaskBox2D(item);
         } else if (is3d) {
           addMaskBox(item, volume, bounds, box3dStyle());
+          addMaskLabel3D(item, volume?.imageData, bounds);
         } else {
           // The stack is one image, so don't gate its box by slice.
           addMaskBox2D(item, bounds, {
@@ -1182,6 +1178,7 @@ export default function MaskIEC({
             // resize live.
             onLiveResize: schedulePreview,
             onCancelResize: refreshSelectionBoxes,
+            onRemove: () => removeSelectionRef.current(),
           });
         }
       });
@@ -1207,7 +1204,7 @@ export default function MaskIEC({
     );
     cornerstone.eventTarget.addEventListener(MASK_DRAW_CANCEL_EVENT, handler);
 
-    // Draw as early as the panes can carry the box. A draft or seed applies
+    // Draw as early as the panes can carry the box. A draft applies
     // the moment the empty labelmap exists — before the anatomy has streamed
     // in (see loadVolumeAndSegmentation) — and drawing the box needs none of
     // those pixels, so it goes up per viewport as each receives its volume
@@ -1261,20 +1258,22 @@ export default function MaskIEC({
       // Clear the boxes so they don't linger onto the next segmentation / IEC.
       const renderingEngine = cornerstone.getRenderingEngines()[0];
       renderingEngine?.getViewports().forEach((item) => {
-        if (is3dViewport(item.id)) removeMaskBox(item);
-        else if (is2dViewport(item.id)) removeMaskBox2D(item);
+        if (is3dViewport(item.id)) {
+          removeMaskBox(item);
+          removeMaskLabel3D(item);
+        } else if (is2dViewport(item.id)) removeMaskBox2D(item);
       });
     };
     // `dispatch` is stable across renders, so listing it costs no extra runs.
     //
-    // `isInitialized` is a dep for the seeded/restored selection: the draft or
-    // submitted-mask seed applies DURING the load (MaskSegmentationReady /
+    // `isInitialized` is a dep for the restored selection: the draft
+    // applies DURING the load (MaskSegmentationReady /
     // StackSegmentationReady fire from inside initialize()), when the
     // viewports don't exist yet, so that data-modified refresh draws nothing.
     // Re-running this effect when isInitialized flips true — after the viewer
     // has mounted — is what guarantees the post-mount draw. Volumes also get
     // one from watchViewportVolumeAttach, but a stack viewport never fires
-    // VOLUME_VIEWPORT_NEW_VOLUME, so without this dep the stack's seeded box
+    // VOLUME_VIEWPORT_NEW_VOLUME, so without this dep the stack's restored box
     // only appeared when load timings happened to land the events after the
     // mount.
   }, [
@@ -1316,6 +1315,25 @@ export default function MaskIEC({
     };
   }, [segmentationId, maskVisible, maskOpacity]);
 
+  // Live restyle for the Result preview switch and the Function, Shape, Noise
+  // and Fill it shows, in place for the same reason as the opacity above.
+  useEffect(() => {
+    if (!segmentationId || !maskVisible) return;
+    const renderingEngine = cornerstone.getRenderingEngines()[0];
+    renderingEngine?.getViewports().forEach((item) => {
+      if (!is2dViewport(item.id)) return;
+      item.element?.__maskBox2dSetEffect?.(maskEffectRef.current);
+    });
+  }, [
+    segmentationId,
+    maskVisible,
+    maskPreview,
+    optionsFunction,
+    optionsForm,
+    optionsNoise,
+    optionsFill,
+  ]);
+
   // The previously submitted mask's overlay — the amber box and everything
   // behind it (geometry resolution, prevMaskAvailable, draw/teardown, slider
   // restyle). Shared with the mask review route.
@@ -1337,11 +1355,12 @@ export default function MaskIEC({
   // Restore this exam's remembered slider/visibility as soon as it's shown.
   useEffect(() => {
     if (!iec) return;
-    // Explicit default rather than whatever is in Redux right now: an exam
-    // that has never been adjusted must open fully opaque, not inherit the
-    // previous exam's setting. Navigation's resetOptions() normally lands the
-    // same value, but it doesn't run for browser back/forward.
-    const view = getMaskView(iec, DEFAULT_MASK_VIEW);
+    // Explicit start rather than whatever is in Redux right now: an exam
+    // that has never been adjusted opens at the curator's Settings default
+    // (or the last exam's view, if Settings carries it across the review),
+    // never at a value Redux happens to hold. Navigation doesn't reset these
+    // options, and nothing at all runs for browser back/forward.
+    const view = getMaskView(iec, startingMaskView);
     maskViewAppliedRef.current = { iec: String(iec), ...view };
     maskViewSyncedRef.current = false;
     dispatch(setOption({ key: "maskOpacity", value: view.opacity }));
@@ -1387,20 +1406,10 @@ export default function MaskIEC({
     if (!iec || !segmentationId) return undefined;
     const handleEdit = (evt) => {
       if (evt.detail?.segmentationId !== segmentationId) return;
-      // In the auto-mask mode a drawing becomes a box of its own (see useAutoMask)
+      // In the Multi mode a drawing becomes a box of its own (see useAutoMask)
       // rather than this selection.
       if (autoMaskOnRef.current) return;
       selectionHistory.record(readMaskSelection(segmentationId));
-      // The seed's own apply fires this event too, and a selection still
-      // equal to the seed isn't curator work (see seededBoundsRef). The first
-      // real edit drops the ref, so a curator who later resizes back to the
-      // exact seed coordinates still gets a draft like any other edit.
-      if (seededBoundsRef.current) {
-        if (selectionMatchesBounds(segmentationId, seededBoundsRef.current)) {
-          return;
-        }
-        seededBoundsRef.current = null;
-      }
       rememberMaskSelection(iec, segmentationId, sourceIndicesRef.current);
     };
     cornerstone.eventTarget.addEventListener(
@@ -1513,20 +1522,21 @@ export default function MaskIEC({
 
   function stepSelection(step) {
     if (!hasSegmentation()) return;
-    step((bounds) => {
-      // Back at the submitted mask the exam opened with: that's its stored
-      // state, not unfinished work. Set before replacing, which fires the
-      // data-modified event the draft saver reads this ref from.
-      if (bounds && isSameSelection(bounds, openingSeedRef.current)) {
-        seededBoundsRef.current = openingSeedRef.current;
-        forgetMaskDraft(iec);
-      }
-      return replaceMaskSelection(activeSegmentationIdRef.current, bounds);
-    });
+    step((bounds) =>
+      replaceMaskSelection(activeSegmentationIdRef.current, bounds),
+    );
     // Same rule as a new stroke on a hidden box: nothing changes unseen.
     if (!maskVisible) {
       dispatch(setOption({ key: "maskVisible", value: true }));
     }
+  }
+
+  // The × on the green box, and Backspace or Delete. Unlike Clear Selection it
+  // leaves an exam with nothing selected alone, and says whether it removed one.
+  function removeSelection() {
+    if (!hasSegmentation() || !readMaskSelection(segmentationId)) return false;
+    handleClear();
+    return true;
   }
 
   function handleClear() {
@@ -1537,14 +1547,12 @@ export default function MaskIEC({
     // volumetric branch below swaps in a fresh, empty segmentation without
     // firing a data-modified event, so the live listener wouldn't catch it.)
     forgetMaskDraft(iec);
-    // The seed is gone with the selection; the empty state the curator chose
-    // must not be mistaken for an untouched seed by the draft savers.
-    seededBoundsRef.current = null;
     // Clear the selection box overlays from the 3D and 2D viewports.
     const renderingEngine = cornerstone.getRenderingEngines()[0];
     renderingEngine?.getViewports().forEach((item) => {
       if (item.id.startsWith("coronal3d")) {
         removeMaskBox(item);
+        removeMaskLabel3D(item);
       } else if (item.id.endsWith("2d")) {
         removeMaskBox2D(item);
       }

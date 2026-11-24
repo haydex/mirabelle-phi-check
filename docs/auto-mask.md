@@ -7,6 +7,13 @@ are missing.
 
 **Audience:** developers working on the mask route or the PHI check.
 
+**Modes (2026-11-24):** drawing several boxes no longer depends on Auto PHI
+masks. The Mask page's **Single | Multi** switch (`MaskModeSwitch`, option
+`maskMode`) decides whether a drawing is one selection or a box of its own.
+Auto PHI masks (`autoMask`) only adds the detected boxes
+(`setMaskBoxDetection` in `autoMaskStore.js`). Everything below about drawn
+boxes applies in Multi with or without it. The mode change is not browser-run yet.
+
 **Status:** tested in the real app with invented exams and a mocked backend. Not
 tried on UAMS exams. **Accept only works when one box is left**, because the server
 stores one mask per exam (see [§4](#4-what-saving-more-than-one-box-needs)).
@@ -15,7 +22,7 @@ stores one mask per exam (see [§4](#4-what-saving-more-than-one-box-needs)).
 
 | Where | What |
 |---|---|
-| Review bar | **Auto PHI masks** turns the mode on and off. The choice is kept across exams and reloads |
+| Review bar | **Single \| Multi** chooses the mask mode. Single is one selection drawn by hand (the green box, labelled Selection). Multi makes every rectangle a box of its own. Each mode keeps its own masks: Multi's boxes are hidden in Single, and the green selection is hidden in Multi, and each comes back when its mode is chosen again. **Auto PHI masks** adds a box for each PHI flag; it needs Multi, so turning it on chooses Multi, and choosing Single turns it off until Multi is chosen again. In Single the PHI check's own outlines and its Non-PHI text labels aren't drawn on the image (2D or 3D); a flag shows there only as an Auto PHI masks box. Both choices are kept across exams and reloads |
 | DICOM review page | The same switch in the stack's slice column. The boxes are a preview there: shown, and removable with × or Not PHI, but not drawn, moved or saved ([§2.7 of the slice browser](stack-slice-browser.md#27-auto-mask-boxes)) |
 | Panes | A solid box for each flag, in the flag's colour, labelled Text box, Face box or, for a box the curator drew, its name: "Box 1", "Box 2" and so on, or the name typed for it in the PHI panel's list. Each added box has a colour of its own. The 3D pane shows them too, read-only |
 | Slice scrollbar | A tick for each box |
@@ -28,7 +35,7 @@ stores one mask per exam (see [§4](#4-what-saving-more-than-one-box-needs)).
 | Add a box | Draw on the image under the selection tool. Each rectangle is its own box, a slice either side of the one drawn on, so in a volume's other panes it is a line |
 | Give a box depth | Draw a rectangle across its line in another pane, and the box grows to cover both, as two rectangles make one selection outside this mode. Or drag the line's handles, which sit outside a thin box so they don't cover one another. Once a box has depth, a rectangle drawn across it is a new box |
 | Change a box | Click its label to choose it, then drag it or its handles. Until it's chosen a box lets the mouse through, so a new box can be drawn inside a big one. Detected boxes can't be changed until the scan finishes, because the next slice's results would undo the change |
-| Take back a change | Undo and Redo. Clear removes added boxes and puts reshaped ones back, and leaves removed ones removed |
+| Take back a change | Undo and Redo, which keep their steps through a switch to Single and back, until another exam opens. Clear removes added boxes and puts reshaped ones back, and leaves removed ones removed |
 
 What gets a box: burned-in text, a face zone, and text found on the flattened views.
 Text that reads as a marker or caption gets none, and neither do a header's flags,

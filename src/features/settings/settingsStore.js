@@ -1,0 +1,298 @@
+/**
+ * The curator's defaults from the Settings dialog, and how each exam starts
+ * from them.
+ *
+ * Saved for this browser in localStorage["mirabelle.settings"], holding only
+ * what the curator changed: everything else is the catalog's built-in value
+ * (settingsCatalog), which is how the app behaved before there were settings.
+ *
+ * A changed default never touches the exam on screen. It's applied by the
+ * next exam that opens, even for a setting whose changes carry across the
+ * review ("pending" below); from then on its scope decides.
+ */
+
+import { useSyncExternalStore } from "react";
+
+import { readShownPanes } from "@/features/volume-view/viewportPanes";
+import { describeError } from "@/lib/describeError";
+
+import {
+  LAST_USED,
+  SCOPES,
+  SETTINGS_BY_ID,
+  SETTINGS_BY_OPTION,
+  layoutPanes,
+} from "./settingsCatalog";
+
+const STORAGE_KEY = "mirabelle.settings";
+
+const EMPTY = Object.freeze({ values: {}, scopes: {} });
+
+const listeners = new Set();
+let saved = null;
+
+// Defaults changed in this tab that no exam has opened with yet.
+const pending = new Set();
+// The last value picked on the page, per setting, for "Whole review".
+const lastChoices = new Map();
+
+function knownEntries(record, isValid) {
+  return Object.fromEntries(
+    Object.entries(record ?? {}).filter(
+      ([id, value]) => SETTINGS_BY_ID[id] && isValid(id, value),
+    ),
+  );
+}
+
+function isKnownScope(id, scope) {
+  return (
+    SETTINGS_BY_ID[id].scope !== undefined &&
+    Object.values(SCOPES).includes(scope)
+  );
+}
+
+function readSaved() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
+    if (!stored || typeof stored !== "object") return EMPTY;
+    return Object.freeze({
+      values: knownEntries(stored.values, () => true),
+      scopes: knownEntries(stored.scopes, isKnownScope),
+    });
+  } catch (error) {
+    console.warn(
+      "[settings] couldn't read the defaults:",
+      describeError(error),
+    );
+    return EMPTY;
+  }
+}
+
+function getSaved() {
+  saved ??= readSaved();
+  return saved;
+}
+
+function write(next) {
+  saved = Object.freeze(next);
+  try {
+    const isEmpty =
+      Object.keys(saved.values).length === 0 &&
+      Object.keys(saved.scopes).length === 0;
+    if (isEmpty) localStorage.removeItem(STORAGE_KEY);
+    else localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+  } catch (error) {
+    // Private mode or a full quota: the defaults last until the tab closes.
+    console.warn(
+      "[settings] couldn't save the defaults:",
+      describeError(error),
+    );
+  }
+  listeners.forEach((listener) => listener());
+}
+
+export function subscribeSettings(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function getSettingsSnapshot() {
+  return getSaved();
+}
+
+/** The saved defaults, kept current. */
+export function useSettings() {
+  return useSyncExternalStore(subscribeSettings, getSettingsSnapshot);
+}
+
+/** The value picked in the dialog, which can be LAST_USED. */
+export function chosenValue(id) {
+  const values = getSaved().values;
+  return id in values ? values[id] : SETTINGS_BY_ID[id].builtIn;
+}
+
+/** The default as a value the app can use: "Last used" is looked up. */
+export function settingValue(id) {
+  const chosen = chosenValue(id);
+  if (chosen !== LAST_USED) return chosen;
+  return SETTINGS_BY_ID[id].lastUsed?.() ?? SETTINGS_BY_ID[id].builtIn;
+}
+
+/** "exam" or "review", or undefined for a setting without a scope. */
+export function settingScope(id) {
+  return getSaved().scopes[id] ?? SETTINGS_BY_ID[id].scope;
+}
+
+export function isCustomized(id) {
+  const { values, scopes } = getSaved();
+  return id in values || id in scopes;
+}
+
+// Auto PHI masks needs Multi, as on the Mask page (MaskModeSwitch): turning
+// it on picks Multi, and picking Single turns it off.
+function linkedValues(id, value) {
+  if (id === "autoMask" && value === true) return { maskMode: "multi" };
+  if (id === "maskMode" && value === "single") return { autoMask: false };
+  return {};
+}
+
+export function setSettingValue(id, value) {
+  const { values, scopes } = getSaved();
+  const nextValues = { ...values };
+  Object.entries({ [id]: value, ...linkedValues(id, value) }).forEach(
+    ([changedId, changedValue]) => {
+      if (changedValue === SETTINGS_BY_ID[changedId].builtIn) {
+        delete nextValues[changedId];
+      } else {
+        nextValues[changedId] = changedValue;
+      }
+      pending.add(changedId);
+    },
+  );
+  write({ values: nextValues, scopes });
+}
+
+export function setSettingScope(id, scope) {
+  const { values, scopes } = getSaved();
+  const nextScopes = { ...scopes };
+  if (scope === SETTINGS_BY_ID[id].scope) delete nextScopes[id];
+  else nextScopes[id] = scope;
+  write({ values, scopes: nextScopes });
+}
+
+/** Back to the built-in values and scopes, for `ids` or every setting. */
+export function resetSettings(ids) {
+  const { values, scopes } = getSaved();
+  const all = ids ?? [...Object.keys(values), ...Object.keys(scopes)];
+  const nextValues = { ...values };
+  const nextScopes = { ...scopes };
+  all.forEach((id) => {
+    if (id in nextValues) pending.add(id);
+    delete nextValues[id];
+    delete nextScopes[id];
+  });
+  write({ values: nextValues, scopes: nextScopes });
+}
+
+/** A value the curator picked on the page, for settings kept for the review. */
+export function rememberChoice(id, value) {
+  lastChoices.set(id, value);
+}
+
+/**
+ * Whether the exam opening now starts at the default: always for "This
+ * exam", and once after the default changed. Asking uses up the change.
+ */
+function startsAtDefault(id) {
+  const fromDefault = settingScope(id) !== SCOPES.REVIEW || pending.has(id);
+  pending.delete(id);
+  return fromDefault;
+}
+
+/**
+ * The value `id` has on the exam opening now: the default, or for "Whole
+ * review" the last value picked, if `isValid` takes it here.
+ */
+export function examStartValue(id, { current, isValid = () => true } = {}) {
+  if (startsAtDefault(id)) return settingValue(id);
+  const last = current !== undefined ? current : lastChoices.get(id);
+  return last !== undefined && isValid(last) ? last : settingValue(id);
+}
+
+/** Every Redux option the settings start, at its default. */
+export function optionDefaults() {
+  return Object.fromEntries(
+    Object.entries(SETTINGS_BY_OPTION).map(([key, { id }]) => [
+      key,
+      settingValue(id),
+    ]),
+  );
+}
+
+/**
+ * The options an exam opening now resets to its default, for optionSlice's
+ * resetOptions. The rest carry on from the exam before.
+ */
+export function optionsResetForExam() {
+  return Object.fromEntries(
+    Object.entries(SETTINGS_BY_OPTION)
+      .filter(([, { id }]) => startsAtDefault(id))
+      .map(([key, { id }]) => [key, settingValue(id)]),
+  );
+}
+
+/** The viewports a volume exam starts with, as pane ids. */
+export function defaultShownPanes() {
+  const chosen = chosenValue("shownPanes");
+  return chosen === LAST_USED
+    ? readShownPanes()
+    : (layoutPanes(chosen) ?? readShownPanes());
+}
+
+/** The viewports an exam not opened yet in this tab starts with. */
+export function examStartPanes(current) {
+  return startsAtDefault("shownPanes") ? defaultShownPanes() : current;
+}
+
+/** The 3D preset for an exam of `modality` the curator hasn't picked one for. */
+export function presetForModality(modality) {
+  switch (modality?.toUpperCase()) {
+    case "PT":
+    case "PET":
+      return settingValue("presetPT");
+    case "MR":
+    case "MRI":
+      return settingValue("presetMR");
+    case "CT":
+      return settingValue("presetCT");
+    default:
+      return settingValue("presetOther");
+  }
+}
+
+/** Whether the 3D pane turns on an exam opening, or null for the Motion setting. */
+export function defaultTurning() {
+  const choice = settingValue("autoTurn3d");
+  if (choice === "turn") return true;
+  if (choice === "still") return false;
+  return null;
+}
+
+/** The name on the previously submitted mask's box; blank means the built-in one. */
+export function submittedMaskLabel() {
+  const written = settingValue("prevMaskLabel");
+  const text = typeof written === "string" ? written.trim() : "";
+  return text || SETTINGS_BY_ID.prevMaskLabel.builtIn;
+}
+
+const MASK_VIEW_FIELDS = Object.freeze({
+  opacity: "maskOpacity",
+  visible: "maskVisible",
+  prevOpacity: "prevMaskOpacity",
+  prevVisible: "prevMaskVisible",
+});
+
+/**
+ * How the mask boxes look on an exam the curator hasn't adjusted: each field
+ * its default, or for "Whole review" what the last exam had.
+ *
+ * @param {object | null} last the view of the exam adjusted last
+ */
+export function examStartMaskView(last) {
+  return Object.fromEntries(
+    Object.entries(MASK_VIEW_FIELDS).map(([field, id]) => [
+      field,
+      examStartValue(id, { current: last?.[field] }),
+    ]),
+  );
+}
+
+/** The mask view at the defaults, for Reset everything. */
+export function defaultMaskView() {
+  return Object.fromEntries(
+    Object.entries(MASK_VIEW_FIELDS).map(([field, id]) => [
+      field,
+      settingValue(id),
+    ]),
+  );
+}

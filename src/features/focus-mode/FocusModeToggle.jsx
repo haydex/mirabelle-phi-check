@@ -113,10 +113,26 @@ function saveStyle(style) {
   }
 }
 
+// The Settings dialog (features/settings) picks the style too.
+const STYLE_EVENT = "mirabelle:focus-style";
+export const FOCUS_STYLES = STYLES;
+export const readFocusStyle = readStyle;
+
+export function chooseFocusStyle(style) {
+  saveStyle(style);
+  window.dispatchEvent(new CustomEvent(STYLE_EVENT, { detail: style }));
+}
+
 export default function FocusModeToggle({ available }) {
   const [focused, setFocused] = useState(false);
   const [style, setStyle] = useState(readStyle);
   const active = focused && available;
+
+  useEffect(() => {
+    const onChosen = (event) => setStyle(event.detail);
+    window.addEventListener(STYLE_EVENT, onChosen);
+    return () => window.removeEventListener(STYLE_EVENT, onChosen);
+  }, []);
 
   // A page with no exam on screen has nothing to focus on. Leaving one ends
   // focus mode rather than resuming it on the next exam opened.

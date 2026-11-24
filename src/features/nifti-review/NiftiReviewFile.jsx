@@ -52,6 +52,7 @@ import Header from "@/components/Header";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { VolumeView } from "@/features/volume-view";
 import { ToolsPanel } from "@/features/tools";
+import { examStartVolumeView } from "@/features/settings/toolDefaults";
 import OperationsPanel from "@/components/OperationsPanel";
 import NavigationPanel from "@/components/NavigationPanel";
 import IecExplorer from "@/components/IecExplorer";
@@ -232,7 +233,7 @@ export default function NiftiReviewFile({
       dispatch(setVisualReviewConfig());
       dispatch(setVolumeConfig());
       dispatch(setNiftiConfig());
-      dispatch(setOption({ key: "view", value: Enums.ViewOptions.VOLUME }));
+      dispatch(setOption({ key: "view", value: examStartVolumeView() }));
       // Only for a new exam: its tool groups are new. Reloading this one, or changing
       // Decimate, keeps the tools the curator has chosen.
       if (toolOptionsExamRef.current !== file) {

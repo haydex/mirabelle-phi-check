@@ -4,6 +4,7 @@ import { useSelector } from "react-redux";
 import MaterialIcon from "@/components/MaterialIcon";
 import { selectFinding } from "@/features/phi/phiStore";
 import { isCheckRunning } from "@/features/phi/phiStatus";
+import { MASK_MODE } from "@/lib/maskViewPrefs";
 import { messages } from "@/lib/messages";
 
 import { BOX_KIND } from "./autoMaskBoxes";
@@ -126,25 +127,33 @@ function AddedBoxList({ added }) {
 }
 
 // What the curator can do with the boxes. Only the Mask page draws and saves them;
-// elsewhere they're a preview.
-function boxesHint(snapshot, savesMasks) {
+// elsewhere they're a preview. Without Auto PHI masks there are no flags' boxes
+// to speak of, and a scan still running adds none.
+function boxesHint(snapshot, savesMasks, detects) {
   const { autoMask } = messages;
-  if (isCheckRunning(snapshot)) return autoMask.scanning;
-  return savesMasks ? autoMask.hint : autoMask.previewHint;
+  if (detects && isCheckRunning(snapshot)) return autoMask.scanning;
+  if (!savesMasks) return autoMask.previewHint;
+  return detects ? autoMask.hint : autoMask.hintDrawn;
 }
 
 /**
- * The mode's standing in the PHI panel: how many boxes there are, and the ones the
- * curator drew. Detected boxes are checked on the flags' own cards below it, which
- * show what was found.
+ * The boxes' standing in the PHI panel, in the Multi mode: how many there are,
+ * and the ones the curator drew. Detected boxes (Auto PHI masks) are checked on
+ * the flags' own cards below it, which show what was found.
  */
 export default function MaskBoxSummary({ snapshot }) {
   // The page with Accept Selection is the one that saves a mask.
   const savesMasks = useSelector(
     (state) => state.presentation.buttonConfig.masker.visibility.accept,
   );
+  const detects = useSelector((state) => state.options.autoMask);
+  const multi = useSelector(
+    (state) => state.options.maskMode === MASK_MODE.MULTI,
+  );
   const { maskBoxes } = snapshot;
-  if (!maskBoxes) return null;
+  // Single on the Mask page has an empty list only to keep the flags' outlines
+  // off the image (useAutoMask), so there's nothing to sum up.
+  if (!maskBoxes || !(detects || multi)) return null;
   const { autoMask } = messages;
   const kept = maskBoxes.filter((box) => !box.removed);
   const added = kept.filter((box) => box.kind === BOX_KIND.ADDED);
@@ -152,7 +161,9 @@ export default function MaskBoxSummary({ snapshot }) {
   return (
     <section className="auto-mask-summary" aria-label={autoMask.summaryLabel}>
       <p className="auto-mask-count">{autoMask.count(kept.length)}</p>
-      <p className="auto-mask-note">{boxesHint(snapshot, savesMasks)}</p>
+      <p className="auto-mask-note">
+        {boxesHint(snapshot, savesMasks, detects)}
+      </p>
       {removedCount > 0 && (
         <p className="auto-mask-note">{autoMask.removed(removedCount)}</p>
       )}

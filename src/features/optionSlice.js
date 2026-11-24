@@ -1,9 +1,17 @@
 import { createSlice } from "@reduxjs/toolkit";
 import { Enums } from "@/features/presentationSlice";
 import { DEFAULT_TOMO_SETTINGS } from "@/features/tomo-view/tomoOptions";
-import { readShownPanes } from "@/features/volume-view/viewportPanes";
-import { readAutoMaskPreference } from "@/lib/maskViewPrefs";
+import { SETTINGS_BY_OPTION } from "@/features/settings/settingsCatalog";
+import {
+  defaultMaskView,
+  defaultShownPanes,
+  optionDefaults,
+  optionsResetForExam,
+} from "@/features/settings/settingsStore";
 import { THRESHOLD_OFF } from "@/lib/volumePresets";
+
+// The Settings dialog's defaults for the mask boxes (features/settings).
+const maskViewDefaults = defaultMaskView();
 
 const initialState = {
   left: false,
@@ -25,8 +33,12 @@ const initialState = {
   // the anatomy inside it stays legible, which is the state a curator checks a
   // selection in. Full opacity is a deliberate "show me what the mask does"
   // move, not something to have to undo on every exam.
-  maskOpacity: 0.5,
-  maskVisible: true,
+  maskOpacity: maskViewDefaults.opacity,
+  maskVisible: maskViewDefaults.visible,
+  // The Mask panel's Result preview: paints what Function, Shape, Noise and
+  // Fill will do inside the selection instead of the green glass. Off until
+  // the curator turns it on.
+  maskPreview: false,
   // The PREVIOUS mask's box — the geometry this exam was already masked with,
   // read back from the API. Shown by default, because "what was masked here
   // before?" is context the curator wants before drawing rather than after,
@@ -34,16 +46,19 @@ const initialState = {
   // though: it is a reference sitting behind the work, not the work, and at
   // this end of the slider it reads as a hollow glass outline that doesn't
   // compete with the selection being drawn on top of it.
-  prevMaskOpacity: 0.2,
-  prevMaskVisible: true,
+  prevMaskOpacity: maskViewDefaults.prevOpacity,
+  prevMaskVisible: maskViewDefaults.prevVisible,
   // Whether this exam HAS a previous mask to show. Set by the mask viewer once
   // the stored parameters are resolved against the loaded volume. The control
   // itself is always on the panel — this only decides whether it is live, so
   // an exam with nothing to show says so instead of the row vanishing.
   prevMaskAvailable: false,
-  // The Mask page's auto-mask mode: the PHI check's flags become mask boxes for
-  // the curator to check, instead of one selection drawn by hand.
-  autoMask: readAutoMaskPreference(),
+  // The Mask page's mode: "single" is one selection drawn by hand, "multi"
+  // makes every rectangle a box of its own (see lib/maskViewPrefs).
+  maskMode: "single",
+  // Auto PHI masks: the PHI check's flags become mask boxes for the curator
+  // to check. It adds boxes, so it works in the Multi mode.
+  autoMask: false,
   // Null until a preset is picked or the exam's modality decides one.
   preset: null,
   decimate: 0,
@@ -68,12 +83,13 @@ const initialState = {
   // The series shown beside the exam on screen in the Tomo view's linked layout.
   tomoLinkedIec: null,
   // Which viewports a volume exam opens with (see volume-view/viewportPanes).
-  shownPanes: readShownPanes(),
+  shownPanes: defaultShownPanes(),
+  // The options the Settings dialog has defaults for start there instead.
+  ...optionDefaults(),
 };
 
-// Options navigation must NOT reset:
-//   - the masking function/form the curator picked, which carry across the
-//     queue by design;
+// Options navigation must NOT reset (the ones with a Settings default reset or
+// carry as the curator chose there, see features/settings):
 //   - `persistent`, the flag that pins the decimate count;
 //   - the mask-box appearance, which is remembered per exam instead (see
 //     lib/maskViewPrefs). Resetting it here corrupted that memory: the mask
@@ -83,8 +99,6 @@ const initialState = {
 //     which cannot tell that apart from the curator moving the slider,
 //     recorded 100% over the value that exam actually had.
 const PRESERVED_ON_RESET = new Set([
-  "function",
-  "form",
   "persistent",
   "maskOpacity",
   "maskVisible",
@@ -104,10 +118,9 @@ const PRESERVED_ON_RESET = new Set([
   "loadingProgress",
   // Layout choices, which carry across the queue.
   "sliceBrowserWidth",
-  "tomoPreferred",
   "tomo",
-  // A way of working through the queue, not a setting of one exam.
-  "autoMask",
+  // Each exam keeps its own (VolumeView); the Settings default decides what an
+  // exam not opened yet starts with.
   "shownPanes",
 ]);
 // `?decimate=N` in the URL. Read here, when the store is created, so the very
@@ -132,14 +145,26 @@ const optionSlice = createSlice({
       const { key, value } = action.payload;
       state[key] = value;
     },
-    resetOptions: (state) => {
-      Object.keys(state).forEach((key) => {
-        if (PRESERVED_ON_RESET.has(key)) return;
-        // `persistent` means the curator pinned the decimate count, so
-        // navigation must not clear it.
-        if (state.persistent && key === "decimate") return;
-        state[key] = initialState[key];
-      });
+    // For the exam about to open. Options with a Settings default arrive in
+    // the payload when this exam starts at the default, and otherwise carry
+    // on from the exam before.
+    resetOptions: {
+      reducer: (state, action) => {
+        const examDefaults = action.payload ?? {};
+        Object.keys(state).forEach((key) => {
+          if (key in examDefaults) {
+            state[key] = examDefaults[key];
+            return;
+          }
+          if (SETTINGS_BY_OPTION[key]) return;
+          if (PRESERVED_ON_RESET.has(key)) return;
+          // `persistent` means the curator pinned the decimate count, so
+          // navigation must not clear it.
+          if (state.persistent && key === "decimate") return;
+          state[key] = initialState[key];
+        });
+      },
+      prepare: () => ({ payload: optionsResetForExam() }),
     },
     setTitle: (state, action) => {
       state.title = action.payload;

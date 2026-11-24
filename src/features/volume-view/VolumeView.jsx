@@ -17,6 +17,7 @@ import OperationsPanel from "@/components/OperationsPanel";
 
 import "./VolumeView.css";
 import { setOption } from "@/features/optionSlice";
+import { examStartPanes } from "@/features/settings/settingsStore";
 import {
   closeExamLayout,
   examKeyFrom,
@@ -61,10 +62,13 @@ export default function VolumeView({
   const dispatch = useDispatch();
   const examKey = examKeyFrom(useParams());
 
-  // Each exam opens with the layout it was left with. A layout effect, so the
-  // switch lands before the panes set up and they open at their real size.
+  // Each exam opens with the layout it was left with, and one not opened yet
+  // with the Settings default. A layout effect, so the switch lands before the
+  // panes set up and they open at their real size.
   useLayoutEffect(() => {
-    const remembered = openExamLayout(examKey, shownPanes);
+    const remembered = openExamLayout(examKey, () =>
+      examStartPanes(shownPanes),
+    );
     if (remembered && !sameLayout(remembered, shownPanes)) {
       dispatch(setOption({ key: "shownPanes", value: remembered }));
     }

@@ -27,6 +27,7 @@ import ViewportResetButton from "@/components/ViewportResetButton";
 import ViewportTurnButton from "@/components/ViewportTurnButton";
 import { attachPhi3dMarks, PhiPaneNote } from "@/features/phi";
 import { useAutoTurn3d } from "@/features/volume-view/useAutoTurn3d";
+import { presetForModality } from "@/features/settings/settingsStore";
 
 import "./VolumeViewport3d.css";
 
@@ -296,23 +297,12 @@ function VolumeViewport3d({
     }
   };
 
-  // Set default preset based on modality
+  // Set default preset based on modality: the curator's choice per modality
+  // in Settings (features/settings).
   const getDefaultPresetForModality = (modality, currentPreset) => {
     // If a preset is already explicitly set, use it
     if (currentPreset) return currentPreset;
-
-    switch (modality?.toUpperCase()) {
-      case "PT":
-      case "PET":
-        return "CT-AAA";
-      case "MR":
-      case "MRI":
-        return "MR-Angio";
-      case "CT":
-        return "CT-All-Layers";
-      default:
-        return "CT-MIP";
-    }
+    return presetForModality(modality);
   };
 
   useEffect(() => {

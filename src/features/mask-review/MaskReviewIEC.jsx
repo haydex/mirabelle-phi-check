@@ -1,7 +1,7 @@
 import React from "react";
 
 import { useState, useEffect, useRef } from "react";
-import { useSelector, useDispatch } from "react-redux";
+import { useSelector, useDispatch, useStore } from "react-redux";
 import { useNavigate } from "react-router-dom";
 
 import {
@@ -45,6 +45,8 @@ import { getDicomDetails } from "@/visualreview";
 import { getMaskingDetails, setMaskingStatus } from "@/masking.js";
 import { describeMaskingParameters } from "@/lib/maskingParameters";
 import { usePreviousMaskOverlay } from "@/features/mask/usePreviousMaskOverlay";
+import { examStartValue } from "@/features/settings/settingsStore";
+import { examStartVolumeView } from "@/features/settings/toolDefaults";
 
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { VolumeView } from "@/features/volume-view";
@@ -110,6 +112,7 @@ export default function MaskReviewIEC({
   // const toggleRightPanel = () => setShowRightPanel(v => !v);
 
   const dispatch = useDispatch();
+  const store = useStore();
   const navigate = useNavigate();
 
   // Hide the filter panel in the mask review VR route UI while keeping the
@@ -315,7 +318,7 @@ export default function MaskReviewIEC({
       if (volumetric) {
         dispatch(setTitle("Mask Volume Review"));
         dispatch(setVolumeConfig());
-        dispatch(setOption({ key: "view", value: Enums.ViewOptions.VOLUME }));
+        dispatch(setOption({ key: "view", value: examStartVolumeView() }));
       } else {
         dispatch(setTitle("Mask Stack Review"));
         dispatch(setStackConfig());
@@ -333,6 +336,25 @@ export default function MaskReviewIEC({
         );
         dispatch(
           setOption({ key: "rightClick", value: Enums.RightClickOptions.PAN }),
+        );
+        // The submitted mask's box starts at the Settings default, or as the
+        // last exam had it when Settings carries it across the review.
+        const { prevMaskOpacity, prevMaskVisible } = store.getState().options;
+        dispatch(
+          setOption({
+            key: "prevMaskOpacity",
+            value: examStartValue("prevMaskOpacity", {
+              current: prevMaskOpacity,
+            }),
+          }),
+        );
+        dispatch(
+          setOption({
+            key: "prevMaskVisible",
+            value: examStartValue("prevMaskVisible", {
+              current: prevMaskVisible,
+            }),
+          }),
         );
       }
 

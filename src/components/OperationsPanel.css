@@ -93,7 +93,7 @@
   display: none;
 }
 
-/* 3: Undo, Redo and the Auto PHI masks switch are their icons. */
+/* 3: Undo, Redo, the mask mode and the Auto PHI masks switch are their icons. */
 #operations-panel[data-fit~="3"] button.operation-quiet .operation-label {
   display: none;
 }

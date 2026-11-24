@@ -1,0 +1,439 @@
+/**
+ * Every setting the Settings dialog offers a default for, by section.
+ *
+ * A setting with a `scope` also says how long a change made on the page
+ * lasts: "exam" (each exam starts at the default) or "review" (a change
+ * carries on to the next exams). The built-in value and scope are what the
+ * app did before there were settings, so nothing changes until the curator
+ * changes it.
+ *
+ * `option` names the Redux option (features/optionSlice) the setting starts.
+ * Settings without one are applied where their feature reads them.
+ *
+ * No React and no Redux in here: the option slice reads this file when the
+ * store is created.
+ */
+
+import { messages } from "@/lib/messages";
+import {
+  readAutoMaskPreference,
+  readMaskModePreference,
+} from "@/lib/maskViewPrefs";
+import {
+  THRESHOLD_MAX,
+  THRESHOLD_OFF,
+  THRESHOLD_STEP,
+} from "@/lib/volumePresets";
+import {
+  VIEWPORT_LAYOUTS,
+  layoutShowing,
+  readShownPanes,
+} from "@/features/volume-view/viewportPanes";
+
+// The value of a "Last used" choice: whatever the curator picked last on the
+// page, kept in this browser the way it was before there were settings.
+export const LAST_USED = "last";
+
+export const SCOPES = Object.freeze({ EXAM: "exam", REVIEW: "review" });
+
+export const SCOPE_CHOICES = Object.freeze([
+  Object.freeze({
+    value: SCOPES.EXAM,
+    label: "This exam",
+    title:
+      "A change on the page lasts for this exam. Each new exam starts at the default.",
+  }),
+  Object.freeze({
+    value: SCOPES.REVIEW,
+    label: "Whole review",
+    title: "A change on the page carries on to the next exams in the review.",
+  }),
+]);
+
+const LAYOUT_NAMES = Object.freeze({
+  all: "All 4",
+  "2d": "2D only",
+  axial3d: "Axial + 3D",
+  axial: "Axial only",
+  "3d": "3D only",
+});
+
+const percent = (value) => `${Math.round(value * 100)}%`;
+const threshold = (value) => (value <= THRESHOLD_OFF ? "Off" : `${value}`);
+const plain = (value) => `${value}`;
+
+// `current` says what the last choice is, read when the dialog shows it.
+const lastUsed = (current) =>
+  Object.freeze({
+    value: LAST_USED,
+    label: "Last used",
+    title:
+      "Whatever was picked last on the page, as before there were settings",
+    current,
+  });
+
+const SHOWN_HIDDEN = Object.freeze([
+  Object.freeze({ value: true, label: "Shown", icon: "visibility" }),
+  Object.freeze({ value: false, label: "Hidden", icon: "visibility_off" }),
+]);
+
+const OFF_ON = Object.freeze([
+  Object.freeze({ value: false, label: "Off" }),
+  Object.freeze({ value: true, label: "On" }),
+]);
+
+function modeName(mode) {
+  return mode === "multi" ? "Multi" : "Single";
+}
+
+/** @type {ReadonlyArray<object>} */
+export const SETTINGS = Object.freeze([
+  // ————— Masking —————
+  {
+    id: "maskMode",
+    section: "masking",
+    label: "Mask mode",
+    hint: "Single: everything you draw makes one selection. Multi: every rectangle is a box of its own.",
+    type: "choice",
+    options: [
+      lastUsed(() => modeName(readMaskModePreference())),
+      { value: "single", label: "Single", icon: "crop_square" },
+      { value: "multi", label: "Multi", icon: "library_add" },
+    ],
+    builtIn: LAST_USED,
+    lastUsed: readMaskModePreference,
+    scope: SCOPES.REVIEW,
+    option: "maskMode",
+  },
+  {
+    id: "autoMask",
+    section: "masking",
+    label: "Auto PHI masks",
+    hint: "Each PHI Check flag gets a mask box for you to check. It needs Multi, so On starts in Multi.",
+    type: "choice",
+    options: [
+      lastUsed(() => (readAutoMaskPreference() ? "On" : "Off")),
+      ...OFF_ON,
+    ],
+    builtIn: LAST_USED,
+    lastUsed: readAutoMaskPreference,
+    scope: SCOPES.REVIEW,
+    option: "autoMask",
+  },
+  {
+    id: "function",
+    section: "masking",
+    label: "Function",
+    hint: "What the mask does inside the box. Stacks can only black out.",
+    type: "choice",
+    options: [
+      { value: "blackout", label: "Blackout", icon: "imagesearch_roller" },
+      { value: "mask", label: "Mask", icon: "domino_mask" },
+      { value: "slice_remove", label: "Cut slices", icon: "content_cut" },
+    ],
+    builtIn: "blackout",
+    scope: SCOPES.REVIEW,
+    option: "function",
+  },
+  {
+    id: "form",
+    section: "masking",
+    label: "Shape",
+    type: "choice",
+    options: [
+      { value: "cuboid", label: "Box", icon: "square" },
+      { value: "cylinder", label: "Cylinder", icon: "circle" },
+    ],
+    builtIn: "cuboid",
+    scope: SCOPES.REVIEW,
+    option: "form",
+  },
+  {
+    id: "noise",
+    section: "masking",
+    label: "Noise",
+    hint: "Grain inside a Mask.",
+    type: "range",
+    min: 0,
+    max: 10,
+    step: 1,
+    format: plain,
+    builtIn: 0,
+    scope: SCOPES.EXAM,
+    option: "noise",
+  },
+  {
+    id: "fill",
+    section: "masking",
+    label: "Fill",
+    hint: "Grey level inside a Mask, 0 black to 10 white.",
+    type: "range",
+    min: 0,
+    max: 10,
+    step: 1,
+    format: plain,
+    builtIn: 3,
+    scope: SCOPES.EXAM,
+    option: "fill",
+  },
+  {
+    id: "maskPreview",
+    section: "masking",
+    label: "Result preview",
+    hint: "Paint what the Function and Shape will do inside the boxes.",
+    type: "choice",
+    options: OFF_ON,
+    builtIn: false,
+    scope: SCOPES.REVIEW,
+    option: "maskPreview",
+  },
+  {
+    id: "maskVisible",
+    section: "masking",
+    label: "Selection",
+    hint: "The green box you draw.",
+    type: "choice",
+    options: SHOWN_HIDDEN,
+    builtIn: true,
+    scope: SCOPES.EXAM,
+  },
+  {
+    id: "maskOpacity",
+    section: "masking",
+    label: "Selection opacity",
+    type: "range",
+    min: 0,
+    max: 1,
+    step: 0.05,
+    format: percent,
+    builtIn: 0.5,
+    scope: SCOPES.EXAM,
+  },
+  {
+    id: "prevMaskVisible",
+    section: "masking",
+    label: "Previously submitted mask",
+    hint: "The amber box of a mask sent before, on the Mask and Mask review pages.",
+    type: "choice",
+    options: SHOWN_HIDDEN,
+    builtIn: true,
+    scope: SCOPES.EXAM,
+  },
+  {
+    id: "prevMaskLabel",
+    section: "masking",
+    label: "Previously submitted mask label",
+    hint: "The name on the amber box. Write anything; left empty, it goes back to the built-in name. Shows at once.",
+    type: "text",
+    maxLength: 40,
+    builtIn: messages.viewport.submittedMaskLabel,
+  },
+  {
+    id: "prevMaskOpacity",
+    section: "masking",
+    label: "Previously submitted mask opacity",
+    type: "range",
+    min: 0,
+    max: 1,
+    step: 0.05,
+    format: percent,
+    builtIn: 0.2,
+    scope: SCOPES.EXAM,
+  },
+
+  // ————— Mouse and touch —————
+  {
+    id: "leftClickMask",
+    section: "mouse",
+    label: "Left button on the Mask page",
+    hint: "One finger on a touch screen.",
+    type: "choice",
+    options: [
+      { value: "selection", label: "Select", icon: "gesture_select" },
+      { value: "window_level", label: "Window", icon: "exposure" },
+    ],
+    builtIn: "selection",
+    scope: SCOPES.EXAM,
+  },
+  {
+    id: "leftClickReview",
+    section: "mouse",
+    label: "Left button on review pages",
+    hint: "Crosshair needs a volume, so stacks use Window.",
+    type: "choice",
+    options: [
+      { value: "window_level", label: "Window", icon: "exposure" },
+      { value: "crosshairs", label: "Crosshair", icon: "point_scan" },
+    ],
+    builtIn: "window_level",
+    scope: SCOPES.EXAM,
+  },
+  {
+    id: "rightClick",
+    section: "mouse",
+    label: "Right button",
+    hint: "Two fingers on a touch screen.",
+    type: "choice",
+    options: [
+      { value: "pan", label: "Pan", icon: "pan_tool" },
+      { value: "zoom", label: "Zoom", icon: "search" },
+    ],
+    builtIn: "pan",
+    scope: SCOPES.EXAM,
+  },
+
+  // ————— Viewing —————
+  {
+    id: "shownPanes",
+    section: "viewing",
+    label: "Viewports",
+    hint: "Which panes a volume exam opens with. An exam you have opened keeps its own.",
+    type: "choice",
+    options: [
+      lastUsed(
+        () => LAYOUT_NAMES[layoutShowing(readShownPanes())?.id] ?? "Own mix",
+      ),
+      ...VIEWPORT_LAYOUTS.map(({ id, icon }) => ({
+        value: id,
+        label: LAYOUT_NAMES[id] ?? id,
+        icon,
+      })),
+    ],
+    builtIn: LAST_USED,
+    scope: SCOPES.REVIEW,
+  },
+  {
+    id: "volumeView",
+    section: "viewing",
+    label: "View on volume exams",
+    type: "choice",
+    options: [
+      { value: "volume", label: "Volume", icon: "deployed_code" },
+      { value: "projection", label: "MIP", icon: "light_mode" },
+      { value: "min_projection", label: "MinIP", icon: "dark_mode" },
+    ],
+    builtIn: "volume",
+    scope: SCOPES.EXAM,
+  },
+  {
+    id: "tomoPreferred",
+    section: "viewing",
+    label: "Tomosynthesis stacks open in",
+    hint: "DICOM review only.",
+    type: "choice",
+    options: [
+      { value: false, label: "Stack", icon: "stacks" },
+      { value: true, label: "Tomo", icon: "layers" },
+    ],
+    builtIn: false,
+    scope: SCOPES.REVIEW,
+    option: "tomoPreferred",
+  },
+
+  // ————— 3D —————
+  {
+    id: "volumeOpacity",
+    section: "3d",
+    label: "Volume opacity",
+    type: "range",
+    min: 0,
+    max: 1,
+    step: 0.01,
+    format: percent,
+    builtIn: 1,
+    scope: SCOPES.EXAM,
+    option: "opacity",
+  },
+  {
+    id: "volumeThreshold",
+    section: "3d",
+    label: "Threshold",
+    hint: "The 3D view hides everything below this value.",
+    type: "range",
+    min: THRESHOLD_OFF,
+    max: THRESHOLD_MAX,
+    step: THRESHOLD_STEP,
+    format: threshold,
+    builtIn: THRESHOLD_OFF,
+    scope: SCOPES.EXAM,
+    option: "volumeThreshold",
+  },
+  {
+    id: "autoTurn3d",
+    section: "3d",
+    label: "3D view turning",
+    hint: "Whether the 3D pane turns by itself when an exam opens. Its corner button still stops and starts it.",
+    type: "choice",
+    options: [
+      {
+        value: "motion",
+        label: "Follow Motion",
+        title: "Turns unless Appearance > Motion is set to reduced",
+      },
+      { value: "turn", label: "Turn", icon: "autorenew" },
+      { value: "still", label: "Still", icon: "pause" },
+    ],
+    builtIn: "motion",
+  },
+  {
+    id: "presetCT",
+    section: "3d",
+    label: "3D preset for CT",
+    type: "preset",
+    builtIn: "CT-All-Layers",
+  },
+  {
+    id: "presetMR",
+    section: "3d",
+    label: "3D preset for MR",
+    type: "preset",
+    builtIn: "MR-Angio",
+  },
+  {
+    id: "presetPT",
+    section: "3d",
+    label: "3D preset for PET",
+    type: "preset",
+    builtIn: "CT-AAA",
+  },
+  {
+    id: "presetOther",
+    section: "3d",
+    label: "3D preset for other exams",
+    type: "preset",
+    builtIn: "CT-MIP",
+  },
+
+  // ————— Reviews —————
+  {
+    id: "resumeVr",
+    section: "reviews",
+    label: "Opening a review again",
+    hint: "With no exam in the address.",
+    type: "choice",
+    options: [
+      { value: true, label: "Resume at the last exam", icon: "history" },
+      { value: false, label: "Start at the first exam", icon: "first_page" },
+    ],
+    builtIn: true,
+  },
+]);
+
+export const SETTINGS_BY_ID = Object.freeze(
+  Object.fromEntries(SETTINGS.map((setting) => [setting.id, setting])),
+);
+
+/** Settings that start a Redux option, by that option's key. */
+export const SETTINGS_BY_OPTION = Object.freeze(
+  Object.fromEntries(
+    SETTINGS.filter(({ option }) => option).map((setting) => [
+      setting.option,
+      setting,
+    ]),
+  ),
+);
+
+/** The panes a ready-made layout shows, or null for an unknown id. */
+export function layoutPanes(layoutId) {
+  return VIEWPORT_LAYOUTS.find(({ id }) => id === layoutId)?.panes ?? null;
+}

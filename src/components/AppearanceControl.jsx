@@ -116,7 +116,11 @@ function ThemeOption({ palette, appearance, panelId }) {
   );
 }
 
-export default function AppearanceControl() {
+/**
+ * The title bar's Appearance menu. `inline` shows its panel open, without the
+ * button, for the Settings dialog (features/settings), which closes it.
+ */
+export default function AppearanceControl({ inline = false }) {
   const appearance = useSyncExternalStore(
     subscribeAppearance,
     getAppearance,
@@ -127,7 +131,7 @@ export default function AppearanceControl() {
     subscribePanelLayout,
     getPanelLayout,
   );
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(inline);
   const [activeTab, setActiveTab] = useState("presets");
   const containerRef = useRef(null);
   const triggerRef = useRef(null);
@@ -147,7 +151,7 @@ export default function AppearanceControl() {
   );
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || inline) return;
     panelRef.current
       ?.querySelector('[role="tabpanel"]:not([hidden]) input:checked')
       ?.focus();
@@ -168,7 +172,7 @@ export default function AppearanceControl() {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [open]);
+  }, [open, inline]);
 
   return (
     <div
@@ -176,6 +180,7 @@ export default function AppearanceControl() {
       ref={containerRef}
       onBlur={(event) => {
         if (
+          !inline &&
           event.relatedTarget &&
           !event.currentTarget.contains(event.relatedTarget)
         ) {

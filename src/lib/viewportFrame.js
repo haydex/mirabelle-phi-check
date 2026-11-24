@@ -17,10 +17,29 @@
 
 import { Enums } from "@cornerstonejs/core";
 
+import {
+  createMaskEffectLayer,
+  maskEffectRegion,
+  styleMaskEffectLayer,
+} from "@/lib/maskEffect2D";
+import {
+  submittedMaskLabel,
+  subscribeSettings,
+} from "@/features/settings/settingsStore";
+import { messages } from "@/lib/messages";
+
+// The height a box's label needs above it, in CSS px.
+const LABEL_ROOM_PX = 22;
+
 const DATA_FRAME_CLASS = "viewport-data-frame";
 const MASK_BOX_CLASS = "viewport-mask-box";
 const MASK_BOX_HANDLE_CLASS = "viewport-mask-box-handle";
 const PREV_MASK_BOX_CLASS = "viewport-prev-mask-box";
+
+// The room the selection's × needs past the box's top-right corner, in CSS px:
+// above it, and to its right, where the slice bar also runs down the pane.
+const REMOVE_ROOM_ABOVE_PX = 28;
+const REMOVE_ROOM_BESIDE_PX = 44;
 
 // The 8 corners of a box as (i, j, k) ∈ {0, 1}: 0 picks the low bound, 1 the
 // high bound along that axis.
@@ -131,6 +150,27 @@ function fillBackground({ fillColor, fillAlpha, opacity }) {
   const alpha = fillAlpha * (opacity === undefined ? 1 : opacity);
   const rgb = fillColor.map((channel) => Math.round(channel * 255)).join(", ");
   return `rgba(${rgb}, ${alpha})`;
+}
+
+/**
+ * Position a Result preview layer over what a box's `effect` changes on this
+ * slice (see lib/maskEffect2D), or hide it when the preview is off. Shared by
+ * the selection box and the auto-mask mode's boxes.
+ */
+export function placeMaskEffectLayer(
+  viewport,
+  layer,
+  coords,
+  effect,
+  gateBySlice,
+) {
+  const region = effect ? maskEffectRegion(viewport, coords, effect) : null;
+  if (!region) {
+    layer.style.display = "none";
+    return;
+  }
+  placeBoxFrame(viewport, layer, region.coords, gateBySlice);
+  layer.style.borderRadius = region.ellipse ? "50%" : "";
 }
 
 function clamp(value, min, max) {
@@ -273,11 +313,48 @@ export function attachDataFrame(viewport, element) {
   };
 }
 
+// The × on the selection box's top-right corner. It carries the shortcut's id,
+// so its tooltip shows the keys that do the same.
+function createRemoveButton(onRemove) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = `${MASK_BOX_CLASS}-remove`;
+  button.textContent = "×";
+  button.setAttribute("aria-label", messages.viewport.removeSelection);
+  button.dataset.tip = messages.viewport.removeSelection;
+  button.dataset.shortcut = "mask.removeSelection";
+  // Not a drag of the box underneath, and not a stroke on the image.
+  button.addEventListener("pointerdown", (event) => event.stopPropagation());
+  button.addEventListener("mousedown", (event) => event.stopPropagation());
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    onRemove();
+  });
+  return button;
+}
+
+// The pane's width in CSS px, from the canvas's own size: reading the layout
+// here would force one on every step of a drag.
+function paneWidth(viewport) {
+  const { canvas } = viewport;
+  return canvas ? canvas.width / (window.devicePixelRatio || 1) : Infinity;
+}
+
+// Whether the × has room outside the box's top-right corner. Against the
+// pane's top or right edge it would be cut off, so it comes inside the box.
+function removeButtonFitsOutside(viewport, frame) {
+  const top = parseFloat(frame.style.top) || 0;
+  const left = parseFloat(frame.style.left) || 0;
+  const width = parseFloat(frame.style.width) || 0;
+  const roomBeside = paneWidth(viewport) - (left + width);
+  return top >= REMOVE_ROOM_ABOVE_PX && roomBeside >= REMOVE_ROOM_BESIDE_PX;
+}
+
 /**
  * Draw (or replace) the mask-selection box on a 2D viewport. `coords` are the
  * IJK min/max bounds (from getLabelmapBounds). The overlay is hidden on slices the
  * box doesn't cover. Cleanup is stored on the element; removeMaskBox2D clears
- * it.
+ * it. With `options.onRemove` the box carries an × that calls it.
  */
 export function addMaskBox2D(viewport, coords, options = {}) {
   const element = viewport.element;
@@ -293,8 +370,16 @@ export function addMaskBox2D(viewport, coords, options = {}) {
     return;
   }
 
+  // The Result preview sits under the box, so it goes in first.
+  const effectLayer = createMaskEffectLayer(element);
   const frame = document.createElement("div");
   frame.className = MASK_BOX_CLASS;
+  // Names the box on the image, as the submitted mask's box is named. A
+  // child, so it follows the box and hides with it off-slice.
+  const label = document.createElement("span");
+  label.className = `${MASK_BOX_CLASS}-label`;
+  label.textContent = messages.viewport.selectionLabel;
+  frame.appendChild(label);
   element.appendChild(frame);
 
   // Current draw options. Replaced wholesale by __maskBox2dApply, so the
@@ -316,8 +401,24 @@ export function addMaskBox2D(viewport, coords, options = {}) {
 
   // Hide the box on slices it doesn't cover (volume). For a single-image
   // stack the box always applies, so callers pass gateBySlice: false.
-  const update = () =>
+  const update = () => {
     placeBoxFrame(viewport, frame, liveCoords, settings.gateBySlice);
+    // The label sits above the box, and inside it where the pane's top edge
+    // leaves no room above.
+    const top = parseFloat(frame.style.top) || 0;
+    frame.classList.toggle("label-inside", top < LABEL_ROOM_PX);
+    frame.classList.toggle(
+      "remove-inside",
+      !removeButtonFitsOutside(viewport, frame),
+    );
+    placeMaskEffectLayer(
+      viewport,
+      effectLayer,
+      liveCoords,
+      settings.effect,
+      settings.gateBySlice,
+    );
+  };
 
   const hooks = {
     getCoords: () => liveCoords,
@@ -354,6 +455,11 @@ export function addMaskBox2D(viewport, coords, options = {}) {
 
   const { handles, cancelDrag } = attachBoxInteractions(viewport, frame, hooks);
 
+  // Read through `settings`, like the hooks above, so a refresh can't leave
+  // the × calling a previous render's callback.
+  const removeButton = createRemoveButton(() => settings.onRemove?.());
+  frame.appendChild(removeButton);
+
   const applyStyle = () => {
     frame.style.borderColor = settings.borderColor || "";
     // The opacity slider drives the SURFACE only: the translucent middle
@@ -363,14 +469,20 @@ export function addMaskBox2D(viewport, coords, options = {}) {
     // opacity is deliberately not used — it scales border, fill and handles
     // as one, and an element at opacity 0 still takes pointer events, which
     // once left invisible-but-working drag handles on screen.
-    const background = fillBackground(settings);
+    // With the Result preview on, the preview is the fill: green glass over
+    // it would tint the black or grey the curator is checking.
+    const background = settings.effect ? "none" : fillBackground(settings);
     frame.style.background = background === null ? "" : background;
+    styleMaskEffectLayer(effectLayer, settings.effect, settings.opacity);
     const interactive = hooks.isInteractive();
     frame.style.pointerEvents = interactive ? "auto" : "none";
     frame.style.cursor = interactive ? "move" : "";
     handles.forEach((handle) => {
       handle.style.display = interactive ? "block" : "none";
     });
+    // The × moves out past the corner handle while the handles show.
+    frame.classList.toggle("has-handles", interactive);
+    removeButton.style.display = settings.onRemove ? "" : "none";
   };
 
   element.addEventListener(Enums.Events.IMAGE_RENDERED, update);
@@ -405,14 +517,24 @@ export function addMaskBox2D(viewport, coords, options = {}) {
     applyStyle();
   };
 
+  // Turn the Result preview on or off, or show a new Function, Shape, Noise
+  // or Fill, in place. `effect` is { fn, form, noise, fill }, or null for off.
+  element.__maskBox2dSetEffect = (effect) => {
+    settings = { ...settings, effect };
+    applyStyle();
+    update();
+  };
+
   element.__maskBox2dCleanup = () => {
     cancelDrag();
     element.removeEventListener(Enums.Events.IMAGE_RENDERED, update);
     frame.remove();
+    effectLayer.remove();
     delete element.__maskBox2dCleanup;
     delete element.__maskBox2dApply;
     delete element.__maskBox2dSetLive;
     delete element.__maskBox2dSetOpacity;
+    delete element.__maskBox2dSetEffect;
   };
 
   applyStyle();
@@ -446,6 +568,17 @@ export function addPreviousMaskBox2D(viewport, coords, options = {}) {
 
   const frame = document.createElement("div");
   frame.className = PREV_MASK_BOX_CLASS;
+  // Names the box on the image, so the amber outline isn't taken for a
+  // selection; a child, so it follows the box and hides with it off-slice.
+  const label = document.createElement("span");
+  label.className = `${PREV_MASK_BOX_CLASS}-label`;
+  // The curator can rename it in Settings; a new name shows at once.
+  const nameLabel = () => {
+    label.textContent = submittedMaskLabel();
+  };
+  nameLabel();
+  const stopNaming = subscribeSettings(nameLabel);
+  frame.appendChild(label);
   element.appendChild(frame);
 
   let settings = options;
@@ -479,6 +612,7 @@ export function addPreviousMaskBox2D(viewport, coords, options = {}) {
   };
 
   element.__prevMaskBox2dCleanup = () => {
+    stopNaming();
     element.removeEventListener(Enums.Events.IMAGE_RENDERED, update);
     frame.remove();
     delete element.__prevMaskBox2dCleanup;
@@ -493,6 +627,105 @@ export function addPreviousMaskBox2D(viewport, coords, options = {}) {
 /** Remove the previous mask's box overlay from a 2D viewport, if present. */
 export function removePreviousMaskBox2D(viewport) {
   viewport?.element?.__prevMaskBox2dCleanup?.();
+}
+
+// Room kept between the 3D label and the pane's edges, in CSS px.
+const LABEL_EDGE_PX = 2;
+
+// Put a 3D label at a wanted spot, but kept inside the pane. A pane too small
+// to hold it (an off pane is 1 px) shows none.
+function placeLabelAt(label, element, wantedLeft, wantedTop) {
+  const maxLeft = element.clientWidth - label.offsetWidth - LABEL_EDGE_PX;
+  const maxTop = element.clientHeight - label.offsetHeight - LABEL_EDGE_PX;
+  // visibility, not display, so the label keeps the size measured above.
+  label.style.visibility =
+    maxLeft < LABEL_EDGE_PX || maxTop < LABEL_EDGE_PX ? "hidden" : "";
+  label.style.left = `${clamp(wantedLeft, LABEL_EDGE_PX, maxLeft)}px`;
+  label.style.top = `${clamp(wantedTop, LABEL_EDGE_PX, maxTop)}px`;
+}
+
+// Hang the 3D label below the box's on-screen extent, as in 2D: a box
+// reaching the bottom puts it just above that edge.
+function placeLabelBelow(label, element, rect) {
+  placeLabelAt(label, element, rect.left + 10, rect.top + rect.height + 4);
+}
+
+// The selection's name goes above its box, so a selection drawn over the
+// submitted mask leaves both names readable.
+function placeLabelAbove(label, element, rect) {
+  const top = rect.top - label.offsetHeight - 4;
+  placeLabelAt(label, element, rect.left + 10, top);
+}
+
+// Name a box on a 3D viewport. The box itself is vtk geometry inside the
+// render, so the label is an HTML tag over the pane, re-placed by the box's
+// projected corners after every render (the view turns). `imageData` is the
+// volume's, for index → world. `slot` is where the element keeps the label's
+// cleanup, one per kind of box.
+function showBoxLabel3D(viewport, imageData, coords, kind) {
+  const element = viewport.element;
+  element[kind.slot]?.();
+  const lo = [coords.i.min - 0.5, coords.j.min - 0.5, coords.k.min - 0.5];
+  const hi = [coords.i.max + 0.5, coords.j.max + 0.5, coords.k.max + 0.5];
+  const corners = imageData ? boxWorldCorners(imageData, lo, hi) : null;
+  if (!corners) return;
+
+  const label = document.createElement("span");
+  label.className = `${kind.className} is-3d`;
+  element.appendChild(label);
+
+  const update = () =>
+    kind.place(label, element, canvasRect(viewport, corners));
+  // Named again when Settings changes, and placed again for the new width.
+  const nameLabel = () => {
+    label.textContent = kind.text();
+    update();
+  };
+  const stopNaming = subscribeSettings(nameLabel);
+  label.textContent = kind.text();
+
+  element.addEventListener(Enums.Events.IMAGE_RENDERED, update);
+  element[kind.slot] = () => {
+    stopNaming();
+    element.removeEventListener(Enums.Events.IMAGE_RENDERED, update);
+    label.remove();
+    delete element[kind.slot];
+  };
+  update();
+}
+
+const PREVIOUS_MASK_LABEL_3D = {
+  slot: "__prevMaskLabel3dCleanup",
+  className: `${PREV_MASK_BOX_CLASS}-label`,
+  text: submittedMaskLabel,
+  place: placeLabelBelow,
+};
+
+const SELECTION_LABEL_3D = {
+  slot: "__maskLabel3dCleanup",
+  className: `${MASK_BOX_CLASS}-label`,
+  text: () => messages.viewport.selectionLabel,
+  place: placeLabelAbove,
+};
+
+/** Name the previous mask's box on a 3D viewport, below it. */
+export function addPreviousMaskLabel3D(viewport, imageData, coords) {
+  showBoxLabel3D(viewport, imageData, coords, PREVIOUS_MASK_LABEL_3D);
+}
+
+/** Remove the previous mask's 3D label, if present. */
+export function removePreviousMaskLabel3D(viewport) {
+  viewport?.element?.[PREVIOUS_MASK_LABEL_3D.slot]?.();
+}
+
+/** Name the selection's box on a 3D viewport, above it. */
+export function addMaskLabel3D(viewport, imageData, coords) {
+  showBoxLabel3D(viewport, imageData, coords, SELECTION_LABEL_3D);
+}
+
+/** Remove the selection's 3D label, if present. */
+export function removeMaskLabel3D(viewport) {
+  viewport?.element?.[SELECTION_LABEL_3D.slot]?.();
 }
 
 // Run a drag: forward each move to onMove, and on release commit the result.

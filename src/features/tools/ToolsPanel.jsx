@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { setOption } from "@/features/optionSlice";
 import { Enums } from "@/features/presentationSlice";
@@ -14,6 +14,11 @@ import * as cornerstoneTools from "@cornerstonejs/tools";
 import MaterialButtonSet from "@/components/MaterialButtonSet";
 import MaterialIcon from "@/components/MaterialIcon";
 import DecimationNotice from "@/components/DecimationNotice";
+import { settingValue } from "@/features/settings/settingsStore";
+import {
+  examStartMouseTools,
+  leftClickSettingFor,
+} from "@/features/settings/toolDefaults";
 
 import useToolsManager from "./toolsManager";
 import useToolsConfigs from "./toolsConfig";
@@ -118,6 +123,13 @@ export default function ToolsPanel({
     dispatch(setOption({ key: "maskVisible", value: !maskVisible }));
   };
 
+  // Paints what Function, Shape, Noise and Fill will do inside the selection.
+  const maskPreview = globalStateValues.maskPreview;
+
+  const handleMaskPreviewToggle = () => {
+    dispatch(setOption({ key: "maskPreview", value: !maskPreview }));
+  };
+
   // The previously submitted mask's box. Its own tool group, because it ships
   // to more routes than the selection box does: the mask review route shows
   // the submitted mask without any selection to control.
@@ -184,11 +196,19 @@ export default function ToolsPanel({
   // loading and its segmentation is active (AllowSegmentationDrawing fires).
   const [selectionReady, setSelectionReady] = useState(false);
 
+  // The mouse tools this exam starts with (Settings defaults). Once per tool
+  // group: each exam gets a new one, and the manager sets them up on it.
+  const startTools = useMemo(
+    () => examStartMouseTools(globalToolsConfig),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [toolGroup],
+  );
   const manager = useToolsManager({
     toolGroup,
     toolGroup3d,
-    defaultLeftClickMode: globalToolsConfig.leftClickToolGroup.defaultValue,
-    defaultRightClickMode: globalToolsConfig.rightClickToolGroup.defaultValue,
+    defaultLeftClickMode: startTools.left,
+    defaultRightClickMode: startTools.right,
+    leftClickSetting: leftClickSettingFor(globalToolsConfig),
     renderingEngine,
   });
   const toolsConfigs = useToolsConfigs({ manager, selectionReady });
@@ -264,9 +284,14 @@ export default function ToolsPanel({
     // Each preset starts as designed: slider values picked for one curve mean
     // something else on the next.
     dispatch(
-      setOption({ key: "opacity", value: opacityToolGroup.defaultValue }),
+      setOption({ key: "opacity", value: settingValue("volumeOpacity") }),
     );
-    dispatch(setOption({ key: "volumeThreshold", value: THRESHOLD_OFF }));
+    dispatch(
+      setOption({
+        key: "volumeThreshold",
+        value: settingValue("volumeThreshold"),
+      }),
+    );
     onPresetChange(newPreset);
   };
 
@@ -381,6 +406,42 @@ export default function ToolsPanel({
                   />
                 </div>
               )}
+              {maskToolGroup.visible &&
+                globalToolsConfig.functionToolGroup.visible && (
+                  <div
+                    className="mask-control"
+                    data-curator-target="mask-preview"
+                  >
+                    <p className="tool-control-label value-label">
+                      Result preview
+                      <span>{maskPreview ? "on" : "off"}</span>
+                    </p>
+                    <div className="mask-control-row">
+                      <button
+                        type="button"
+                        title={
+                          maskPreview
+                            ? "Back to the green selection box"
+                            : "Show what Accept will do inside the box. " +
+                              "Mask's Noise and Fill look is approximate."
+                        }
+                        className={`mask-visibility-btn ${maskPreview ? "is-active" : ""}`}
+                        aria-label="Result preview"
+                        aria-pressed={maskPreview}
+                        // A hidden box has nowhere to show the preview.
+                        disabled={!maskVisible}
+                        onClick={handleMaskPreviewToggle}
+                      >
+                        <MaterialIcon icon="preview" />
+                      </button>
+                      <span className="mask-preview-note">
+                        {maskPreview
+                          ? "Opacity below sets its strength"
+                          : "Shows Function, Shape, Noise and Fill"}
+                      </span>
+                    </div>
+                  </div>
+                )}
               {maskToolGroup.visible && (
                 <div
                   className="mask-control"
@@ -434,7 +495,7 @@ export default function ToolsPanel({
                   data-tools-extra=""
                 >
                   <p className="tool-control-label value-label">
-                    Submitted opacity
+                    Previous opacity
                     <span>
                       {!prevMaskAvailable
                         ? "none"
@@ -448,16 +509,16 @@ export default function ToolsPanel({
                       type="button"
                       title={
                         !prevMaskAvailable
-                          ? "This exam has no submitted mask"
+                          ? "This exam has no previous mask"
                           : prevMaskVisible
-                            ? "Hide submitted mask"
-                            : "Show submitted mask"
+                            ? "Hide previous mask"
+                            : "Show previous mask"
                       }
                       className={`mask-visibility-btn ${prevMaskVisible ? "is-active" : ""}`}
                       aria-label={
                         prevMaskVisible
-                          ? "Hide submitted mask"
-                          : "Show submitted mask"
+                          ? "Hide previous mask"
+                          : "Show previous mask"
                       }
                       aria-pressed={prevMaskVisible}
                       // Only the "there is no such mask" case disables the toggle;
@@ -478,7 +539,7 @@ export default function ToolsPanel({
                       value={prevMaskOpacity}
                       disabled={!prevMaskAvailable || !prevMaskVisible}
                       onChange={handlePrevMaskOpacityChange}
-                      aria-label="Submitted mask opacity"
+                      aria-label="Previously submitted mask opacity"
                     />
                   </div>
                 </div>

@@ -23,6 +23,7 @@ import { describeError } from "@/lib/describeError";
 import { getAppearance, subscribeAppearance } from "@/lib/appearance";
 import { getSavingOptions } from "@/lib/savingOptions";
 import { getPhiSnapshot, subscribe } from "@/features/phi/phiStore";
+import { defaultTurning } from "@/features/settings/settingsStore";
 
 // The Explorer preview's pace.
 const SECONDS_PER_TURN = 27;
@@ -38,7 +39,8 @@ const MIN_TURNED_PANE_PX = 8;
 const CAPPED_SLEEP_MS = 28;
 
 // The curator's choice from the pane's button, for the rest of the tab. Null
-// until they make one: then the Motion setting decides.
+// until they make one: then the Settings default decides, which by default
+// leaves it to the Motion setting.
 let chosenTurning = null;
 
 function prefersReducedMotion({ motion }) {
@@ -185,7 +187,7 @@ export function useAutoTurn3d({
   ready,
 }) {
   const appearance = useSyncExternalStore(subscribeAppearance, getAppearance);
-  const [choice, setChoice] = useState(chosenTurning);
+  const [choice, setChoice] = useState(() => chosenTurning ?? defaultTurning());
   // The volume the curator held still. A new exam turns again.
   const [heldVolumeId, setHeldVolumeId] = useState(null);
 

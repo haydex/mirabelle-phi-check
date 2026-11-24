@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 
 import { examIdOf } from "@/components/IecExplorerContext";
+import { settingValue } from "@/features/settings/settingsStore";
 
 /**
  * The exam a curator was last on in each visual review, for each page that
@@ -81,6 +82,8 @@ export function lastExamId(page, vr) {
  */
 export function lastExamPath(page, vr, items) {
   if (!Array.isArray(items)) return null;
+  // Settings > Reviews can make a review start at its first exam instead.
+  if (!settingValue("resumeVr")) return null;
   const last = readAll()[entryKey(page, vr)];
   if (typeof last?.path !== "string") return null;
   if (!last.path.startsWith(`/${page}/vr/${vr}/`)) return null;

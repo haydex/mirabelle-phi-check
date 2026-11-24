@@ -65,6 +65,7 @@ import { VolumeView } from "@/features/volume-view";
 import { StackView } from "@/features/stack-view";
 import { TomoControls, TomoView, isTomoStack } from "@/features/tomo-view";
 import { ToolsPanel } from "@/features/tools";
+import { examStartVolumeView } from "@/features/settings/toolDefaults";
 import OperationsPanel from "@/components/OperationsPanel";
 import NavigationPanel from "@/components/NavigationPanel";
 import IecExplorer from "@/components/IecExplorer";
@@ -442,7 +443,7 @@ export default function DicomReviewIEC({
       if (renderAsVolume) {
         dispatch(setTitle("DICOM Volume Review"));
         dispatch(setVolumeConfig());
-        dispatch(setOption({ key: "view", value: Enums.ViewOptions.VOLUME }));
+        dispatch(setOption({ key: "view", value: examStartVolumeView() }));
       } else {
         dispatch(setTitle("DICOM Stack Review"));
         dispatch(setStackConfig());

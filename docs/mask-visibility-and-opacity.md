@@ -33,8 +33,8 @@ it.
 
 [ToolsPanel.jsx](../src/features/tools/ToolsPanel.jsx) renders a row per box —
 an eye button and a range input, with a readout that shows either the percentage
-or the word `hidden`. **Mask Opacity** drives the live selection; **Submitted
-Mask Opacity** drives the previously submitted mask's box; it is on the panel
+or the word `hidden`. **Selection opacity** drives the live selection; **Previous
+opacity** drives the previously submitted mask's box; it is on the panel
 for every mask exam, and goes inert (readout `none`) on exams that have no
 submitted mask (§7).
 

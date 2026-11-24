@@ -119,6 +119,14 @@ export const SHORTCUTS = Object.freeze({
   "tool.zoom": bound("Mouse tools", "Zoom on the right button", "z"),
   "tool.pan": bound("Mouse tools", "Pan on the right button", "h"),
 
+  // The Single mode's green box, which carries the × that does the same. In
+  // Multi the same keys are mask.deleteBox, for the chosen box.
+  "mask.removeSelection": bound(
+    "Masking",
+    "Remove the selection",
+    "backspace, delete",
+  ),
+
   "view.volume": bound("View", "Volume view", "1"),
   "view.mip": bound("View", "MIP view", "2"),
   "view.minip": bound("View", "MinIP view", "3"),
@@ -130,7 +138,7 @@ export const SHORTCUTS = Object.freeze({
   "mask.toggleSelection": bound("View", "Show or hide the selection", "v"),
   "mask.toggleSubmitted": bound(
     "View",
-    "Show or hide the submitted mask",
+    "Show or hide the previous mask",
     "shift+v",
   ),
 

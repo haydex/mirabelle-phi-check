@@ -4,7 +4,11 @@ import { useDispatch, useSelector } from "react-redux";
 import MaterialIcon from "@/components/MaterialIcon";
 import { setOption } from "@/features/optionSlice";
 import { messages } from "@/lib/messages";
-import { saveAutoMaskPreference } from "@/lib/maskViewPrefs";
+import {
+  MASK_MODE,
+  saveAutoMaskPreference,
+  saveMaskModePreference,
+} from "@/lib/maskViewPrefs";
 
 import "./autoMask.css";
 
@@ -15,9 +19,11 @@ function toggleTitle(on, preview) {
 }
 
 /**
- * Turns the auto-mask mode on and off, for this and later exams. The Mask page
- * has it in its review bar. A `preview` one is in the review page's slice
- * column, where the boxes are only shown.
+ * Turns Auto PHI masks on and off, for this and later exams: a mask box for
+ * each thing the PHI check flags. The Mask page has it in its review bar,
+ * beside the Single | Multi switch (MaskModeSwitch). Its boxes need the Multi
+ * mode, so turning it on there chooses Multi. A `preview` one is in the review
+ * page's slice column, where the boxes are only shown.
  */
 export default function AutoMaskToggle({ preview = false }) {
   const dispatch = useDispatch();
@@ -25,6 +31,12 @@ export default function AutoMaskToggle({ preview = false }) {
   const flip = () => {
     saveAutoMaskPreference(!on);
     dispatch(setOption({ key: "autoMask", value: !on }));
+    // Kept as the page's mode, so turning the switch off again leaves the
+    // boxes drawn meanwhile on screen.
+    if (!on && !preview) {
+      saveMaskModePreference(MASK_MODE.MULTI);
+      dispatch(setOption({ key: "maskMode", value: MASK_MODE.MULTI }));
+    }
   };
   return (
     <button

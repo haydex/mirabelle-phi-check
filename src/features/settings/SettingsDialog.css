@@ -1,0 +1,537 @@
+/* SettingsDialog.css: the title bar's gear and the Settings dialog. */
+
+.settings-button {
+  flex: none;
+  width: calc(32px * var(--ui-scale, 1));
+  height: calc(32px * var(--ui-scale, 1));
+  padding: 0;
+  border-color: var(--ui-border);
+  background: var(--ui-input);
+  box-shadow: var(--ui-control-shadow);
+}
+
+.settings-button:hover,
+.settings-button[aria-expanded="true"] {
+  background: var(--ui-selected);
+}
+
+.settings-button .material-symbols-rounded {
+  font-size: calc(19px * var(--ui-scale, 1));
+}
+
+@media (pointer: coarse) {
+  .settings-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+.settings-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  display: grid;
+  place-items: center;
+  padding: calc(24px * var(--ui-scale, 1));
+  background: rgb(0 0 0 / 45%);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  animation: motion-fade var(--motion-base) var(--motion-ease-out) backwards;
+}
+
+.settings-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(calc(980px * var(--ui-scale, 1)), 100%);
+  height: min(calc(720px * var(--ui-scale, 1)), 100%);
+  overflow: hidden;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  box-shadow: var(--ui-shadow-base);
+  font-size: calc(13px * var(--ui-scale, 1));
+  animation: motion-pop-in var(--motion-base) var(--motion-ease-out) backwards;
+}
+
+.settings-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(12px * var(--ui-scale, 1));
+  padding: calc(14px * var(--ui-scale, 1)) calc(18px * var(--ui-scale, 1));
+  border-bottom: 1px solid var(--ui-separator);
+}
+
+.settings-header > .material-symbols-rounded {
+  color: var(--ui-accent-ink);
+  font-size: calc(22px * var(--ui-scale, 1));
+}
+
+.settings-header > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-header h2 {
+  margin: 0;
+  font-size: calc(15px * var(--ui-scale, 1));
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.settings-header p {
+  margin: 2px 0 0;
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+}
+
+.settings-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: calc(32px * var(--ui-scale, 1));
+  height: calc(32px * var(--ui-scale, 1));
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-muted);
+}
+
+.settings-close:hover {
+  background: var(--ui-selected);
+  color: var(--ui-text);
+}
+
+.settings-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ————— Sections ————— */
+
+.settings-nav {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  width: calc(200px * var(--ui-scale, 1));
+  padding: calc(10px * var(--ui-scale, 1));
+  overflow-y: auto;
+  border-right: 1px solid var(--ui-separator);
+  background: var(--ui-panel-raised);
+}
+
+.settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: calc(9px * var(--ui-scale, 1));
+  min-height: calc(36px * var(--ui-scale, 1));
+  padding: 0 calc(10px * var(--ui-scale, 1));
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  color: var(--ui-muted);
+  font-size: calc(12.5px * var(--ui-scale, 1));
+  font-weight: 500;
+  text-align: left;
+}
+
+.settings-nav-item:hover {
+  background: var(--ui-selected);
+  color: var(--ui-text);
+}
+
+.settings-nav-item[aria-current] {
+  border-color: var(--ui-accent-border);
+  background: var(--ui-accent-selected);
+  color: var(--ui-accent-ink);
+}
+
+/* Appearance and Memory are the title bar's own panels: set apart. */
+.settings-nav-item:nth-last-child(2) {
+  margin-top: calc(10px * var(--ui-scale, 1));
+}
+
+.settings-nav-item .material-symbols-rounded {
+  font-size: calc(18px * var(--ui-scale, 1));
+}
+
+.settings-nav-item > span:not(.material-symbols-rounded):first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-nav-changed {
+  display: grid;
+  place-items: center;
+  min-width: calc(18px * var(--ui-scale, 1));
+  height: calc(18px * var(--ui-scale, 1));
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--ui-accent);
+  color: var(--ui-panel);
+  font-size: calc(10px * var(--ui-scale, 1));
+  font-weight: 600;
+}
+
+.settings-content {
+  flex: 1;
+  min-width: 0;
+  padding: calc(16px * var(--ui-scale, 1)) calc(22px * var(--ui-scale, 1));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.settings-section-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: calc(12px * var(--ui-scale, 1));
+  margin-bottom: calc(6px * var(--ui-scale, 1));
+}
+
+.settings-section-heading h3 {
+  margin: 0;
+  font-size: calc(14px * var(--ui-scale, 1));
+  font-weight: 600;
+}
+
+.settings-section-heading p {
+  margin: 2px 0 0;
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+}
+
+.settings-reset {
+  flex: none;
+  min-height: calc(30px * var(--ui-scale, 1));
+  padding: 0 calc(12px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-input);
+  color: var(--ui-text);
+  font-size: calc(11.5px * var(--ui-scale, 1));
+}
+
+.settings-reset:hover:not(:disabled) {
+  background: var(--ui-selected);
+}
+
+.settings-reset:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ————— Rows ————— */
+
+.settings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto;
+  align-items: start;
+  gap: calc(14px * var(--ui-scale, 1));
+  padding: calc(13px * var(--ui-scale, 1)) 0;
+  border-bottom: 1px solid var(--ui-separator);
+}
+
+.settings-row:last-child {
+  border-bottom: 0;
+}
+
+.settings-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: calc(6px * var(--ui-scale, 1));
+}
+
+.settings-row-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+/* A setting changed from its built-in default. */
+.settings-row[data-changed] .settings-row-label::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ui-accent);
+}
+
+.settings-row-tag {
+  padding: 1px 6px;
+  border: 1px solid var(--ui-separator);
+  border-radius: 6px;
+  color: var(--ui-muted);
+  font-size: calc(9.5px * var(--ui-scale, 1));
+  font-weight: 500;
+}
+
+.settings-row-hint {
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+  line-height: 1.4;
+}
+
+.settings-row-controls {
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px * var(--ui-scale, 1));
+  min-width: 0;
+}
+
+.settings-row-reset {
+  display: grid;
+  place-items: center;
+  width: calc(30px * var(--ui-scale, 1));
+  height: calc(30px * var(--ui-scale, 1));
+  margin-top: calc(2px * var(--ui-scale, 1));
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-muted);
+}
+
+.settings-row-reset:hover:not(:disabled) {
+  background: var(--ui-selected);
+  color: var(--ui-text);
+}
+
+.settings-row-reset:disabled {
+  visibility: hidden;
+}
+
+.settings-row-reset .material-symbols-rounded {
+  font-size: calc(17px * var(--ui-scale, 1));
+}
+
+/* ————— Controls ————— */
+
+.settings-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(3px * var(--ui-scale, 1));
+  padding: calc(3px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-separator);
+  border-radius: 11px;
+  background: var(--ui-panel-raised);
+}
+
+.settings-choice-option {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.settings-choice-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.settings-choice-option > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(5px * var(--ui-scale, 1));
+  min-height: calc(32px * var(--ui-scale, 1));
+  padding: 0 calc(10px * var(--ui-scale, 1));
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--ui-muted);
+  font-size: calc(11.5px * var(--ui-scale, 1));
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.settings-choice-option:hover > span {
+  color: var(--ui-text);
+}
+
+.settings-choice-option .material-symbols-rounded {
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+
+.settings-choice-option small {
+  color: var(--ui-muted);
+  font-size: calc(10px * var(--ui-scale, 1));
+  font-weight: 400;
+}
+
+.settings-choice-option small::before {
+  content: "· ";
+}
+
+.settings-choice-option input:checked + span {
+  border-color: var(--ui-accent-border);
+  background: var(--ui-accent-selected);
+  color: var(--ui-accent-ink);
+  box-shadow: var(--ui-control-shadow);
+}
+
+.settings-choice-option input:focus-visible + span {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+.settings-range {
+  display: flex;
+  align-items: center;
+  gap: calc(10px * var(--ui-scale, 1));
+  min-height: calc(36px * var(--ui-scale, 1));
+}
+
+.settings-range input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--ui-accent);
+}
+
+.settings-range output {
+  flex: none;
+  min-width: calc(42px * var(--ui-scale, 1));
+  color: var(--ui-text);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.settings-select,
+.settings-text {
+  min-height: calc(34px * var(--ui-scale, 1));
+  padding: 0 calc(8px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-input);
+  color: var(--ui-text);
+  font-size: calc(12px * var(--ui-scale, 1));
+}
+
+.settings-text {
+  width: min(100%, calc(320px * var(--ui-scale, 1)));
+  box-sizing: border-box;
+}
+
+/* "A change on the page lasts for": smaller, under the default. */
+.settings-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale, 1));
+  color: var(--ui-muted);
+  font-size: calc(10.5px * var(--ui-scale, 1));
+}
+
+.settings-scope .settings-choice {
+  padding: 2px;
+  border-radius: 9px;
+}
+
+.settings-scope .settings-choice-option > span {
+  min-height: calc(24px * var(--ui-scale, 1));
+  padding: 0 calc(8px * var(--ui-scale, 1));
+  font-size: calc(10.5px * var(--ui-scale, 1));
+}
+
+/* ————— Appearance and Memory, their own panels laid in ————— */
+
+.settings-embedded .appearance-trigger,
+.settings-embedded .appearance-heading,
+.settings-embedded .cache-panel-heading {
+  display: none;
+}
+
+.settings-embedded .appearance-popover,
+.settings-embedded .cache-panel {
+  position: static;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  animation: none;
+}
+
+.settings-embedded .appearance-popover {
+  overflow: visible;
+}
+
+/* ————— Footer ————— */
+
+.settings-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(16px * var(--ui-scale, 1));
+  padding: calc(10px * var(--ui-scale, 1)) calc(18px * var(--ui-scale, 1));
+  border-top: 1px solid var(--ui-separator);
+  color: var(--ui-muted);
+  font-size: calc(10.5px * var(--ui-scale, 1));
+  line-height: 1.4;
+}
+
+.settings-footer > span {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.settings-footer .material-symbols-rounded {
+  font-size: calc(15px * var(--ui-scale, 1));
+}
+
+/* ————— Narrow windows: sections become a row of tabs ————— */
+
+@media (max-width: 720px) {
+  .settings-backdrop {
+    padding: max(10px, env(safe-area-inset-top, 0px)) 10px;
+  }
+
+  .settings-dialog {
+    height: 100%;
+  }
+
+  .settings-body {
+    flex-direction: column;
+  }
+
+  .settings-nav {
+    flex-direction: row;
+    width: auto;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--ui-separator);
+  }
+
+  .settings-nav-item {
+    flex: none;
+  }
+
+  .settings-nav-item:nth-last-child(2) {
+    margin-top: 0;
+  }
+
+  .settings-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .settings-row-controls {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .settings-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

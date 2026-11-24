@@ -557,8 +557,8 @@ route render ──> usePhiCheck ──> rows           └─> face check
      the details, and the worker starts, ready for the first slice.
   2. Details, masking details and the frame list go out together, so the images start
      one round trip after navigation, not three. Only Mask waits for the masking
-     details before loading, because its seed box is drawn from them the moment its
-     segmentation is made.
+     details before loading, so the Previous mask's amber box can go up with the
+     panes.
   3. The details are published as they arrive, so their rows are read straight away.
   4. `scanExamForPhi` runs as soon as the frames are known. Whether they're a volume,
      and the body part, come from the details, so it's given a promise of them

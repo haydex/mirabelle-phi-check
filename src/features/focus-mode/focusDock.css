@@ -10,9 +10,10 @@
      right   the same for the right, and the slice browser's
      bottom  the review actions as icons; the main decision keeps its name
 
-   A dock is one solid, outlined bar, not see-through glass, so it is found at
-   a glance over any image, and the corners of the screen stay clear. An icon
-   lights and grows a little under the pointer; a side icon opens its panel
+   A dock is one quiet bar: a solid surface with a faint edge, and the
+   buttons in it have no outlines of their own. A button shows a soft wash
+   under the pointer and fills with the accent while it is on or open, so the
+   only outline left in a dock is the PHI chip's. A side icon opens its panel
    beside its dock, centred on it, so the pointer has a short way to go.
 
    The header and the review actions become icons through their own fit
@@ -31,9 +32,9 @@ html[data-focus-mode="dock"] {
   /* Corners that follow the buttons inside them. */
   --dock-radius: calc(var(--ui-radius-control) + var(--dock-pad));
   --dock-surface: color-mix(in srgb, var(--ui-panel-raised) 94%, transparent);
-  /* A hairline in the text's colour: it shows on black and on bright bone. */
-  --dock-line: color-mix(in srgb, var(--ui-text) 26%, transparent);
-  --dock-shadow: 0 0 0 1px rgb(0 0 0 / 35%), 0 10px 30px rgb(0 0 0 / 45%);
+  --dock-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+  /* Under the pointer: a wash of the text's colour, on any palette. */
+  --dock-wash: color-mix(in srgb, var(--ui-text) 10%, transparent);
 }
 
 /* A finger needs a larger icon. */
@@ -47,26 +48,12 @@ html[data-focus-mode="dock"] {
 html[data-focus-mode="dock"] #app > header#header,
 html[data-focus-mode="dock"] #main .is-rail > .panel-rail,
 html[data-focus-mode="dock"] #main #middle-panel > #operations-panel {
-  border: 1px solid var(--dock-line);
+  border: 1px solid var(--ui-separator);
   border-radius: var(--dock-radius);
   background: var(--dock-surface);
   -webkit-backdrop-filter: var(--focus-blur);
   backdrop-filter: var(--focus-blur);
   box-shadow: var(--dock-shadow);
-  transition: border-color var(--motion-fast) var(--motion-ease-out);
-}
-
-/* The dock the pointer (or the keyboard) is in. */
-html[data-focus-mode="dock"] #app > header#header:is(:hover, :focus-within),
-html[data-focus-mode="dock"]
-  #main
-  .is-rail
-  > .panel-rail:is(:hover, :focus-within),
-html[data-focus-mode="dock"]
-  #main
-  #middle-panel
-  > #operations-panel:is(:hover, :focus-within) {
-  border-color: var(--ui-accent-border);
 }
 
 /* ————— Top: the header —————
@@ -103,8 +90,69 @@ html[data-focus-mode="dock"]
     display: none;
   }
 
+  /* No rule between the logo and the switch: the dock has no lines in it. */
   html[data-focus-mode="dock"] #header #title {
-    padding-left: calc(10px * var(--ui-scale, 1));
+    padding-left: calc(4px * var(--ui-scale, 1));
+    border-left: 0;
+  }
+
+  /* The header's buttons drop their outlines, plates and shadows. Search is
+     one of them until it has the cursor and opens into its field. */
+  html[data-focus-mode="dock"]
+    #header
+    :is(
+      .filter-fold-button,
+      .viewport-layout-trigger,
+      .focus-mode-controls button,
+      .safe-shot-trigger,
+      .shortcuts-button,
+      .settings-button,
+      .appearance-trigger,
+      .header-search:not(:focus-within) input
+    ) {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  html[data-focus-mode="dock"]
+    #header
+    :is(
+      .filter-fold-button,
+      .viewport-layout-trigger,
+      .focus-mode-controls button,
+      .safe-shot-trigger,
+      .shortcuts-button,
+      .settings-button,
+      .appearance-trigger,
+      .header-search:not(:focus-within) input
+    ):hover:not(:disabled) {
+    background: var(--dock-wash);
+  }
+
+  /* On, or with its menu open. */
+  html[data-focus-mode="dock"]
+    #header
+    :is(
+      .filter-fold-button,
+      .viewport-layout-trigger,
+      .focus-mode-controls button,
+      .safe-shot-trigger,
+      .shortcuts-button,
+      .settings-button,
+      .appearance-trigger
+    ):is([aria-pressed="true"], [aria-expanded="true"]) {
+    background: var(--ui-accent-selected);
+    color: var(--ui-accent-ink);
+  }
+
+  /* The frames around the two sets of choices go as well; the chosen one
+     in each is filled, which is enough to read them as sets. */
+  html[data-focus-mode="dock"]
+    #header
+    :is(.mask-review-switch, .focus-mode-styles) {
+    border-color: transparent;
+    background: transparent;
   }
 
   /* The exam filters are their button (FilterPanel folds them), and the
@@ -175,6 +223,47 @@ html[data-focus-mode="dock"]
   display: inline;
 }
 
+/* The actions drop their outlines too. The main decision keeps its filled
+   button and the PHI count its red pill, so those two are what stands out. */
+html[data-focus-mode="dock"]
+  #operations-panel
+  button:not(.operation-primary, .phi-action-hint) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+html[data-focus-mode="dock"]
+  #operations-panel
+  button:not(.operation-primary, .phi-action-hint):hover:not(:disabled) {
+  background: var(--dock-wash);
+}
+
+html[data-focus-mode="dock"]
+  #operations-panel
+  button[aria-pressed="true"]:not(.operation-primary, .phi-action-hint) {
+  border-color: transparent;
+  background: var(--ui-accent-selected);
+  color: var(--ui-accent-ink);
+}
+
+/* Single | Multi are two buttons of their own here, not halves of one
+   outline. */
+html[data-focus-mode="dock"] #operations-panel .mask-mode-switch {
+  gap: calc(2px * var(--ui-scale, 1));
+}
+
+html[data-focus-mode="dock"] #operations-panel .mask-mode-switch button {
+  margin-left: 0;
+  border-radius: var(--ui-radius-control);
+}
+
+/* A key cap is a small outlined box on the bar's edge; each key is in its
+   button's tooltip. */
+html[data-focus-mode="dock"] #operations-panel button[data-keys]::after {
+  display: none;
+}
+
 /* ————— Left and right: the panels' icons ————— */
 @media (min-width: 1101px) {
   /* The column runs the whole height of the screen, so its dock sits in the
@@ -214,13 +303,13 @@ html[data-focus-mode="dock"]
   }
 
   html[data-focus-mode="dock"] #main .rail-icon:hover {
-    border-color: var(--ui-accent-border);
-    background: var(--ui-accent-soft);
+    border-color: transparent;
+    background: var(--dock-wash);
     scale: calc(1 + 0.1 * var(--motion-scale));
   }
 
   html[data-focus-mode="dock"] #main .rail-icon[aria-expanded="true"] {
-    border-color: var(--ui-accent);
+    border-color: transparent;
     background: var(--ui-accent-selected);
     color: var(--ui-accent-ink);
   }

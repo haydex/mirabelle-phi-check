@@ -78,7 +78,15 @@ export const messages = {
     oneBoxOnly: (n) =>
       `The server saves one mask per exam for now, and this exam has ${count(n)}. Remove boxes until one is left to accept.`,
     removeBox: "Remove this box",
-    removeBoxShort: "Remove",
+    addedName: (number) => `Box ${number}`,
+    addedListLabel: "Boxes you added",
+    addedCount: (n) => `${count(n)} added`,
+    goToBox: "Go to this box",
+    renameBox: "Name of this box. Click to rename it",
+    hideBox: "Hide this box on the image",
+    showBox: "Show this box on the image",
+    removeAll: "Remove all",
+    removeAllTitle: "Remove every box you added",
     addedDetail: (from, to) =>
       from === to ? `Slice ${from + 1}` : `Slices ${from + 1}–${to + 1}`,
   },

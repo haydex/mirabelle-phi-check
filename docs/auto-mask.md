@@ -17,10 +17,10 @@ stores one mask per exam (see [§4](#4-what-saving-more-than-one-box-needs)).
 |---|---|
 | Review bar | **Auto PHI masks** turns the mode on and off. The choice is kept across exams and reloads |
 | DICOM review page | The same switch in the stack's slice column. The boxes are a preview there: shown, and removable with × or Not PHI, but not drawn, moved or saved ([§2.7 of the slice browser](stack-slice-browser.md#27-auto-mask-boxes)) |
-| Panes | A solid box for each flag, in the flag's colour, labelled Text box, Face box or Added box. Each added box has a colour of its own. The 3D pane shows them too, read-only |
+| Panes | A solid box for each flag, in the flag's colour, labelled Text box, Face box or, for a box the curator drew, its name: "Box 1", "Box 2" and so on, or the name typed for it in the PHI panel's list. Each added box has a colour of its own. The 3D pane shows them too, read-only |
 | Slice scrollbar | A tick for each box |
 | Stack's slice thumbnails | The same boxes, each on the slices its pane shows it on. [PHI?](stack-slice-browser.md#26-phi-filter) lists the flagged slices and any with a drawn box |
-| PHI Check panel | How many boxes there are, how many were removed, and the boxes the curator drew, each with its colour |
+| PHI Check panel | How many boxes there are, how many were removed, and the boxes the curator drew, ten at a time with the rest scrolling. Each row has the box's colour, its name (click it to type another; Enter keeps it, Escape doesn't), its slices (click to go there), an eye to hide or show that box on the image, and a bin to remove it. **Remove all** takes every drawn box away in one step, which Undo brings back |
 
 | To | Do |
 |---|---|

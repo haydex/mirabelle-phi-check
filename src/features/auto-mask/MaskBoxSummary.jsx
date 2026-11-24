@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef, useState } from "react";
 import { useSelector } from "react-redux";
 
 import MaterialIcon from "@/components/MaterialIcon";
@@ -7,37 +7,121 @@ import { isCheckRunning } from "@/features/phi/phiStatus";
 import { messages } from "@/lib/messages";
 
 import { BOX_KIND } from "./autoMaskBoxes";
-import { removeMaskBox } from "./autoMaskStore";
+import {
+  BOX_NAME_MAX_LENGTH,
+  removeAddedBoxes,
+  removeMaskBox,
+  renameAddedBox,
+  setAddedBoxHidden,
+} from "./autoMaskStore";
 
 import "./autoMask.css";
 
+// The box's name, typed over in place. It's kept on Enter or on leaving the field,
+// and Escape puts back what was there.
+function BoxNameField({ box }) {
+  const [typed, setTyped] = useState(null);
+  const cancelled = useRef(false);
+  const finish = () => {
+    if (typed !== null && !cancelled.current) renameAddedBox(box, typed);
+    cancelled.current = false;
+    setTyped(null);
+  };
+  const onKeyDown = (event) => {
+    if (event.key === "Escape") cancelled.current = true;
+    if (event.key === "Enter" || event.key === "Escape") {
+      event.currentTarget.blur();
+    }
+  };
+  return (
+    <input
+      type="text"
+      className="auto-mask-added-name"
+      value={typed ?? box.name}
+      maxLength={BOX_NAME_MAX_LENGTH}
+      spellCheck={false}
+      title={messages.autoMask.renameBox}
+      aria-label={messages.autoMask.renameBox}
+      onChange={(event) => setTyped(event.target.value)}
+      onBlur={finish}
+      onKeyDown={onKeyDown}
+    />
+  );
+}
+
+function BoxIconButton({ icon, label, onClick, pressed }) {
+  return (
+    <button
+      type="button"
+      className="auto-mask-added-icon"
+      title={label}
+      aria-label={label}
+      aria-pressed={pressed}
+      onClick={onClick}
+    >
+      <MaterialIcon icon={icon} />
+    </button>
+  );
+}
+
 function AddedBoxRow({ box }) {
   const { autoMask } = messages;
-  const slices = autoMask.addedDetail(box.coords.k.min, box.coords.k.max);
+  const hidden = Boolean(box.hiddenByCurator);
   return (
-    <li className="auto-mask-added-row">
+    <li className={`auto-mask-added-row${hidden ? " is-hidden" : ""}`}>
+      <span
+        className="auto-mask-added-color"
+        style={{ background: box.color }}
+        aria-hidden="true"
+      />
+      <BoxNameField box={box} />
       <button
         type="button"
         className="auto-mask-added-go"
+        title={autoMask.goToBox}
         onClick={() => selectFinding(box.id)}
       >
-        <span
-          className="auto-mask-added-color"
-          style={{ background: box.color }}
-          aria-hidden="true"
-        />
-        {`${autoMask.labels.added} · ${slices}`}
+        {autoMask.addedDetail(box.coords.k.min, box.coords.k.max)}
       </button>
-      <button
-        type="button"
-        className="auto-mask-added-remove"
-        title={autoMask.removeBox}
-        aria-label={autoMask.removeBox}
+      <BoxIconButton
+        icon={hidden ? "visibility_off" : "visibility"}
+        label={hidden ? autoMask.showBox : autoMask.hideBox}
+        pressed={hidden}
+        onClick={() => setAddedBoxHidden(box, !hidden)}
+      />
+      <BoxIconButton
+        icon="delete"
+        label={autoMask.removeBox}
         onClick={() => removeMaskBox(box)}
-      >
-        {autoMask.removeBoxShort}
-      </button>
+      />
     </li>
+  );
+}
+
+// The boxes the curator drew. Ten show at a time and the rest scroll, so a long
+// list doesn't push the flags' cards out of the panel.
+function AddedBoxList({ added }) {
+  const { autoMask } = messages;
+  return (
+    <div className="auto-mask-added" aria-label={autoMask.addedListLabel}>
+      <div className="auto-mask-added-head">
+        <span>{autoMask.addedCount(added.length)}</span>
+        <button
+          type="button"
+          className="auto-mask-added-clear"
+          title={autoMask.removeAllTitle}
+          onClick={removeAddedBoxes}
+        >
+          <MaterialIcon icon="delete_sweep" />
+          {autoMask.removeAll}
+        </button>
+      </div>
+      <ul className="auto-mask-added-rows">
+        {added.map((box) => (
+          <AddedBoxRow key={box.id} box={box} />
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -78,13 +162,7 @@ export default function MaskBoxSummary({ snapshot }) {
           <span>{autoMask.oneBoxOnly(kept.length)}</span>
         </p>
       )}
-      {added.length > 0 && (
-        <ul className="auto-mask-added">
-          {added.map((box) => (
-            <AddedBoxRow key={box.id} box={box} />
-          ))}
-        </ul>
-      )}
+      {added.length > 0 && <AddedBoxList added={added} />}
     </section>
   );
 }

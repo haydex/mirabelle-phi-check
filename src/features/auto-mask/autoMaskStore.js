@@ -37,7 +37,11 @@ const DRAWN_BOX_HALF_DEPTH = 1;
 
 const AXES = ["i", "j", "k"];
 
-// Per exam: { added: [{id, coords, color, drawnAxis}], edits: Map(box id -> coords) }.
+// The longest name a curator can give a box: its label has to fit over the box.
+export const BOX_NAME_MAX_LENGTH = 24;
+
+// Per exam: { added: [box], edits: Map(box id -> coords) }, where an added box is
+// {id, coords, color, drawnAxis, number, name?, hiddenByCurator?}.
 const drafts = new Map();
 const historyListeners = new Set();
 let exam = null;
@@ -98,7 +102,7 @@ function toShownBox(box, scanning) {
     ...(exam.volumetric ? null : stackPlacement(coords)),
     // Moving a detected box mid-scan would be undone by the next slice's results.
     editable: view.editable && (isAdded || !scanning),
-    hidden: !view.visible,
+    hidden: !view.visible || Boolean(box.hiddenByCurator),
     fillOpacity: view.opacity,
   };
 }
@@ -106,6 +110,7 @@ function toShownBox(box, scanning) {
 function addedBoxes() {
   return draftOf(exam.iec).added.map(({ coords, ...box }) => ({
     ...box,
+    name: box.name ?? messages.autoMask.addedName(box.number),
     kind: BOX_KIND.ADDED,
     severity: BOX_KIND.ADDED,
     coords: toLoadedSlices(coords),
@@ -186,6 +191,14 @@ function unusedColor(added) {
   );
 }
 
+// The lowest number no box on the exam has, so "Box 2" comes back after it's removed.
+function unusedNumber(added) {
+  const used = new Set(added.map(({ number }) => number));
+  let number = 1;
+  while (used.has(number)) number += 1;
+  return number;
+}
+
 // The slice direction of the pane a rectangle was drawn on.
 const flatAxisOf = (bounds) =>
   AXES.find((axis) => bounds[axis].min === bounds[axis].max);
@@ -247,6 +260,7 @@ export function addDrawnBox(bounds, dimensions) {
     id: `added:${nextAddedId}`,
     coords: toStoredSlices(withDepth(bounds, dimensions)),
     color: unusedColor(draft.added),
+    number: unusedNumber(draft.added),
     drawnAxis: flatAxisOf(bounds),
   };
   nextAddedId += 1;
@@ -278,6 +292,65 @@ function removeAddedBox(box) {
     apply: () => draft.added.splice(index, 1),
     revert: () => draft.added.splice(index, 0, stored),
   });
+}
+
+/** Remove every box the curator drew, in one step. Detected boxes stay. */
+export function removeAddedBoxes() {
+  if (!exam) return;
+  const draft = draftOf(exam.iec);
+  const { added } = draft;
+  if (added.length === 0) return;
+  runStep({
+    apply: () => {
+      draft.added = [];
+    },
+    revert: () => {
+      draft.added = added;
+    },
+  });
+}
+
+const storedAddedBox = (box) =>
+  draftOf(exam.iec).added.find(({ id }) => id === box.id);
+
+/**
+ * Give an added box the name the curator typed. An empty name, or its numbered
+ * one typed back, returns it to "Box N".
+ *
+ * @param {object} box from the snapshot's maskBoxes
+ * @param {string} typedName
+ */
+export function renameAddedBox(box, typedName) {
+  const stored = storedAddedBox(box);
+  if (!stored) return;
+  const trimmed = typedName.trim().slice(0, BOX_NAME_MAX_LENGTH);
+  const numbered = messages.autoMask.addedName(stored.number);
+  const before = stored.name;
+  const after = trimmed && trimmed !== numbered ? trimmed : undefined;
+  if (after === before) return;
+  runStep({
+    apply: () => {
+      stored.name = after;
+    },
+    revert: () => {
+      stored.name = before;
+    },
+  });
+}
+
+/**
+ * Hide one added box on the image, or show it again. The box is still there: it
+ * stays in the list and still counts for Accept. Not a step to undo, like the
+ * mask's own show and hide.
+ *
+ * @param {object} box from the snapshot's maskBoxes
+ * @param {boolean} hidden
+ */
+export function setAddedBoxHidden(box, hidden) {
+  const stored = storedAddedBox(box);
+  if (!stored) return;
+  stored.hiddenByCurator = hidden;
+  refreshMaskBoxes();
 }
 
 /**

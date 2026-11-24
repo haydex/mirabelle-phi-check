@@ -156,7 +156,10 @@ export function applyOwnColor(element, finding) {
  */
 export function labelFor(finding) {
   const { marks } = messages.phi;
-  if (finding.isMaskBox) return messages.autoMask.labels[finding.kind];
+  // A box the curator drew has a name of its own.
+  if (finding.isMaskBox) {
+    return finding.name ?? messages.autoMask.labels[finding.kind];
+  }
   if (finding.decision === DECISION.PHI) return marks.textConfirmed;
   if (finding.isEverydayText) return marks.everydayText;
   if (finding.kind === "object") return marks.object;

@@ -644,17 +644,64 @@ function placeLabelAt(label, element, wantedLeft, wantedTop) {
   label.style.top = `${clamp(wantedTop, LABEL_EDGE_PX, maxTop)}px`;
 }
 
-// Hang the 3D label below the box's on-screen extent, as in 2D: a box
-// reaching the bottom puts it just above that edge.
-function placeLabelBelow(label, element, rect) {
-  placeLabelAt(label, element, rect.left + 10, rect.top + rect.height + 4);
+// How far a 3D label starts in from the box's left end, and how far it stands
+// off the box's outline, in CSS px: the 2D labels' numbers.
+const LABEL_INSET_PX = 10;
+const LABEL_GAP_PX = 4;
+
+// Canvas positions (CSS px, element-relative) of world corners.
+function canvasPoints(viewport, corners) {
+  return corners.map((world) => viewport.worldToCanvas(world));
+}
+
+// The height at which the line from a to b crosses the column x, or null if it
+// does not. An upright line gives none: its ends are counted as corners.
+function heightOnLine([ax, ay], [bx, by], x) {
+  if (ax === bx || x < Math.min(ax, bx) || x > Math.max(ax, bx)) return null;
+  return ay + ((x - ax) / (bx - ax)) * (by - ay);
+}
+
+// The heights a box's on-screen outline reaches between the columns `left` and
+// `right`. A turned box is a tilted shape, so its bounding rectangle's corner
+// can be far from it; the shape is convex, though, so its top and bottom over
+// the span are the extremes of the corners inside the span and of every
+// corner-to-corner line where it crosses the span's two ends. A box that misses
+// the span gives all its corners.
+function outlineHeights(points, left, right) {
+  const heights = points
+    .filter(([x]) => x >= left && x <= right)
+    .map(([, y]) => y);
+  points.forEach((from, index) => {
+    points.slice(index + 1).forEach((to) => {
+      [left, right].forEach((x) => {
+        const height = heightOnLine(from, to, x);
+        if (height !== null) heights.push(height);
+      });
+    });
+  });
+  return heights.length > 0 ? heights : points.map(([, y]) => y);
+}
+
+// Where a 3D label starts, and the outline heights across its width.
+function labelSpan(label, points) {
+  const left = Math.min(...points.map(([x]) => x)) + LABEL_INSET_PX;
+  const heights = outlineHeights(points, left, left + label.offsetWidth);
+  return { left, heights };
+}
+
+// Hang the 3D label below the box's outline, as in 2D: a box reaching the
+// bottom puts it just above that edge.
+function placeLabelBelow(label, element, points) {
+  const { left, heights } = labelSpan(label, points);
+  placeLabelAt(label, element, left, Math.max(...heights) + LABEL_GAP_PX);
 }
 
 // The selection's name goes above its box, so a selection drawn over the
 // submitted mask leaves both names readable.
-function placeLabelAbove(label, element, rect) {
-  const top = rect.top - label.offsetHeight - 4;
-  placeLabelAt(label, element, rect.left + 10, top);
+function placeLabelAbove(label, element, points) {
+  const { left, heights } = labelSpan(label, points);
+  const top = Math.min(...heights) - label.offsetHeight - LABEL_GAP_PX;
+  placeLabelAt(label, element, left, top);
 }
 
 // Name a box on a 3D viewport. The box itself is vtk geometry inside the
@@ -675,7 +722,7 @@ function showBoxLabel3D(viewport, imageData, coords, kind) {
   element.appendChild(label);
 
   const update = () =>
-    kind.place(label, element, canvasRect(viewport, corners));
+    kind.place(label, element, canvasPoints(viewport, corners));
   // Named again when Settings changes, and placed again for the new width.
   const nameLabel = () => {
     label.textContent = kind.text();

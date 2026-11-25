@@ -207,6 +207,7 @@ export async function createCharacterScene(
   let composer;
   let renderTarget;
   let renderFrame = null;
+  let hasRendered = false;
   let disposed = false;
   const passes = [];
   const resources = model.resources;
@@ -241,18 +242,21 @@ export async function createCharacterScene(
     }
   }
 
+  function renderNow() {
+    renderFrame = null;
+    if (disposed) return;
+    try {
+      composer.render();
+      hasRendered = true;
+    } catch (error) {
+      onUnavailable?.(error);
+      dispose();
+    }
+  }
+
   function requestRender() {
     if (disposed || renderFrame !== null) return;
-    renderFrame = requestAnimationFrame(() => {
-      renderFrame = null;
-      if (disposed) return;
-      try {
-        composer.render();
-      } catch (error) {
-        onUnavailable?.(error);
-        dispose();
-      }
-    });
+    renderFrame = requestAnimationFrame(renderNow);
   }
 
   try {
@@ -386,6 +390,13 @@ export async function createCharacterScene(
       composer.setSize(safeWidth, safeHeight);
       camera.aspect = safeWidth / safeHeight;
       setView(currentView);
+      // Resizing empties the canvas. Waiting for the next animation frame to
+      // redraw would show that empty canvas for one frame, so redraw now. The
+      // very first frame still waits, until the page theme has been applied.
+      if (hasRendered) {
+        if (renderFrame !== null) cancelAnimationFrame(renderFrame);
+        renderNow();
+      }
     }
 
     resize();

@@ -66,6 +66,7 @@ export const SHORTCUTS = Object.freeze({
   "nav.previous": external("Worklist", "Previous exam", "left"),
   "nav.first": bound("Worklist", "First exam", "shift+left"),
   "nav.last": bound("Worklist", "Last exam", "shift+right"),
+  "nav.slideshow": bound("Worklist", "Play or pause the slideshow", "shift+s"),
 
   "phi.next": external("PHI Check", "Next flag", "j", { when: ".phi-card" }),
   "phi.previous": external("PHI Check", "Previous flag", "k", {

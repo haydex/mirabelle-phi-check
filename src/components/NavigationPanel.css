@@ -39,13 +39,50 @@
 /* On a VR page, First and Last sit either side as icons only, and Next keeps
    its arrow on the far side. */
 #navigation-panel.has-list-ends .material-button-set li:first-child,
+#navigation-panel.has-list-ends .material-button-set li:nth-child(3),
 #navigation-panel.has-list-ends .material-button-set li:last-child {
   flex: none;
 }
 
 #navigation-panel.has-list-ends .material-button-set li:first-child button,
+#navigation-panel.has-list-ends .material-button-set li:nth-child(3) button,
 #navigation-panel.has-list-ends .material-button-set li:last-child button {
   padding-inline: calc(7px * var(--ui-scale, 1));
+}
+
+/* The slideshow, between Previous and Next. While it plays, its button takes
+   the accent and a line along the panel's foot fills as the exam's seconds
+   go by. */
+#navigation-panel.slideshow-playing
+  .material-button-set
+  li:nth-child(3)
+  .material-symbols-rounded {
+  color: var(--ui-accent-ink);
+}
+
+#navigation-panel {
+  position: relative;
+}
+
+#navigation-panel .slideshow-countdown {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--ui-accent-ink);
+  transform-origin: left;
+  animation: slideshow-countdown linear both;
+  pointer-events: none;
+}
+
+@keyframes slideshow-countdown {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
 }
 
 #navigation-panel.has-list-ends

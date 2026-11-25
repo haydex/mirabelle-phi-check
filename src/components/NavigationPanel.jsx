@@ -4,6 +4,7 @@ import MaterialButtonSet from "@/components/MaterialButtonSet";
 import MaterialIcon from "@/components/MaterialIcon";
 import { IecExplorerContext, examIdOf } from "@/components/IecExplorerContext";
 import { setCompactPanel } from "@/features/presentationSlice";
+import { useExamSlideshow } from "@/lib/examSlideshow";
 
 import "./NavigationPanel.css";
 
@@ -27,6 +28,12 @@ function useListEnds() {
   };
 }
 
+/** The slideshow's way back from the last exam to the first, if there is one. */
+function restartFor(ends) {
+  if (!ends?.first || ends.first === ends.current) return null;
+  return () => ends.open(ends.first);
+}
+
 function NavigationPanel({
   onNext = () => {},
   onPrevious = () => {},
@@ -37,6 +44,12 @@ function NavigationPanel({
 }) {
   const dispatch = useDispatch();
   const ends = useListEnds();
+  const slideshow = useExamSlideshow({
+    examId: currentId,
+    hasNext,
+    onNext,
+    onRestart: restartFor(ends),
+  });
   const navigateExam = (action) => () => {
     dispatch(setCompactPanel(null));
     action();
@@ -72,6 +85,14 @@ function NavigationPanel({
     },
   ];
   if (ends) {
+    // Between Previous and Next: the slideshow presses Next by itself.
+    navButtons.splice(1, 0, {
+      name: slideshow.playing ? "Pause slideshow" : "Play slideshow",
+      tip: `Next exam by itself, every ${slideshow.seconds} s, then back to the first`,
+      shortcut: "nav.slideshow",
+      icon: slideshow.playing ? "pause" : "play_arrow",
+      action: slideshow.toggle,
+    });
     navButtons.unshift(
       endButton("First", ends.first, "first_page", "nav.first"),
     );
@@ -83,7 +104,9 @@ function NavigationPanel({
   return (
     <div
       id="navigation-panel"
-      className={`side-panel${ends ? " has-list-ends" : ""}`}
+      className={`side-panel${ends ? " has-list-ends" : ""}${
+        slideshow.playing ? " slideshow-playing" : ""
+      }`}
       data-curator-target="navigation"
     >
       <h2 id="title">
@@ -100,9 +123,24 @@ function NavigationPanel({
       <MaterialButtonSet
         buttonConfig={navButtons}
         noRemember={true}
-        // First and Last are icons only (NavigationPanel.css).
-        labels={{ First: "", Previous: "Previous", Next: "Next", Last: "" }}
+        // First, Last and the slideshow are icons only (NavigationPanel.css).
+        labels={{
+          First: "",
+          Previous: "Previous",
+          "Play slideshow": "",
+          "Pause slideshow": "",
+          Next: "Next",
+          Last: "",
+        }}
       />
+      {slideshow.counting && (
+        // Keyed by exam, so the line starts again for each one.
+        <span
+          className="slideshow-countdown"
+          key={currentId}
+          style={{ animationDuration: `${slideshow.seconds}s` }}
+        />
+      )}
     </div>
   );
 }

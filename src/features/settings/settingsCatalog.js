@@ -61,6 +61,7 @@ const LAYOUT_NAMES = Object.freeze({
 const percent = (value) => `${Math.round(value * 100)}%`;
 const threshold = (value) => (value <= THRESHOLD_OFF ? "Off" : `${value}`);
 const plain = (value) => `${value}`;
+const seconds = (value) => `${value} s`;
 
 // `current` says what the last choice is, read when the dialog shows it.
 const lastUsed = (current) =>
@@ -416,6 +417,18 @@ export const SETTINGS = Object.freeze([
       { value: false, label: "Start at the first exam", icon: "first_page" },
     ],
     builtIn: true,
+  },
+  {
+    id: "slideshowSeconds",
+    section: "reviews",
+    label: "Slideshow speed",
+    hint: "How long each exam stays up, once it has loaded.",
+    type: "range",
+    min: 1,
+    max: 30,
+    step: 1,
+    format: seconds,
+    builtIn: 5,
   },
 ]);
 

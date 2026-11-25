@@ -36,6 +36,15 @@ export const messages = {
     show: (name) => `Show the ${name} viewport`,
     hide: (name) => `Hide the ${name} viewport`,
     lastOne: "One viewport always stays on.",
+    arrange:
+      "Drag a viewport by its name to move it, or the line between two to resize them.",
+    reset: "Reset to default",
+    resetHint: "Put the viewports back where they are by default",
+    move: (name) => `Move the ${name} viewport`,
+    moveHint:
+      "Drag onto another viewport: its middle to swap places, an edge to sit on that side",
+    resize: "Resize the viewports on either side",
+    resizeHint: "Drag to resize. Double-click to share the room evenly.",
   },
 
   // Masking workflow confirmations.
@@ -131,6 +140,18 @@ export const messages = {
     segNoBaseImage: (iec) =>
       `No matching image series was found for segmentation IEC ${iec}; ` +
       `showing the segmentation on its own.`,
+  },
+
+  // The full DICOM dump of one file, opened from the Details panel.
+  dump: {
+    open: "DICOM dump",
+    openTitle: "Show the full DICOM dump of this image's file",
+    title: "DICOM dump",
+    position: (n, total) => `File ${count(n)} of ${count(total)}`,
+    fileId: (id) => `File ID ${id}`,
+    previous: "Previous file",
+    next: "Next file",
+    close: "Close",
   },
 
   // Decimation skips slices, and PHI on a skipped slice is never shown.

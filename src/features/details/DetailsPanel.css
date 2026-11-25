@@ -132,10 +132,17 @@
 
 #details-panel .details-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: calc(8px * var(--ui-scale, 1));
   margin-top: 2px;
   padding-top: 12px;
   border-top: 1px solid var(--ui-separator);
+}
+
+/* A row of its own under Reload and Download, which fill the panel's width. */
+#details-panel .details-actions .dump-button {
+  flex-basis: 100%;
+  justify-content: center;
 }
 
 #details-panel .details-actions button {
@@ -172,6 +179,9 @@
 @media (max-width: 380px) {
   #details-panel .details-actions {
     flex-direction: column;
+  }
+  #details-panel .details-actions .dump-button {
+    flex-basis: auto;
   }
   #details-panel .detail-item--compact {
     flex-wrap: wrap;

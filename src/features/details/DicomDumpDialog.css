@@ -1,0 +1,126 @@
+/* The DICOM dump window: nearly the whole window, since a dump runs to hundreds
+   of lines, with the page it covers blurred behind it. Sizes follow the
+   interface scale, colours the theme. */
+.dump-dialog {
+  box-sizing: border-box;
+  width: min(calc(1100px * var(--ui-scale, 1)), calc(100% - 32px));
+  max-width: none;
+  height: calc(100% - 32px);
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  box-shadow: var(--ui-shadow-base);
+  font-size: calc(13px * var(--ui-scale, 1));
+  animation: motion-pop-in var(--motion-base) var(--motion-ease-out) backwards;
+}
+
+/* Only while open: a closed <dialog> must stay display: none. */
+.dump-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The fallbacks are for browsers whose backdrop can't see :root. */
+.dump-dialog::backdrop {
+  background: color-mix(in srgb, var(--ui-bg, #17181b) 78%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  animation: motion-fade var(--motion-base, 220ms) ease-out backwards;
+}
+
+.dump-dialog__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(12px * var(--ui-scale, 1));
+  padding: calc(8px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1))
+    calc(8px * var(--ui-scale, 1)) calc(16px * var(--ui-scale, 1));
+  border-bottom: 1px solid var(--ui-separator);
+}
+
+.dump-dialog__title {
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale, 1));
+  margin: 0 auto 0 0;
+  font-size: calc(15px * var(--ui-scale, 1));
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.dump-dialog__title .material-symbols-rounded {
+  color: var(--ui-muted);
+  font-size: calc(19px * var(--ui-scale, 1));
+}
+
+.dump-dialog__stepper {
+  display: flex;
+  align-items: center;
+  gap: calc(2px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dump-dialog__file {
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dump-dialog__button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: calc(32px * var(--ui-scale, 1));
+  height: calc(32px * var(--ui-scale, 1));
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  color: var(--ui-text);
+  cursor: pointer;
+}
+
+.dump-dialog__button:hover:not(:disabled) {
+  background: var(--ui-selected);
+}
+
+.dump-dialog__button:disabled {
+  color: var(--ui-muted);
+  cursor: default;
+  opacity: 0.5;
+}
+
+.dump-dialog__button .material-symbols-rounded {
+  font-size: calc(20px * var(--ui-scale, 1));
+}
+
+/* The dump itself takes the rest, and scrolls both ways: Posda sends one long
+   unwrapped line per tag. */
+.dump-dialog #dicom-dump {
+  flex: 1;
+  font-size: calc(12.5px * var(--ui-scale, 1));
+}
+
+.dump-dialog #dicom-dump pre {
+  margin: 0;
+}
+
+@media (max-width: 560px) {
+  .dump-dialog__file {
+    display: none;
+  }
+}
+
+@media (any-pointer: coarse) {
+  .dump-dialog__button {
+    width: 44px;
+    height: 44px;
+  }
+}

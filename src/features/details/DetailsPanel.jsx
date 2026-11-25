@@ -7,6 +7,7 @@ import { useSearchSource } from "@/features/search";
 import { describeError } from "@/lib/describeError";
 import { notify } from "@/lib/notify";
 import { messages } from "@/lib/messages";
+import DicomDumpButton from "./DicomDumpButton";
 import "./DetailsPanel.css";
 
 function downloadFile(details) {
@@ -216,6 +217,7 @@ export default function DetailsPanel({ details, onReload }) {
           </span>
           Download
         </button>
+        <DicomDumpButton iec={details.IEC} />
       </div>
     </div>
   );

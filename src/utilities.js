@@ -12,6 +12,7 @@ import { messages } from "@/lib/messages";
 import { notify } from "@/lib/notify";
 import { startLoadingProgress, toPercent } from "@/lib/loadingProgress";
 import { focusExamDownloads } from "@/lib/examDownloads";
+import { rememberExamFiles } from "@/lib/examFiles";
 import { streamDicomFile, trackFramesArrived } from "@/lib/dicomFileStreams";
 import { appBytesCounted, subscribeAppMemory } from "@/lib/appMemory";
 import { getMemoryLimit, subscribeMemoryLimit } from "@/lib/cacheSizing";
@@ -203,6 +204,8 @@ export async function getIECInfo(
   decimate_count = 2000,
 ) {
   const fileInfo = await fetchFrameList(iec, mask_review);
+  // The image ids below keep only each file's path; the DICOM dump needs its id.
+  rememberExamFiles(iec, fileInfo.frames);
   const { volumetric } = fileInfo;
   let frames = [];
 

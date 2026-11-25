@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useSelector } from "react-redux";
 import { useParams } from "react-router-dom";
 
 import { RenderingEngine } from "@cornerstonejs/core";
@@ -16,14 +16,16 @@ import { get3dViewports } from "@/utilities";
 import OperationsPanel from "@/components/OperationsPanel";
 
 import "./VolumeView.css";
-import { setOption } from "@/features/optionSlice";
-import { examStartPanes } from "@/features/settings/settingsStore";
+import { examStartArrangement } from "@/features/settings/settingsStore";
+import PaneDividers from "./PaneDividers";
+import { sameArrangement } from "./paneArrangement";
+import usePaneArrangement from "./usePaneArrangement";
+import usePanePlacement from "./usePanePlacement";
 import {
   closeExamLayout,
   examKeyFrom,
   hiddenPaneIds,
   openExamLayout,
-  sameLayout,
 } from "./viewportPanes";
 import ViewerResizer from "@/components/ViewerResizer";
 import { SteadyTrackballRotateTool } from "@/lib/steadyTrackballRotate";
@@ -38,6 +40,18 @@ const {
 } = cornerstoneTools;
 
 const { MouseBindings } = csToolsEnums;
+
+/** An arrangement's grid as the custom properties VolumeView.css reads. */
+function gridProperties({ columns, rows, areas }) {
+  const properties = {
+    "--pane-column-tracks": columns,
+    "--pane-row-tracks": rows,
+  };
+  Object.entries(areas).forEach(([pane, area]) => {
+    properties[`--pane-area-${pane}`] = area;
+  });
+  return properties;
+}
 
 export default function VolumeView({
   volumeId,
@@ -58,19 +72,22 @@ export default function VolumeView({
   // Panes that are off stay mounted, tiny: the mask boxes, tools and PHI marks
   // all go through every pane, and a pane added later would miss what they drew.
   const shownPanes = useSelector((state) => state.options.shownPanes);
+  // Where the curator put them (paneArrangement.js). The panes stay in this
+  // order in the page whatever the arrangement: it only moves them in the grid.
+  const [arrangement, setArrangement] = usePaneArrangement();
+  const placement = usePanePlacement();
   const gridRef = useRef(null);
-  const dispatch = useDispatch();
   const examKey = examKeyFrom(useParams());
 
-  // Each exam opens with the layout it was left with, and one not opened yet
-  // with the Settings default. A layout effect, so the switch lands before the
-  // panes set up and they open at their real size.
+  // Each exam opens with the arrangement it was left with, and one not opened
+  // yet with the Settings default. A layout effect, so the switch lands before
+  // the panes set up and they open at their real size.
   useLayoutEffect(() => {
     const remembered = openExamLayout(examKey, () =>
-      examStartPanes(shownPanes),
+      examStartArrangement(arrangement),
     );
-    if (remembered && !sameLayout(remembered, shownPanes)) {
-      dispatch(setOption({ key: "shownPanes", value: remembered }));
+    if (remembered && !sameArrangement(remembered, arrangement)) {
+      setArrangement(remembered, { keep: false });
     }
     return () => closeExamLayout(examKey);
   }, [examKey]);
@@ -141,7 +158,8 @@ export default function VolumeView({
     }
   }, [preset3d]);
 
-  // Only when the choice changes: panes open already fitted to it.
+  // Only when the arrangement changes: panes open already fitted to it. A
+  // line being dragged changes it at every step, so the pictures follow.
   useEffect(() => {
     if (!renderingEngine || renderingEngine.hasBeenDestroyed) return;
     // Through the pane's own button, which keeps that button's state in step.
@@ -150,7 +168,7 @@ export default function VolumeView({
       ?.click();
     // Each pane keeps its zoom relative to its new size.
     resizeKeepingZoom(renderingEngine);
-  }, [shownPanes]);
+  }, [arrangement]);
 
   if (renderingEngine == null) {
     return <div>Loading...</div>;
@@ -163,6 +181,8 @@ export default function VolumeView({
       ref={gridRef}
       data-pane-count={shownPanes.length}
       data-hidden-panes={hiddenPaneIds(shownPanes).join(" ")}
+      data-arranged={placement ? "" : undefined}
+      style={placement ? gridProperties(placement) : undefined}
     >
       <ViewerResizer />
       {/* <div id="viewer-resizer">
@@ -225,6 +245,7 @@ export default function VolumeView({
         segmentationId={segmentationId}
         orientation="SAGITTAL"
       />
+      {placement && <PaneDividers dividers={placement.dividers} />}
     </div>
   );
 }

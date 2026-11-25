@@ -22,7 +22,7 @@ import {
   acquisitionPaneOrientation,
   toggleViewportExpanded,
 } from "@/lib/viewportView";
-import ViewportLabel from "@/components/ViewportLabel";
+import PaneHandle from "@/features/volume-view/PaneHandle";
 import ViewportExpandButton from "@/components/ViewportExpandButton";
 import ViewportFitButton from "@/components/ViewportFitButton";
 import ViewportResetButton from "@/components/ViewportResetButton";
@@ -498,7 +498,10 @@ function VolumeViewport({
           activeViewport === viewportId ? " active" : ""
         }${isProjection ? " projection" : ""}`}
       >
-        <ViewportLabel text={PANE_LABELS[orientation] ?? orientation} />
+        <PaneHandle
+          viewportId={viewportId}
+          name={PANE_LABELS[orientation] ?? orientation}
+        />
         <ViewportExpandButton
           expanded={expanded}
           onToggle={handleToggleExpand}

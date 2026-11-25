@@ -13,7 +13,11 @@
 
 import { useSyncExternalStore } from "react";
 
-import { readShownPanes } from "@/features/volume-view/viewportPanes";
+import {
+  GRID_ORDER,
+  automaticArrangement,
+  readArrangement,
+} from "@/features/volume-view/viewportPanes";
 import { describeError } from "@/lib/describeError";
 
 import {
@@ -221,17 +225,33 @@ export function optionsResetForExam() {
   );
 }
 
-/** The viewports a volume exam starts with, as pane ids. */
-export function defaultShownPanes() {
+/** The panes of the layout picked as the default, or null for "Last used". */
+function defaultLayoutPanes() {
   const chosen = chosenValue("shownPanes");
-  return chosen === LAST_USED
-    ? readShownPanes()
-    : (layoutPanes(chosen) ?? readShownPanes());
+  return chosen === LAST_USED ? null : layoutPanes(chosen);
 }
 
-/** The viewports an exam not opened yet in this tab starts with. */
-export function examStartPanes(current) {
-  return startsAtDefault("shownPanes") ? defaultShownPanes() : current;
+/**
+ * The viewports a volume exam starts with and how they are arranged: a
+ * ready-made layout's grid, or for "Last used" the curator's last arrangement.
+ */
+export function defaultArrangement() {
+  const panes = defaultLayoutPanes();
+  return panes ? automaticArrangement(panes) : readArrangement();
+}
+
+/**
+ * The arrangement "Reset to default" goes back to: the default layout's grid.
+ * While the default is "Last used" that would be the very arrangement being
+ * reset, so it is all four viewports in their grid.
+ */
+export function resetArrangement() {
+  return automaticArrangement(defaultLayoutPanes() ?? GRID_ORDER);
+}
+
+/** The arrangement an exam not opened yet in this tab starts with. */
+export function examStartArrangement(current) {
+  return startsAtDefault("shownPanes") ? defaultArrangement() : current;
 }
 
 /** The 3D preset for an exam of `modality` the curator hasn't picked one for. */

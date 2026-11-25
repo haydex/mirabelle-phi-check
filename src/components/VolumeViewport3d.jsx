@@ -20,7 +20,7 @@ import { attachViewMemory } from "@/lib/viewportMemory";
 import { currentExamKey } from "@/features/volume-view/viewportPanes";
 import { toggleViewportExpanded } from "@/lib/viewportView";
 import { thresholdedOpacityCurve } from "@/lib/volumePresets";
-import ViewportLabel from "@/components/ViewportLabel";
+import PaneHandle from "@/features/volume-view/PaneHandle";
 import ViewportExpandButton from "@/components/ViewportExpandButton";
 import ViewportFitButton from "@/components/ViewportFitButton";
 import ViewportResetButton from "@/components/ViewportResetButton";
@@ -533,7 +533,7 @@ function VolumeViewport3d({
         activeViewport === viewportId ? " active" : ""
       }`}
     >
-      <ViewportLabel text="3D" />
+      <PaneHandle viewportId={viewportId} name="3D" />
       <PhiPaneNote />
       <ViewportExpandButton expanded={expanded} onToggle={handleToggleExpand} />
       <ViewportFitButton viewportId={viewportId} />

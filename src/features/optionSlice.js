@@ -3,15 +3,18 @@ import { Enums } from "@/features/presentationSlice";
 import { DEFAULT_TOMO_SETTINGS } from "@/features/tomo-view/tomoOptions";
 import { SETTINGS_BY_OPTION } from "@/features/settings/settingsCatalog";
 import {
+  defaultArrangement,
   defaultMaskView,
-  defaultShownPanes,
   optionDefaults,
   optionsResetForExam,
 } from "@/features/settings/settingsStore";
+import { panesIn } from "@/features/volume-view/paneArrangement";
 import { THRESHOLD_OFF } from "@/lib/volumePresets";
 
 // The Settings dialog's defaults for the mask boxes (features/settings).
 const maskViewDefaults = defaultMaskView();
+// And for the viewports a volume exam opens with.
+const startArrangement = defaultArrangement();
 
 const initialState = {
   left: false,
@@ -82,8 +85,11 @@ const initialState = {
   tomo: DEFAULT_TOMO_SETTINGS,
   // The series shown beside the exam on screen in the Tomo view's linked layout.
   tomoLinkedIec: null,
-  // Which viewports a volume exam opens with (see volume-view/viewportPanes).
-  shownPanes: defaultShownPanes(),
+  // How a volume exam's viewports are arranged (see
+  // volume-view/paneArrangement), and the panes in that arrangement, for what
+  // only needs to know which are on. setPaneArrangement keeps the two in step.
+  paneArrangement: startArrangement,
+  shownPanes: panesIn(startArrangement),
   // The options the Settings dialog has defaults for start there instead.
   ...optionDefaults(),
 };
@@ -121,6 +127,7 @@ const PRESERVED_ON_RESET = new Set([
   "tomo",
   // Each exam keeps its own (VolumeView); the Settings default decides what an
   // exam not opened yet starts with.
+  "paneArrangement",
   "shownPanes",
 ]);
 // `?decimate=N` in the URL. Read here, when the store is created, so the very
@@ -166,6 +173,11 @@ const optionSlice = createSlice({
       },
       prepare: () => ({ payload: optionsResetForExam() }),
     },
+    // The viewports' arrangement, and with it which viewports are on.
+    setPaneArrangement: (state, action) => {
+      state.paneArrangement = action.payload;
+      state.shownPanes = panesIn(action.payload);
+    },
     setTitle: (state, action) => {
       state.title = action.payload;
     },
@@ -185,6 +197,7 @@ const optionSlice = createSlice({
 export const {
   setOption,
   resetOptions,
+  setPaneArrangement,
   setTitle,
   setTitleDetail,
   setLoading,

@@ -11,17 +11,39 @@
 import React from "react";
 import { useSelector } from "react-redux";
 
+import usePanePlacement from "@/features/volume-view/usePanePlacement";
+
 import "./ViewportGridPlaceholder.css";
 
+// A stack's one pane.
+const SINGLE_PANE = ["stack"];
+
 export default function ViewportGridPlaceholder({ single = false }) {
-  const shownPaneCount = useSelector(
-    (state) => state.options.shownPanes.length,
-  );
-  const paneCount = single ? 1 : shownPaneCount;
+  const shownPanes = useSelector((state) => state.options.shownPanes);
+  // The curator's own arrangement of a volume's panes, on the screens where
+  // the viewer uses it too (see VolumeView.css).
+  const placement = usePanePlacement();
+  const arranged = single ? null : placement;
+  const panes = single ? SINGLE_PANE : shownPanes;
   return (
-    <div className="viewport-grid-placeholder" data-pane-count={paneCount}>
-      {Array.from({ length: paneCount }).map((_, index) => (
-        <div key={index} className="viewport-grid-placeholder__pane" />
+    <div
+      className="viewport-grid-placeholder"
+      data-pane-count={panes.length}
+      style={
+        arranged
+          ? {
+              gridTemplateColumns: arranged.columns,
+              gridTemplateRows: arranged.rows,
+            }
+          : undefined
+      }
+    >
+      {panes.map((pane) => (
+        <div
+          key={pane}
+          className="viewport-grid-placeholder__pane"
+          style={arranged ? { gridArea: arranged.areas[pane] } : undefined}
+        />
       ))}
     </div>
   );

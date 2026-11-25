@@ -1,0 +1,185 @@
+/* PaneArranging.css: what the curator arranges a volume exam's panes with
+   (PaneHandle, PaneDividers and paneDrag.js). */
+
+/* ————— A pane's name, which is its handle —————
+   The label's badge (ViewportLabel.css) with the name and the × as its two
+   parts. Unlike a plain label it takes the pointer. */
+.viewport-label.pane-handle {
+  display: flex;
+  align-items: stretch;
+  padding: 0;
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+/* Parts of the badge, not buttons of their own: the page's button look off. */
+.pane-handle button {
+  gap: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  transition: none;
+}
+
+.pane-handle button:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.pane-handle button:focus-visible {
+  outline-offset: -2px;
+}
+
+.pane-handle-grip {
+  padding: 1px 7px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.pane-handle-grip:active {
+  cursor: grabbing;
+}
+
+/* Nowhere to drag a pane to: it is alone or at full size, or the screen is
+   one that scrolls the panes (usePanePlacement). */
+#volume-view:not([data-arranged]) .pane-handle-grip,
+#volume-view[data-pane-count="1"] .pane-handle-grip,
+#volume-view.expanded .pane-handle-grip {
+  cursor: default;
+}
+
+/* The × comes with the pointer, or with the keyboard on the badge. */
+.pane-handle .pane-handle-remove {
+  display: none;
+  padding: 0 4px;
+}
+
+.viewport:hover .pane-handle-remove,
+.pane-handle:focus-within .pane-handle-remove {
+  display: flex;
+}
+
+/* One viewport always stays on. */
+#volume-view[data-pane-count="1"] .pane-handle .pane-handle-remove {
+  display: none;
+}
+
+.pane-handle-remove .material-symbols-rounded {
+  font-size: calc(13px * var(--ui-scale, 1));
+  line-height: 1;
+}
+
+/* No pointer to come with on a touch screen, and a finger needs more room. */
+@media (hover: none) {
+  .pane-handle .pane-handle-remove {
+    display: flex;
+  }
+}
+
+@media (pointer: coarse) {
+  .pane-handle-grip {
+    padding: 8px 10px;
+  }
+
+  .pane-handle .pane-handle-remove {
+    padding: 0 10px;
+  }
+}
+
+/* ————— While a pane is dragged —————
+   Its badge and edge take the accent, and a mark shows where it will land.
+   The pictures stay where they are until the drop. */
+body[data-pane-drag] {
+  user-select: none;
+}
+
+.viewport[data-pane-moving] .pane-handle {
+  background: var(--ui-accent);
+  color: var(--ui-on-accent);
+}
+
+.viewport[data-pane-moving]::after {
+  border-color: var(--ui-accent);
+}
+
+.pane-drop {
+  position: absolute;
+  z-index: 30;
+  box-sizing: border-box;
+  border: 2px solid var(--ui-accent);
+  border-radius: max(2px, calc(var(--ui-radius-panel) - 6px));
+  background: color-mix(in srgb, var(--ui-accent) 24%, transparent);
+  pointer-events: none;
+}
+
+.pane-drop[hidden] {
+  display: none;
+}
+
+/* ————— The lines between panes —————
+   Each lies over the gap before the grid track VolumeView places it in, and
+   can be grabbed a little to either side of it. Under the panes' own controls
+   (z-index 5 and up), so a mask handle at a pane's edge still wins. */
+.pane-divider {
+  --pane-divider-reach: 3px;
+  --pane-divider-before: calc(
+    -1 * (var(--pane-gap, 4px) + var(--pane-divider-reach))
+  );
+  --pane-divider-size: calc(
+    var(--pane-gap, 4px) + 2 * var(--pane-divider-reach)
+  );
+  position: absolute;
+  z-index: 4;
+  touch-action: none;
+}
+
+.pane-divider[data-split="row"] {
+  top: 0;
+  bottom: 0;
+  left: var(--pane-divider-before);
+  width: var(--pane-divider-size);
+  cursor: col-resize;
+}
+
+.pane-divider[data-split="column"] {
+  left: 0;
+  right: 0;
+  top: var(--pane-divider-before);
+  height: var(--pane-divider-size);
+  cursor: row-resize;
+}
+
+/* The line itself, as wide as the gap: there under the pointer, while it is
+   dragged, and with the keyboard on it. */
+.pane-divider::after {
+  content: "";
+  position: absolute;
+  inset: var(--pane-divider-reach);
+  border-radius: 2px;
+}
+
+.pane-divider:hover::after,
+.pane-divider:active::after,
+.pane-divider:focus-visible::after {
+  background: var(--ui-accent);
+}
+
+.pane-divider:focus-visible {
+  outline: none;
+}
+
+/* One pane at full size has no neighbours to share with. */
+#volume-view.expanded > .pane-divider {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .pane-divider {
+    --pane-divider-reach: 10px;
+  }
+}

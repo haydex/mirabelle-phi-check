@@ -21,6 +21,8 @@ export const messages = {
     label: "Viewports",
     button: (layout) => `Viewports · ${layout}`,
     count: (shown) => `${shown} views`,
+    // An arrangement the curator made by dragging panes or the lines between.
+    custom: "Custom",
     layouts: {
       all: { name: "All 4", detail: "Axial, Coronal, Sagittal, 3D" },
       "2d": { name: "2D only", detail: "Axial, Coronal, Sagittal" },

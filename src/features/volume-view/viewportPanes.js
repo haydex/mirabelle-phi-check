@@ -1,15 +1,27 @@
 /**
- * Which of a volume exam's four viewports the curator keeps on. Each exam
- * keeps its own. The last choice is kept across a reload; what an exam not
- * opened yet starts with is the Settings default (features/settings), which
- * is that last choice until the curator picks one. No Cornerstone in here, because the
- * option slice reads the choice when the store is created.
+ * Which of a volume exam's four viewports the curator keeps on, and how they
+ * are arranged (paneArrangement.js). Each exam keeps its own. The last choice
+ * is kept across a reload; what an exam not opened yet starts with is the
+ * Settings default (features/settings), which is that last choice until the
+ * curator picks one. No Cornerstone in here, because the option slice reads
+ * the choice when the store is created.
  *
  * Kept in localStorage, which can be missing or blocked (private windows,
  * previews): the choice then lasts until the page is closed.
  */
 
+import {
+  arrangementFromPanes,
+  panesIn,
+  readableArrangement,
+  sameArrangement,
+  withPane,
+  withoutPane,
+} from "./paneArrangement";
+
+// The panes kept on, as a list: what builds without arrangements read.
 const STORAGE_KEY = "mirabelle.viewportPanes";
+const ARRANGEMENT_KEY = "mirabelle.viewportArrangement";
 
 export const PANE_3D = "coronal3d";
 
@@ -71,18 +83,80 @@ export function readShownPanes() {
   }
 }
 
-// For this exam, and as the layout exams not opened yet start with.
-export function saveShownPanes(panes) {
-  rememberExamLayout(panes);
+/** The arrangement `panes` get by themselves: the grid the layouts draw. */
+export function automaticArrangement(panes) {
+  return arrangementFromPanes(GRID_ORDER.filter((id) => panes.includes(id)));
+}
+
+/** Whether the curator has left an arrangement as its panes fall by themselves. */
+export function isAutomatic(arrangement) {
+  return sameArrangement(
+    arrangement,
+    automaticArrangement(panesIn(arrangement)),
+  );
+}
+
+/** The ready-made layout arranged exactly like `arrangement`, if there is one. */
+export function layoutArranged(arrangement) {
+  return VIEWPORT_LAYOUTS.find(({ panes }) =>
+    sameArrangement(arrangement, automaticArrangement(panes)),
+  );
+}
+
+/**
+ * `arrangement` with exactly `panes` on. One the curator never rearranged
+ * stays automatic. In their own, the panes that stay keep their places and a
+ * new one takes half of the largest (`aspect`: the viewer's width over its
+ * height).
+ */
+export function arrangementShowing(arrangement, panes, aspect) {
+  if (isAutomatic(arrangement)) return automaticArrangement(panes);
+  const kept = panesIn(arrangement)
+    .filter((id) => !panes.includes(id))
+    .reduce((rest, id) => rest && withoutPane(rest, id), arrangement);
+  if (!kept) return automaticArrangement(panes);
+  const shown = panesIn(kept);
+  return panes
+    .filter((id) => !shown.includes(id))
+    .reduce((grown, id) => withPane(grown, id, aspect), kept);
+}
+
+function readSavedArrangement() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(panes));
+    return readableArrangement(
+      JSON.parse(localStorage.getItem(ARRANGEMENT_KEY)),
+      ALL_PANE_IDS,
+    );
   } catch (error) {
-    console.warn("[viewportPanes] couldn't save the viewport choice", error);
+    console.warn("[viewportPanes] couldn't read the arrangement", error);
+    return null;
   }
 }
 
-// Each exam keeps the layout it was last shown with, for the life of the tab.
-// Keys are exam ids from the URL (an IEC or a NIfTI file), never patient data.
+/** The arrangement last used: all four panes in a grid by default. */
+export function readArrangement() {
+  const panes = readShownPanes();
+  const saved = readSavedArrangement();
+  // A build without arrangements may have changed the panes since.
+  return saved && sameLayout(panesIn(saved), panes)
+    ? saved
+    : automaticArrangement(panes);
+}
+
+// For this exam, and as the arrangement exams not opened yet start with.
+export function saveArrangement(arrangement) {
+  rememberExamLayout(arrangement);
+  try {
+    localStorage.setItem(ARRANGEMENT_KEY, JSON.stringify(arrangement));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(panesIn(arrangement)));
+  } catch (error) {
+    console.warn("[viewportPanes] couldn't save the arrangement", error);
+  }
+}
+
+// Each exam keeps the arrangement it was last shown with, for the life of the
+// tab. Keys are exam ids from the URL (an IEC or a NIfTI file), never patient
+// data.
 const examLayouts = new Map();
 let currentExam = null;
 
@@ -94,8 +168,8 @@ export function examKeyFrom({ iec, file }) {
 }
 
 /**
- * A volume viewer opening on `examKey`. Returns the layout that exam was left
- * with, or on a first visit `firstLayout()`: the layout it starts with.
+ * A volume viewer opening on `examKey`. Returns the arrangement that exam was
+ * left with, or on a first visit `firstLayout()`: the one it starts with.
  */
 export function openExamLayout(examKey, firstLayout) {
   currentExam = examKey;
@@ -117,8 +191,8 @@ export function currentExamKey() {
   return currentExam;
 }
 
-function rememberExamLayout(panes) {
-  if (currentExam) examLayouts.set(currentExam, panes);
+function rememberExamLayout(arrangement) {
+  if (currentExam) examLayouts.set(currentExam, arrangement);
 }
 
 /** Whether two choices show the same panes, in any order. */

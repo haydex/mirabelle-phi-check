@@ -4,20 +4,30 @@
  * as a small picture of the panes (3D in the accent colour), plus a toggle per
  * viewport for any other mix. It applies at once; this exam keeps it, and exams
  * not opened yet start with it.
+ *
+ * The curator can also arrange the panes in the viewer itself (PaneHandle,
+ * PaneDividers). The button then says so, and a layout from the menu puts the
+ * panes back in its grid.
  */
 import React, { useEffect, useId, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 
 import MaterialIcon from "@/components/MaterialIcon";
+import { resetArrangement } from "@/features/settings/settingsStore";
 import { messages } from "@/lib/messages";
 
+import { sameArrangement } from "./paneArrangement";
+import usePaneArrangement from "./usePaneArrangement";
+import usePanePlacement from "./usePanePlacement";
 import useShownPanes from "./useShownPanes";
 import {
   GRID_ORDER,
   PANE_3D,
   VIEWPORT_LAYOUTS,
   VIEWPORT_PANES,
-  layoutShowing,
+  automaticArrangement,
+  isAutomatic,
+  layoutArranged,
 } from "./viewportPanes";
 
 import "./ViewportPanesControl.css";
@@ -31,6 +41,17 @@ const COUNT_ICONS = {
   3: "space_dashboard",
   4: "grid_view",
 };
+const CUSTOM_ICON = "dashboard_customize";
+
+/** What the button shows for an arrangement: a layout's, a mix's, or Custom. */
+function arrangementBadge(arrangement, paneCount) {
+  const layout = layoutArranged(arrangement);
+  if (layout) return { icon: layout.icon, label: text.layouts[layout.id].name };
+  if (isAutomatic(arrangement)) {
+    return { icon: COUNT_ICONS[paneCount], label: text.count(paneCount) };
+  }
+  return { icon: CUSTOM_ICON, label: text.custom };
+}
 
 /** A small picture of the viewer's grid with these panes on. */
 function LayoutPicture({ panes }) {
@@ -93,7 +114,11 @@ function PaneToggles({ shownPanes, setShownPanes }) {
 }
 
 function LayoutMenu({ menuId, shownPanes, setShownPanes, onChosen }) {
-  const current = layoutShowing(shownPanes);
+  const [arrangement, setArrangement] = usePaneArrangement();
+  const current = layoutArranged(arrangement);
+  // Null on a screen too small to arrange panes on.
+  const canArrange = usePanePlacement() !== null;
+  const standard = resetArrangement();
   return (
     <div className="viewport-layout-menu" id={menuId}>
       <p className="viewport-layout-caption">{text.label}</p>
@@ -105,7 +130,7 @@ function LayoutMenu({ menuId, shownPanes, setShownPanes, onChosen }) {
             className="viewport-layout-item"
             aria-pressed={current?.id === id}
             onClick={() => {
-              setShownPanes([...panes]);
+              setArrangement(automaticArrangement(panes));
               onChosen();
             }}
           >
@@ -122,6 +147,20 @@ function LayoutMenu({ menuId, shownPanes, setShownPanes, onChosen }) {
         <span>{text.pickOwn}</span>
         <PaneToggles shownPanes={shownPanes} setShownPanes={setShownPanes} />
       </div>
+      <button
+        type="button"
+        className="viewport-layout-reset"
+        title={text.resetHint}
+        disabled={sameArrangement(arrangement, standard)}
+        onClick={() => {
+          setArrangement(standard);
+          onChosen();
+        }}
+      >
+        <MaterialIcon icon="restart_alt" />
+        {text.reset}
+      </button>
+      {canArrange && <p className="viewport-layout-note">{text.arrange}</p>}
       <p className="viewport-layout-note">{text.remembered}</p>
     </div>
   );
@@ -161,16 +200,14 @@ export default function ViewportPanesControl({ available }) {
 
 function ViewportLayoutButton() {
   const [shownPanes, setShownPanes] = useShownPanes();
+  const [arrangement] = usePaneArrangement();
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
   const triggerRef = useRef(null);
   const menuId = useId();
   useCloseOnOutside(open, setOpen, containerRef, triggerRef);
 
-  const current = layoutShowing(shownPanes);
-  const label = current
-    ? text.layouts[current.id].name
-    : text.count(shownPanes.length);
+  const { icon, label } = arrangementBadge(arrangement, shownPanes.length);
 
   return (
     <div className="viewport-layout" ref={containerRef}>
@@ -185,7 +222,7 @@ function ViewportLayoutButton() {
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((wasOpen) => !wasOpen)}
       >
-        <MaterialIcon icon={current?.icon ?? COUNT_ICONS[shownPanes.length]} />
+        <MaterialIcon icon={icon} />
         <span className="viewport-layout-label">{label}</span>
         <MaterialIcon
           icon={open ? "expand_less" : "expand_more"}

@@ -503,6 +503,39 @@ export const messages = {
       title: "Still waiting for Posda…",
       body: "Large reviews can take a while to load. If you're off campus, check that you're connected to the UAMS VPN.",
     },
+    // The same problems when nothing has loaded, so they take the whole page
+    // (ConnectionPage) rather than the banner.
+    page: {
+      signedOut: {
+        title: "Sign in to see this page",
+        message:
+          "Mirabelle loads and saves exams with your Posda sign-in, and you're not signed in.",
+      },
+      unreachable: {
+        title: "Can't reach Posda",
+        message:
+          "Mirabelle couldn't connect to the Posda server, so there's nothing to show here yet.",
+        steps: [
+          "If you're off campus, connect to the UAMS VPN.",
+          "Check that your internet connection is working.",
+          "Reload this page.",
+        ],
+      },
+      offline: {
+        title: "You're offline",
+        message:
+          "Reconnect to the internet. This page loads by itself once you're back online.",
+      },
+      serverDown: {
+        title: "Posda isn't responding",
+        message:
+          "The Posda server didn't answer, so there's nothing to show here yet. This is usually brief.",
+        steps: [
+          "Wait a minute, then reload this page.",
+          "If it keeps happening, let the Posda team know.",
+        ],
+      },
+    },
     // Under the toast of a save that failed because of the problem.
     cause: {
       signedOut: "Not signed in to Posda",

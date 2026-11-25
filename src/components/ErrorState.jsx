@@ -26,7 +26,9 @@ const HOME = { label: messages.pages.home, icon: "home", href: HOME_URL };
  * @param {string} [props.icon]      Material Symbols name.
  * @param {string} [props.title]
  * @param {string} [props.message]
+ * @param {string[]} [props.notes]   More to say, under the message.
  * @param {string[]} [props.steps]   What to try, in order.
+ * @param {"danger" | "warning"} [props.tone] The icon's colour.
  * @param {Action[]} [props.actions] Buttons; the first is the main one.
  * @param {string} [props.detail]    Short technical detail, like the HTTP
  *   status. Never an error's message or a server's reply: either can quote PHI.
@@ -42,7 +44,9 @@ export default function ErrorState({
   icon = "error",
   title = messages.pages.crash.title,
   message = messages.errors.generic,
+  notes = [],
   steps = [],
+  tone = "danger",
   actions = [],
   detail,
   onRetry,
@@ -51,13 +55,18 @@ export default function ErrorState({
     ? [{ label: "Try again", icon: "refresh", onClick: onRetry }, ...actions]
     : actions;
   return (
-    <div className="error-state" role="alert">
+    <div className={`error-state error-state--${tone}`} role="alert">
       <div className="error-state__card">
         <span className="error-state__icon">
           <MaterialIcon icon={icon} />
         </span>
         <h1 className="error-state__title">{title}</h1>
         <p className="error-state__message">{message}</p>
+        {notes.map((note) => (
+          <p key={note} className="error-state__note">
+            {note}
+          </p>
+        ))}
         {steps.length > 0 && (
           <ol className="error-state__steps">
             {steps.map((step) => (

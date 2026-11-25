@@ -1,6 +1,7 @@
 import React from "react";
 
 import MaterialIcon from "@/components/MaterialIcon";
+import { useConnectionPageKind } from "@/components/ConnectionPage";
 import SignInDialog from "@/components/SignInDialog";
 import {
   hideConnectionNotice,
@@ -25,7 +26,8 @@ const LOOK = {
  * The banner under the header for a problem reaching Posda: not signed in,
  * Posda out of reach, Posda not answering, offline, or a request that's taking
  * long (lib/connectionProblems). It says what to do, and goes away by itself
- * once requests get through again.
+ * once requests get through again. It is for a problem that comes up over an
+ * exam on screen: with nothing loaded yet, ConnectionPage shows instead.
  *
  * Not being signed in also brings up the sign-in screen (SignInDialog), which
  * the banner's Sign in button reopens after a "Not now".
@@ -35,9 +37,11 @@ const LOOK = {
 export default function ConnectionNotice() {
   const notice = useConnectionNotice();
   const kind = shownKind(notice);
+  // With nothing loaded, the problem has the page to itself (ConnectionPage).
+  const onPage = useConnectionPageKind() !== null;
   return (
     <div className="connection-notice-slot">
-      {kind && kind !== notice.hidden && (
+      {kind && kind !== notice.hidden && !onPage && (
         <Banner key={kind} kind={kind} notice={notice} />
       )}
       {notice.signInOpen && <SignInDialog notice={notice} />}

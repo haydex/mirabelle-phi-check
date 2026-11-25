@@ -5,8 +5,8 @@
   --error-state-accent: var(--ui-danger-ink);
   --error-state-card-bg: var(--ui-panel);
   --error-state-card-border: var(--ui-border);
-  --error-state-btn-bg: var(--ui-panel-raised);
-  --error-state-btn-border: var(--ui-border);
+  --error-state-btn-bg: color-mix(in srgb, var(--ui-text) 9%, transparent);
+  --error-state-btn-border: transparent;
 }
 
 .error-state {
@@ -70,6 +70,17 @@
   line-height: 1.5;
 }
 
+.error-state--warning {
+  --error-state-accent: var(--ui-warning-ink);
+}
+
+.error-state__note {
+  margin: 0;
+  max-width: 30rem;
+  color: var(--error-state-muted);
+  line-height: 1.5;
+}
+
 .error-state__steps {
   max-width: 30rem;
   margin: 4px 0 0;
@@ -108,7 +119,8 @@
 }
 
 .error-state__action:hover {
-  border-color: var(--ui-border-strong);
+  border-color: transparent;
+  background: color-mix(in srgb, var(--ui-text) 15%, transparent);
   text-decoration: none;
 }
 

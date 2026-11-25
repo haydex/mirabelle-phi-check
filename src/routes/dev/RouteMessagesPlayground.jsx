@@ -14,6 +14,7 @@ import ErrorState, {
   NotFoundState,
   ViewerFailedState,
 } from "@/components/ErrorState";
+import ConnectionPage from "@/components/ConnectionPage";
 import ViewportPlaceholder from "@/components/ViewportPlaceholder";
 
 import "./RouteMessagesPlayground.css";
@@ -287,6 +288,16 @@ export default function RouteMessagesPlayground() {
           </Link>
         </div>
         <div className="pg-previews">
+          {["unreachable", "serverDown", "signedOut", "offline"].map((kind) => (
+            <div className="pg-preview" key={kind}>
+              <div className="pg-preview__caption">
+                ConnectionPage: {kind} (nothing has loaded)
+              </div>
+              <div className="pg-preview__stage">
+                <ConnectionPage kind={kind} />
+              </div>
+            </div>
+          ))}
           <div className="pg-preview">
             <div className="pg-preview__caption">NotFoundState</div>
             <div className="pg-preview__stage">

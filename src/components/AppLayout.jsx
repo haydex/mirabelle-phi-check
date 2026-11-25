@@ -3,6 +3,7 @@ import { Outlet, useLocation } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
 import Header from "./Header";
 import ConnectionNotice from "./ConnectionNotice";
+import ConnectionPage, { useConnectionPageKind } from "./ConnectionPage";
 
 import "./AppLayout.css";
 import "./notifications.css";
@@ -19,6 +20,7 @@ export default function AppLayout() {
   useDecimateInUrl();
   useErrorsPerImage();
   useRecordVisitedPlaces();
+  const connectionPageKind = useConnectionPageKind();
 
   return (
     <div id="app">
@@ -33,8 +35,8 @@ export default function AppLayout() {
             background: "var(--toast-bg)",
             color: "var(--toast-fg)",
             boxShadow: "var(--toast-shadow)",
-            borderRadius: "10px",
-            padding: "12px 16px",
+            borderRadius: "var(--ui-radius-control)",
+            padding: "11px 14px",
             maxWidth: "440px",
             fontSize: "1rem",
             lineHeight: "1.4",
@@ -59,7 +61,13 @@ export default function AppLayout() {
       {/* A page that crashes shows its error under the header, so the curator
           can still go elsewhere, and leaving the page clears it. */}
       <ErrorBoundary resetKey={pathname}>
-        <Outlet />
+        {/* Nothing could load: say so in the page's place, not over its empty
+            panels. The page mounts again, and loads, once requests work. */}
+        {connectionPageKind ? (
+          <ConnectionPage kind={connectionPageKind} />
+        ) : (
+          <Outlet />
+        )}
       </ErrorBoundary>
       <CuratorAssistant />
       {/* Tooltips, key hints and the shortcut sheet, for every page. */}

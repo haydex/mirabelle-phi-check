@@ -221,6 +221,19 @@ export function hasAnyRequestWorked() {
   return anyRequestWorked;
 }
 
+/**
+ * Whether the problem has left the page with nothing on it: no request has
+ * got through since the page was opened. Then the problem takes the page
+ * (ConnectionPage) rather than sitting as a banner over empty panels. A save
+ * that failed keeps the banner, which says the change has to be made again.
+ *
+ * @param {ConnectionNotice} notice
+ * @returns {boolean}
+ */
+export function leavesPageEmpty({ problem, changeFailed }) {
+  return problem !== null && !changeFailed && !anyRequestWorked;
+}
+
 /** Bring up the sign-in screen (the banner's Sign in button). */
 export function openSignIn() {
   update({ signInOpen: true });

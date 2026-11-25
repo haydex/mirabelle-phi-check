@@ -6,23 +6,34 @@
   --toast-shadow: var(--ui-shadow);
   --toast-success: var(--ui-success-ink);
   --toast-error: var(--ui-danger-ink);
-  --toast-info: var(--ui-warning-ink);
+  --toast-info: var(--ui-info-ink);
   --toast-loading: var(--ui-muted);
 }
 
-/* Border is not set inline by react-hot-toast, so these class rules win. */
+/* A quiet raised surface with a hairline edge: the icon carries the colour,
+   and only an error, which stays until dismissed, gets a tint of its own.
+   Border is not set inline by react-hot-toast, so these class rules win. */
 .app-toast {
-  border: 1px solid var(--toast-border);
-  border-left: 4px solid var(--toast-border);
+  --toast-tone: var(--toast-border);
+  border: 1px solid
+    color-mix(in srgb, var(--toast-tone) 22%, var(--toast-border));
   font-weight: 500;
 }
 
+/* The message sits left-aligned beside its icon, not centred in the box. */
+.app-toast > [role] {
+  justify-content: flex-start;
+  margin: 4px 0 4px 10px;
+  text-align: left;
+}
+
 .app-toast--success {
-  border-left-color: var(--toast-success);
+  --toast-tone: var(--toast-success);
 }
 
 .app-toast--error {
-  border-left-color: var(--toast-error);
+  --toast-tone: var(--toast-error);
+  background: color-mix(in srgb, var(--toast-error) 7%, var(--toast-bg));
 }
 
 /* Optional technical detail shown beneath an error message. */
@@ -54,10 +65,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin: -4px -6px 0 0;
-  padding: 0 4px;
+  width: 24px;
+  height: 24px;
+  margin: -3px -6px 0 0;
+  padding: 0;
   border: none;
-  border-radius: 4px;
+  border-radius: 50%;
   background: transparent;
   color: inherit;
   opacity: 0.55;
@@ -69,6 +82,7 @@
 .app-toast__close:hover {
   opacity: 1;
   border-color: transparent;
+  background: color-mix(in srgb, currentColor 12%, transparent);
 }
 
 /* "Clear all" on the newest of several error toasts. Same resets as above. */
@@ -93,7 +107,7 @@
 }
 
 .app-toast--info {
-  border-left-color: var(--toast-info);
+  --toast-tone: var(--toast-info);
 }
 
 /* Info toast icon (Material Symbols), tinted to match the info accent. */
@@ -101,8 +115,4 @@
   color: var(--toast-info);
   font-size: 1.375rem;
   line-height: 1;
-}
-
-.app-toast--loading {
-  border-left-color: var(--toast-loading);
 }

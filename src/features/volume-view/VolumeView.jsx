@@ -26,12 +26,12 @@ import {
   sameLayout,
 } from "./viewportPanes";
 import ViewerResizer from "@/components/ViewerResizer";
+import { SteadyTrackballRotateTool } from "@/lib/steadyTrackballRotate";
 import { ClampedRectangleScissorsTool } from "@/lib/clampedRectangleScissors";
 import { resizeKeepingZoom } from "@/lib/viewportView";
 
 const {
   ToolGroupManager,
-  TrackballRotateTool,
   BrushTool,
   StackScrollTool,
   Enums: csToolsEnums,
@@ -78,7 +78,7 @@ export default function VolumeView({
   useRendererResize(renderingEngine);
 
   useEffect(() => {
-    cornerstoneTools.addTool(TrackballRotateTool);
+    cornerstoneTools.addTool(SteadyTrackballRotateTool);
     cornerstoneTools.addTool(BrushTool);
     cornerstoneTools.addTool(ClampedRectangleScissorsTool);
     cornerstoneTools.addTool(StackScrollTool);
@@ -101,9 +101,9 @@ export default function VolumeView({
       renderingEngine = new RenderingEngine("re1");
     }
 
-    toolGroup3d.addTool(TrackballRotateTool.toolName);
+    toolGroup3d.addTool(SteadyTrackballRotateTool.toolName);
 
-    toolGroup3d.setToolActive(TrackballRotateTool.toolName, {
+    toolGroup3d.setToolActive(SteadyTrackballRotateTool.toolName, {
       bindings: [
         {
           mouseButton: MouseBindings.Primary,

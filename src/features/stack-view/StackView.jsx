@@ -12,12 +12,12 @@ import { ToolsPanel } from "@/features/tools";
 import SliceBrowser from "./SliceBrowser";
 
 import ViewerResizer from "@/components/ViewerResizer";
+import { SteadyTrackballRotateTool } from "@/lib/steadyTrackballRotate";
 
 import "./StackView.css";
 
 const {
   ToolGroupManager,
-  TrackballRotateTool,
   BrushTool,
   RectangleScissorsTool,
   StackScrollTool,
@@ -50,7 +50,7 @@ export default function StackView({
   useRendererResize(renderingEngine);
 
   useEffect(() => {
-    cornerstoneTools.addTool(TrackballRotateTool);
+    cornerstoneTools.addTool(SteadyTrackballRotateTool);
     cornerstoneTools.addTool(StackScrollTool);
 
     // Only create a new rendering engine if one doesn't already exist

@@ -3,11 +3,10 @@ import { Link } from "react-router-dom";
 import { useDispatch } from "react-redux";
 
 import MirabelleLogo from "@/components/MirabelleLogo";
+import UamsLogo from "@/components/UamsLogo";
 import { setTitle, setTitleDetail } from "@/features/optionSlice";
 import HomeCharacter from "@/features/home-character/HomeCharacter";
 import HomeWorkflows from "@/features/home-workflows/HomeWorkflows";
-import uamsLogo from "@/assets/uams-logo.svg";
-import uamsLogoLight from "@/assets/uams-logo-light.svg";
 import { useHomePalette } from "@/lib/homePalette";
 
 import "./home.css";
@@ -51,7 +50,7 @@ function Tiles() {
 
 export default function Home() {
   const dispatch = useDispatch();
-  const { style: paletteStyle, lightBackground } = useHomePalette();
+  const { style: paletteStyle } = useHomePalette();
   const workflowsHeading = useRef(null);
 
   useLayoutEffect(() => {
@@ -115,24 +114,51 @@ export default function Home() {
         <HomeWorkflows headingRef={workflowsHeading} />
 
         <footer className="home-footer">
-          <Link to="/" className="home-logo-link" aria-label="Mirabelle home">
-            <MirabelleLogo />
-          </Link>
-          <div>
-            <a
-              className="home-uams-link"
-              href="https://www.uams.edu/"
-              aria-label="UAMS home"
-            >
-              <img
-                src={lightBackground ? uamsLogo : uamsLogoLight}
-                alt="UAMS"
-                width="153"
-                height="40"
-              />
-            </a>
-            <strong>UAMS · Biomedical Informatics</strong>
-            <span>University of Arkansas for Medical Sciences</span>
+          <div className="home-footer-marks">
+            <Link to="/" className="home-logo-link" aria-label="Mirabelle home">
+              <MirabelleLogo />
+            </Link>
+            <div className="home-affiliation">
+              <a
+                className="home-uams-link"
+                href="https://www.uams.edu/"
+                aria-label="UAMS home"
+              >
+                <UamsLogo />
+              </a>
+              <strong>Biomedical Informatics</strong>
+              <span>University of Arkansas for Medical Sciences</span>
+            </div>
+          </div>
+          <div className="home-about">
+            <section>
+              <h2>How it works</h2>
+              <p>
+                Mirabelle opens DICOM and NIfTI exams from Posda in your
+                browser. Curators review each exam in 2D and 3D, draw masks
+                over anything that could identify a patient, and send those
+                masks back to Posda, which applies them to the images.
+              </p>
+            </section>
+            <section>
+              <h2>Protecting PHI</h2>
+              <p>
+                Images come from Posda only while you are signed in, and
+                Mirabelle sends them to no other service. Its automatic PHI
+                checks run on this computer and only point out what to look
+                at; a curator makes every decision. Treat anything on screen
+                as protected health information until it has been cleared.
+              </p>
+            </section>
+            <section>
+              <h2>Copyright</h2>
+              <p>
+                © 2026 University of Arkansas for Medical Sciences, Department
+                of Biomedical Informatics. Mirabelle is open source under the
+                MIT License. UAMS and its logo are trademarks of the
+                University of Arkansas for Medical Sciences.
+              </p>
+            </section>
           </div>
         </footer>
       </div>

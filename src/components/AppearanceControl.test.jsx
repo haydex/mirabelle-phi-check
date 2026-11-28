@@ -38,8 +38,11 @@ function saved() {
 it("opens presets, changes display mode, and closes with focus restored", () => {
   const trigger = openAppearance();
   expect(screen.getByRole("dialog", { name: "Appearance" })).toBeTruthy();
+  // Focus starts on the dialog's first choice, which is the Layout setting.
   expect(document.activeElement).toBe(
-    screen.getByRole("radio", { name: "System" }),
+    within(screen.getByRole("group", { name: "Layout" })).getByRole("radio", {
+      name: "Standard",
+    }),
   );
   fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
   expect(document.documentElement.dataset.theme).toBe("dark");

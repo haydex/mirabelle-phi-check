@@ -13,7 +13,10 @@ import RouteLayout from "./RouteLayout";
 
 vi.mock("@/features/phi", () => ({ PhiPanel: () => null }));
 vi.mock("./LoadingOverlay", () => ({ ViewerLoadingIndicator: () => null }));
-vi.mock("@/features/presentationSlice", () => ({
+// Only the action is replaced: the layout's own imports (shortcuts, search)
+// read the slice's other exports.
+vi.mock("@/features/presentationSlice", async (importOriginal) => ({
+  ...(await importOriginal()),
   setCompactPanel: (payload) => ({ type: "panel", payload }),
 }));
 
@@ -58,8 +61,10 @@ function setup(compact) {
       <RouteLayout
         showLeftPanel
         showRightPanel
-        leftPanel={<button>Demo tool</button>}
-        rightPanel={<button>Demo detail</button>}
+        panels={{
+          tools: <button>Demo tool</button>,
+          details: <button>Demo detail</button>,
+        }}
         middlePanel={<button>Demo viewer</button>}
       />
     </Provider>,

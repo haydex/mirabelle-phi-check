@@ -30,6 +30,13 @@ vi.mock("@/features/safe-screenshot", () => ({
 vi.mock("@/features/phi", () => ({
   PhiStatusChip: ({ fallback }) => fallback,
 }));
+// The Mask | Review switch asks Posda for the exam's masking status.
+vi.mock("@/features/mask/MaskReviewSwitch", () => ({ default: () => null }));
+// No Posda here to say who is signed in, so the account stays the plain label.
+vi.mock("@/lib/posdaSession", async (importOriginal) => ({
+  ...(await importOriginal()),
+  loadAccount: vi.fn(),
+}));
 
 afterEach(cleanup);
 
@@ -89,9 +96,10 @@ describe("consistent PHI-conscious application header", () => {
     const dimensions = () => ({
       barHeight: getComputedStyle(header).minHeight,
       brandWidth: getComputedStyle(header.querySelector("#logo")).width,
-      logoWidth: getComputedStyle(header.querySelector(".mirabelle-logo"))
-        .width,
-      logoRatio: getComputedStyle(header.querySelector(".mirabelle-logo"))
+      // The logo takes its size from the plums' height and proportion.
+      markHeight: getComputedStyle(header.querySelector(".mirabelle-logo-mark"))
+        .height,
+      markRatio: getComputedStyle(header.querySelector(".mirabelle-logo-mark"))
         .aspectRatio,
       titlePadding: getComputedStyle(header.querySelector("#title"))
         .paddingLeft,
@@ -100,7 +108,7 @@ describe("consistent PHI-conscious application header", () => {
       const home = dimensions();
       expect(home.barHeight).toBeTruthy();
       expect(home.brandWidth).toBeTruthy();
-      expect(home.logoWidth).toBeTruthy();
+      expect(home.markHeight).toBeTruthy();
       surface.id = "main";
       fireEvent.click(
         screen.getByRole("button", { name: "DICOM", exact: true }),

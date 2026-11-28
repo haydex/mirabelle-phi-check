@@ -90,18 +90,18 @@ function resizeBy(handle, delta) {
 }
 
 describe("movable fruit assistant launcher", () => {
-  it("starts as one floating help button with a decorative question mark and accessible resize handle", () => {
+  it("starts as one floating help button with a decorative mark and accessible resize handle", () => {
     const { anchor, button, handle, launcherRef } = setup();
     expect(anchor.dataset.floating).toBe("true");
-    expect(anchor.style.left).toBe("720px");
-    expect(anchor.style.top).toBe("192px");
+    expect(anchor.style.left).toBe("696px");
+    expect(anchor.style.top).toBe("488px");
     expect(anchor.style.bottom).toBe("");
     expect(launcherRef.current).toBe(button);
     expect(screen.getAllByRole("button")).toHaveLength(1);
     expect(anchor.querySelector(".curator-launcher-hint")).toBeNull();
-    const badge = button.querySelector(".curator-launcher-question");
-    expect(badge.textContent).toBe("?");
-    expect(badge.getAttribute("aria-hidden")).toBe("true");
+    expect(button.querySelector(".curator-launcher-question")).toBeNull();
+    const mark = button.querySelector(".mirabelle-character");
+    expect(mark.getAttribute("aria-hidden")).toBe("true");
     expect(handle.closest("button")).toBeNull();
     expect(handle.tabIndex).toBe(0);
     expect(handle.getAttribute("aria-valuenow")).toBe("64");
@@ -116,20 +116,20 @@ describe("movable fruit assistant launcher", () => {
     pointer(button, "pointerup", { clientX: 743, clientY: 226 });
     fireEvent.click(button);
     expect(onOpen).toHaveBeenCalledTimes(1);
-    expect(anchor.style.left).toBe("720px");
-    expect(anchor.style.top).toBe("192px");
+    expect(anchor.style.left).toBe("696px");
+    expect(anchor.style.top).toBe("488px");
   });
 
   it("keeps the same captured button while dragging and suppresses the release click", () => {
     const { button, anchor, onOpen, launcherRef } = setup();
-    dragTo(button, 440, 424);
+    dragTo(button, 440, 124);
     expect(launcherRef.current).toBe(button);
     expect(button.isConnected).toBe(true);
     expect(button.setPointerCapture).toHaveBeenCalledWith(1);
     expect(button.releasePointerCapture).toHaveBeenCalledWith(1);
     expect(anchor.dataset.floating).toBe("true");
-    expect(anchor.style.left).toBe("420px");
-    expect(anchor.style.top).toBe("392px");
+    expect(anchor.style.left).toBe("396px");
+    expect(anchor.style.top).toBe("388px");
     fireEvent.click(button);
     expect(onOpen).not.toHaveBeenCalled();
 
@@ -160,14 +160,14 @@ describe("movable fruit assistant launcher", () => {
     const { button, anchor } = setup();
     pointer(button, "pointerdown", { button: 2 });
     pointer(button, "pointermove", { clientX: 100, clientY: 200 });
-    expect(anchor.style.left).toBe("720px");
+    expect(anchor.style.left).toBe("696px");
     pointer(button, "pointerdown", { pointerId: 2, isPrimary: false });
     pointer(button, "pointermove", {
       pointerId: 2,
       clientX: 100,
       clientY: 200,
     });
-    expect(anchor.style.left).toBe("720px");
+    expect(anchor.style.left).toBe("696px");
 
     pointer(button, "pointerdown", { pointerId: 3, pointerType: "touch" });
     pointer(button, "pointermove", {
@@ -176,14 +176,14 @@ describe("movable fruit assistant launcher", () => {
       clientY: 200,
     });
     pointer(button, "pointerup", { pointerId: 4 });
-    expect(anchor.style.left).toBe("720px");
+    expect(anchor.style.left).toBe("696px");
     pointer(button, "pointermove", {
       pointerId: 3,
       clientX: 440,
       clientY: 424,
       pointerType: "touch",
     });
-    expect(anchor.style.left).toBe("420px");
+    expect(anchor.style.left).toBe("396px");
   });
 
   it("ends a cancelled gesture without opening help or moving on later pointer events", () => {
@@ -209,19 +209,19 @@ describe("movable fruit assistant launcher", () => {
     try {
       fireEvent.keyDown(button, { key: "ArrowLeft", altKey: true });
       fireEvent.keyUp(button, { key: "ArrowLeft", altKey: true });
-      expect(anchor.style.left).toBe("700px");
+      expect(anchor.style.left).toBe("676px");
       expect(anchor.dataset.floating).toBe("true");
       fireEvent.keyDown(button, { key: "Home" });
       expect(anchor.dataset.floating).toBe("true");
-      expect(anchor.style.left).toBe("720px");
-      expect(anchor.style.top).toBe("192px");
+      expect(anchor.style.left).toBe("696px");
+      expect(anchor.style.top).toBe("488px");
       fireEvent.keyDown(button, { key: "ArrowDown", altKey: true });
-      expect(anchor.style.top).toBe("212px");
+      expect(anchor.style.top).toBe("508px");
       fireEvent.keyDown(button, { key: "Tab" });
       fireEvent.keyUp(button, { key: "g" });
       fireEvent.keyDown(button, { key: "Escape" });
-      expect(anchor.style.left).toBe("720px");
-      expect(anchor.style.top).toBe("192px");
+      expect(anchor.style.left).toBe("696px");
+      expect(anchor.style.top).toBe("488px");
       expect(screen.getAllByRole("button")).toHaveLength(1);
       expect(onOpen).not.toHaveBeenCalled();
       expect(keydown).not.toHaveBeenCalled();
@@ -251,8 +251,8 @@ describe("movable fruit assistant launcher", () => {
     expect(handle.setPointerCapture).toHaveBeenCalledWith(1);
     expect(handle.releasePointerCapture).toHaveBeenCalledWith(1);
     expect(handle.isConnected).toBe(true);
-    expect(anchor.style.left).toBe("712px");
-    expect(anchor.style.top).toBe("192px");
+    expect(anchor.style.left).toBe("696px");
+    expect(anchor.style.top).toBe("488px");
     fireEvent.click(handle);
     expect(onOpen).not.toHaveBeenCalled();
     resizeBy(handle, 500);
@@ -316,7 +316,7 @@ describe("movable fruit assistant launcher", () => {
         clientX: 100,
         clientY: 100,
       });
-      expect(anchor.style.left).toBe("720px");
+      expect(anchor.style.left).toBe("696px");
       pointer(handle, "pointermove", {
         pointerId: 3,
         clientX: 756,

@@ -9,6 +9,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CuratorAssistant from "./CuratorAssistant";
@@ -295,12 +296,14 @@ describe("curator assistant integration", () => {
     expect(backgroundClick).toHaveBeenCalledOnce();
     expect(screen.getByRole("dialog")).toBeTruthy();
 
-    windowPointer(logo, "pointerdown", 1530, 330);
-    windowPointer(logo, "pointermove", 1330, 250);
-    windowPointer(logo, "pointerup", 1330, 250);
+    // The logo starts in the bottom-right corner (top 888), where the message
+    // box rests on the window's bottom edge. A drag this far up lifts both.
+    windowPointer(logo, "pointerdown", 1530, 920);
+    windowPointer(logo, "pointermove", 1330, 240);
+    windowPointer(logo, "pointerup", 1330, 240);
     fireEvent.click(logo); // the release click must not close messages
     expect(parseFloat(panel.style.left)).toBe(before.left - 200);
-    expect(parseFloat(panel.style.top)).toBe(before.top - 80);
+    expect(parseFloat(panel.style.top)).toBe(888 - 680);
     expect(input.value).toBe("How do I zoom?");
     expect(requestAssistantTopic).not.toHaveBeenCalled();
   });
@@ -688,19 +691,19 @@ describe("curator assistant integration", () => {
       openAssistant();
       fireEvent.click(screen.getByText("Find a workflow on home"));
       fireEvent.click(
-        screen.getByRole("button", { name: "Explore DICOM", exact: true }),
+        screen.getByRole("button", { name: "Review DICOM", exact: true }),
       );
       await waitFor(() =>
         expect(document.querySelector(".curator-guide-ring")).not.toBeNull(),
       );
       expect(router.state.location.pathname).toBe("/");
-      const heading = screen.getByRole("button", {
-        name: /Inspect DICOM/,
-      });
-      expect(heading.getAttribute("data-curator-target")).toBe(
-        "workflow-dicom",
+      // The workflow is a tile on Home now: its heading, then its examples.
+      const tile = document.querySelector(
+        '[data-curator-target="workflow-dicom"]',
       );
-      expect(heading.getAttribute("aria-expanded")).toBe("false");
+      expect(
+        within(tile).getByRole("heading", { name: "Review DICOM" }),
+      ).toBeTruthy();
       expect(document.querySelector(".curator-guide-ring").style.left).toBe(
         "285px",
       );

@@ -368,6 +368,8 @@ describe("appearance preferences", () => {
       font: "system",
       corners: "soft",
       motion: "system",
+      viewportBackground: "black",
+      layout: "standard",
     };
     const { store, root, storage, changeStorage } = setup({
       saved: JSON.stringify(preferences),
@@ -418,6 +420,8 @@ describe("appearance preferences", () => {
       font: "system",
       corners: "soft",
       motion: "system",
+      viewportBackground: "black",
+      layout: "standard",
     };
     const { store, root, storage, changeStorage } = setup({
       saved: JSON.stringify(preferences),
@@ -486,6 +490,8 @@ describe("appearance preferences", () => {
       font: "system",
       corners: "soft",
       motion: "system",
+      viewportBackground: "black",
+      layout: "standard",
       resolvedTheme: "light",
     });
     expect(JSON.parse(storage.setItem.mock.lastCall[1]).size).toBe(
@@ -515,6 +521,8 @@ describe("appearance preferences", () => {
       font: "system",
       corners: "soft",
       motion: "system",
+      viewportBackground: "black",
+      layout: "standard",
       resolvedTheme: "dark",
     });
     expect(root.dataset.theme).toBe("dark");
@@ -563,6 +571,8 @@ describe("appearance preferences", () => {
           font: "system",
           corners: "soft",
           motion: "system",
+          viewportBackground: "black",
+          layout: "standard",
         }),
       );
     },
@@ -609,6 +619,8 @@ describe("appearance preferences", () => {
         font: "system",
         corners: "soft",
         motion: "system",
+        viewportBackground: "black",
+        layout: "standard",
       }),
     );
     expect(root.dataset.theme).toBe("dark");
@@ -637,6 +649,8 @@ describe("appearance preferences", () => {
       font: "system",
       corners: "soft",
       motion: "system",
+      viewportBackground: "black",
+      layout: "standard",
       resolvedTheme: "light",
     });
   });

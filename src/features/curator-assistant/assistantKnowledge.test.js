@@ -128,6 +128,7 @@ describe("help privacy boundary", () => {
       "window",
       "zoom",
       "pan",
+      "reset",
       "slices",
       "decimation",
       "details",

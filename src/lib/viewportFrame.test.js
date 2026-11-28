@@ -4,6 +4,12 @@ import { addMaskBox2D, removeMaskBox2D } from "./viewportFrame";
 vi.mock("@cornerstonejs/core", () => ({
   Enums: { Events: { IMAGE_RENDERED: "rendered" } },
 }));
+// The previous mask's label is named in Settings. The real store loads the
+// whole settings catalog, and with it the volume presets and the viewer.
+vi.mock("@/features/settings/settingsStore", () => ({
+  submittedMaskLabel: () => "Previous mask",
+  subscribeSettings: () => () => {},
+}));
 
 let viewport;
 afterEach(() => {

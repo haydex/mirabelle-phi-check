@@ -101,3 +101,72 @@
     min-height: 44px;
   }
 }
+
+/* ————— In the title bar —————
+   Full screen folds the side panels away, so the buttons move to the title
+   bar's slot (NavigationPanel.jsx): icons only, with the exam's id after
+   them. The slot takes no room, and no gap, while it is empty. */
+#header .header-navigation {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+#header .header-navigation:empty {
+  display: none;
+}
+
+#navigation-panel.in-header {
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale, 1));
+}
+
+#navigation-panel.in-header .material-button-set {
+  gap: calc(2px * var(--ui-scale, 1));
+  padding: 0;
+  background: transparent;
+}
+
+#navigation-panel.in-header .material-button-set li {
+  flex: none;
+}
+
+#navigation-panel.in-header .material-button-set button {
+  width: calc(32px * var(--ui-scale, 1));
+  min-height: calc(32px * var(--ui-scale, 1));
+  padding: 0;
+  color: var(--ui-text);
+}
+
+#navigation-panel.in-header .material-button-set button:hover {
+  border-color: transparent;
+}
+
+html[data-focus-mode="dock"]
+  #navigation-panel.in-header
+  .material-button-set
+  button:hover {
+  background: var(--dock-wash);
+}
+
+#navigation-panel.in-header .material-button-set .material-symbols-rounded {
+  font-size: calc(20px * var(--ui-scale, 1));
+}
+
+#navigation-panel.in-header .navigation-id {
+  max-width: none;
+  margin-left: 0;
+}
+
+/* The id goes when the bar is short of room (HeaderFit.css, level 5). */
+#header[data-fit~="5"] #navigation-panel .navigation-id {
+  display: none;
+}
+
+@media (any-pointer: coarse) {
+  #navigation-panel.in-header .material-button-set button {
+    width: 44px;
+    min-height: 44px;
+  }
+}

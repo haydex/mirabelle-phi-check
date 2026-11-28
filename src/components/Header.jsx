@@ -22,6 +22,7 @@ import { SettingsButton } from "@/features/settings";
 import ViewportPanesControl from "@/features/volume-view/ViewportPanesControl";
 import MaskReviewSwitch from "@/features/mask/MaskReviewSwitch";
 import { HEADER_FILTERS_SLOT } from "@/components/FilterPanel";
+import { HEADER_NAVIGATION_SLOT } from "@/components/NavigationPanel";
 import { HeaderSearch } from "@/features/search";
 import { useHomePalette } from "@/lib/homePalette";
 import useFitLevel, { childrenStickOut } from "@/hooks/useFitLevel";
@@ -104,6 +105,9 @@ function Header() {
       </div>
       {/* The page's exam filters portal in here (components/FilterPanel). */}
       <div id={HEADER_FILTERS_SLOT} className="header-filters" />
+      {/* In Full screen, the exam navigation's buttons portal in here
+          (components/NavigationPanel). */}
+      <div id={HEADER_NAVIGATION_SLOT} className="header-navigation" />
       <HeaderSearch />
       <div className="header-status">
         {page.examSelected ? (

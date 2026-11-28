@@ -1,12 +1,43 @@
-import React, { useContext } from "react";
+import React, {
+  useContext,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { createPortal } from "react-dom";
 import { useDispatch } from "react-redux";
 import MaterialButtonSet from "@/components/MaterialButtonSet";
 import MaterialIcon from "@/components/MaterialIcon";
 import { IecExplorerContext, examIdOf } from "@/components/IecExplorerContext";
+import {
+  getFocusStyle,
+  subscribeFocusStyle,
+} from "@/features/focus-mode/focusStore";
 import { setCompactPanel } from "@/features/presentationSlice";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import { useExamSlideshow } from "@/lib/examSlideshow";
 
 import "./NavigationPanel.css";
+
+/** Where Header.jsx takes the buttons in Full screen. */
+export const HEADER_NAVIGATION_SLOT = "header-navigation";
+
+/**
+ * The title bar's slot while Full screen is on, and null otherwise. Full
+ * screen folds the side panels away, and moving between exams is too common
+ * to sit behind an icon, so the buttons go to the bar that stays on screen.
+ * A narrow screen's title bar has no room for them; they stay in the drawer.
+ */
+function useHeaderSlot() {
+  const focusStyle = useSyncExternalStore(subscribeFocusStyle, getFocusStyle);
+  const narrow = useMediaQuery("(max-width: 1100px)");
+  const wanted = focusStyle !== null && !narrow;
+  const [slot, setSlot] = useState(null);
+  useLayoutEffect(() => {
+    setSlot(wanted ? document.getElementById(HEADER_NAVIGATION_SLOT) : null);
+  }, [wanted]);
+  return { wanted, slot: wanted ? slot : null };
+}
 
 /**
  * The first and last exam of the VR's list, for the First and Last buttons.
@@ -44,6 +75,7 @@ function NavigationPanel({
 }) {
   const dispatch = useDispatch();
   const ends = useListEnds();
+  const header = useHeaderSlot();
   const slideshow = useExamSlideshow({
     examId: currentId,
     hasNext,
@@ -99,26 +131,56 @@ function NavigationPanel({
     navButtons.push(endButton("Last", ends.last, "last_page", "nav.last"));
   }
 
+  const playingClass = slideshow.playing ? " slideshow-playing" : "";
+  const examId = currentId && (
+    // Keyed by exam so it remounts, and motion.css slides it in, on
+    // every move to another exam.
+    <span className="navigation-id" key={currentId}>
+      {idLabel} {currentId}
+    </span>
+  );
+  const countdown = slideshow.counting && (
+    // Keyed by exam, so the line starts again for each one.
+    <span
+      className="slideshow-countdown"
+      key={currentId}
+      style={{ animationDuration: `${slideshow.seconds}s` }}
+    />
+  );
+
+  if (header.wanted) {
+    // Nothing is left in the side panel's frame, which hides the frame and
+    // its icon on the rail (PanelDock.css, PanelRail.css). The buttons are
+    // their icons here; each one's name is in its tooltip.
+    if (!header.slot) return null;
+    return createPortal(
+      <div
+        id="navigation-panel"
+        className={`in-header${playingClass}`}
+        role="group"
+        aria-label="Navigation"
+        data-curator-target="navigation"
+      >
+        <MaterialButtonSet buttonConfig={navButtons} noRemember={true} />
+        {examId}
+        {countdown}
+      </div>,
+      header.slot,
+    );
+  }
+
   // The IEC Explorer, the rest of the way to move between exams, is a panel
   // of its own that curators can move apart from this one.
   return (
     <div
       id="navigation-panel"
-      className={`side-panel${ends ? " has-list-ends" : ""}${
-        slideshow.playing ? " slideshow-playing" : ""
-      }`}
+      className={`side-panel${ends ? " has-list-ends" : ""}${playingClass}`}
       data-curator-target="navigation"
     >
       <h2 id="title">
         <MaterialIcon icon="folder_open" />
         <span>Navigation</span>
-        {currentId && (
-          // Keyed by exam so it remounts, and motion.css slides it in, on
-          // every move to another exam.
-          <span className="navigation-id" key={currentId}>
-            {idLabel} {currentId}
-          </span>
-        )}
+        {examId}
       </h2>
       <MaterialButtonSet
         buttonConfig={navButtons}
@@ -133,14 +195,7 @@ function NavigationPanel({
           Last: "",
         }}
       />
-      {slideshow.counting && (
-        // Keyed by exam, so the line starts again for each one.
-        <span
-          className="slideshow-countdown"
-          key={currentId}
-          style={{ animationDuration: `${slideshow.seconds}s` }}
-        />
-      )}
+      {countdown}
     </div>
   );
 }

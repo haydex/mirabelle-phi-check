@@ -18,6 +18,7 @@ import { getViewportBackground } from "@/lib/viewportBackground";
 import { attachViewMemory } from "@/lib/viewportMemory";
 import { currentExamKey } from "@/features/volume-view/viewportPanes";
 import { attachPhiMarks } from "@/features/phi";
+import { syncSegmentPane } from "@/features/seg";
 import {
   acquisitionPaneOrientation,
   toggleViewportExpanded,
@@ -333,6 +334,10 @@ function VolumeViewport({
       if (cancelled || renderingEngine.getViewport(viewportId) !== viewport) {
         return;
       }
+
+      // A SEG's segments start out all shown in a new pane: hide and colour
+      // them as the Segments panel has them.
+      syncSegmentPane(viewportId);
 
       // Leave a margin around the image so its edges (and the data-boundary
       // frame) are visible inside the panel.

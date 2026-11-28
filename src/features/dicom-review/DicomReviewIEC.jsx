@@ -73,7 +73,7 @@ import FilterPanel from "@/components/FilterPanel";
 import { DetailsPanel } from "@/features/details";
 import { beginPhiCheck, scanExamForPhi, usePhiCheck } from "@/features/phi";
 import { useAutoMaskBoxes } from "@/features/auto-mask/useAutoMask";
-import { SegPanel } from "@/features/seg";
+import { SegPanel, closeSegments, openSegments } from "@/features/seg";
 import ViewportPlaceholder from "@/components/ViewportPlaceholder";
 
 import { Context } from "@/components/Context.js";
@@ -204,7 +204,6 @@ export default function DicomReviewIEC({
 
   const [isSeg, setIsSeg] = useState(false);
   const [segBaseIEC, setSegBaseIEC] = useState(false);
-  const [segMetadata, setSegMetadata] = useState([]);
   // Bumped by "Reload Image" to re-run the load effect after the cached exam
   // has been dropped, re-fetching any slices that failed to download.
   const [reloadToken, setReloadToken] = useState(0);
@@ -289,7 +288,7 @@ export default function DicomReviewIEC({
       setDetails(null);
       setMaskingDetails(null);
       setIsSeg(false);
-      setSegMetadata([]);
+      closeSegments();
       dispatch(setTitleDetail(null));
       // Spinner up from the very first moment. The VR route also sets it on
       // IEC navigation, but the single-exam route doesn't set it at all —
@@ -490,8 +489,8 @@ export default function DicomReviewIEC({
             // has been fully loaded.
             // TODO: We should instead use the normal version and provide
             // a callback that will load the segmentation. Currently
-            // this doens't work because segMetadata is being passed
-            // to some components and it will break without it.
+            // this doesn't work because the Segments panel and the panes
+            // take the segments as they mount.
             await loadVolumeAsync(imageIds, volumeId, segmentationId);
             if (isStale()) return;
 
@@ -513,10 +512,13 @@ export default function DicomReviewIEC({
               segmentationId,
             );
             if (isStale()) return;
-            // NOTE: At some point down in the bowels, the values
-            // in the segment list are used for React keys, so make sure
-            // the segmentIndex is unique (handled in loadSEGSegmentation)
-            setSegMetadata(segSegments.segments);
+            // Before the panes mount: they take the Segments panel's
+            // choices, and the 3D pane its shapes, from here.
+            openSegments({
+              segmentationIds: segSegments.segmentationIds,
+              segments: segSegments.segments,
+              volumeId,
+            });
 
             dismissSegLoading();
           }
@@ -584,6 +586,7 @@ export default function DicomReviewIEC({
       dispatch(setLoading(false));
       cornerstoneTools.segmentation.removeAllSegmentations();
       cornerstoneTools.segmentation.removeAllSegmentationRepresentations();
+      closeSegments();
     };
   }, [iec, optionsDecimate, reloadToken]);
 
@@ -843,7 +846,7 @@ export default function DicomReviewIEC({
           </div>
         ),
         seg: details && isSeg && (
-          <SegPanel segments={segMetadata} segmentationId={segmentationId} />
+          <SegPanel loading={!isInitialized && !isErrored} />
         ),
         details: details ? (
           <DetailsPanel

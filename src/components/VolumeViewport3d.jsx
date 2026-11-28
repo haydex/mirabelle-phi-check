@@ -26,6 +26,7 @@ import ViewportFitButton from "@/components/ViewportFitButton";
 import ViewportResetButton from "@/components/ViewportResetButton";
 import ViewportTurnButton from "@/components/ViewportTurnButton";
 import { attachPhi3dMarks, PhiPaneNote } from "@/features/phi";
+import { attachSegmentSurfaces, useBodyOpacity } from "@/features/seg";
 import { useAutoTurn3d } from "@/features/volume-view/useAutoTurn3d";
 import { presetForModality } from "@/features/settings/settingsStore";
 
@@ -123,6 +124,7 @@ function VolumeViewport3d({
   presetRef.current = preset3d;
   const [expanded, setExpanded] = useState(false);
   const phiMarksDetachRef = useRef(null);
+  const segmentSurfacesDetachRef = useRef(null);
   const viewMemoryDetachRef = useRef(null);
   // The preset this exam opens with, for Reset everything.
   const openingPresetRef = useRef(null);
@@ -147,6 +149,9 @@ function VolumeViewport3d({
 
   const opacity = useSelector((state) => state.options.opacity);
   const threshold = useSelector((state) => state.options.volumeThreshold);
+  // Below 1 while a SEG's segments are shown inside the body, so they can be
+  // seen through it (the Segments panel's Body choice).
+  const bodyOpacity = useBodyOpacity();
   const activeViewport = useSelector((state) => state.options.viewport);
 
   let realOrientation = Enums.OrientationAxis.ACQUISITION;
@@ -403,21 +408,6 @@ function VolumeViewport3d({
         });
       }
 
-      // // Apply all active segmentations to the viewport
-      // if (segmentationIds) {
-      //   // TODO: temp fix, this suppresses render of mask segs alltogether. Need instead
-      //   // a way to signal when the expand has happened and it's safe to display?
-      //   // note that currently it is being applied directly from elsewhere
-      //   const nonMaskSegmentationIds = segmentationIds.filter(segmentationId => !segmentationId.startsWith('mask-'));
-      //   await segmentation.addSegmentationRepresentations(
-      //     viewportId,
-      //     nonMaskSegmentationIds.map((segmentationId) => ({
-      //       segmentationId,
-      //       type: csToolsEnums.SegmentationRepresentations.Surface,
-      //     })),
-      //   );
-      // }
-
       // Back to where the curator left this pane on this exam, if they've been
       // here. Without an exam in the URL, nothing is remembered.
       const examKey = currentExamKey();
@@ -445,6 +435,9 @@ function VolumeViewport3d({
         viewport,
         elementRef.current,
       );
+      // A SEG's segments, as shapes inside the volume. Nothing on other exams.
+      segmentSurfacesDetachRef.current?.();
+      segmentSurfacesDetachRef.current = attachSegmentSurfaces(viewport);
       setReadyVolumeId(volumeId);
     };
 
@@ -474,6 +467,8 @@ function VolumeViewport3d({
       stopWaitingForValues();
       viewMemoryDetachRef.current?.();
       viewMemoryDetachRef.current = null;
+      segmentSurfacesDetachRef.current?.();
+      segmentSurfacesDetachRef.current = null;
     };
   }, [elementRef, volumeId]);
 
@@ -504,14 +499,14 @@ function VolumeViewport3d({
     const apply = () =>
       applyVolumeOpacity(
         renderingEngine?.getViewport(viewportId),
-        opacity,
+        opacity * bodyOpacity,
         threshold,
       );
 
     apply();
     element.addEventListener(Events.PRESET_MODIFIED, apply);
     return () => element.removeEventListener(Events.PRESET_MODIFIED, apply);
-  }, [renderingEngine, viewportId, opacity, threshold]);
+  }, [renderingEngine, viewportId, opacity, bodyOpacity, threshold]);
 
   // useEffect(() => {
   //   const viewport = renderingEngine.getViewport(viewportId);

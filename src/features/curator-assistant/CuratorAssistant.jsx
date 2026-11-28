@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useDispatch } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
+import plumPoster from "@/assets/mirabelle-plum-poster.png";
 import MaterialIcon from "@/components/MaterialIcon";
 import { pinPart } from "@/features/focus-mode/revealOnHover";
 import {
@@ -13,7 +14,6 @@ import { requestAssistantTopic } from "./assistantClient";
 import { ASSISTANT_TOPIC_EVENT } from "./assistantEvents";
 import { prepareAssistantTarget } from "./assistantNavigation";
 import AssistantLauncher from "./AssistantLauncher";
-import MirabelleCharacter from "./MirabelleCharacter";
 import {
   DEFAULT_WINDOW_SIZE,
   getAssistantWindowRect,
@@ -667,7 +667,7 @@ export default function CuratorAssistant() {
               }}
             >
               <div className="curator-agent-icon">
-                <MirabelleCharacter />
+                <img src={plumPoster} alt="" draggable={false} />
               </div>
               <div>
                 <h2 id="curator-assistant-title">Curator assistant</h2>

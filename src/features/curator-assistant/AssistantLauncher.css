@@ -1,8 +1,8 @@
 .curator-launcher-anchor {
   position: fixed;
   z-index: 250;
-  width: var(--curator-launcher-size, 64px);
-  height: var(--curator-launcher-size, 64px);
+  width: var(--curator-launcher-size, 80px);
+  height: var(--curator-launcher-size, 80px);
   pointer-events: none;
 }
 
@@ -11,19 +11,38 @@ html[data-safe-shot] .curator-launcher-anchor {
   display: none !important;
 }
 
+/* The plum's soft shadow. It belongs to the anchor, so it stays on the ground
+   while the plum floats above it. */
+.curator-launcher-anchor::before {
+  content: "";
+  position: absolute;
+  right: 12%;
+  bottom: -11%;
+  left: 12%;
+  height: 18%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 34%), transparent);
+  pointer-events: none;
+}
+
+/* The button is only the plum: no circle, border or fill behind it. */
+.curator-launcher,
+.curator-launcher:hover,
+.curator-launcher:focus-visible {
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
 .curator-launcher {
   position: relative;
-  display: grid;
-  place-items: center;
-  width: var(--curator-launcher-size, 64px);
-  height: var(--curator-launcher-size, 64px);
+  display: block;
+  width: var(--curator-launcher-size, 80px);
+  height: var(--curator-launcher-size, 80px);
   min-height: 44px;
   padding: 0;
-  border: 0;
   border-radius: 50%;
-  background: var(--ui-accent);
-  box-shadow: 0 3px 12px rgb(0 0 0 / 30%);
-  color: var(--ui-on-accent);
+  color: inherit;
   pointer-events: auto;
   cursor: grab;
   touch-action: none;
@@ -35,23 +54,6 @@ html[data-safe-shot] .curator-launcher-anchor {
   animation:
     curator-pop 480ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards,
     curator-float 4s ease-in-out 480ms infinite;
-  transition:
-    scale 120ms ease,
-    background-color 160ms ease;
-}
-
-.curator-launcher:active {
-  scale: 0.92;
-}
-
-/* A soft halo pulses outward from the circle. */
-.curator-launcher::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  pointer-events: none;
-  animation: curator-halo 2.4s ease-out infinite;
 }
 
 @keyframes curator-pop {
@@ -71,105 +73,20 @@ html[data-safe-shot] .curator-launcher-anchor {
   }
 }
 
-@keyframes curator-halo {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-accent) 55%, transparent);
-  }
-  80%,
-  100% {
-    box-shadow: 0 0 0 calc(var(--curator-launcher-size, 64px) * 0.22)
-      transparent;
-  }
+/* The plum swells a little under the pointer. Only the finished picture is
+   scaled, so this costs no 3D drawing. */
+.curator-launcher .mirabelle-plum {
+  transition: scale calc(200ms * var(--motion-scale, 1))
+    cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.curator-launcher .mirabelle-character {
-  --mirabelle-character-size: calc(var(--curator-launcher-size, 64px) * 0.62);
-  color: inherit;
-  transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+.curator-launcher:hover .mirabelle-plum,
+.curator-launcher:focus-visible .mirabelle-plum {
+  scale: 1.06;
 }
 
-.curator-resize-handle {
-  position: absolute;
-  right: -4px;
-  bottom: -4px;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  color: var(--ui-muted);
-  opacity: 0.75;
-  pointer-events: auto;
-  cursor: nwse-resize;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-}
-
-.curator-resize-handle svg {
-  width: 12px;
-  height: 12px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  pointer-events: none;
-}
-
-.curator-resize-handle:hover,
-.curator-resize-handle:focus-visible,
-.is-resizing .curator-resize-handle {
-  color: var(--ui-accent);
-  opacity: 1;
-}
-
-.curator-resize-handle:focus-visible {
-  outline: 2px solid var(--ui-accent);
-  outline-offset: 2px;
-}
-
-.curator-launcher:hover .mirabelle-character,
-.curator-launcher:focus-visible .mirabelle-character {
-  transform: scale(1.12) rotate(14deg);
-}
-
-.curator-launcher:hover,
-.curator-launcher:focus-visible {
-  background: var(--ui-accent-hover);
-}
-
-/* Each star twinkles in turn; the large one moves least so the mark stays calm. */
-.curator-launcher .mirabelle-character path {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: curator-twinkle 2.4s ease-in-out infinite;
-}
-
-.curator-launcher .mirabelle-character path:nth-child(1) {
-  --twinkle-scale: 0.88;
-}
-
-.curator-launcher .mirabelle-character path:nth-child(2) {
-  --twinkle-scale: 0.7;
-  animation-delay: 0.4s;
-}
-
-.curator-launcher .mirabelle-character path:nth-child(3) {
-  --twinkle-scale: 0.6;
-  animation-delay: 0.8s;
-}
-
-@keyframes curator-twinkle {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-  50% {
-    transform: scale(var(--twinkle-scale, 0.7));
-    opacity: 0.75;
-  }
+.curator-launcher:active .mirabelle-plum {
+  scale: 0.97;
 }
 
 .curator-launcher:focus-visible {
@@ -177,7 +94,132 @@ html[data-safe-shot] .curator-launcher-anchor {
   outline-offset: 2px;
 }
 
-.is-dragging .curator-launcher {
+/* The four small controls stay out of sight until the pointer or the keyboard
+   is on the assistant, so at rest only the plum shows. Out of sight they can't
+   be pressed either, so a click beside the plum never hides or resets it. */
+.curator-launcher-anchor .curator-handle {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ui-panel-raised);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 28%);
+  color: var(--ui-muted);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  /* They linger for a moment, so the pointer can cross from the plum to one. */
+  transition:
+    opacity calc(160ms * var(--motion-scale, 1)) ease 500ms,
+    visibility 0s linear 660ms;
+}
+
+.curator-launcher-anchor:hover .curator-handle,
+.curator-launcher-anchor:focus-within .curator-handle,
+.curator-launcher-anchor:is(.is-dragging, .is-resizing, .is-rotating)
+  .curator-handle {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+/* Nothing hovers on a touch screen, so the controls always show there. */
+@media (hover: none) {
+  .curator-launcher-anchor .curator-handle {
+    opacity: 1;
+    visibility: visible;
+  }
+}
+
+/* Reset and hide take the top corners; turn sits beside resize at the bottom
+   right. They stand just outside the plum's box, clear of the fruit, and two a
+   side still fit across the smallest plum. */
+.curator-reset-view {
+  top: -10px;
+  left: -10px;
+}
+
+.curator-stow-toggle {
+  top: -10px;
+  right: -10px;
+}
+
+.curator-rotate-handle {
+  right: 18px;
+  bottom: -14px;
+}
+
+.curator-resize-handle {
+  right: -10px;
+  bottom: -14px;
+}
+
+.curator-launcher-anchor .curator-rotate-handle {
+  cursor: grab;
+}
+
+.curator-launcher-anchor .curator-resize-handle {
+  cursor: nwse-resize;
+}
+
+.curator-handle svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.curator-launcher-anchor .curator-handle:hover,
+.curator-launcher-anchor .curator-handle:focus-visible,
+.is-rotating .curator-rotate-handle,
+.is-resizing .curator-resize-handle {
+  color: var(--ui-accent);
+}
+
+.curator-launcher-anchor .curator-handle:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+/* Hidden by the curator: only the button that shows it again is left. */
+.curator-launcher-anchor.is-stowed::before {
+  display: none;
+}
+
+.is-stowed .curator-launcher {
+  visibility: hidden;
+  animation: none;
+}
+
+.curator-launcher-anchor.is-stowed .curator-handle:not(.curator-stow-toggle) {
+  display: none;
+}
+
+.curator-launcher-anchor.is-stowed .curator-stow-toggle {
+  opacity: 0.8;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.curator-launcher-anchor.is-stowed .curator-stow-toggle:hover,
+.curator-launcher-anchor.is-stowed .curator-stow-toggle:focus-visible {
+  opacity: 1;
+}
+
+.is-dragging .curator-launcher,
+.curator-launcher-anchor.is-rotating .curator-rotate-handle {
   cursor: grabbing;
 }
 
@@ -185,56 +227,44 @@ html[data-safe-shot] .curator-launcher-anchor {
   cursor: nwse-resize;
 }
 
-.is-resizing .curator-launcher .mirabelle-character {
-  transition: none;
-  transform: none;
+/* Hold still while being turned, moved or resized. A turn only pauses the
+   float, so the plum doesn't drop while it turns. */
+.is-rotating .curator-launcher {
+  animation-play-state: paused;
 }
 
-/* Hold still while being moved or resized. */
 .is-dragging .curator-launcher,
 .is-resizing .curator-launcher {
   animation: none;
 }
 
+.is-rotating .curator-launcher .mirabelle-plum,
+.is-dragging .curator-launcher .mirabelle-plum,
+.is-resizing .curator-launcher .mirabelle-plum {
+  scale: none;
+  transition: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .curator-launcher,
-  .curator-launcher::after {
+  .curator-launcher {
     animation: none;
-    transition: none;
   }
 
-  .curator-launcher:active {
+  .curator-launcher .mirabelle-plum {
     scale: none;
-  }
-
-  .curator-launcher .mirabelle-character,
-  .curator-launcher:hover .mirabelle-character,
-  .curator-launcher:focus-visible .mirabelle-character {
     transition: none;
-    transform: none;
-  }
-
-  .curator-launcher .mirabelle-character path {
-    animation: none;
   }
 }
 
 /* With the Memory panel's "Rest the assistant button" on (lib/savingOptions),
-   the button floats, pulses and twinkles three times, then rests. */
+   the plum floats three times, then rests. */
 :root[data-rest-animations] .curator-launcher {
   animation-iteration-count: 1, 3;
 }
 
-:root[data-rest-animations] .curator-launcher::after,
-:root[data-rest-animations] .curator-launcher .mirabelle-character path {
-  animation-iteration-count: 3;
-}
-
 /* None at all under the app's own Reduced motion setting (Appearance), which
-   only took transitions off. Left running, these endless animations keep an
-   idle page at about a quarter of a processor core. */
-:root[data-motion="reduced"] .curator-launcher,
-:root[data-motion="reduced"] .curator-launcher::after,
-:root[data-motion="reduced"] .curator-launcher .mirabelle-character path {
+   only took transitions off. Left running, an endless animation keeps an idle
+   page busy. */
+:root[data-motion="reduced"] .curator-launcher {
   animation: none;
 }

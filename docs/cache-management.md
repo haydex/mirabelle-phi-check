@@ -328,8 +328,8 @@ changes color when the exam on screen is larger than the limit by itself.
 - **Lighter on the computer.** Four switches, all on by default
   ([savingOptions.js](../src/lib/savingOptions.js), saved in
   `localStorage["mirabelle.savingOptions"]`): **Free downloaded files** (§2),
-  **Rest the assistant button**, which lets it float, pulse and twinkle three
-  times and then stay still (`data-rest-animations` on the page, read by
+  **Rest the assistant button**, which lets it float three times and then
+  stay still (`data-rest-animations` on the page, read by
   [AssistantLauncher.css](../src/features/curator-assistant/AssistantLauncher.css)),
   **Turn the 3D view at 30 frames a second**
   ([useAutoTurn3d.js](../src/features/volume-view/useAutoTurn3d.js)), and

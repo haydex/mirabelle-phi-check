@@ -6,15 +6,35 @@ import React, {
   useRef,
   useState,
 } from "react";
-import MirabelleCharacter from "./MirabelleCharacter";
+import LauncherGlyph from "./LauncherGlyph";
+import MirabellePlum from "./MirabellePlum";
 
 import "./AssistantLauncher.css";
 
-const DEFAULT_SIZE = 64;
+const DEFAULT_SIZE = 80;
 const MIN_SIZE = 48;
-const MAX_SIZE = 96;
-const EDGE = 8;
+const MAX_SIZE = 240;
+// Room at the screen's edge for the small controls around the plum.
+const EDGE = 16;
 const DRAG_THRESHOLD = 6;
+const KEY_TURN = Math.PI / 12;
+const QUARTER_TURN = Math.PI / 2;
+const KEY_SIZE_STEP = 8;
+// Where each arrow key points on the screen: right and down are positive.
+const ARROW_DIRECTIONS = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
+// One notch of a mouse wheel (100 px) scales the plum by about 16%.
+const WHEEL_SIZE_RATE = 0.0015;
+const WHEEL_LINE_PIXELS = 33;
+// A released turn glides at the speed of the pointer's last moments.
+const GLIDE_SAMPLE_MS = 90;
+const GLIDE_SAMPLES = 8;
+// Whether the curator has hidden the assistant, kept for this browser.
+const STOWED_STORAGE_KEY = "mirabelle.assistantHidden";
 
 function contain(point, size = DEFAULT_SIZE) {
   return {
@@ -37,6 +57,52 @@ function stopKey(event) {
   event.stopPropagation();
 }
 
+function stopPointer(event) {
+  event.stopPropagation();
+}
+
+function readStowed() {
+  try {
+    return localStorage.getItem(STOWED_STORAGE_KEY) === "1";
+  } catch (error) {
+    console.warn("[assistant] couldn't read whether it is hidden:", error);
+    return false;
+  }
+}
+
+function saveStowed(stowed) {
+  try {
+    if (stowed) localStorage.setItem(STOWED_STORAGE_KEY, "1");
+    else localStorage.removeItem(STOWED_STORAGE_KEY);
+  } catch (error) {
+    // It still hides or shows in this tab.
+    console.warn("[assistant] couldn't save whether it is hidden:", error);
+  }
+}
+
+function clampSize(candidate) {
+  return Math.round(Math.max(MIN_SIZE, Math.min(candidate, MAX_SIZE)));
+}
+
+function wheelPixels(event) {
+  const inLines = event.deltaMode === 1;
+  return inLines ? event.deltaY * WHEEL_LINE_PIXELS : event.deltaY;
+}
+
+/**
+ * The turning speed over the pointer's last moments, in radians per
+ * millisecond, or null when it had stopped before letting go.
+ */
+function releaseSpeed(samples, now) {
+  const recent = samples.filter(({ time }) => now - time <= GLIDE_SAMPLE_MS);
+  if (recent.length < 2) return null;
+  const span = Math.max(now - recent[0].time, 16);
+  return {
+    yaw: recent.reduce((sum, { yaw }) => sum + yaw, 0) / span,
+    pitch: recent.reduce((sum, { pitch }) => sum + pitch, 0) / span,
+  };
+}
+
 export default function AssistantLauncher({
   onOpen,
   launcherRef,
@@ -49,7 +115,14 @@ export default function AssistantLauncher({
   const [size, setSize] = useState(DEFAULT_SIZE);
   const [dragging, setDragging] = useState(false);
   const [resizing, setResizing] = useState(false);
+  const [rotating, setRotating] = useState(false);
+  const [stowed, setStowed] = useState(readStowed);
   const drag = useRef(null);
+  const plum = useRef(null);
+  const wheelRemainder = useRef(0);
+  // The size as last set, which several wheel steps within one frame build on
+  // before the next render brings `size` up to date.
+  const latestSize = useRef(DEFAULT_SIZE);
   const suppressClick = useRef(false);
   const descriptionId = useId();
 
@@ -87,20 +160,82 @@ export default function AssistantLauncher({
     drag.current = null;
     setDragging(false);
     setResizing(false);
+    setRotating(false);
     if (node.hasPointerCapture?.(pointerId)) {
       node.releasePointerCapture(pointerId);
     }
   }, [hidden, launcherRef]);
 
+  // React's wheel listeners are passive; scaling has to stop the page scroll.
+  useEffect(() => {
+    const node = launcherRef.current;
+    if (!node) return undefined;
+    function scaleWithWheel(event) {
+      event.preventDefault();
+      event.stopPropagation();
+      const factor = Math.exp(-wheelPixels(event) * WHEEL_SIZE_RATE);
+      // Small trackpad steps add up until they amount to a whole pixel.
+      wheelRemainder.current += latestSize.current * (factor - 1);
+      const whole = Math.trunc(wheelRemainder.current);
+      if (whole === 0) return;
+      wheelRemainder.current -= whole;
+      changeSizeAboutCenter(latestSize.current + whole);
+    }
+    node.addEventListener("wheel", scaleWithWheel, { passive: false });
+    return () => node.removeEventListener("wheel", scaleWithWheel);
+  });
+
   function resetPosition() {
     setPosition(initialPosition(size));
+    plum.current?.resetOrientation();
     launcherRef.current?.focus({ preventScroll: true });
   }
 
+  /** Back to the resting pose and the starting size, where it stands. */
+  function resetView() {
+    plum.current?.resetOrientation();
+    changeSizeAboutCenter(DEFAULT_SIZE);
+  }
+
+  function toggleStowed() {
+    setStowed(!stowed);
+    saveStowed(!stowed);
+  }
+
   function changeSize(candidate) {
-    const next = Math.round(Math.max(MIN_SIZE, Math.min(candidate, MAX_SIZE)));
+    const next = clampSize(candidate);
+    latestSize.current = next;
     setSize(next);
     setPosition((previous) => contain(previous, next));
+  }
+
+  /** Grow or shrink in place, where the corner handle keeps the top left. */
+  function changeSizeAboutCenter(candidate) {
+    const next = clampSize(candidate);
+    const shift = (latestSize.current - next) / 2;
+    latestSize.current = next;
+    setSize(next);
+    setPosition((previous) =>
+      contain({ x: previous.x + shift, y: previous.y + shift }, next),
+    );
+  }
+
+  /** Dragging by the plum's width turns it half way round. */
+  function turnWithPointer(gesture, event) {
+    const perPixel = Math.PI / size;
+    const yaw = (event.clientX - gesture.lastX) * perPixel;
+    const pitch = (event.clientY - gesture.lastY) * perPixel;
+    gesture.lastX = event.clientX;
+    gesture.lastY = event.clientY;
+    gesture.samples.push({ time: event.timeStamp, yaw, pitch });
+    if (gesture.samples.length > GLIDE_SAMPLES) gesture.samples.shift();
+    plum.current?.rotateBy(yaw, pitch);
+  }
+
+  /** An arrow key turns the plum one step the way the arrow points. */
+  function turnWithArrow(key) {
+    const [right, down] = ARROW_DIRECTIONS[key];
+    plum.current?.rotateBy(right * KEY_TURN, down * KEY_TURN);
   }
 
   function pointerDown(event, kind = "move") {
@@ -113,10 +248,14 @@ export default function AssistantLauncher({
       startY: event.clientY,
       origin: position,
       initialSize: size,
+      lastX: event.clientX,
+      lastY: event.clientY,
+      samples: [],
       kind,
       node: event.currentTarget,
       moved: false,
     };
+    if (kind === "rotate") plum.current?.stop();
     event.currentTarget.focus({ preventScroll: true });
     event.currentTarget.setPointerCapture?.(event.pointerId);
   }
@@ -129,8 +268,16 @@ export default function AssistantLauncher({
     const dy = event.clientY - gesture.startY;
     if (!gesture.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
     event.preventDefault();
+    if (!gesture.moved) {
+      // The turn starts from here, so the plum doesn't jump by the threshold.
+      gesture.lastX = event.clientX;
+      gesture.lastY = event.clientY;
+    }
     gesture.moved = true;
-    if (gesture.kind === "resize") {
+    if (gesture.kind === "rotate") {
+      setRotating(true);
+      turnWithPointer(gesture, event);
+    } else if (gesture.kind === "resize") {
       setResizing(true);
       changeSize(gesture.initialSize + (dx + dy) / 2);
     } else {
@@ -147,9 +294,15 @@ export default function AssistantLauncher({
     event.stopPropagation();
     drag.current = null;
     suppressClick.current =
-      gesture.kind === "move" && (gesture.moved || cancelled);
+      gesture.kind !== "resize" && (gesture.moved || cancelled);
+    const speed =
+      gesture.kind === "rotate" && !cancelled
+        ? releaseSpeed(gesture.samples, event.timeStamp)
+        : null;
+    if (speed) plum.current?.glide(speed.yaw, speed.pitch);
     setDragging(false);
     setResizing(false);
+    setRotating(false);
     if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
@@ -162,18 +315,34 @@ export default function AssistantLauncher({
       resetPosition();
       return;
     }
-    const directions = {
-      ArrowLeft: [-1, 0],
-      ArrowRight: [1, 0],
-      ArrowUp: [0, -1],
-      ArrowDown: [0, 1],
-    };
-    if (event.altKey && Object.hasOwn(directions, event.key)) {
+    if (Object.hasOwn(ARROW_DIRECTIONS, event.key)) {
       event.preventDefault();
-      const [dx, dy] = directions[event.key];
-      setPosition((previous) =>
-        contain({ x: previous.x + dx * 20, y: previous.y + dy * 20 }, size),
-      );
+      const [dx, dy] = ARROW_DIRECTIONS[event.key];
+      if (event.altKey) {
+        setPosition((previous) =>
+          contain({ x: previous.x + dx * 20, y: previous.y + dy * 20 }, size),
+        );
+      } else {
+        turnWithArrow(event.key);
+      }
+    }
+    if (event.key === "+" || event.key === "=") {
+      event.preventDefault();
+      changeSizeAboutCenter(latestSize.current + KEY_SIZE_STEP);
+    }
+    if (event.key === "-" || event.key === "_") {
+      event.preventDefault();
+      changeSizeAboutCenter(latestSize.current - KEY_SIZE_STEP);
+    }
+    if (event.key === "Enter" || event.key === " ")
+      suppressClick.current = false;
+  }
+
+  function rotateKeyDown(event) {
+    stopKey(event);
+    if (Object.hasOwn(ARROW_DIRECTIONS, event.key)) {
+      event.preventDefault();
+      turnWithArrow(event.key);
     }
     if (event.key === "Enter" || event.key === " ")
       suppressClick.current = false;
@@ -200,7 +369,7 @@ export default function AssistantLauncher({
 
   return (
     <div
-      className={`curator-launcher-anchor is-floating${dragging ? " is-dragging" : ""}${resizing ? " is-resizing" : ""}`}
+      className={`curator-launcher-anchor is-floating${dragging ? " is-dragging" : ""}${resizing ? " is-resizing" : ""}${rotating ? " is-rotating" : ""}${stowed ? " is-stowed" : ""}`}
       data-floating="true"
       data-dragging={dragging}
       style={{
@@ -242,10 +411,67 @@ export default function AssistantLauncher({
           onOpen();
         }}
       >
-        <MirabelleCharacter />
+        {/* Hidden, the plum is taken down, which frees its 3D memory. */}
+        {!stowed && <MirabellePlum size={size} plumRef={plum} />}
+      </button>
+      <button
+        type="button"
+        className="curator-handle curator-reset-view"
+        aria-label="Reset 3D view"
+        title="Reset 3D view"
+        onPointerDown={stopPointer}
+        onKeyDown={stopKey}
+        onKeyUp={stopKey}
+        onKeyPress={stopKey}
+        onClick={(event) => {
+          event.stopPropagation();
+          resetView();
+        }}
+      >
+        <LauncherGlyph name="reset" />
+      </button>
+      <button
+        type="button"
+        className="curator-handle curator-stow-toggle"
+        aria-label={stowed ? "Show Mirabelle" : "Hide Mirabelle"}
+        title={stowed ? "Show Mirabelle" : "Hide Mirabelle"}
+        onPointerDown={stopPointer}
+        onKeyDown={stopKey}
+        onKeyUp={stopKey}
+        onKeyPress={stopKey}
+        onClick={(event) => {
+          event.stopPropagation();
+          toggleStowed();
+        }}
+      >
+        <LauncherGlyph name={stowed ? "show" : "hide"} />
+      </button>
+      <button
+        type="button"
+        className="curator-handle curator-rotate-handle"
+        aria-label="Turn Mirabelle"
+        title="Drag to turn · click for a quarter turn"
+        onPointerDown={(event) => pointerDown(event, "rotate")}
+        onPointerMove={pointerMove}
+        onPointerUp={finishPointer}
+        onPointerCancel={(event) => finishPointer(event, true)}
+        onLostPointerCapture={(event) => finishPointer(event, true)}
+        onKeyDown={rotateKeyDown}
+        onKeyUp={stopKey}
+        onKeyPress={stopKey}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (suppressClick.current) {
+            suppressClick.current = false;
+            return;
+          }
+          plum.current?.spin(QUARTER_TURN);
+        }}
+      >
+        <LauncherGlyph name="rotate" />
       </button>
       <div
-        className="curator-resize-handle"
+        className="curator-handle curator-resize-handle"
         role="slider"
         tabIndex={0}
         aria-label="Assistant size"
@@ -254,7 +480,7 @@ export default function AssistantLauncher({
         aria-valuenow={size}
         aria-valuetext={`${size} pixels`}
         aria-orientation="horizontal"
-        title="Drag to resize (48–96 px)"
+        title={`Drag to resize (${MIN_SIZE}–${MAX_SIZE} px)`}
         onPointerDown={(event) => pointerDown(event, "resize")}
         onPointerMove={pointerMove}
         onPointerUp={finishPointer}
@@ -268,15 +494,15 @@ export default function AssistantLauncher({
           event.stopPropagation();
         }}
       >
-        <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false">
-          <path d="M3 9 9 3M7 9l2-2" />
-        </svg>
+        <LauncherGlyph name="resize" />
       </div>
       <span id={descriptionId} className="curator-sr-only">
-        Mirabelle assistant. Click to ask for help. Drag to move, or use
-        Alt and arrow keys. Press Home or Escape to reset its floating position.
-        Drag the corner handle to resize, or focus Assistant size and use the
-        arrow keys. Size ranges from 48 to 96 pixels.
+        Mirabelle assistant. Click to ask for help. Drag it to move it, or use
+        Alt and the arrow keys. Drag the Turn button to turn it, or use the
+        arrow keys; Reset 3D view puts back its pose and size. Drag the corner
+        handle or scroll over the plum to resize it, or press plus and minus,
+        from {MIN_SIZE} to {MAX_SIZE} pixels. Press Home or Escape to reset its
+        position. Hide Mirabelle puts it away until it is shown again.
       </span>
     </div>
   );

@@ -72,14 +72,19 @@ html[data-safe-shot] .curator-guide-card {
   place-items: center;
   width: 42px;
   height: 42px;
-  border: 1px solid var(--ui-accent-border);
-  border-radius: 14px;
-  color: var(--ui-accent-ink);
-  background: var(--ui-accent-selected);
 }
 
-.curator-agent-icon .mirabelle-character {
-  --mirabelle-character-size: 30px;
+/* The picture is framed like the launcher's canvas, with room for the stem, so
+   it is drawn larger than its box to bring the plum's body to the box's size.
+   The negative margin keeps it centred on the box. */
+.curator-agent-icon img {
+  width: 60px;
+  height: 60px;
+  max-width: none;
+  margin: -9px;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .curator-panel-heading h2,

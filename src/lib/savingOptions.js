@@ -5,9 +5,9 @@
  * - dropFiles: once a DICOM image is decoded, keep only its file's header
  *   (lib/fileTrimming). The file's pixel data is a second copy of the image,
  *   about a third of what a cached exam holds.
- * - restAnimations: the assistant button floats and twinkles a few times, then
- *   rests (AssistantLauncher.css). Left endless, those animations keep about a
- *   quarter of a processor core busy on every page.
+ * - restAnimations: the assistant floats a few times, then rests
+ *   (AssistantLauncher.css). Left endless, the animation keeps every page
+ *   drawing while nothing else moves.
  * - turnAt30: the 3D pane turns by itself at 30 frames a second, not at the
  *   screen's own rate, up to 120 (features/volume-view/useAutoTurn3d).
  * - countWholeApp: the memory limit covers everything the app holds in its tab,

@@ -55,6 +55,8 @@ assets/
 ├── mirabelle-logo.png
 ├── mirabelle-logo.svg
 ├── mirabelle-mark.svg                # Three-plum mark in three golds with a brown stem
+├── mirabelle-plum.glb               # The curator assistant's 3D plum: Blender model with 4096 px textures
+├── mirabelle-plum-poster.png        # Its still picture, saved from the app's own render, for loading and WebGL fallback
 ├── mirabelle-wordmark.svg            # Original bold lettering in teal, blue, and violet
 ├── quince-small-logo.svg
 ├── uams-logo-light.svg               # Official white-lettering UAMS logo for dark themes
@@ -169,13 +171,14 @@ features/
 │
 ├── curator-assistant/               # Local help and click guidance; see docs/curator-assistant.md
 │   ├── AssistantLauncher.css
-│   ├── AssistantLauncher.jsx        # Floating logo, help badge, movement, and bounded corner resizing
+│   ├── AssistantLauncher.jsx        # Floating 3D plum: movement, turn, resize, reset and hide controls
 │   ├── AssistantLauncher.test.jsx   # Dragging, keyboard moves, size limits, reset, and viewport bounds
 │   ├── CuratorAssistant.css
 │   ├── CuratorAssistant.jsx         # Anchored resizable messages, question gateway, and control outlines
 │   ├── CuratorAssistant.test.jsx    # Help UX, keyboard behavior, and input privacy
-│   ├── MirabelleCharacter.css
-│   ├── MirabelleCharacter.jsx       # Floating assistant reusing the existing Mirabelle fruit logo
+│   ├── LauncherGlyph.jsx            # Line icons of the plum's small controls
+│   ├── MirabellePlum.css
+│   ├── MirabellePlum.jsx            # The plum in the button: still picture, then the 3D scene
 │   ├── assistant.worker.js          # Local worker receiving approved topic IDs only
 │   ├── assistantClient.js           # Worker lifecycle and authored-help fallback
 │   ├── assistantClient.test.js      # Worker messages, failure handling, and cleanup
@@ -186,7 +189,8 @@ features/
 │   ├── assistantProtocol.js         # Fixed topic-ID request and response contract
 │   ├── assistantProtocol.test.js    # Rejects arbitrary input and extra context
 │   ├── assistantWindow.js           # Local message-box placement and bounded resizing
-│   └── assistantWindow.test.js      # Corner/phone placement and viewport limits
+│   ├── assistantWindow.test.js      # Corner/phone placement and viewport limits
+│   └── plumScene.js                 # three.js scene of the plum: lighting, gold grade, turning, drawing on demand
 │
 ├── details/
 │   ├── DetailsPanel.css

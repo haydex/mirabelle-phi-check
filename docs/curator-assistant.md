@@ -1,24 +1,37 @@
 # Curator assistant
 
-The floating **Mirabelle fruit logo** opens a local guide for curators. It answers
+The floating **3D Mirabelle plum** opens a local guide for curators. It answers
 common questions about Mirabelle and outlines the controls to use. It does not
 connect to an AI service or run a language model. Its answers and guide steps are
 authored application help.
 
 ## Curator experience
 
-- Click the small floating Mirabelle fruit logo to open **Ask Mirabelle**. Its
-  transparent footprint starts at 64 × 64 pixels, with a small static **?** help
-  badge. The initial position is near the right side, above the viewer's footer
-  and its **Reload** and **Download** controls.
-- Drag the character with a mouse or touch to place it anywhere within the
-  window. It stays where it is released, with no docking or edge snapping. With
-  the character focused, **Alt + arrow keys** move it and **Home** or **Escape**
-  resets its floating position. Dragging moves the character without opening
-  help.
-- Drag the subtle corner resize handle to adjust the logo between **48 and 96
-  pixels**. With the handle focused, arrow keys adjust the size in 4-pixel steps;
-  **Home** selects 48 pixels and **End** selects 96 pixels.
+- Click the floating 3D plum to open **Ask Mirabelle**. It floats on its own,
+  with a soft shadow and no button behind it, and starts at 80 × 80 pixels near
+  the right side, above the viewer's footer and its **Reload** and **Download**
+  controls. A still picture of the plum shows at once; the 3D model replaces it
+  when it has loaded, and the picture stays if 3D can't start.
+- Drag the plum with a mouse or touch to place it anywhere within the window.
+  It stays where it is released, with no docking or edge snapping. With the plum
+  focused, **Alt + arrow keys** move it and **Home** or **Escape** resets its
+  floating position and pose. Dragging moves the plum without opening help.
+- Four small round controls appear around the plum while the pointer or the
+  keyboard is on it (always, on a touch screen):
+  - **Turn** (bottom right, beside the resize handle): drag it to turn the plum
+    in any direction, live; a quick release lets it glide to a stop. A click
+    gives a quarter turn. With the plum or this control focused, the arrow keys
+    turn it.
+  - **Resize** (bottom-right corner): drag to scale the plum between **48 and
+    240 pixels**. With the handle focused, arrow keys adjust the size in 4-pixel
+    steps; **Home** selects 48 pixels and **End** selects 240 pixels. Scrolling
+    over the plum, or **+** and **−** with it focused, scales it about its
+    centre.
+  - **Reset 3D view** (top left): back to the resting pose and the 80-pixel
+    size, where it stands.
+  - **Hide Mirabelle** (top right): puts the plum away and frees its 3D memory.
+    Only a **Show Mirabelle** button is left in its place. Hidden stays hidden
+    after a reload.
 - The message box follows the logo while it is open. The logo remains available
   to drag, and clicking it again closes messages. The box fits beside the logo
   on larger screens and above or below it when space is limited.
@@ -42,9 +55,18 @@ authored application help.
 
 The character keeps its chosen position and size when help is opened and closed.
 Its floating position is constrained to the visible window and clamped again
-when the viewport resizes or the logo size changes. Position and size live only
-in local component memory; they are not persisted or supplied to the help engine.
-Reloading the page restores the initial floating position and 64-pixel size.
+when the viewport resizes or the plum's size changes. Position, size and pose
+live only in local component memory; they are not persisted or supplied to the
+help engine. Reloading the page restores the initial floating position, the
+80-pixel size and the resting pose. Only whether the plum is hidden is saved, in
+`localStorage["mirabelle.assistantHidden"]`.
+
+The plum is the Blender model in `src/assets/mirabelle-plum.glb`, drawn with
+three.js on its own small canvas with studio lighting and its skin graded to the
+logo's golds. It is drawn only when something changes (a turn, a glide, a
+resize), not continuously, and its 4096-pixel textures are held at 2048 pixels,
+which is still finer than the screen at the largest size. Under Reduced motion
+it neither glides nor spins. The scene never reads exam or patient data.
 
 Help covers mask creation, mask review, DICOM and NIfTI review, PHI Check, worklist
 navigation and filters, slices, display tools, mask overlays, tomosynthesis, and
@@ -71,7 +93,7 @@ image analysis, screenshot analysis, conversation history, or exam-aware prompt.
 | Local worker | Receives and returns the approved ID. It imports authored help and the protocol; it has no application store, DOM, exam data, or action tools. |
 | Client | Renders authored content selected by the original validated ID. It does not render arbitrary worker responses. |
 | UI adapter and guide | Use approved target IDs to locate static `data-curator-target` markers. Target presence, geometry, disabled state, and panel visibility remain local to the UI. None is passed to the help engine. |
-| Character launcher | Uses viewport dimensions and pointer or keyboard input to keep a local floating position and bounded size. It does not read header content or send its position or size to the help engine. |
+| Character launcher | Uses viewport dimensions and pointer or keyboard input to keep a local floating position, pose and bounded size. It saves only whether it is hidden. It does not read header content or send its position or size to the help engine. |
 | Message window | Uses the logo's local geometry and viewport bounds to follow it and resize. Window geometry stays in local component memory and is not sent to the help engine. |
 
 The matcher is a deterministic topic matcher, **not a PHI detector or redaction
@@ -118,12 +140,15 @@ The feature lives in `src/features/curator-assistant/`:
 
 - `CuratorAssistant.jsx` and `.css`: local question gateway, help panel, numbered
   click guidance, and launcher integration.
-- `AssistantLauncher.jsx` and `.css`: freely floating character button,
-  static help badge, mouse/touch dragging, keyboard movement, corner resizing,
+- `AssistantLauncher.jsx` and `.css`: freely floating plum button, mouse/touch
+  dragging, keyboard movement, the turn, resize, reset and hide controls,
   position reset, and local bounds.
-- `MirabelleCharacter.jsx` and `.css`: reuse the existing gold/coral fruit and
-  green-leaf Mirabelle brand logo from `src/assets/mirabelle-mark.svg`, with
-  reduced-motion-aware hover interaction.
+- `MirabellePlum.jsx` and `.css`: the plum inside the button. Shows the still
+  picture `src/assets/mirabelle-plum-poster.png`, loads the 3D scene, and falls
+  back to the picture if 3D is unavailable.
+- `plumScene.js`: the three.js scene for `src/assets/mirabelle-plum.glb`:
+  lighting, the gold colour grade, turning, gliding and drawing on demand.
+- `LauncherGlyph.jsx`: the line icons of the four small controls.
 - `assistantKnowledge.js`: immutable authored topics, explanations, related
   topics, guide steps, and the local question classifier.
 - `assistantProtocol.js`: approved ID request/response contract.

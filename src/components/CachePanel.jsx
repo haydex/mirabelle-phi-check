@@ -84,7 +84,7 @@ const SWITCHES = Object.freeze([
   {
     key: "restAnimations",
     title: "Rest the assistant button",
-    note: "It floats and twinkles a few times, then stays still.",
+    note: "It floats a few times, then stays still.",
   },
   {
     key: "turnAt30",

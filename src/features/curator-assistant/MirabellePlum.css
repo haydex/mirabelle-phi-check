@@ -1,0 +1,21 @@
+/* The picture reaches past the launcher on every side, so the plum's body fills
+   the launcher and the stem has room at every rotation. 1.4 is
+   PLUM_CANVAS_SCALE in plumScene.js; the poster is framed the same way. */
+.mirabelle-plum {
+  position: absolute;
+  inset: calc((1 - 1.4) * 50%);
+  display: block;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mirabelle-plum-poster,
+.mirabelle-plum-canvas,
+.mirabelle-plum-canvas canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}

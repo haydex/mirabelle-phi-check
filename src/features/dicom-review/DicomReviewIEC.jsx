@@ -360,14 +360,13 @@ export default function DicomReviewIEC({
       showDetails(details);
 
       let isSeg = false;
-      let iecList = null;
       let segBaseIEC = null;
       let segBaseDetails = null;
       let segBaseModality = modality;
 
       if (modality === "SEG") {
         isSeg = true;
-        iecList = await getOtherIECsForFOR(iec);
+        const iecList = await getOtherIECsForFOR(iec);
         if (isStale()) return;
         if (iecList.length > 0) {
           segBaseIEC = iecList[0].image_equivalence_class_id;

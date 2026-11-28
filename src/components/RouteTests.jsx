@@ -16,7 +16,7 @@ import { getFiles } from "@/utilities";
 
 import "./RouteTests.css";
 
-export default function RouteTests({}) {
+export default function RouteTests() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
 

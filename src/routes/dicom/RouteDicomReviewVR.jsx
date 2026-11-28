@@ -153,13 +153,12 @@ export default function RouteDicomReviewVR() {
     );
   };
 
-  let offset = null;
   let nextIECId = null;
   let previousIECId = null;
 
   if (iecList && iec) {
     const currentId = String(iec);
-    offset = iecList.findIndex((it) => idOf(it) === currentId);
+    const offset = iecList.findIndex((it) => idOf(it) === currentId);
     const nextOffset = offset + 1;
     const previousOffset = offset - 1;
 

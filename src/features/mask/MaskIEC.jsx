@@ -305,7 +305,7 @@ export default function MaskIEC({
   // details panel gates on them instead of assuming they exist.
   const [details, setDetails] = useState(null);
   const [maskingDetails, setMaskingDetails] = useState(null);
-  const [coords, setCoords] = useState();
+  const [, setCoords] = useState();
   // Bumped by "Reload Image" to re-run the load effect after the cached exam
   // has been dropped, re-fetching any slices that failed to download.
   const [reloadToken, setReloadToken] = useState(0);
@@ -1658,13 +1658,14 @@ export default function MaskIEC({
       return false;
     }
     if (autoMask.on) return acceptAutoMaskBox();
-    let finalCoords = coords;
+    // Both branches below set these two from what is drawn now.
+    let finalCoords;
     let selectedForm = optionsForm;
     let selectedFunction = optionsFunction;
     let selectedNoise = optionsNoise;
     let selectedFill = optionsFill;
 
-    let spacing = null;
+    let spacing;
 
     if (volumetric) {
       // The selection is the bounding box of the drawn voxels. Require a real

@@ -68,13 +68,12 @@ export default function RouteNiftiReviewVR() {
   }, [vr, file, fileList, dispatch, navigate]);
 
   // calculate the next and previous IECs
-  let offset = null;
   let nextFile = null;
   let previousFile = null;
 
   if (fileList && file) {
     const fileNumber = parseInt(file);
-    offset = fileList.indexOf(fileNumber);
+    const offset = fileList.indexOf(fileNumber);
     const nextOffset = offset + 1;
     const previousOffset = offset - 1;
 

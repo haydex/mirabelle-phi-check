@@ -1,4 +1,5 @@
 import React, { useState, useLayoutEffect } from "react";
+import * as cornerstone from "@cornerstonejs/core";
 import * as cornerstoneTools from "@cornerstonejs/tools";
 const { segmentation } = cornerstoneTools;
 import { useSelector } from "react-redux";

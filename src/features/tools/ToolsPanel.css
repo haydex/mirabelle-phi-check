@@ -227,7 +227,7 @@
 }
 
 #tools-panel .prev-mask-control input[type="range"] {
-  accent-color: var(--ui-warning-ink);
+  --range-color: var(--ui-warning-ink);
 }
 
 #tools-panel .mask-visibility-btn:focus-visible,

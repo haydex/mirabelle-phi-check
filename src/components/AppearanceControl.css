@@ -139,7 +139,22 @@
 }
 
 .appearance-borders .appearance-mode-options {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.appearance-border-opacity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 3.5ch;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale, 1));
+  margin-top: calc(8px * var(--ui-scale, 1));
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+}
+
+.appearance-border-opacity output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .appearance-shadow-options {

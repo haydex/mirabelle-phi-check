@@ -437,6 +437,22 @@ export default function AppearanceControl({ inline = false }) {
                     </label>
                   ))}
                 </div>
+                <label className="appearance-border-opacity">
+                  <span>Opacity</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={appearance.borderOpacity}
+                    onChange={(event) =>
+                      setAppearance({
+                        borderOpacity: Number(event.target.value),
+                      })
+                    }
+                  />
+                  <output>{appearance.borderOpacity}%</output>
+                </label>
                 <p className="appearance-mode-note" aria-live="polite">
                   {
                     APPEARANCE_BORDERS.find(
@@ -703,6 +719,7 @@ export default function AppearanceControl({ inline = false }) {
                     brightness: "bright",
                     shadows: "off",
                     borders: "standard",
+                    borderOpacity: 100,
                     selectedButtons: "bright",
                     backgroundBrightness: "default",
                     ...getThemePreferences(selectedTheme),

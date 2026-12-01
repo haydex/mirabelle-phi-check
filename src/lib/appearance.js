@@ -36,23 +36,18 @@ export const APPEARANCE_SHADOWS = [
   { id: "off", label: "Off" },
   { id: "on", label: "On" },
 ];
-// How strongly the outlines of buttons, fields and panels show (index.css).
+// Outline weight for buttons, fields and panels (index.css). Their opacity is
+// a separate 0–100% slider (borderOpacity).
 export const APPEARANCE_BORDERS = [
-  {
-    id: "faint",
-    label: "Faint",
-    description: "Barely-there outlines; controls read as soft shapes.",
-  },
-  { id: "soft", label: "Soft", description: "Lighter outlines." },
   {
     id: "standard",
     label: "Standard",
-    description: "The theme's own outlines.",
+    description: "The theme's own outline colour.",
   },
   {
     id: "strong",
     label: "Strong",
-    description: "Clearer outlines on every control.",
+    description: "Darker outlines, pushed toward the contrast ink.",
   },
 ];
 export const SELECTED_BUTTON_STYLES = [
@@ -452,6 +447,7 @@ const DEFAULT_PREFERENCES = {
   brightness: "bright",
   shadows: "off",
   borders: "standard",
+  borderOpacity: 100,
   selectedButtons: "bright",
   backgroundBrightness: "default",
   customColors: {},
@@ -461,6 +457,12 @@ const DEFAULT_PREFERENCES = {
   viewportBackground: "black",
   layout: "standard",
 };
+
+/** A whole percentage from 0 to 100; anything else falls back to full. */
+function readBorderOpacity(value) {
+  if (!Number.isFinite(value)) return DEFAULT_PREFERENCES.borderOpacity;
+  return Math.min(100, Math.max(0, Math.round(value)));
+}
 
 /** Selecting a calm preset also restores its intended quiet presentation. */
 export function getThemePreferences(themeOrId) {
@@ -528,6 +530,7 @@ function readPreferences(value) {
       borders: APPEARANCE_BORDERS.some(({ id }) => id === parsed?.borders)
         ? parsed.borders
         : DEFAULT_PREFERENCES.borders,
+      borderOpacity: readBorderOpacity(parsed?.borderOpacity),
       selectedButtons: SELECTED_BUTTON_STYLES.some(
         ({ id }) => id === parsed?.selectedButtons,
       )
@@ -592,6 +595,7 @@ export function createAppearanceStore({
       preferences.brightness !== snapshot.brightness ||
       preferences.shadows !== snapshot.shadows ||
       preferences.borders !== snapshot.borders ||
+      preferences.borderOpacity !== snapshot.borderOpacity ||
       preferences.selectedButtons !== snapshot.selectedButtons ||
       preferences.backgroundBrightness !== snapshot.backgroundBrightness ||
       preferences.font !== snapshot.font ||
@@ -614,6 +618,10 @@ export function createAppearanceStore({
       root.dataset.brightness = preferences.brightness;
       root.dataset.shadows = preferences.shadows;
       root.dataset.borders = preferences.borders;
+      root.style.setProperty(
+        "--ui-border-opacity",
+        `${preferences.borderOpacity}%`,
+      );
       root.dataset.selectedButtons = preferences.selectedButtons;
       root.dataset.backgroundBrightness = preferences.backgroundBrightness;
       root.dataset.font = preferences.font;

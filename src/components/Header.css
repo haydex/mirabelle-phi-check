@@ -22,8 +22,9 @@
   --ui-input: color-mix(in srgb, var(--home-surface) 70%, var(--home-bg));
   --ui-border-strong: color-mix(
     in srgb,
-    var(--home-muted) 30%,
-    var(--home-border)
+    color-mix(in srgb, var(--home-muted) 30%, var(--home-border))
+      var(--ui-border-opacity),
+    transparent
   );
   --ui-accent-soft: color-mix(in srgb, var(--home-accent) 11%, transparent);
   --ui-action-bg: var(--home-accent);

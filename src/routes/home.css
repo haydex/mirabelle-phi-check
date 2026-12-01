@@ -7,7 +7,11 @@
   --ui-panel: var(--home-surface);
   --ui-text: var(--home-text);
   --ui-muted: var(--home-muted);
-  --ui-border: var(--home-border);
+  --ui-border: color-mix(
+    in srgb,
+    var(--home-border) var(--ui-border-opacity),
+    transparent
+  );
   --ui-accent: var(--home-accent);
   --ui-on-accent: var(--home-on-accent);
   --ui-secondary: var(--home-secondary);
@@ -30,7 +34,12 @@
     var(--home-text)
   );
   --ui-selected: color-mix(in srgb, var(--home-surface) 92%, var(--home-text));
-  --ui-separator: color-mix(in srgb, var(--home-border) 65%, var(--home-bg));
+  --ui-separator: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--home-border) 65%, var(--home-bg))
+      var(--ui-border-opacity),
+    transparent
+  );
   --home-blue: var(--ui-accent-ink);
   --home-blue-hover: var(--ui-accent-hover);
   --home-tint: var(--ui-accent-selected);

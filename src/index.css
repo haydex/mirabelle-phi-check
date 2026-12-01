@@ -41,6 +41,10 @@
   --ui-foreground-strength: 0%;
   --ui-muted-strength: 0%;
   --ui-border-strength: 0%;
+  /* The Borders setting: how much of the border colour shows, and how much
+     further toward the contrast ink it goes (Strong). */
+  --ui-border-opacity: 100%;
+  --ui-border-boost: 0%;
   --ui-surface-strength: 0%;
   --ui-selected-surface: 92%;
   --ui-separator-strength: 45%;
@@ -77,10 +81,18 @@
     var(--ui-contrast-ink) var(--ui-muted-strength),
     var(--ui-muted-base)
   );
+  /* Separators keep the full colour; the outlines of controls and panels
+     (--ui-border) follow the Borders setting. */
+  --ui-border-full: color-mix(
+    in srgb,
+    var(--ui-contrast-ink)
+      calc(var(--ui-border-strength) + var(--ui-border-boost)),
+    var(--ui-border-base)
+  );
   --ui-border: color-mix(
     in srgb,
-    var(--ui-contrast-ink) var(--ui-border-strength),
-    var(--ui-border-base)
+    var(--ui-border-full) var(--ui-border-opacity),
+    transparent
   );
   --ui-panel-raised: color-mix(
     in srgb,
@@ -119,7 +131,7 @@
   --ui-vibrancy: color-mix(in srgb, var(--ui-panel) 88%, transparent);
   --ui-separator: color-mix(
     in srgb,
-    var(--ui-border) var(--ui-separator-strength),
+    var(--ui-border-full) var(--ui-separator-strength),
     var(--ui-panel)
   );
   --ui-radius-panel: 16px;
@@ -1125,6 +1137,21 @@
   --ui-border-base: #bac8d2;
   --ui-text-base: #2b3b48;
   --ui-muted-base: #566d7c;
+}
+
+/* Borders (Appearance): outlines of buttons, fields and panels. Faint and
+   Soft let the background show through; Strong pushes them toward the
+   contrast ink. Separators and the accent outlines of selected controls stay. */
+:root[data-borders="faint"] {
+  --ui-border-opacity: 30%;
+}
+
+:root[data-borders="soft"] {
+  --ui-border-opacity: 60%;
+}
+
+:root[data-borders="strong"] {
+  --ui-border-boost: 30%;
 }
 
 /* Contrast adjusts interface tokens across all palettes and display modes. */

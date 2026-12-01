@@ -36,6 +36,25 @@ export const APPEARANCE_SHADOWS = [
   { id: "off", label: "Off" },
   { id: "on", label: "On" },
 ];
+// How strongly the outlines of buttons, fields and panels show (index.css).
+export const APPEARANCE_BORDERS = [
+  {
+    id: "faint",
+    label: "Faint",
+    description: "Barely-there outlines; controls read as soft shapes.",
+  },
+  { id: "soft", label: "Soft", description: "Lighter outlines." },
+  {
+    id: "standard",
+    label: "Standard",
+    description: "The theme's own outlines.",
+  },
+  {
+    id: "strong",
+    label: "Strong",
+    description: "Clearer outlines on every control.",
+  },
+];
 export const SELECTED_BUTTON_STYLES = [
   { id: "subtle", label: "Subtle" },
   { id: "bright", label: "Bright" },
@@ -432,6 +451,7 @@ const DEFAULT_PREFERENCES = {
   accentColor: "theme",
   brightness: "bright",
   shadows: "off",
+  borders: "standard",
   selectedButtons: "bright",
   backgroundBrightness: "default",
   customColors: {},
@@ -505,6 +525,9 @@ function readPreferences(value) {
       shadows: APPEARANCE_SHADOWS.some(({ id }) => id === parsed?.shadows)
         ? parsed.shadows
         : DEFAULT_PREFERENCES.shadows,
+      borders: APPEARANCE_BORDERS.some(({ id }) => id === parsed?.borders)
+        ? parsed.borders
+        : DEFAULT_PREFERENCES.borders,
       selectedButtons: SELECTED_BUTTON_STYLES.some(
         ({ id }) => id === parsed?.selectedButtons,
       )
@@ -568,6 +591,7 @@ export function createAppearanceStore({
       preferences.accentColor !== snapshot.accentColor ||
       preferences.brightness !== snapshot.brightness ||
       preferences.shadows !== snapshot.shadows ||
+      preferences.borders !== snapshot.borders ||
       preferences.selectedButtons !== snapshot.selectedButtons ||
       preferences.backgroundBrightness !== snapshot.backgroundBrightness ||
       preferences.font !== snapshot.font ||
@@ -589,6 +613,7 @@ export function createAppearanceStore({
       root.dataset.accentColor = preferences.accentColor;
       root.dataset.brightness = preferences.brightness;
       root.dataset.shadows = preferences.shadows;
+      root.dataset.borders = preferences.borders;
       root.dataset.selectedButtons = preferences.selectedButtons;
       root.dataset.backgroundBrightness = preferences.backgroundBrightness;
       root.dataset.font = preferences.font;

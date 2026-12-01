@@ -9,6 +9,7 @@ import MaterialIcon from "@/components/MaterialIcon";
 import {
   APPEARANCE_THEMES,
   APPEARANCE_THEME_GROUPS,
+  APPEARANCE_BORDERS,
   APPEARANCE_CONTRASTS,
   APPEARANCE_SHADOWS,
   SELECTED_BUTTON_STYLES,
@@ -420,6 +421,30 @@ export default function AppearanceControl({ inline = false }) {
                   }
                 </p>
               </fieldset>
+              <fieldset className="appearance-borders">
+                <legend>Borders</legend>
+                <div className="appearance-mode-options">
+                  {APPEARANCE_BORDERS.map((choice) => (
+                    <label key={choice.id} className="appearance-mode">
+                      <input
+                        type="radio"
+                        name={`${panelId}-borders`}
+                        value={choice.id}
+                        checked={appearance.borders === choice.id}
+                        onChange={() => setAppearance({ borders: choice.id })}
+                      />
+                      <span>{choice.label}</span>
+                    </label>
+                  ))}
+                </div>
+                <p className="appearance-mode-note" aria-live="polite">
+                  {
+                    APPEARANCE_BORDERS.find(
+                      ({ id }) => id === appearance.borders,
+                    )?.description
+                  }
+                </p>
+              </fieldset>
               <fieldset className="appearance-sizes">
                 <legend>Interface size</legend>
                 <div className="appearance-mode-options">
@@ -677,6 +702,7 @@ export default function AppearanceControl({ inline = false }) {
                     accentColor: "theme",
                     brightness: "bright",
                     shadows: "off",
+                    borders: "standard",
                     selectedButtons: "bright",
                     backgroundBrightness: "default",
                     ...getThemePreferences(selectedTheme),

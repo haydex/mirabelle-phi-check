@@ -717,7 +717,7 @@ export default function ToolsPanel({
       {/* Its own card, but in Tools' dock frame, so it stays under Tools
         wherever Tools is moved and is never moved on its own. */}
       <div className="side-panel app-version-panel">
-        Mirabelle v{packageInfo.version}
+        Mirabelle v{packageInfo.version} · Cornerstone v{cornerstone.version}
       </div>
     </>
   );

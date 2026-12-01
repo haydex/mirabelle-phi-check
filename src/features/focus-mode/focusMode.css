@@ -203,10 +203,6 @@ html[data-focus-overlay] #middle-panel > .viewer {
   background: var(--ui-viewport-bg);
 }
 
-html[data-focus-overlay] .viewer .viewport {
-  border-radius: 0;
-}
-
 html[data-focus-overlay] #middle-panel > .viewer-loading-indicator {
   grid-area: images;
 }

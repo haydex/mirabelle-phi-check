@@ -3,9 +3,14 @@
  * (dicomFile.js) and builds the volume, announcing each slice as it arrives
  * so the panes can show it filling in.
  *
- * Like Cornerstone, it first fetches the first, middle and last file: those
+ * Like Cornerstone, it first fetches the first, middle and last slice: those
  * three say where the volume lies and what its values are. The volume exists
  * from then on, and the rest of its slices stream into it.
+ *
+ * A series usually keeps one slice a file. Some keep every slice as a frame
+ * of one file (an "enhanced" CT or MR, a nuclear medicine scan): such a file
+ * is downloaded once and its frames read from it, each placed and scaled by
+ * its own frame's facts (frameDataSet.js).
  */
 import { EVENTS, announce } from "../events";
 import { isMadeImage, madeImageMetadata } from "../madeImages";
@@ -28,12 +33,13 @@ import {
   NoVolumeGeometryError,
   volumeGeometryOf,
 } from "../volume/volumeGeometry";
+import { frameValues, isColour } from "./colour";
 import {
+  UNREADABLE_REASONS,
   UnreadableDicomError,
   headerOnly,
   parseDicomFile,
   pixelFactsOf,
-  readFrame,
   unreadableReason,
 } from "./dicomFile";
 import { metadataOf } from "./dicomMetadata";
@@ -42,18 +48,20 @@ import { createNativeImage, scalingOf, volumeDataType } from "./nativeImage";
 
 // As many files as a browser fetches from one place at a time.
 const FILES_AT_ONCE = 6;
+// As many slices of one file as there are decoders to read them.
+const SLICES_AT_ONCE = 4;
 
 export const NOT_READ_REASONS = Object.freeze({
-  multiFrame: "several slices in one file",
   noGeometry: "no slice positions",
-  colour: "colour pixels",
+  mixedColour: "some slices in colour and others not",
+  mixedSizes: "slices of different sizes",
   segmentation: "a segmentation of a kind its reader doesn't take",
 });
 
 /**
- * An exam Mirabelle's own loader can't read, which Cornerstone may. `reason`
- * is a fixed phrase (NOT_READ_REASONS, or dicomFile's UNREADABLE_REASONS),
- * never anything from the files.
+ * An exam Mirabelle's own loader can't read. `reason` is a fixed phrase
+ * (NOT_READ_REASONS, or dicomFile's UNREADABLE_REASONS), never anything
+ * from the files.
  */
 export class ExamNotReadError extends Error {
   constructor(reason) {
@@ -62,6 +70,34 @@ export class ExamNotReadError extends Error {
     this.reason = reason;
   }
 }
+
+// The files are read, but don't make one volume. Each image can still be
+// shown by itself.
+const NOT_ONE_VOLUME = new Set([
+  NOT_READ_REASONS.noGeometry,
+  NOT_READ_REASONS.mixedColour,
+  NOT_READ_REASONS.mixedSizes,
+]);
+
+/**
+ * Whether a volume's load failed because the exam's images don't make one
+ * volume: a page that only shows the exam can show it as a stack instead.
+ */
+export const isNotOneVolume = (error) =>
+  error instanceof ExamNotReadError && NOT_ONE_VOLUME.has(error.reason);
+
+// Cornerstone's decoders and its segmentation reader are other code than
+// Mirabelle's, so they may get past these. Nothing else on either list is
+// something it reads: it has no decoder Mirabelle lacks, and no volume
+// without slice positions.
+const CORNERSTONE_MAY_READ = new Set([
+  UNREADABLE_REASONS.notDecoded,
+  UNREADABLE_REASONS.pixelFormat,
+  NOT_READ_REASONS.segmentation,
+]);
+
+/** Whether Cornerstone may read an exam refused for this reason. */
+export const cornerstoneMayRead = (reason) => CORNERSTONE_MAY_READ.has(reason);
 
 /** A file that couldn't be downloaded. Carries the reply's status only. */
 export class FileDownloadError extends Error {
@@ -117,17 +153,18 @@ export function nativeMetadata(type, imageId) {
   if (extra !== undefined) return extra;
   if (isMadeImage(imageId)) return madeImageMetadata(type, imageId);
   if (isNiftiImageId(imageId)) return niftiMetadata(type, imageId);
-  const dataSet = getHeader(parseImageId(imageId).url);
-  return dataSet ? metadataOf(type, dataSet) : undefined;
+  const { url, frame } = parseImageId(imageId);
+  const dataSet = getHeader(url);
+  return dataSet ? metadataOf(type, dataSet, frame) : undefined;
 }
 
 // What the series says of itself, under the names Cornerstone keeps on a
-// volume.
-function seriesFactsOf(dataSet) {
-  const pixel = metadataOf("imagePixelModule", dataSet);
-  const plane = metadataOf("imagePlaneModule", dataSet);
-  const series = metadataOf("generalSeriesModule", dataSet);
-  const window = metadataOf("voiLutModule", dataSet);
+// volume. `frame` is the frame its first slice is, in a file of many.
+function seriesFactsOf(dataSet, frame) {
+  const pixel = metadataOf("imagePixelModule", dataSet, frame);
+  const plane = metadataOf("imagePlaneModule", dataSet, frame);
+  const series = metadataOf("generalSeriesModule", dataSet, frame);
+  const window = metadataOf("voiLutModule", dataSet, frame);
   const widths = window.windowWidth ?? [undefined];
   return {
     BitsAllocated: pixel.bitsAllocated,
@@ -151,17 +188,38 @@ function seriesFactsOf(dataSet) {
   };
 }
 
-// Reads one slice out of its file into the volume, and lets the file's
-// pixel bytes go. A compressed slice takes a moment to decode: one of a
-// volume let go meanwhile is dropped.
+const urlOf = (imageId) => parseImageId(imageId).url;
+
+// Slices by the file each is in, files in the order they are first named:
+// one slice a file for most series, every slice in one file for some.
+function slicesByFile(imageIds) {
+  const files = new Map();
+  imageIds.forEach((imageId) => {
+    const url = urlOf(imageId);
+    if (!files.has(url)) files.set(url, []);
+    files.get(url).push(imageId);
+  });
+  return [...files];
+}
+
+// A file's pixel bytes are let go once the slices wanted of it are read:
+// from then on only its header is kept, unless the volume has gone.
+function keepHeaderOnly(volume, url, dataSet) {
+  if (getVolume(volume.volumeId) !== volume) return;
+  putHeader(url, headerOnly(dataSet));
+}
+
+// Reads one slice out of its file into the volume. A compressed slice takes
+// a moment to decode: one of a volume let go meanwhile is dropped.
 async function addSlice(volume, imageId, dataSet, signal) {
   const { url, frame } = parseImageId(imageId);
   const { rows, columns } = pixelFactsOf(dataSet);
   const [volumeColumns, volumeRows] = volume.dimensions;
   if (rows !== volumeRows || columns !== volumeColumns) {
-    throw new UnreadableDicomError("a slice of another size");
+    throw new UnreadableDicomError(NOT_READ_REASONS.mixedSizes);
   }
-  const { stored } = await readFrame(dataSet, frame, { signal });
+  // Greys as the file stores them, colours as red, green and blue.
+  const stored = await frameValues(dataSet, frame, { signal });
   if (signal?.aborted || getVolume(volume.volumeId) !== volume) return;
   putImage(
     createNativeImage({
@@ -172,7 +230,6 @@ async function addSlice(volume, imageId, dataSet, signal) {
       header: () => getHeader(url),
     }),
   );
-  putHeader(url, headerOnly(dataSet));
   volume.framesProcessed += 1;
   announce(EVENTS.IMAGE_VOLUME_MODIFIED, {
     volumeId: volume.volumeId,
@@ -193,17 +250,48 @@ function finishLoading(volume) {
   callbacks.forEach((callback) => callback());
 }
 
-async function fetchSlice(volume, imageId, signal) {
+// One bad slice leaves a gap, not a failed exam. Only the kind of error is
+// noted: a reply or a file can hold patient details.
+function leaveOut(volume, imageId, error) {
+  volume.framesFailed += 1;
+  console.warn("[engine] a slice didn't load:", error?.name, error?.status);
+  announce(EVENTS.IMAGE_LOAD_FAILED, { imageId });
+}
+
+// The file itself, downloaded once however many slices it holds: the one
+// kept in hand from placing the volume, if it is that file.
+async function fileOfSlices(volume, url, signal) {
+  const inHand = volume.filesInHand?.get(url);
+  volume.filesInHand?.delete(url);
+  return inHand ?? fetchDataSet(url, signal);
+}
+
+// Reads one file's slices into the volume, a few at a time (compressed ones
+// take a moment each), then lets the file's pixel bytes go.
+async function fetchSlicesOfFile(volume, [url, imageIds], signal) {
+  let dataSet;
   try {
-    const dataSet = await fetchDataSet(parseImageId(imageId).url, signal);
-    await addSlice(volume, imageId, dataSet, signal);
+    dataSet = await fileOfSlices(volume, url, signal);
   } catch (error) {
-    if (signal.aborted) return;
-    // One bad slice leaves a gap, not a failed exam. Only the kind of error
-    // is noted: a reply or a file can hold patient details.
-    volume.framesFailed += 1;
-    console.warn("[engine] a slice didn't load:", error?.name, error?.status);
-    announce(EVENTS.IMAGE_LOAD_FAILED, { imageId });
+    if (!signal.aborted) {
+      imageIds.forEach((imageId) => leaveOut(volume, imageId, error));
+    }
+    return;
+  }
+  try {
+    for (let from = 0; from < imageIds.length; from += SLICES_AT_ONCE) {
+      if (signal.aborted) return;
+      const few = imageIds.slice(from, from + SLICES_AT_ONCE);
+      await Promise.all(
+        few.map((imageId) =>
+          addSlice(volume, imageId, dataSet, signal).catch((error) => {
+            if (!signal.aborted) leaveOut(volume, imageId, error);
+          }),
+        ),
+      );
+    }
+  } finally {
+    keepHeaderOnly(volume, url, dataSet);
   }
 }
 
@@ -219,27 +307,29 @@ async function streamMissingSlices(volume) {
   volume.loadStatus.cancelled = false;
   volume.framesFailed = 0;
 
-  const waiting = volume.imageIds.filter((imageId) => !getImage(imageId));
+  const missing = volume.imageIds.filter((imageId) => !getImage(imageId));
   // Counted from what is here: slices can be in from an earlier visit, or
   // from the same series opened at another Decimate.
-  volume.framesProcessed = volume.imageIds.length - waiting.length;
+  volume.framesProcessed = volume.imageIds.length - missing.length;
+  const waiting = slicesByFile(missing);
   const fetchNext = async () => {
     while (waiting.length > 0 && !controller.signal.aborted) {
-      await fetchSlice(volume, waiting.shift(), controller.signal);
+      await fetchSlicesOfFile(volume, waiting.shift(), controller.signal);
     }
   };
   await Promise.all(Array.from({ length: FILES_AT_ONCE }, fetchNext));
   if (!controller.signal.aborted) finishLoading(volume);
 }
 
-// Greys only: the panes show one value a voxel, and a colour table (PALETTE
-// COLOR) would need its colours looked up first.
-function isGreyscale(dataSet) {
-  const { samplesPerPixel, photometricInterpretation } = pixelFactsOf(dataSet);
-  const isGreyKind =
-    !photometricInterpretation ||
-    photometricInterpretation.startsWith("MONOCHROME");
-  return samplesPerPixel === 1 && isGreyKind;
+// Whether the volume is in colour: every one of its files, or none. Its
+// slices are then kept as red, green and blue for each voxel (dicom/colour).
+function isColourVolume(wholeFiles) {
+  const inColour = wholeFiles.filter((dataSet) =>
+    isColour(pixelFactsOf(dataSet)),
+  );
+  const isMixed = inColour.length > 0 && inColour.length < wholeFiles.length;
+  if (isMixed) throw new ExamNotReadError(NOT_READ_REASONS.mixedColour);
+  return inColour.length > 0;
 }
 
 // The first, middle and last slice, each once.
@@ -248,14 +338,34 @@ function placingSlices(imageIds) {
   return [...new Set(picks)].map((index) => imageIds[index]);
 }
 
-// Builds the volume from the files that place it. Throws for an exam this
-// loader can't read.
-async function volumeFromPlacingFiles(volumeId, imageIds, placing, dataSets) {
-  const unreadable = dataSets.map(unreadableReason).find(Boolean);
-  if (unreadable) throw new ExamNotReadError(unreadable);
-  if (!dataSets.every(isGreyscale)) {
-    throw new ExamNotReadError(NOT_READ_REASONS.colour);
+// Once the volume's first slices are read, a file that placed it is kept in
+// hand if more of the volume's slices are in it (a file of many frames), so
+// it isn't downloaded a second time for them. Any other has given all it
+// had, and keeps its header only.
+function keepFilesWithMoreSlices(volume, files) {
+  volume.filesInHand = new Map();
+  for (const [url, dataSet] of files) {
+    const hasMore = volume.imageIds.some(
+      (imageId) => urlOf(imageId) === url && !getImage(imageId),
+    );
+    if (hasMore) volume.filesInHand.set(url, dataSet);
+    else keepHeaderOnly(volume, url, dataSet);
   }
+}
+
+// Builds the volume from the files that place it: `files` is each of them
+// by its address, whole. Throws for an exam this loader can't read.
+async function volumeFromPlacingFiles(volumeId, imageIds, placing, files) {
+  const wholeFiles = [...files.values()];
+  const unreadable = wholeFiles.map(unreadableReason).find(Boolean);
+  if (unreadable) throw new ExamNotReadError(unreadable);
+  const inColour = isColourVolume(wholeFiles);
+  // Each placing slice's file, and which of its frames the slice is.
+  const dataSets = placing.map((imageId) => files.get(urlOf(imageId)));
+  const frames = placing.map((imageId) => parseImageId(imageId).frame);
+  const scalings = dataSets.map((dataSet, index) =>
+    scalingOf(dataSet, frames[index]),
+  );
 
   let geometry;
   try {
@@ -272,8 +382,10 @@ async function volumeFromPlacingFiles(volumeId, imageIds, placing, dataSets) {
   const volume = createNativeVolume({
     volumeId,
     ...geometry,
-    dataType: volumeDataType(dataSets[0], dataSets.map(scalingOf)),
-    metadata: seriesFactsOf(dataSets[0]),
+    // Colours are kept as bytes, whatever the file's samples are.
+    dataType: inColour ? "Uint8Array" : volumeDataType(dataSets[0], scalings),
+    metadata: seriesFactsOf(dataSets[0], frames[0]),
+    isColour: inColour,
   });
   volume.loadCallbacks = [];
   // Marked as loading while its first slices are read (compressed ones take
@@ -286,6 +398,7 @@ async function volumeFromPlacingFiles(volumeId, imageIds, placing, dataSets) {
   await Promise.all(
     placing.map((imageId, index) => addSlice(volume, imageId, dataSets[index])),
   );
+  keepFilesWithMoreSlices(volume, files);
   volume.loadStatus.loading = false;
   return volume;
 }
@@ -300,18 +413,19 @@ function dropFilesOf(imageIds) {
 }
 
 async function createVolume(volumeId, imageIds) {
-  const urls = imageIds.map((imageId) => parseImageId(imageId).url);
-  if (new Set(urls).size !== imageIds.length) {
-    throw new ExamNotReadError(NOT_READ_REASONS.multiFrame);
-  }
   const placing = placingSlices(imageIds);
   // Each file is kept as it arrives, so a failure after that must let go of
   // them: Cornerstone, which may read the exam instead, fetches its own.
   try {
-    const dataSets = await Promise.all(
-      placing.map((imageId) => fetchDataSet(parseImageId(imageId).url)),
+    // The files the placing slices are in, each fetched once: in a file of
+    // many frames all three are the same file.
+    const urls = [...new Set(placing.map(urlOf))];
+    const files = new Map(
+      await Promise.all(
+        urls.map(async (url) => [url, await fetchDataSet(url)]),
+      ),
     );
-    return await volumeFromPlacingFiles(volumeId, imageIds, placing, dataSets);
+    return await volumeFromPlacingFiles(volumeId, imageIds, placing, files);
   } catch (error) {
     // A volume half made (its first files didn't fit together) goes too.
     releaseNativeVolume(volumeId);
@@ -327,7 +441,8 @@ async function createVolume(volumeId, imageIds) {
  * Load a volume, or carry on loading one left half way.
  *
  * @param {string} volumeId
- * @param {string[]} imageIds Its slices, one file each ("wadouri:<url>").
+ * @param {string[]} imageIds Its slices: "wadouri:<url>" for a file of one,
+ *   with "?frame=N" for a frame of a file of many.
  * @param {() => void} [onLoaded] Called once, when every slice is in.
  * @returns {Promise<object>} The volume, as soon as it can be shown. Its
  *   slices keep arriving after that.

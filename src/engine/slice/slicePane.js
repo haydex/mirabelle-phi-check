@@ -25,6 +25,7 @@ import {
   addToProjection,
   cutAlong,
   cutInPicture,
+  readColourCut,
   readCut,
   readProjection,
   sliceNumberOf,
@@ -85,6 +86,8 @@ function openingWindowOf(volume) {
   }
   const image = cache.getImage(middleId);
   if (!image) return null;
+  // Colours open as they are: the window every colour image is given.
+  if (image.color) return windowAsRange(image.windowWidth, image.windowCenter);
   const { min, max } = image.voxelManager.getMinMax();
   return max > min ? { lower: min, upper: max } : null;
 }
@@ -101,6 +104,9 @@ export function createSlicePane({ element, canvas, id }) {
   if (!renderer) return null;
 
   let volume = null;
+  // A colour volume's cuts are pictures in colour, and it has no flattened
+  // views: the highest or lowest of colours means nothing.
+  let isColour = false;
   let grid = null;
   let cut = null;
   let source = null;
@@ -162,7 +168,7 @@ export function createSlicePane({ element, canvas, id }) {
   const getSliceIndex = () =>
     volume ? sliceNumberOf(grid, cut, currentVoxel()) : 0;
   const getNumberOfSlices = () => (volume ? grid.dimensions[cut.axis] : 0);
-  const isProjection = () => blendMode !== BLEND_MODES.slice;
+  const isProjection = () => !isColour && blendMode !== BLEND_MODES.slice;
 
   // Where the first and last slice, and the view, lie along the line of
   // sight, in millimetres: what Cornerstone calls a pane's slice range.
@@ -188,16 +194,26 @@ export function createSlicePane({ element, canvas, id }) {
   const wantedPictureKey = () =>
     isProjection() ? `flat:${blendMode}` : `cut:${currentVoxel()}`;
 
+  // The picture's own array, kept to be written over while it stays the
+  // same kind and size: one value a place for greys, three for colours.
+  function pictureArray(Kind, length) {
+    const isKept = picture instanceof Kind && picture.length === length;
+    if (!isKept) picture = new Kind(length);
+    return picture;
+  }
+
   function readPicture() {
     const width = grid.dimensions[cut.across];
     const height = grid.dimensions[cut.down];
-    if (!picture || picture.length !== width * height) {
-      picture = new Float32Array(width * height);
-    }
-    if (isProjection()) {
-      readProjection(source, cut, PROJECTION_OF_BLEND[blendMode], picture);
+    if (isColour) {
+      const colours = pictureArray(Uint8Array, width * height * 3);
+      readColourCut(source, cut, currentVoxel(), colours);
+    } else if (isProjection()) {
+      const greys = pictureArray(Float32Array, width * height);
+      readProjection(source, cut, PROJECTION_OF_BLEND[blendMode], greys);
     } else {
-      readCut(source, cut, currentVoxel(), picture);
+      const greys = pictureArray(Float32Array, width * height);
+      readCut(source, cut, currentVoxel(), greys);
     }
     pictureSize = { width, height };
     pictureKey = wantedPictureKey();
@@ -208,7 +224,9 @@ export function createSlicePane({ element, canvas, id }) {
   function bringPictureUpToDate() {
     if (pictureStale || pictureKey !== wantedPictureKey()) readPicture();
     if (pictureSent) return;
-    renderer.setValues(picture, pictureSize.width, pictureSize.height);
+    const { width, height } = pictureSize;
+    if (isColour) renderer.setColours(picture, width, height);
+    else renderer.setValues(picture, width, height);
     pictureSent = true;
   }
 
@@ -342,13 +360,16 @@ export function createSlicePane({ element, canvas, id }) {
    */
   function setVolume(next, orientation) {
     volume = next;
+    isColour = Boolean(next.isColour);
     grid = createGrid(next);
     cut = cutAlong(grid, orientation.viewPlaneNormal);
     source = {
       dimensions: next.dimensions,
       slicePixels(slice) {
         const image = cache.getImage(next.imageIds[slice]);
-        return image ? valuesOfImage(image) : undefined;
+        if (!image) return undefined;
+        // A colour slice's bytes are its colours, as they are.
+        return isColour ? image.getPixelData() : valuesOfImage(image);
       },
     };
     sliceOfImage = new Map(

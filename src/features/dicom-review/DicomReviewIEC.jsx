@@ -51,9 +51,13 @@ import {
   removeCachedImages,
 } from "@/utilities";
 import { cache } from "@/engine";
-import { ExamNotReadError } from "@/engine/dicom/volumeLoader";
+import { ExamNotReadError, isNotOneVolume } from "@/engine/dicom/volumeLoader";
 import { removeAllLabelLayers } from "@/engine/labels/labelLayers";
-import { loadPlainStack, loadPlainVolume } from "@/lib/examVolume";
+import {
+  loadPlainStack,
+  loadPlainVolume,
+  unreadExamNotice,
+} from "@/lib/examVolume";
 import {
   getDicomDetails,
   setDicomStatus,
@@ -452,17 +456,7 @@ export default function DicomReviewIEC({
       setVolumetric(renderAsVolume); // still update state
       setSegmentationId(segmentationId);
 
-      // Configure the UI for this exam type NOW — as soon as we know whether
-      // it's a volume or a stack, and before the (slow) image load. This
-      // fully populates the tools panel and operations bar behind the
-      // spinner instead of leaving them empty until the load finishes.
-      dispatch(reset());
-      dispatch(setVisualReviewConfig());
-      if (renderAsVolume) {
-        dispatch(setTitle("DICOM Volume Review"));
-        dispatch(setVolumeConfig());
-        dispatch(setOption({ key: "view", value: examStartVolumeView() }));
-      } else {
+      const configureStackPage = () => {
         dispatch(setTitle("DICOM Stack Review"));
         dispatch(setStackConfig());
         const offerTomo = isTomoStack(details.modality, imageIds.length);
@@ -476,6 +470,55 @@ export default function DicomReviewIEC({
                 : Enums.ViewOptions.STACK,
           }),
         );
+      };
+
+      // Every frame streams in the background: the first shows as soon
+      // as it lands, scrolling doesn't wait on each one, and the
+      // indicator counts them in. It comes down once every frame is in.
+      const loadAsStack = async () => {
+        const shownNatively = await loadPlainStack({
+          imageIds,
+          onLoaded: () => {
+            if (isCancelled || requestId !== loadRequestRef.current) return;
+            dispatch(setLoading(false));
+          },
+          withCornerstone: cornerstoneExamRef.current === iec,
+          cornerstoneFor,
+        });
+        if (isStale()) return;
+        setIsNativeExam(shownNatively);
+      };
+
+      // An exam listed as a volume whose images don't make one (they don't
+      // say where their slices lie, say) is shown as a stack instead. The
+      // page is set up again for one, and the PHI check, which was waiting
+      // for the volume, starts over on the images alone.
+      const showAsStackInstead = async (reason) => {
+        notify.info(messages.engine.shownAsStack(reason));
+        setVolumetric(false);
+        dispatch(reset());
+        dispatch(setVisualReviewConfig());
+        configureStackPage();
+        scanExamForPhi(`iec:${iec}`, {
+          imageIds,
+          frameCounts,
+          bodyPart: details.body_part_examined,
+        });
+        await loadAsStack();
+      };
+
+      // Configure the UI for this exam type NOW — as soon as we know whether
+      // it's a volume or a stack, and before the (slow) image load. This
+      // fully populates the tools panel and operations bar behind the
+      // spinner instead of leaving them empty until the load finishes.
+      dispatch(reset());
+      dispatch(setVisualReviewConfig());
+      if (renderAsVolume) {
+        dispatch(setTitle("DICOM Volume Review"));
+        dispatch(setVolumeConfig());
+        dispatch(setOption({ key: "view", value: examStartVolumeView() }));
+      } else {
+        configureStackPage();
       }
       // Only for a new exam: its tool groups are new. Reloading this one, or changing
       // Decimate, keeps the tools the curator has chosen.
@@ -495,22 +538,30 @@ export default function DicomReviewIEC({
       try {
         if (renderAsVolume) {
           if (!isSeg) {
-            // Resolves once the volume shell exists — the viewer mounts and
-            // the pixel data streams into it. The completion callback (the
-            // images have actually arrived) takes the spinner down.
-            const shownNatively = await loadPlainVolume({
-              imageIds,
-              volumeId,
-              segmentationId,
-              onLoaded: () => {
-                if (isCancelled || requestId !== loadRequestRef.current) return;
-                dispatch(setLoading(false));
-              },
-              withCornerstone: cornerstoneExamRef.current === iec,
-              cornerstoneFor,
-            });
-            if (isCancelled || requestId !== loadRequestRef.current) return;
-            setIsNativeExam(shownNatively);
+            try {
+              // Resolves once the volume shell exists — the viewer mounts and
+              // the pixel data streams into it. The completion callback (the
+              // images have actually arrived) takes the spinner down.
+              const shownNatively = await loadPlainVolume({
+                imageIds,
+                volumeId,
+                segmentationId,
+                onLoaded: () => {
+                  if (isCancelled || requestId !== loadRequestRef.current)
+                    return;
+                  dispatch(setLoading(false));
+                },
+                withCornerstone: cornerstoneExamRef.current === iec,
+                cornerstoneFor,
+              });
+              if (isCancelled || requestId !== loadRequestRef.current) return;
+              setIsNativeExam(shownNatively);
+            } catch (error) {
+              if (!isNotOneVolume(error)) throw error;
+              if (isStale()) return;
+              await showAsStackInstead(error.reason);
+              if (isStale()) return;
+            }
           } else {
             // With the Native renderer its own loader reads the base series
             // and the SEG becomes label layers over it. Otherwise, or when
@@ -568,20 +619,8 @@ export default function DicomReviewIEC({
             dismissSegLoading();
           }
         } else {
-          // Every frame streams in the background: the first shows as soon
-          // as it lands, scrolling doesn't wait on each one, and the
-          // indicator counts them in. It comes down once every frame is in.
-          const shownNatively = await loadPlainStack({
-            imageIds,
-            onLoaded: () => {
-              if (isCancelled || requestId !== loadRequestRef.current) return;
-              dispatch(setLoading(false));
-            },
-            withCornerstone: cornerstoneExamRef.current === iec,
-            cornerstoneFor,
-          });
+          await loadAsStack();
           if (isStale()) return;
-          setIsNativeExam(shownNatively);
         }
       } catch (error) {
         console.error(describeError(error));
@@ -590,8 +629,8 @@ export default function DicomReviewIEC({
         // lose a cache reservation the live exam has since taken — that's
         // expected, and must not flag the exam now on screen as errored.
         if (isCancelled || requestId !== loadRequestRef.current) return;
-        // Not a failure: Mirabelle's own loader doesn't read this exam yet.
-        // The page says so, and offers to open it with Cornerstone.
+        // Not a failure: Mirabelle's own loader doesn't read this exam. The
+        // page says why, and offers Cornerstone where it may read it.
         if (error instanceof ExamNotReadError) {
           setUnreadReason(error.reason);
           dispatch(setLoading(false));
@@ -837,11 +876,7 @@ export default function DicomReviewIEC({
   } else if (unreadReason) {
     viewer = (
       <ViewportPlaceholder
-        message={messages.engine.cantRead(unreadReason)}
-        action={{
-          label: messages.engine.openWithCornerstone,
-          onClick: handleOpenWithCornerstone,
-        }}
+        {...unreadExamNotice(unreadReason, handleOpenWithCornerstone)}
       />
     );
   } else if (isInitialized && volumetric && isNativeExam) {

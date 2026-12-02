@@ -28,8 +28,12 @@ import { pauseExamDownloads } from "@/lib/examDownloads";
 import { messages } from "@/lib/messages";
 
 import { cache } from "@/engine";
-import { ExamNotReadError } from "@/engine/dicom/volumeLoader";
-import { loadPlainStack, loadPlainVolume } from "@/lib/examVolume";
+import { ExamNotReadError, isNotOneVolume } from "@/engine/dicom/volumeLoader";
+import {
+  loadPlainStack,
+  loadPlainVolume,
+  unreadExamNotice,
+} from "@/lib/examVolume";
 import { getIECInfo, decacheVolume, removeCachedImages } from "@/utilities";
 import { getDicomDetails } from "@/visualreview";
 import { getMaskingDetails, setMaskingStatus } from "@/masking.js";
@@ -277,6 +281,47 @@ export default function MaskReviewIEC({
       // it's a volume or a stack, and before the (slow) image load. This
       // fully populates the tools panel and operations bar behind the
       // spinner instead of leaving them empty until the load finishes.
+      const configureStackPage = () => {
+        dispatch(setTitle("Mask Stack Review"));
+        dispatch(setStackConfig());
+        dispatch(setOption({ key: "view", value: Enums.ViewOptions.STACK }));
+      };
+
+      // Every frame streams in the background: the first shows as soon
+      // as it lands, scrolling doesn't wait on each one, and the
+      // indicator counts them in. It comes down once every frame is in.
+      const loadAsStack = async () => {
+        const shownNatively = await loadPlainStack({
+          imageIds: frames,
+          onLoaded: () => {
+            if (isStale()) return;
+            dispatch(setLoading(false));
+          },
+          withCornerstone: cornerstoneExamRef.current === iec,
+          cornerstoneFor,
+        });
+        if (isStale()) return;
+        setIsNativeExam(shownNatively);
+      };
+
+      // An exam listed as a volume whose masked images don't make one (they
+      // don't say where their slices lie, say) is shown as a stack instead.
+      // The page is set up again for one, and the PHI check, which was
+      // waiting for the volume, starts over on the images alone.
+      const showAsStackInstead = async (reason) => {
+        notify.info(messages.engine.shownAsStack(reason));
+        setVolumetric(false);
+        dispatch(reset());
+        dispatch(setMaskerReviewConfig());
+        configureStackPage();
+        scanExamForPhi(`iec-masked:${iec}`, {
+          imageIds: frames,
+          frameCounts,
+          bodyPart: details.body_part_examined,
+        });
+        await loadAsStack();
+      };
+
       dispatch(reset());
       dispatch(setMaskerReviewConfig());
       if (volumetric) {
@@ -284,9 +329,7 @@ export default function MaskReviewIEC({
         dispatch(setVolumeConfig());
         dispatch(setOption({ key: "view", value: examStartVolumeView() }));
       } else {
-        dispatch(setTitle("Mask Stack Review"));
-        dispatch(setStackConfig());
-        dispatch(setOption({ key: "view", value: Enums.ViewOptions.STACK }));
+        configureStackPage();
       }
       // Only for a new exam: its tool groups are new. Reloading this one, or changing
       // Decimate, keeps the tools the curator has chosen.
@@ -347,36 +390,33 @@ export default function MaskReviewIEC({
           // and the least-recently-viewed ones go if this one wouldn't fit.
           // The completion callback, not the volume's creation, takes the
           // spinner down, once the pixel data has actually streamed in.
-          const shownNatively = await loadPlainVolume({
-            imageIds: frames,
-            volumeId,
-            onLoaded: () => {
-              if (isStale()) return;
-              dispatch(setLoading(false));
-            },
-            withCornerstone: cornerstoneExamRef.current === iec,
-            cornerstoneFor,
-          });
-          if (isStale()) {
-            console.log("---------------> the masked volume's load cancelled");
-            return;
+          try {
+            const shownNatively = await loadPlainVolume({
+              imageIds: frames,
+              volumeId,
+              onLoaded: () => {
+                if (isStale()) return;
+                dispatch(setLoading(false));
+              },
+              withCornerstone: cornerstoneExamRef.current === iec,
+              cornerstoneFor,
+            });
+            if (isStale()) {
+              console.log(
+                "---------------> the masked volume's load cancelled",
+              );
+              return;
+            }
+            setIsNativeExam(shownNatively);
+          } catch (error) {
+            if (!isNotOneVolume(error)) throw error;
+            if (isStale()) return;
+            await showAsStackInstead(error.reason);
+            if (isStale()) return;
           }
-          setIsNativeExam(shownNatively);
         } else {
-          // Every frame streams in the background: the first shows as soon
-          // as it lands, scrolling doesn't wait on each one, and the
-          // indicator counts them in. It comes down once every frame is in.
-          const shownNatively = await loadPlainStack({
-            imageIds: frames,
-            onLoaded: () => {
-              if (isStale()) return;
-              dispatch(setLoading(false));
-            },
-            withCornerstone: cornerstoneExamRef.current === iec,
-            cornerstoneFor,
-          });
+          await loadAsStack();
           if (isStale()) return;
-          setIsNativeExam(shownNatively);
         }
         // throw new Error("This is a test error");
       } catch (error) {
@@ -385,8 +425,8 @@ export default function MaskReviewIEC({
         // lose a cache reservation the live exam has since taken — that's
         // expected, and must not flag the exam now on screen as errored.
         if (isCancelled || requestId !== loadRequestRef.current) return;
-        // Not a failure: the Native renderer doesn't read this exam yet. The
-        // page says so, and offers to open it with Cornerstone.
+        // Not a failure: the Native renderer doesn't read this exam. The
+        // page says why, and offers Cornerstone where it may read it.
         if (error instanceof ExamNotReadError) {
           setUnreadReason(error.reason);
           dispatch(setLoading(false));
@@ -577,11 +617,7 @@ export default function MaskReviewIEC({
   } else if (unreadReason) {
     viewer = (
       <ViewportPlaceholder
-        message={messages.engine.cantRead(unreadReason)}
-        action={{
-          label: messages.engine.openWithCornerstone,
-          onClick: handleOpenWithCornerstone,
-        }}
+        {...unreadExamNotice(unreadReason, handleOpenWithCornerstone)}
       />
     );
   } else if (hasNoFrames) {

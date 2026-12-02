@@ -29,6 +29,9 @@ const WIDE_VALUE_TYPES = new Set([
 export function feedVolume(volumeId, pane) {
   const volume = cache.getVolume(volumeId);
   if (!volume?.imageIds?.length) return () => {};
+  // A colour volume has three numbers a voxel, and the 3D view is built
+  // from one: it is given none of it, and the pane says so.
+  if (volume.isColour) return () => {};
 
   pane.setVolume({
     volumeId,

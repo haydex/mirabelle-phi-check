@@ -68,9 +68,14 @@ function pageFacts(cornerstoneLoaded) {
   const panes = getViewports().filter((pane) => pane.element?.isConnected);
   const is3d = (pane) => pane.type === Enums.ViewportType.VOLUME_3D;
   const exam = nativeExamFacts();
-  // The Native renderer's 3D pane can show a volume Cornerstone loaded (the
-  // Mask page): the exam is native only when its own store holds it.
-  const loadedNatively = Boolean(exam) || !cornerstoneLoaded;
+  // The Native renderer's 3D pane can show a volume Cornerstone loaded (an
+  // exam opened with Cornerstone): the exam is native only when its own
+  // store holds it, as a volume, or as the stack one of its own stack panes
+  // shows (those only ever show what its own loader read).
+  const showsOwnStack = [...ownPanes].some(
+    (pane) => pane.type === Enums.ViewportType.STACK && pane.hasVolume?.(),
+  );
+  const loadedNatively = Boolean(exam) || showsOwnStack || !cornerstoneLoaded;
   return {
     exam,
     hasPanes: panes.length > 0,

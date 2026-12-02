@@ -493,6 +493,11 @@ const modalityOf = ({ metadata, imageIds }) =>
   metadata?.Modality ??
   metaData.get("generalSeriesModule", imageIds[0])?.modality;
 
+// Whether a volume's slices are in colour (three numbers a voxel): the
+// Native renderer's volume says so, and Cornerstone's first image does.
+const isColourVolume = (volume) =>
+  Boolean(volume.isColour || cache.getImage(volume.imageIds[0])?.color);
+
 // Looked for even when the header rules a head out: a skull in the image can
 // overrule it. The skull check reads the slices again, more finely than the
 // grid, and is left out when the header already says it's a head. The modality
@@ -1136,6 +1141,12 @@ function startScan({ examKey, imageIds, hidden, examFacts }) {
     if (!volumeId || areProjectionsChecked(examKey)) return false;
     const volume = cache.getVolume(volumeId);
     if (!volume?.imageIds) return false;
+    // Nothing to flatten in a colour volume: these views are made of one
+    // value a voxel. Its slices are still read for text, each as a picture.
+    if (isColourVolume(volume)) {
+      setProjectionFindings(examKey, [], volume.volumeId);
+      return false;
+    }
     if (!projection) {
       projection = {
         builder: createProjections(volume, {
@@ -1170,6 +1181,11 @@ function startScan({ examKey, imageIds, hidden, examFacts }) {
     if (!volumeId || hasSlicesToArrive() || isFaceChecked(examKey)) return;
     const volume = cache.getVolume(volumeId);
     if (!volume?.imageIds) return;
+    // The face check reads a surface out of one value a voxel, too.
+    if (isColourVolume(volume)) {
+      setFaceResult(examKey, null);
+      return;
+    }
     try {
       lookForFace(examKey, volume, bodyPart);
     } catch (error) {

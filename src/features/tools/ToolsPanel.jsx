@@ -652,7 +652,7 @@ export default function ToolsPanel({
                     {/* <label htmlFor="preset-select">Preset:</label> */}
                     <select
                       id="preset-select"
-                      value={preset3d}
+                      value={preset3d ?? ""}
                       onChange={handlePresetChange}
                       className="preset-select"
                     >

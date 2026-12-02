@@ -9,6 +9,7 @@
 import { rangeAsWindow } from "../window";
 import { metadataOf } from "./dicomMetadata";
 import { pixelFactsOf } from "./dicomFile";
+import { parseImageId } from "./imageId";
 
 const TYPED_ARRAYS = Object.freeze({
   Uint8Array,
@@ -18,13 +19,15 @@ const TYPED_ARRAYS = Object.freeze({
 });
 
 /**
- * How a file's stored values become the scan's units, and what the image
- * was scanned with.
+ * How a frame's stored values become the scan's units, and what the image
+ * was scanned with. `frame` counts from 0: a file of many frames can scale
+ * each its own way.
  */
-export function scalingOf(dataSet) {
+export function scalingOf(dataSet, frame = 0) {
   const { rescaleSlope, rescaleIntercept } = metadataOf(
     "modalityLutModule",
     dataSet,
+    frame,
   );
   return {
     rescaleSlope: rescaleSlope || 1,
@@ -119,9 +122,11 @@ export function createNativeImage({
   header = () => dataSet,
 }) {
   const facts = pixelFactsOf(dataSet);
-  const plane = metadataOf("imagePlaneModule", dataSet);
-  const window = metadataOf("voiLutModule", dataSet);
-  const scalingParameters = scalingOf(dataSet);
+  // Where the image lies, its window and its scaling are its own frame's.
+  const { frame } = parseImageId(imageId);
+  const plane = metadataOf("imagePlaneModule", dataSet, frame);
+  const window = metadataOf("voiLutModule", dataSet, frame);
+  const scalingParameters = scalingOf(dataSet, frame);
   // Colours arrive as red, green and blue (see dicom/colour.js), also where
   // the file holds one number a pixel and a colour table.
   const isColour =

@@ -26,6 +26,7 @@ import { describeError } from "@/lib/describeError";
 import { notify } from "@/lib/notify";
 import { pauseExamDownloads } from "@/lib/examDownloads";
 import { messages } from "@/lib/messages";
+import { unreadExamNotice } from "@/lib/examVolume";
 
 import createImageIdsAndCacheMetaData from "@/lib/createImageIdsAndCacheMetaData";
 import { announceToApp, cache, eventTarget, getViewports } from "@/engine";
@@ -205,8 +206,8 @@ const PREVIEW_3D_STALL_MS = 500;
 //
 // With the Native renderer, Mirabelle's own loader reads the exam, its
 // selection is a plain box, and Cornerstone isn't touched. An exam that
-// loader can't read yet rejects with ExamNotReadError: the page then says
-// why and offers to open that exam with Cornerstone, which comes back here
+// loader can't read rejects with ExamNotReadError: the page then says why,
+// and where Cornerstone may read the exam offers it, which comes back here
 // with `withCornerstone`. `cornerstoneFor(reason)` gets Cornerstone ready.
 async function loadMaskVolume({
   imageIds,
@@ -721,8 +722,8 @@ export default function MaskIEC({
         // lose a cache reservation the live exam has since taken — that's
         // expected, and must not flag the exam now on screen as errored.
         if (isCancelled || requestId !== loadRequestRef.current) return;
-        // Not a failure: the Native renderer doesn't read this exam yet. The
-        // page says so, and offers to open it with Cornerstone.
+        // Not a failure: the Native renderer doesn't read this exam. The
+        // page says why, and offers Cornerstone where it may read it.
         if (error instanceof ExamNotReadError) {
           setUnreadReason(error.reason);
           dispatch(setLoading(false));
@@ -1831,11 +1832,7 @@ export default function MaskIEC({
   } else if (unreadReason) {
     viewer = (
       <ViewportPlaceholder
-        message={messages.engine.cantRead(unreadReason)}
-        action={{
-          label: messages.engine.openWithCornerstone,
-          onClick: handleOpenWithCornerstone,
-        }}
+        {...unreadExamNotice(unreadReason, handleOpenWithCornerstone)}
       />
     );
   } else if (isInitialized && volumetric && isNativeExam) {

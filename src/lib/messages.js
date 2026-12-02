@@ -42,6 +42,9 @@ export const messages = {
   engine: {
     paneFailed:
       "The Native renderer couldn't start in this pane. Settings > Viewing > Viewer switches back to Cornerstone.",
+    // In the 3D pane of a colour exam, which has no 3D view.
+    no3dForColour:
+      "No 3D view for a colour exam. The other panes show it in colour.",
     // Why Cornerstone was loaded on this page: listed on the version card
     // after "Needed by".
     neededFor: {
@@ -49,11 +52,16 @@ export const messages = {
       askedForExam: "an exam you opened with Cornerstone",
       thumbnails: "exam thumbnails",
     },
-    // An exam Mirabelle's own loader can't read yet. `reason` is one of the
-    // loader's fixed phrases, never from the files.
+    // An exam Mirabelle's own loader can't read. `reason` is one of the
+    // loader's fixed phrases, never from the files. Cornerstone is offered
+    // only where it may read the exam (engine/dicom/volumeLoader).
     cantRead: (reason) =>
-      `The Native renderer can't read this exam yet: ${reason}. Cornerstone can open it.`,
+      `The Native renderer can't read this exam: ${reason}. Cornerstone may be able to.`,
+    cantShow: (reason) => `This exam can't be shown: ${reason}.`,
     openWithCornerstone: "Open with Cornerstone",
+    // An exam listed as a volume whose images don't make one.
+    shownAsStack: (reason) =>
+      `This exam's images don't make one volume (${reason}), so they are shown one by one.`,
   },
 
   // The choice of viewports in the tools panel.

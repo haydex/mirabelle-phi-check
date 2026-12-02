@@ -102,12 +102,25 @@ export function placeInPatient({ dimensions, spacing, origin, direction }) {
  *   directions in turn.
  * @param {string} props.dataType The kind of array the values are kept in.
  * @param {object} props.metadata What the first file says of the series.
+ * @param {boolean} [props.isColour] Its slices hold red, green and blue for
+ *   each voxel, in turn, where a grey volume holds one value.
  */
 export function createNativeVolume(props) {
   const { volumeId, imageIds, dimensions, dataType, metadata } = props;
+  const isColour = Boolean(props.isColour);
   const [columns, rows, slices] = dimensions;
 
   const pixelsOfSlice = (slice) => getImage(imageIds[slice])?.getPixelData();
+
+  // One number for a voxel: its value, or for a colour the brightest of its
+  // three, which is what the checks that read voxels go by.
+  function valueAt(column, row, slice) {
+    const pixels = pixelsOfSlice(slice);
+    if (!pixels) return undefined;
+    const at = row * columns + column;
+    if (!isColour) return pixels[at];
+    return Math.max(pixels[at * 3], pixels[at * 3 + 1], pixels[at * 3 + 2]);
+  }
 
   const volume = {
     volumeId,
@@ -121,19 +134,21 @@ export function createNativeVolume(props) {
     numVoxels: columns * rows * slices,
     // Marks it as the native engine's, for the code that has to tell.
     isNative: true,
+    isColour,
+    numberOfComponents: isColour ? 3 : 1,
     imageData: placeInPatient(props),
     loadStatus: { loaded: false, loading: false, cancelled: false },
     framesProcessed: 0,
     framesFailed: 0,
     voxelManager: {
       /** A voxel's value, or undefined while its slice hasn't arrived. */
-      getAtIJK(column, row, slice) {
-        return pixelsOfSlice(slice)?.[row * columns + column];
-      },
-      getAtIJKPoint: ([column, row, slice]) =>
-        pixelsOfSlice(slice)?.[row * columns + column],
+      getAtIJK: valueAt,
+      getAtIJKPoint: ([column, row, slice]) => valueAt(column, row, slice),
     },
-    /** A slice's voxels, row by row, or undefined before it arrives. */
+    /**
+     * A slice's voxels, row by row, or undefined before it arrives: one
+     * value a voxel, or three (red, green, blue) in a colour volume.
+     */
     getSlicePixels: pixelsOfSlice,
   };
   return volume;

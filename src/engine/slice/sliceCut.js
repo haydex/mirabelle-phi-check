@@ -153,6 +153,51 @@ export function readCut({ dimensions, slicePixels }, cut, voxel, into) {
   return { width, height };
 }
 
+// A colour volume's slices hold red, green and blue for each voxel in turn.
+const COLOUR_SAMPLES = 3;
+
+/**
+ * The picture of one cut through a colour volume: red, green and blue for
+ * each place, row by row. A slice not here yet is left black.
+ *
+ * @param {object} volume As for readCut, its slices three numbers a voxel.
+ * @param {object} cut From cutAlong.
+ * @param {number} voxel Which voxel along the cut's axis.
+ * @param {Uint8Array} into Filled with the picture.
+ * @returns {{ width: number, height: number }}
+ */
+export function readColourCut({ dimensions, slicePixels }, cut, voxel, into) {
+  const [columns, , slices] = dimensions;
+  const width = dimensions[cut.across];
+  const height = dimensions[cut.down];
+  if (cut.axis === 2) {
+    const pixels = slicePixels(voxel);
+    if (pixels) into.set(pixels);
+    else into.fill(0, 0, width * height * COLOUR_SAMPLES);
+    return { width, height };
+  }
+  // Along the rows, a line of the picture is one row of a slice. Along the
+  // columns, it is one column of it, top to bottom.
+  const placeInSlice = (along) =>
+    cut.axis === 1 ? voxel * columns + along : along * columns + voxel;
+  for (let slice = 0; slice < slices; slice += 1) {
+    const pixels = slicePixels(slice);
+    const lineStart = slice * width * COLOUR_SAMPLES;
+    if (!pixels) {
+      into.fill(0, lineStart, lineStart + width * COLOUR_SAMPLES);
+      continue;
+    }
+    for (let along = 0; along < width; along += 1) {
+      const from = placeInSlice(along) * COLOUR_SAMPLES;
+      const to = lineStart + along * COLOUR_SAMPLES;
+      into[to] = pixels[from];
+      into[to + 1] = pixels[from + 1];
+      into[to + 2] = pixels[from + 2];
+    }
+  }
+  return { width, height };
+}
+
 // Keeps the highest (or lowest) of what is in `into` and a slice's voxels.
 function foldSlice(pixels, into, keepsHighest) {
   for (let index = 0; index < pixels.length; index += 1) {

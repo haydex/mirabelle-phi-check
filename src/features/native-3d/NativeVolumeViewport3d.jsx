@@ -76,6 +76,9 @@ function NativeVolumeViewport3d({
   const elementRef = useRef(null);
   const paneRef = useRef(null);
   const [failed, setFailed] = useState(false);
+  // A colour exam has no 3D view (engine/volume3d/volumeFeed): its 2D panes
+  // show it, and this one says why it is empty.
+  const [isColourExam, setIsColourExam] = useState(false);
   // Counts the times the browser took the graphics context and gave it back:
   // the volume and its look have to be sent again each time.
   const [contextCount, setContextCount] = useState(0);
@@ -172,6 +175,7 @@ function NativeVolumeViewport3d({
   useEffect(() => {
     const pane = paneRef.current;
     if (!pane) return undefined;
+    setIsColourExam(Boolean(cache.getVolume(volumeId)?.isColour));
     let stopFeeding = () => {};
     try {
       stopFeeding = feedVolume(volumeId, pane);
@@ -284,6 +288,9 @@ function NativeVolumeViewport3d({
         <p className="native-3d-note" role="alert">
           {FAILED_NOTE}
         </p>
+      )}
+      {isColourExam && !failed && (
+        <p className="native-3d-note">{messages.engine.no3dForColour}</p>
       )}
       <ViewportExpandButton expanded={expanded} onToggle={handleToggleExpand} />
       <ViewportFitButton viewportId={viewportId} />

@@ -13,6 +13,8 @@ import {
   streamStackImages,
 } from "@/utilities";
 
+import { cornerstoneMayRead } from "@/engine/dicom/volumeLoader";
+
 // Why Cornerstone is opening an exam, for the version card: it is the
 // viewer chosen in Settings, or the curator asked for it for this exam.
 function reasonForCornerstone() {
@@ -21,11 +23,34 @@ function reasonForCornerstone() {
 }
 
 /**
+ * What a page shows in place of an exam the Native renderer couldn't read:
+ * why, and the offer of Cornerstone only where it may read the exam.
+ *
+ * @param {string} reason One of the loader's fixed phrases.
+ * @param {() => void} onOpenWithCornerstone
+ * @returns {{ message: string, action?: { label: string, onClick: () => void } }}
+ *   ViewportPlaceholder's props.
+ */
+export function unreadExamNotice(reason, onOpenWithCornerstone) {
+  if (!cornerstoneMayRead(reason)) {
+    return { message: messages.engine.cantShow(reason) };
+  }
+  return {
+    message: messages.engine.cantRead(reason),
+    action: {
+      label: messages.engine.openWithCornerstone,
+      onClick: onOpenWithCornerstone,
+    },
+  };
+}
+
+/**
  * With the Native renderer, Mirabelle's own loader reads the exam and
- * Cornerstone isn't touched. An exam that loader can't read yet (compressed,
- * colour, several slices in one file) rejects with ExamNotReadError
- * (engine/dicom/volumeLoader): the page then says why and offers to open
- * that exam with Cornerstone, which comes back here with `withCornerstone`.
+ * Cornerstone isn't touched. An exam that loader can't read rejects with
+ * ExamNotReadError (engine/dicom/volumeLoader): the page then says why
+ * (unreadExamNotice), or shows the images one by one where they are read
+ * but don't make one volume. Where Cornerstone may read the exam the page
+ * offers it, which comes back here with `withCornerstone`.
  *
  * @param {object} exam
  * @param {string[]} exam.imageIds

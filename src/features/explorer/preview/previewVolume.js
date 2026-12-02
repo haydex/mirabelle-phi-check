@@ -21,6 +21,7 @@ import {
 } from "@/engine/cornerstoneLink";
 import { UnreadableDicomError } from "@/engine/dicom/dicomFile";
 import { metadataOf } from "@/engine/dicom/dicomMetadata";
+import { parseImageId } from "@/engine/dicom/imageId";
 import { readNativeImage } from "@/engine/dicom/imageLoader";
 import { usesNativeEngine } from "@/features/settings/settingsStore";
 
@@ -405,9 +406,11 @@ function setDicomGeometry(volume, planes, sources) {
 // kept, so there is nothing to let go afterwards.
 async function loadSliceNatively(imageId, signal) {
   const { image, dataSet } = await readNativeImage(imageId, { signal });
+  // A frame of a file of many is placed by its own frame's facts.
+  const { frame } = parseImageId(imageId);
   return {
     image,
-    factsOf: (type) => metadataOf(type, dataSet),
+    factsOf: (type) => metadataOf(type, dataSet, frame),
     release: () => {},
   };
 }

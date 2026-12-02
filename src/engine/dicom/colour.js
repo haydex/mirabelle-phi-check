@@ -7,7 +7,11 @@
  * planes), YBR_FULL_422 as stored uncompressed, and PALETTE COLOR. Eight
  * bits a sample only.
  */
-import { UNREADABLE_REASONS, UnreadableDicomError } from "./dicomFile";
+import {
+  UNREADABLE_REASONS,
+  UnreadableDicomError,
+  readFrame,
+} from "./dicomFile";
 
 const RED_LOOKUP = "x00281201";
 const GREEN_LOOKUP = "x00281202";
@@ -121,4 +125,22 @@ export function rgbPixels(dataSet, stored, facts) {
   if (kind === "RGB") return samples;
   if (kind === "YBR_FULL") return ybrAsRgb(samples, pixels);
   throw new UnreadableDicomError(UNREADABLE_REASONS.pixelFormat);
+}
+
+/**
+ * A frame as the numbers its image keeps: colours as red, green and blue,
+ * greys as the file stores them (createNativeImage puts them in the scan's
+ * units).
+ *
+ * @param {object} dataSet The file's dicom-parser data set.
+ * @param {number} frame Which frame, counting from 0.
+ * @param {object} [options]
+ * @param {AbortSignal} [options.signal] Gives up a compressed frame that is
+ *   still waiting for a decoder.
+ * @returns {Promise<ArrayLike<number>>}
+ * @throws {UnreadableDicomError} for a file this reader can't read.
+ */
+export async function frameValues(dataSet, frame, options) {
+  const { stored, facts } = await readFrame(dataSet, frame, options);
+  return isColour(facts) ? rgbPixels(dataSet, stored, facts) : stored;
 }

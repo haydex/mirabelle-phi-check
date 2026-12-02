@@ -23,7 +23,7 @@ import {
   parseDicomFile,
 } from "../dicom/dicomFile";
 import { parseImageId } from "../dicom/imageId";
-import { frameValues } from "../dicom/imageLoader";
+import { frameValues } from "../dicom/colour";
 import {
   createNativeImage,
   scalingOf,
@@ -69,7 +69,10 @@ function imagesByFile(imageIds) {
 // that has been let go meanwhile keeps none of the rest. `onKept` is called
 // as each image goes into the store.
 async function keepImages(url, imageIds, dataSet, signal, onKept) {
-  const dataType = volumeDataType(dataSet, [scalingOf(dataSet)]);
+  // The kind of numbers the file's images are kept as, by how the first of
+  // them is scaled.
+  const firstFrame = parseImageId(imageIds[0]).frame;
+  const dataType = volumeDataType(dataSet, [scalingOf(dataSet, firstFrame)]);
   for (let from = 0; from < imageIds.length; from += FRAMES_AT_ONCE) {
     const few = imageIds.slice(from, from + FRAMES_AT_ONCE);
     const reading = few.map((imageId) =>

@@ -7,29 +7,11 @@
  * must not fill memory with every exam it lists.
  */
 import { getHeader, getImage } from "../nativeStore";
-import { rgbPixels, isColour } from "./colour";
-import { headerOnly, parseDicomFile, readFrame } from "./dicomFile";
+import { frameValues } from "./colour";
+import { headerOnly, parseDicomFile } from "./dicomFile";
 import { parseImageId } from "./imageId";
 import { createNativeImage, scalingOf, volumeDataType } from "./nativeImage";
 import { downloadDicomFile } from "./volumeLoader";
-
-/**
- * A frame as the numbers its image keeps: colours as red, green and blue,
- * greys as the file stores them (createNativeImage puts them in the scan's
- * units).
- *
- * @param {object} dataSet The file's dicom-parser data set.
- * @param {number} frame Which frame, counting from 0.
- * @param {object} [options]
- * @param {AbortSignal} [options.signal] Gives up a compressed frame that is
- *   still waiting for a decoder.
- * @returns {Promise<ArrayLike<number>>}
- * @throws {UnreadableDicomError} for a file this reader can't read.
- */
-export async function frameValues(dataSet, frame, options) {
-  const { stored, facts } = await readFrame(dataSet, frame, options);
-  return isColour(facts) ? rgbPixels(dataSet, stored, facts) : stored;
-}
 
 /**
  * @param {string} imageId "wadouri:<file url>", with "?frame=N" for a frame.
@@ -52,7 +34,7 @@ export async function readNativeImage(imageId, { signal } = {}) {
     imageId,
     dataSet,
     stored: await frameValues(dataSet, frame, { signal }),
-    dataType: volumeDataType(dataSet, [scalingOf(dataSet)]),
+    dataType: volumeDataType(dataSet, [scalingOf(dataSet, frame)]),
     header: () => header,
   });
   return { image, dataSet: header };

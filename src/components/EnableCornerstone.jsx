@@ -12,10 +12,10 @@ import "./EnableCornerstone.css";
  * With the Cornerstone engine chosen (Settings > Viewing > Viewer),
  * holds the app back until Cornerstone is ready, as it always has.
  *
- * With the Mirabelle engine the app starts without it: nothing of Cornerstone
- * is fetched until a page that still needs it asks (components/CornerstoneGate,
- * or needCornerstone in engine/cornerstoneLink). Its start-up itself is in
- * cornerstone/startCornerstone.js.
+ * With the Native renderer the app starts without it: nothing of Cornerstone
+ * is fetched until something asks (needCornerstone in engine/cornerstoneLink:
+ * an exam the Native renderer can't read that the curator opens with
+ * Cornerstone). Its start-up itself is in cornerstone/startCornerstone.js.
  */
 function EnableCornerstone({ children }) {
   // The choice as the app starts. Changing it later takes effect page by

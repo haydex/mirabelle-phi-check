@@ -47,11 +47,7 @@ export const messages = {
     neededFor: {
       chosenEngine: "the Viewer setting (Cornerstone)",
       askedForExam: "an exam you opened with Cornerstone",
-      seg: "SEG exams",
       thumbnails: "exam thumbnails",
-      explorer: "the Explorer",
-      tests: "the test page",
-      phiReadout: "the PHI numbers readout",
     },
     // An exam Mirabelle's own loader can't read yet. `reason` is one of the
     // loader's fixed phrases, never from the files.

@@ -33,6 +33,8 @@ import {
 import { appPath, getPageHeader } from "@/lib/pageHeader";
 import { queueDownload } from "@/lib/examDownloads";
 import {
+  ExamNotReadError,
+  NOT_READ_REASONS,
   loadNativeVolume,
   releaseNativeVolume,
   setDownloadQueue,
@@ -50,6 +52,11 @@ import {
   createSelection,
   removeAllSelections,
 } from "@/engine/selection/selectionStore";
+import {
+  addLabelLayer,
+  removeAllLabelLayers,
+} from "@/engine/labels/labelLayers";
+import { readSeg } from "@/engine/labels/segReader";
 import { EVENTS as ENGINE_EVENTS, nativeEventTarget } from "@/engine/events";
 import {
   getVolume as getNativeVolume,
@@ -1544,32 +1551,7 @@ export async function loadSEGSegmentation(
 
   const { labelMapImages } = adapterRet;
 
-  // build segmentList from segMetadata
-  const segmentList = adapterRet.segMetadata.data.map((seg, i) => {
-    if (!seg) {
-      // NOTE: This might not always be the case, but in testing
-      // so far, DICOM SEG objects seem to have an empty segment
-      // at the beginning. This code could fail if the empty segment
-      // is somewhere else, not sure.
-      //
-      // skip is set so in the SegPanel we can skip rendering
-      return {
-        segmentIndex: i,
-        label: `Empty Segment ${i}`,
-        description: "Empty Segment",
-        visible: false,
-        skip: true, // will use this in SegPanel to skip rendering
-      };
-    }
-    let segment = {
-      segmentIndex: seg.SegmentNumber ?? i + 1,
-      label: seg.SegmentLabel ?? `Segment ${i + 1}`,
-      description: seg.SegmentDescription ?? "", // optional, unused?
-      color: cielabToRGBA(seg.RecommendedDisplayCIELabValue),
-      visible: true,
-    };
-    return segment;
-  });
+  const segmentList = listSegments(adapterRet.segMetadata.data);
 
   // Create a new segmentation object for each entry
   // in the labelMapImages
@@ -1595,6 +1577,103 @@ export async function loadSEGSegmentation(
     segments: segmentList,
     segmentationIds: segmentationList,
   };
+}
+
+// The SEG's segments as the Segments panel takes them, from what the SEG
+// says of each (the reader's segMetadata.data, in either engine).
+function listSegments(segMetadataData) {
+  return segMetadataData.map((seg, i) => {
+    if (!seg) {
+      // NOTE: This might not always be the case, but in testing
+      // so far, DICOM SEG objects seem to have an empty segment
+      // at the beginning. This code could fail if the empty segment
+      // is somewhere else, not sure.
+      //
+      // skip is set so in the SegPanel we can skip rendering
+      return {
+        segmentIndex: i,
+        label: `Empty Segment ${i}`,
+        description: "Empty Segment",
+        visible: false,
+        skip: true, // will use this in SegPanel to skip rendering
+      };
+    }
+    let segment = {
+      segmentIndex: seg.SegmentNumber ?? i + 1,
+      label: seg.SegmentLabel ?? `Segment ${i + 1}`,
+      description: seg.SegmentDescription ?? "", // optional, unused?
+      color: cielabToRGBA(seg.RecommendedDisplayCIELabValue),
+      visible: true,
+    };
+    return segment;
+  });
+}
+
+/**
+ * loadSEGSegmentation with Mirabelle's own engine: the SEG is read into label
+ * layers (engine/labels) over a volume that engine loaded, with no
+ * Cornerstone. Each layer takes the place of one Cornerstone segmentation,
+ * under the same id.
+ *
+ * @param {ArrayBuffer} arrayBuffer the SEG file
+ * @param {object} volume the volume it is drawn over, every slice of it in
+ * @param {string} segmentationId the ids' stem
+ * @returns {{segments: object[], segmentationIds: string[]}} as
+ *   loadSEGSegmentation gives them
+ * @throws {ExamNotReadError} for a SEG that engine's reader doesn't take,
+ *   which Cornerstone's may
+ */
+export function loadSEGSegmentationNatively(
+  arrayBuffer,
+  volume,
+  segmentationId,
+) {
+  removeAllLabelLayers();
+  let seg;
+  try {
+    seg = readSeg(arrayBuffer, volume);
+  } catch (err) {
+    // Not a dead end: the page says the Native renderer can't read the exam
+    // and offers Cornerstone, whose reader takes more kinds of SEG. The
+    // error's kind is logged, not its contents.
+    console.error("SEG not read natively:", describeError(err));
+    throw new ExamNotReadError(NOT_READ_REASONS.segmentation);
+  }
+  const segmentationIds = seg.layers.map((slices, i) => {
+    const layerId = `${segmentationId}-${i}`;
+    addLabelLayer(layerId, {
+      volumeId: volume.volumeId,
+      dimensions: volume.dimensions,
+      slices,
+    });
+    return layerId;
+  });
+  return { segments: listSegments(seg.segments), segmentationIds };
+}
+
+/**
+ * loadVolumeNatively as a Promise that resolves only when the volume is
+ * fully loaded, as loadVolumeAsync does for Cornerstone.
+ *
+ * @param {Array<string>} imageIds
+ * @param {string} volumeId
+ * @returns {Promise<object>} the volume
+ * @throws {ExamNotReadError} for an exam Mirabelle's own loader can't read
+ */
+export function loadVolumeNativelyAsync(imageIds, volumeId) {
+  return new Promise((resolve, reject) => {
+    let volume = null;
+    let hasLoaded = false;
+    loadVolumeNatively(imageIds, volumeId, () => {
+      hasLoaded = true;
+      if (volume) resolve(volume);
+    })
+      .then((created) => {
+        volume = created;
+        if (hasLoaded) resolve(volume);
+      })
+      .catch(reject);
+  });
 }
 
 export async function getImageIdsFromIEC(iec) {

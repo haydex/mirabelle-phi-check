@@ -113,6 +113,19 @@ const transferSyntax = (dataSet) => ({
   transferSyntaxUID: dataSet.string("x00020010"),
 });
 
+// What identifies an image and places it, under the names DICOM itself gives
+// them: how dcmjs asks for it when it matches a SEG's frames to the images
+// they were drawn over (labels/segReader.js).
+const instance = (dataSet) => ({
+  SOPInstanceUID: dataSet.string("x00080018"),
+  SeriesInstanceUID: dataSet.string("x0020000e"),
+  FrameOfReferenceUID: dataSet.string("x00200052"),
+  ImagePositionPatient: positionOf(dataSet),
+  ImageOrientationPatient: orientationOf(dataSet),
+  Rows: dataSet.uint16("x00280010"),
+  Columns: dataSet.uint16("x00280011"),
+});
+
 const petSeriesModule = (dataSet) => ({
   correctedImage: dataSet.string("x00280051"),
   units: dataSet.string("x00541001"),
@@ -129,6 +142,7 @@ const MODULES = Object.freeze({
   sopCommonModule,
   generalImageModule,
   transferSyntax,
+  instance,
 });
 
 /**

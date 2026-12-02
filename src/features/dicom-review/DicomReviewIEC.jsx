@@ -40,15 +40,19 @@ import {
   getImageIdsFromIEC,
   loadStackSegmentation,
   loadVolumeAsync,
+  loadVolumeNativelyAsync,
   loadVolumeSegmentation,
   loadSEGSegmentation,
+  loadSEGSegmentationNatively,
   getFiles,
   fetchFileAsArrayBuffer,
   getIECInfo,
   decacheVolume,
   removeCachedImages,
 } from "@/utilities";
+import { cache } from "@/engine";
 import { ExamNotReadError } from "@/engine/dicom/volumeLoader";
+import { removeAllLabelLayers } from "@/engine/labels/labelLayers";
 import { loadPlainStack, loadPlainVolume } from "@/lib/examVolume";
 import {
   getDicomDetails,
@@ -507,10 +511,20 @@ export default function DicomReviewIEC({
             if (isCancelled || requestId !== loadRequestRef.current) return;
             setIsNativeExam(shownNatively);
           } else {
-            setIsNativeExam(false);
-            // A SEG and its overlays are still Cornerstone's.
-            await cornerstoneFor(messages.engine.neededFor.seg);
-            if (isStale()) return;
+            // With the Native renderer its own loader reads the base series
+            // and the SEG becomes label layers over it. Otherwise, or when
+            // the curator asked for it, Cornerstone does both.
+            const isNativeSeg =
+              usesNativeEngine() && cornerstoneExamRef.current !== iec;
+            setIsNativeExam(isNativeSeg);
+            if (!isNativeSeg) {
+              await cornerstoneFor(
+                usesNativeEngine()
+                  ? messages.engine.neededFor.askedForExam
+                  : messages.engine.neededFor.chosenEngine,
+              );
+              if (isStale()) return;
+            }
             segLoadingId = notify.loading(messages.loading.segVolume);
             // this version of loadVolume only resolves when the volume
             // has been fully loaded.
@@ -518,7 +532,8 @@ export default function DicomReviewIEC({
             // a callback that will load the segmentation. Currently
             // this doesn't work because the Segments panel and the panes
             // take the segments as they mount.
-            await loadVolumeAsync(imageIds, volumeId, segmentationId);
+            if (isNativeSeg) await loadVolumeNativelyAsync(imageIds, volumeId);
+            else await loadVolumeAsync(imageIds, volumeId, segmentationId);
             if (isStale()) return;
 
             const segFileIds = await getFiles(iec);
@@ -533,11 +548,13 @@ export default function DicomReviewIEC({
             const data = await fetchFileAsArrayBuffer(segFileIds[0]);
             if (isStale()) return;
 
-            const segSegments = await loadSEGSegmentation(
-              data,
-              imageIds,
-              segmentationId,
-            );
+            const segSegments = isNativeSeg
+              ? loadSEGSegmentationNatively(
+                  data,
+                  cache.getVolume(volumeId),
+                  segmentationId,
+                )
+              : await loadSEGSegmentation(data, imageIds, segmentationId);
             if (isStale()) return;
             // Before the panes mount: they take the Segments panel's
             // choices, and the 3D pane its shapes, from here.
@@ -626,6 +643,8 @@ export default function DicomReviewIEC({
         cornerstoneTools.segmentation.removeAllSegmentations();
         cornerstoneTools.segmentation.removeAllSegmentationRepresentations();
       }
+      // The Native renderer's copy of a SEG, which the panes stop drawing.
+      removeAllLabelLayers();
       closeSegments();
     };
   }, [iec, optionsDecimate, reloadToken]);

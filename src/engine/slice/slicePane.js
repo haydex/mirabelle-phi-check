@@ -14,6 +14,8 @@ import { EVENTS, cache, eventTarget, metaData } from "..";
 import { shiftedCamera } from "../camera/orthoCamera";
 import { createPlaneView } from "../camera/planeView";
 import { announceOn } from "../events";
+import { labelLayersOf, watchLabelLayers } from "../labels/labelLayers";
+import { stockSegmentColour } from "../labels/segmentColours";
 import { dot, scale } from "../math/vec3";
 import { valuesOfImage } from "../volume/imageScaling";
 import { createGrid, fitTarget, indexToWorld } from "../volume/volumeGrid";
@@ -47,8 +49,28 @@ const MAX_CANVAS_SIDE = 4096;
 const NO_WINDOW = Object.freeze({ lower: 0, upper: 1 });
 const BLACK = Object.freeze([0, 0, 0]);
 
+// The most segments a label layer's colours are kept for: a graphics card
+// takes a row of colours only so long. Segments numbered past it share the
+// last colour.
+const MOST_SEGMENT_COLOURS = 4096;
+const OPAQUE = 255;
+
 const firstOf = (numbers) => (Array.isArray(numbers) ? numbers[0] : numbers);
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+
+// A label layer's colours as the renderer takes them: red, green, blue and
+// opacity for each segment number from 0. Nothing (0) and the segments not
+// shown have no opacity.
+function colourTableOf(layer) {
+  const count = Math.min(layer.highestSegment + 1, MOST_SEGMENT_COLOURS);
+  const table = new Uint8Array(count * 4);
+  for (let segment = 1; segment < count; segment += 1) {
+    const colour = layer.colours.get(segment) ?? stockSegmentColour(segment);
+    table.set(colour, segment * 4);
+    table[segment * 4 + 3] = layer.hidden.has(segment) ? 0 : OPAQUE;
+  }
+  return table;
+}
 
 // The window a volume opens with, as Cornerstone picks it: the middle
 // slice's own, else that slice's spread of values once it has arrived.
@@ -91,6 +113,11 @@ export function createSlicePane({ element, canvas, id }) {
   let pictureKey = null;
   let pictureStale = true;
   let pictureSent = false;
+  // What the graphics card has of each label layer over this volume: the
+  // cut it was sent, and the layer's version its colours were sent at.
+  const sentLayers = new Map();
+  let labelCut = new Float32Array(0);
+  let noLabels = new Uint8Array(0);
 
   let blendMode = BLEND_MODES.slice;
   let voiRange = NO_WINDOW;
@@ -185,6 +212,59 @@ export function createSlicePane({ element, canvas, id }) {
     pictureSent = true;
   }
 
+  // ————— What a SEG marks, over the picture —————
+
+  // A flattened view takes in every slice at once, so it shows no labels.
+  const shownLayers = () =>
+    volume && !isProjection() ? labelLayersOf(volume.volumeId) : [];
+
+  // A layer's labels on the cut the pane is on. A slice with none counts
+  // as all zeros.
+  function sendLabelCut(layer, voxel) {
+    const [columns, rows] = grid.dimensions;
+    if (noLabels.length !== columns * rows) {
+      noLabels = new Uint8Array(columns * rows);
+    }
+    const width = grid.dimensions[cut.across];
+    const height = grid.dimensions[cut.down];
+    if (labelCut.length !== width * height) {
+      labelCut = new Float32Array(width * height);
+    }
+    const source = {
+      dimensions: grid.dimensions,
+      slicePixels: (slice) => layer.slices[slice] ?? noLabels,
+    };
+    readCut(source, cut, voxel, labelCut);
+    renderer.setLabels(layer.id, labelCut, width, height);
+  }
+
+  function bringLayerUpToDate(layer) {
+    const sent = sentLayers.get(layer.id) ?? {};
+    const voxel = currentVoxel();
+    if (sent.layer !== layer || sent.voxel !== voxel)
+      sendLabelCut(layer, voxel);
+    if (sent.layer !== layer || sent.version !== layer.version) {
+      renderer.setLabelColours(layer.id, colourTableOf(layer));
+    }
+    sentLayers.set(layer.id, { layer, voxel, version: layer.version });
+  }
+
+  function bringLayersUpToDate() {
+    const layers = shownLayers();
+    const shownIds = new Set(layers.map((layer) => layer.id));
+    for (const id of [...sentLayers.keys()]) {
+      if (shownIds.has(id)) continue;
+      renderer.dropLabels(id);
+      sentLayers.delete(id);
+    }
+    layers.forEach(bringLayerUpToDate);
+    return layers.map((layer) => ({
+      key: layer.id,
+      fill: layer.fillOpacity,
+      outline: layer.outline,
+    }));
+  }
+
   // Where the cut sits in the picture, and how it is shown.
   const frameOf = () => ({
     ...cutInPicture(grid, cut, view.held(), aspect()),
@@ -192,6 +272,7 @@ export function createSlicePane({ element, canvas, id }) {
     invert,
     smooth,
     background,
+    overlays: bringLayersUpToDate(),
   });
 
   function drawFrame() {
@@ -305,10 +386,16 @@ export function createSlicePane({ element, canvas, id }) {
     goToVoxel(voxelOfSliceNumber(grid, cut, number));
   }
 
-  /** Move to the slice a patient position lies on. */
+  /**
+   * Move to the slice a patient position lies on. A position halfway
+   * between two slices goes to the one with the higher slice number, which
+   * is the number Cornerstone gives its pane for the same position.
+   */
   function scrollToWorld(world) {
     if (!volume || isProjection()) return;
-    goToVoxel(Math.round(voxelAlong(grid, cut.axis, world)));
+    const along = voxelAlong(grid, cut.axis, world);
+    const number = Math.round(cut.sign > 0 ? along : lastVoxel() - along);
+    goToVoxel(voxelOfSliceNumber(grid, cut, clamp(number, 0, lastVoxel())));
   }
 
   // ————— The window and the look —————
@@ -388,6 +475,10 @@ export function createSlicePane({ element, canvas, id }) {
   sizeObserver.observe(element);
   window.addEventListener("resize", fitToElement);
   eventTarget.addEventListener(EVENTS.IMAGE_CACHE_IMAGE_ADDED, onImageArrived);
+  // A label layer over this volume was added, changed or taken away.
+  const stopWatchingLayers = watchLabelLayers((layer) => {
+    if (volume && layer.volumeId === volume.volumeId) requestDraw();
+  });
   fitToElement();
 
   return {
@@ -482,6 +573,7 @@ export function createSlicePane({ element, canvas, id }) {
         EVENTS.IMAGE_CACHE_IMAGE_ADDED,
         onImageArrived,
       );
+      stopWatchingLayers();
       renderer.dispose();
     },
   };

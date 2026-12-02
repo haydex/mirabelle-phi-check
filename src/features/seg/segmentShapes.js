@@ -7,6 +7,10 @@
  * trips over. Here each segment is cut out with a border of empty voxels
  * first: the converter gets a small block, and the border closes the shape
  * wherever the segment sits.
+ *
+ * For an exam the Native renderer shows, the labels come from its label
+ * layer and the block goes to the engine's own surface builder
+ * (engine/labels/surfaceNets), with no Cornerstone.
  */
 
 import {
@@ -14,6 +18,8 @@ import {
   cornerstoneTools,
   polySeg,
 } from "@/engine/cornerstoneLink";
+import { getLabelLayer } from "@/engine/labels/labelLayers";
+import { surfaceOfBlock } from "@/engine/labels/surfaceNets";
 
 // Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
 // it is loaded.
@@ -39,6 +45,10 @@ const letThePageRespond = () =>
  *   isn't made of slices drawn over this volume's images.
  */
 export function labelmapSlices(segmentationId, volume) {
+  // The Native renderer keeps a SEG's labels this way already.
+  const layer = getLabelLayer(segmentationId);
+  if (layer) return layer.slices;
+
   const labelmap =
     cornerstoneTools.segmentation.state.getSegmentation(segmentationId)
       ?.representationData?.Labelmap;
@@ -188,32 +198,38 @@ function pointNormals(points, polys) {
  * @returns {Promise<{points: Float32Array, polys: Uint32Array,
  *   normals: Float32Array}|null>} null when the segment has no surface.
  */
-export async function shapeOfSegment(volume, slices, segmentIndex, box) {
-  const { voxels, size } = blockOfSegment(
-    slices,
-    volume.dimensions[0],
-    segmentIndex,
-    box,
-  );
+// The block's surface from Cornerstone's converter, in its worker.
+function surfaceFromCornerstone(block, place) {
   // Cornerstone registers the converter's worker on first use; so does this.
   registerSurfaceWorker();
-  const surface = await getWebWorkerManager().executeTask(
+  return getWebWorkerManager().executeTask(
     "polySeg",
     "convertLabelmapToSurface",
     {
-      scalarData: voxels,
-      dimensions: size,
-      spacing: Array.from(volume.spacing),
-      origin: worldOfVoxel(
-        volume,
-        box.min.map((start) => start - BORDER),
-      ),
-      direction: Array.from(volume.direction),
+      scalarData: block.voxels,
+      dimensions: block.size,
+      ...place,
       segmentIndex: BLOCK_SEGMENT_INDEX,
     },
     // The converter reports its progress to the first callback it is given.
     { callbacks: [() => {}] },
   );
+}
+
+export async function shapeOfSegment(volume, slices, segmentIndex, box) {
+  const block = blockOfSegment(slices, volume.dimensions[0], segmentIndex, box);
+  const place = {
+    spacing: Array.from(volume.spacing),
+    origin: worldOfVoxel(
+      volume,
+      box.min.map((start) => start - BORDER),
+    ),
+    direction: Array.from(volume.direction),
+  };
+  // A volume the Native renderer loaded gets its shapes from that engine.
+  const surface = volume.isNative
+    ? await surfaceOfBlock(block.voxels, block.size, place)
+    : await surfaceFromCornerstone(block, place);
   if (!surface?.points?.length || !surface?.polys?.length) return null;
 
   const points = Float32Array.from(surface.points);

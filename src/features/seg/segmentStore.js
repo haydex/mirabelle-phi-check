@@ -12,7 +12,8 @@
  */
 
 import { useSyncExternalStore } from "react";
-import { cornerstone, cornerstoneTools } from "@/engine/cornerstoneLink";
+import { cache } from "@/engine";
+import { stockSegmentColour } from "@/engine/labels/segmentColours";
 
 import { describeError } from "@/lib/describeError";
 
@@ -60,8 +61,6 @@ const NO_SHAPES = Object.freeze({
   // Segment indices no shape could be built for.
   missing: [],
 });
-
-const UNKNOWN_COLOR = [128, 128, 128];
 
 // Kept from one exam to the next, until the page is reloaded.
 let look = { fillOpacity: 0.5, outline: true, shownIn3d: true };
@@ -125,8 +124,9 @@ export function useBodyOpacity() {
   return useSyncExternalStore(subscribe, bodyOpacity);
 }
 
-const stockColor = (index) =>
-  cornerstoneTools.CONSTANTS.COLOR_LUT[index]?.slice(0, 3) ?? UNKNOWN_COLOR;
+// Cornerstone's stock colours, which the engine keeps a copy of so the list
+// reads the same whichever engine draws the SEG.
+const stockColor = (index) => [...stockSegmentColour(index)];
 
 // The SEG's segments as the panel lists them. The loader marks the empty
 // entries a SEG can start with to be skipped.
@@ -174,7 +174,7 @@ async function buildShape(volume, job) {
 }
 
 async function buildShapes(thisRun) {
-  const volume = cornerstone.cache.getVolume(state.volumeId);
+  const volume = cache.getVolume(state.volumeId);
   const jobs = volume ? shapeJobs() : [];
   setShapes({
     status: SHAPES.BUILDING,
@@ -226,7 +226,7 @@ function buildShapesIfWanted() {
 // Finds each segment in the volume: where the panes go for it, and the box its
 // shape is built from.
 async function locateSegments(thisRun) {
-  const volume = cornerstone.cache.getVolume(state.volumeId);
+  const volume = cache.getVolume(state.volumeId);
   if (!volume) return;
 
   const found = [];

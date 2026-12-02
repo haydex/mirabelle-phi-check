@@ -10,6 +10,10 @@
  *
  * A colour image is kept as its red, green and blue bytes instead, and the
  * window is applied to each of the three.
+ *
+ * Label layers (what a SEG marks) are drawn over the picture: each voxel of
+ * the cut carries a segment's number, never blended with its neighbours, and
+ * shows in that segment's colour.
  */
 import { linkProgram, newTexture, uniformsOf } from "../gl/glHelpers";
 
@@ -98,6 +102,69 @@ void main() {
 }
 `;
 
+const LABEL_FRAGMENT_SHADER = /* glsl */ `#version 300 es
+precision highp float;
+
+in vec2 vPicture;
+out vec4 outColour;
+
+// One segment number a voxel of the cut (0 for none).
+uniform sampler2D uLabels;
+// Each segment's colour, in a row. One that isn't shown has no opacity.
+uniform sampler2D uColours;
+uniform vec2 uSize;
+uniform vec2 uMiddle;
+uniform vec2 uToRight;
+uniform vec2 uToTop;
+// How strong the fill is, from 0 to 1.
+uniform float uFill;
+uniform bool uOutline;
+// The outline's width, as a share of the picture's half width and height.
+uniform vec2 uOutlineReach;
+
+vec4 colourOf(float segment) {
+  int last = textureSize(uColours, 0).x - 1;
+  return texelFetch(uColours, ivec2(min(int(segment), last), 0), 0);
+}
+
+// The segment shown at a place in the cut, or 0.
+float shownAt(vec2 place) {
+  bool inside = all(greaterThanEqual(place, vec2(-0.5)))
+    && all(lessThanEqual(place, uSize - 0.5));
+  if (!inside) return 0.0;
+  ivec2 last = ivec2(uSize) - 1;
+  ivec2 voxel = clamp(ivec2(floor(place + 0.5)), ivec2(0), last);
+  float segment = texelFetch(uLabels, voxel, 0).r;
+  if (segment < 0.5) return 0.0;
+  return colourOf(segment).a > 0.0 ? segment : 0.0;
+}
+
+void main() {
+  vec2 place = uMiddle + vPicture.x * uToRight + vPicture.y * uToTop;
+  float segment = shownAt(place);
+  if (segment < 0.5) discard;
+  float opacity = uFill;
+  if (uOutline) {
+    // On the segment's edge: a little way off, another segment or none.
+    vec2 across = uToRight * uOutlineReach.x;
+    vec2 down = uToTop * uOutlineReach.y;
+    bool onEdge = shownAt(place + across) != segment
+      || shownAt(place - across) != segment
+      || shownAt(place + down) != segment
+      || shownAt(place - down) != segment;
+    if (onEdge) opacity = 1.0;
+  }
+  if (opacity <= 0.0) discard;
+  outColour = vec4(colourOf(segment).rgb, opacity);
+}
+`;
+
+const LABELS_UNIT = 1;
+const COLOURS_UNIT = 2;
+// How wide a segment's outline is drawn, in the canvas's own pixels: what
+// Cornerstone draws, whatever the screen's density.
+const OUTLINE_PIXELS = 3;
+
 /**
  * @param {HTMLCanvasElement} canvas
  * @returns {object | null} Null when the browser can't give a WebGL 2
@@ -120,6 +187,70 @@ export function createSliceRenderer(canvas) {
   gl.useProgram(program);
   set.whole("uValues", 0);
 
+  // The label layers held, by the name the pane gave each: its labels and
+  // colours as textures, and the cut's size.
+  const labelLayers = new Map();
+  let labelProgram = null;
+  let setLabel = null;
+
+  // Made the first time a layer is drawn: most exams have none.
+  function switchToLabelProgram() {
+    if (!labelProgram) {
+      labelProgram = linkProgram(gl, VERTEX_SHADER, LABEL_FRAGMENT_SHADER);
+      setLabel = uniformsOf(gl, labelProgram);
+    }
+    gl.useProgram(labelProgram);
+    setLabel.whole("uLabels", LABELS_UNIT);
+    setLabel.whole("uColours", COLOURS_UNIT);
+  }
+
+  function labelLayerOf(key) {
+    if (!labelLayers.has(key)) {
+      labelLayers.set(key, {
+        labels: newTexture(gl, gl.TEXTURE_2D, gl.NEAREST),
+        colours: newTexture(gl, gl.TEXTURE_2D, gl.NEAREST),
+        size: [0, 0],
+      });
+    }
+    return labelLayers.get(key);
+  }
+
+  function drawLabelLayer(frame, { key, fill, outline }) {
+    const layer = labelLayers.get(key);
+    if (!layer || layer.size[0] === 0) return;
+    gl.activeTexture(gl.TEXTURE0 + LABELS_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, layer.labels);
+    gl.activeTexture(gl.TEXTURE0 + COLOURS_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, layer.colours);
+    setLabel.pair("uSize", layer.size);
+    setLabel.pair("uMiddle", frame.middle);
+    setLabel.pair("uToRight", frame.toRight);
+    setLabel.pair("uToTop", frame.toTop);
+    setLabel.number("uFill", fill);
+    setLabel.flag("uOutline", outline);
+    setLabel.pair("uOutlineReach", [
+      (2 * OUTLINE_PIXELS) / canvas.width,
+      (2 * OUTLINE_PIXELS) / canvas.height,
+    ]);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  // Over the picture just drawn, each layer through its own opacity.
+  function drawLabelLayers(frame) {
+    if (!frame.overlays?.length) return;
+    switchToLabelProgram();
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(
+      gl.SRC_ALPHA,
+      gl.ONE_MINUS_SRC_ALPHA,
+      gl.ONE,
+      gl.ONE_MINUS_SRC_ALPHA,
+    );
+    frame.overlays.forEach((overlay) => drawLabelLayer(frame, overlay));
+    gl.disable(gl.BLEND);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
   function drawInto(framebuffer, frame) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -137,6 +268,7 @@ export function createSliceRenderer(canvas) {
     set.vector("uBackground", frame.background);
     gl.bindVertexArray(triangle);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    drawLabelLayers(frame);
   }
 
   return {
@@ -212,8 +344,72 @@ export function createSliceRenderer(canvas) {
     hasValues: () => valuesSize[0] > 0,
 
     /**
+     * A label layer's cut, to draw over the picture from now on.
+     *
+     * @param {string} key The layer's name, as the frame's overlays name it.
+     * @param {Float32Array} labels A segment's number for each voxel of the
+     *   cut, row by row.
+     * @param {number} width
+     * @param {number} height
+     */
+    setLabels(key, labels, width, height) {
+      const layer = labelLayerOf(key);
+      gl.activeTexture(gl.TEXTURE0 + LABELS_UNIT);
+      gl.bindTexture(gl.TEXTURE_2D, layer.labels);
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.R32F,
+        width,
+        height,
+        0,
+        gl.RED,
+        gl.FLOAT,
+        labels,
+        0,
+      );
+      layer.size = [width, height];
+      gl.activeTexture(gl.TEXTURE0);
+    },
+
+    /**
+     * @param {string} key The layer's name.
+     * @param {Uint8Array} colours Red, green, blue and opacity for each
+     *   segment number in turn, from 0. No opacity hides a segment.
+     */
+    setLabelColours(key, colours) {
+      const layer = labelLayerOf(key);
+      gl.activeTexture(gl.TEXTURE0 + COLOURS_UNIT);
+      gl.bindTexture(gl.TEXTURE_2D, layer.colours);
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA8,
+        colours.length / 4,
+        1,
+        0,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        colours,
+        0,
+      );
+      gl.activeTexture(gl.TEXTURE0);
+    },
+
+    /** Let a label layer's textures go. */
+    dropLabels(key) {
+      const layer = labelLayers.get(key);
+      if (!layer) return;
+      gl.deleteTexture(layer.labels);
+      gl.deleteTexture(layer.colours);
+      labelLayers.delete(key);
+    },
+
+    /**
      * @param {object} frame Where the cut sits in the picture, its window
-     *   and the colour around it (see frameOf in slicePane.js).
+     *   and the colour around it (see frameOf in slicePane.js), and
+     *   `overlays`: the label layers to draw over it, each
+     *   { key, fill, outline }.
      */
     draw(frame) {
       drawInto(null, frame);

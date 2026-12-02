@@ -47,6 +47,7 @@ export const NOT_READ_REASONS = Object.freeze({
   multiFrame: "several slices in one file",
   noGeometry: "no slice positions",
   colour: "colour pixels",
+  segmentation: "a segmentation of a kind its reader doesn't take",
 });
 
 /**

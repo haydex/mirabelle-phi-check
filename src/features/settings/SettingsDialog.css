@@ -86,6 +86,69 @@
   font-size: calc(11px * var(--ui-scale, 1));
 }
 
+/* ————— Search ————— */
+
+/* Beats `.settings-header > div`, which lets the title take the room. */
+.settings-header > .settings-search {
+  position: relative;
+  display: flex;
+  flex: 0 1 calc(260px * var(--ui-scale, 1));
+  align-items: center;
+  min-width: calc(150px * var(--ui-scale, 1));
+}
+
+.settings-search > .material-symbols-rounded {
+  position: absolute;
+  left: calc(9px * var(--ui-scale, 1));
+  color: var(--ui-muted);
+  font-size: calc(17px * var(--ui-scale, 1));
+  pointer-events: none;
+}
+
+.settings-search-input {
+  width: 100%;
+  min-height: calc(32px * var(--ui-scale, 1));
+  box-sizing: border-box;
+  padding: 0 calc(32px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-separator);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-input);
+  color: var(--ui-text);
+  font-size: calc(12px * var(--ui-scale, 1));
+}
+
+.settings-search-input::placeholder {
+  color: var(--ui-muted);
+}
+
+.settings-search-input:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 1px;
+}
+
+.settings-search-clear {
+  position: absolute;
+  right: calc(3px * var(--ui-scale, 1));
+  display: grid;
+  place-items: center;
+  width: calc(26px * var(--ui-scale, 1));
+  height: calc(26px * var(--ui-scale, 1));
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  color: var(--ui-muted);
+}
+
+.settings-search-clear:hover {
+  background: var(--ui-selected);
+  color: var(--ui-text);
+}
+
+.settings-search-clear .material-symbols-rounded {
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+
 .settings-close {
   display: grid;
   flex: none;
@@ -156,6 +219,11 @@
 
 .settings-nav-item .material-symbols-rounded {
   font-size: calc(18px * var(--ui-scale, 1));
+}
+
+/* A section the search found nothing in. */
+.settings-nav-item[data-dim]:not(:hover) {
+  opacity: 0.45;
 }
 
 .settings-nav-item > span:not(.material-symbols-rounded):first-of-type {
@@ -440,6 +508,73 @@
   font-size: calc(10.5px * var(--ui-scale, 1));
 }
 
+/* ————— Search results ————— */
+
+.settings-found-group {
+  margin-top: calc(14px * var(--ui-scale, 1));
+}
+
+.settings-found-group h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding-bottom: calc(4px * var(--ui-scale, 1));
+  border-bottom: 1px solid var(--ui-separator);
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-weight: 600;
+}
+
+.settings-found-group h4 .material-symbols-rounded {
+  font-size: calc(15px * var(--ui-scale, 1));
+}
+
+.settings-found-panel {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: calc(14px * var(--ui-scale, 1));
+  padding: calc(13px * var(--ui-scale, 1)) 0;
+}
+
+.settings-found-panel p {
+  margin: calc(6px * var(--ui-scale, 1)) 0 0;
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+}
+
+.settings-found-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: calc(8px * var(--ui-scale, 1)) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-found-topics li {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--ui-panel-raised);
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-weight: 500;
+}
+
+.settings-found-none {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: calc(48px * var(--ui-scale, 1)) 12px;
+  color: var(--ui-muted);
+  text-align: center;
+}
+
+.settings-found-none .material-symbols-rounded {
+  font-size: calc(30px * var(--ui-scale, 1));
+}
+
 /* ————— Appearance and Memory, their own panels laid in ————— */
 
 .settings-embedded .appearance-trigger,
@@ -499,6 +634,16 @@
 
   .settings-dialog {
     height: 100%;
+  }
+
+  /* The search drops to a line of its own under the title. */
+  .settings-header {
+    flex-wrap: wrap;
+  }
+
+  .settings-header > .settings-search {
+    flex-basis: 100%;
+    order: 1;
   }
 
   .settings-body {

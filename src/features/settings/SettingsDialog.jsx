@@ -6,6 +6,10 @@
  * Defaults are applied by the next exam that opens (settingsStore), never to
  * the one on screen. The PHI Check and Full screen rows are the same switches
  * as on the page, so they apply at once.
+ *
+ * The search in the header shows the rows of every section that match, ready
+ * to change in place; Appearance and Memory are found by their topics and
+ * opened from a button.
  */
 import React, { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -36,59 +40,94 @@ import {
   useSettings,
 } from "./settingsStore";
 
+// `words` are other words a curator might search for. Appearance and Memory
+// are other components' panels, so their `topics` stand in for their rows in
+// a search: keep them in step with AppearanceControl and CachePanel.
 const SECTIONS = Object.freeze([
   {
     id: "masking",
     label: "Masking",
     icon: "domino_mask",
     note: "How the Mask page starts on each exam.",
+    words: "mask box draw",
   },
   {
     id: "mouse",
     label: "Mouse and touch",
     icon: "mouse",
     note: "The tool each button starts as.",
+    words: "click button tool finger",
   },
   {
     id: "viewing",
     label: "Viewing",
     icon: "grid_view",
     note: "How exams open.",
+    words: "open",
   },
   {
     id: "3d",
     label: "3D",
     icon: "view_in_ar",
     note: "The 3D pane of volume exams.",
+    words: "volume render",
   },
   {
     id: "phi",
     label: "PHI Check",
     icon: "shield",
     note: "The same switches as on the PHI Check panel. They apply at once.",
+    words: "privacy text",
   },
   {
     id: "reviews",
     label: "Reviews",
     icon: "playlist_play",
     note: "Working through a visual review.",
+    words: "vr exam next",
   },
   {
     id: "appearance",
     label: "Appearance",
     icon: "palette",
     note: "The title bar's Appearance menu. Changes show at once.",
+    words: "look theme",
+    topics: [
+      { label: "Layout", words: "simple" },
+      { label: "Display mode", words: "light dark system night" },
+      { label: "Viewport background", words: "black blend" },
+      { label: "Color theme", words: "colour palette" },
+      { label: "Contrast" },
+      { label: "Borders", words: "border opacity outline" },
+      { label: "Interface size", words: "text font scale bigger smaller" },
+      { label: "Background brightness" },
+      { label: "Selected buttons" },
+      { label: "Shadows" },
+      { label: "Accent color", words: "colour saturation brightness" },
+      { label: "Colors", words: "colours custom status" },
+    ],
   },
   {
     id: "memory",
     label: "Memory",
     icon: "memory",
     note: "The title bar's Memory menu.",
+    words: "cache ram",
+    topics: [
+      { label: "Memory limit", words: "auto custom gb" },
+      { label: "Free downloaded files" },
+      { label: "Rest the assistant button" },
+      { label: "Turn the 3D view at 30 frames a second", words: "fps" },
+      { label: "Count the whole app against the limit", words: "tab browser" },
+      { label: "Exams kept ready", words: "cached" },
+    ],
   },
 ]);
 
 const settingsIn = (sectionId) =>
   SETTINGS.filter(({ section }) => section === sectionId);
+
+const sectionById = (sectionId) => SECTIONS.find(({ id }) => id === sectionId);
 
 /** Radio buttons drawn as one segmented control. */
 function Choice({ name, labelId, options, value, onChange }) {
@@ -246,7 +285,12 @@ function SettingRow({ setting }) {
   const changed = isCustomized(setting.id);
   return (
     <div className="settings-row" data-changed={changed ? "" : undefined}>
-      <RowText labelId={labelId} label={setting.label} hint={setting.hint} />
+      <RowText
+        labelId={labelId}
+        label={setting.label}
+        hint={setting.hint}
+        live={setting.live}
+      />
       <div className="settings-row-controls">
         <SettingControl setting={setting} labelId={labelId} />
         {setting.scope && <ScopeChoice setting={setting} />}
@@ -294,29 +338,33 @@ const LABELLED_PLAIN = [
   { value: false, label: "Not labelled", icon: "label_off" },
 ];
 
-function PhiRows() {
-  const { marksVisible, everydayTextLabeled } = usePhiSnapshot();
+function PhiMarksRow({ row }) {
+  const { marksVisible } = usePhiSnapshot();
   return (
-    <>
-      <LiveRow
-        label="Marks on the images"
-        hint="Boxes around what PHI Check found."
-        options={SHOWN_HIDDEN}
-        value={marksVisible}
-        onChange={setMarksVisible}
-      />
-      <LiveRow
-        label="Everyday text"
-        hint="Side markers, view counts and rotation, labelled Non-PHI on the image."
-        options={LABELLED_PLAIN}
-        value={everydayTextLabeled}
-        onChange={setEverydayTextLabeled}
-      />
-    </>
+    <LiveRow
+      label={row.label}
+      hint={row.hint}
+      options={SHOWN_HIDDEN}
+      value={marksVisible}
+      onChange={setMarksVisible}
+    />
   );
 }
 
-function FocusStyleRow() {
+function EverydayTextRow({ row }) {
+  const { everydayTextLabeled } = usePhiSnapshot();
+  return (
+    <LiveRow
+      label={row.label}
+      hint={row.hint}
+      options={LABELLED_PLAIN}
+      value={everydayTextLabeled}
+      onChange={setEverydayTextLabeled}
+    />
+  );
+}
+
+function FocusStyleRow({ row }) {
   const [style, setStyle] = useState(readFocusStyle);
   const options = FOCUS_STYLES.map(({ id, icon, name, label }) => ({
     value: id,
@@ -326,8 +374,8 @@ function FocusStyleRow() {
   }));
   return (
     <LiveRow
-      label="Full screen style"
-      hint="Where the controls go in Full screen."
+      label={row.label}
+      hint={row.hint}
       options={options}
       value={style}
       onChange={(next) => {
@@ -338,15 +386,224 @@ function FocusStyleRow() {
   );
 }
 
+/** Rows for the page's own switches, after the catalog's in their section. */
+const LIVE_ROWS = Object.freeze([
+  {
+    id: "focusStyle",
+    section: "viewing",
+    label: "Full screen style",
+    hint: "Where the controls go in Full screen.",
+    words: `focus ${FOCUS_STYLES.map(({ name }) => name).join(" ")}`,
+    Row: FocusStyleRow,
+  },
+  {
+    id: "phiMarks",
+    section: "phi",
+    label: "Marks on the images",
+    hint: "Boxes around what PHI Check found.",
+    words: "shown hidden",
+    Row: PhiMarksRow,
+  },
+  {
+    id: "everydayText",
+    section: "phi",
+    label: "Everyday text",
+    hint: "Side markers, view counts and rotation, labelled Non-PHI on the image.",
+    words: "labelled not labelled",
+    Row: EverydayTextRow,
+  },
+]);
+
+const rowsIn = (sectionId) => [
+  ...settingsIn(sectionId),
+  ...LIVE_ROWS.filter(({ section }) => section === sectionId),
+];
+
+function AnyRow({ row }) {
+  const { Row } = row;
+  return Row ? <Row row={row} /> : <SettingRow setting={row} />;
+}
+
 function DefaultsSection({ sectionId }) {
   return (
     <div className="settings-rows">
-      {settingsIn(sectionId).map((setting) => (
-        <SettingRow key={setting.id} setting={setting} />
+      {rowsIn(sectionId).map((row) => (
+        <AnyRow key={row.id} row={row} />
       ))}
-      {sectionId === "viewing" && <FocusStyleRow />}
-      {sectionId === "phi" && <PhiRows />}
     </div>
+  );
+}
+
+// ————— Search —————
+
+const searchWords = (query) => query.toLowerCase().split(/\s+/).filter(Boolean);
+
+const hasEvery = (text, words) => {
+  const lower = text.toLowerCase();
+  return words.every((word) => lower.includes(word));
+};
+
+const hasSome = (text, words) => {
+  const lower = text.toLowerCase();
+  return words.some((word) => lower.includes(word));
+};
+
+/** All the words a row can be found by: its section, name, hint and choices. */
+function rowText(row) {
+  const section = sectionById(row.section);
+  const choices = (row.options ?? []).map(({ label }) => label);
+  return [section.label, section.words, row.label, row.hint, row.words]
+    .concat(choices)
+    .filter(Boolean)
+    .join(" ");
+}
+
+/**
+ * The Appearance or Memory topics a search names. A topic needs at least one
+ * word of its own, so "appearance" alone finds the section, not every topic.
+ */
+function topicsFound(section, words) {
+  const sectionText = `${section.label} ${section.words ?? ""}`;
+  return section.topics.filter((topic) => {
+    const topicText = `${topic.label} ${topic.words ?? ""}`;
+    return (
+      hasEvery(`${sectionText} ${topicText}`, words) &&
+      hasSome(topicText, words)
+    );
+  });
+}
+
+/** What a search finds in one section, or null for nothing. */
+function sectionFinds(section, words) {
+  if (section.topics) {
+    const topics = topicsFound(section, words);
+    const named = hasEvery(`${section.label} ${section.words ?? ""}`, words);
+    return topics.length > 0 || named ? { section, topics } : null;
+  }
+  const rows = rowsIn(section.id).filter((row) =>
+    hasEvery(rowText(row), words),
+  );
+  return rows.length > 0 ? { section, rows } : null;
+}
+
+const searchFinds = (words) =>
+  SECTIONS.map((section) => sectionFinds(section, words)).filter(Boolean);
+
+const findsCount = (finds) =>
+  finds.reduce((count, { rows }) => count + (rows ? rows.length : 1), 0);
+
+function SearchField({ inputRef, query, onQuery }) {
+  return (
+    <div className="settings-search" role="search">
+      <MaterialIcon icon="search" />
+      <input
+        ref={inputRef}
+        type="text"
+        className="settings-search-input"
+        placeholder="Search settings"
+        aria-label="Search settings"
+        aria-keyshortcuts="Control+F Meta+F"
+        autoComplete="off"
+        spellCheck={false}
+        value={query}
+        onChange={(event) => onQuery(event.target.value)}
+        onKeyDown={(event) => {
+          // A first Escape empties the search; the next closes the dialog.
+          if (event.key === "Escape" && query) {
+            event.preventDefault();
+            onQuery("");
+          }
+        }}
+      />
+      {query && (
+        <button
+          type="button"
+          className="settings-search-clear"
+          aria-label="Clear the search"
+          onClick={() => {
+            onQuery("");
+            inputRef.current?.focus();
+          }}
+        >
+          <MaterialIcon icon="close" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function FoundPanel({ section, topics, onSection }) {
+  return (
+    <div className="settings-found-panel">
+      <div>
+        <p>{section.note}</p>
+        {topics.length > 0 && (
+          <ul className="settings-found-topics">
+            {topics.map(({ label }) => (
+              <li key={label}>{label}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <button
+        type="button"
+        className="settings-reset"
+        onClick={() => onSection(section.id)}
+      >
+        Open {section.label}
+      </button>
+    </div>
+  );
+}
+
+function FoundGroup({ find, onSection }) {
+  const { section, rows, topics } = find;
+  return (
+    <section className="settings-found-group">
+      <h4>
+        <MaterialIcon icon={section.icon} />
+        {section.label}
+      </h4>
+      {rows ? (
+        <div className="settings-rows">
+          {rows.map((row) => (
+            <AnyRow key={row.id} row={row} />
+          ))}
+        </div>
+      ) : (
+        <FoundPanel section={section} topics={topics} onSection={onSection} />
+      )}
+    </section>
+  );
+}
+
+function SearchResults({ query, finds, headingId, onSection }) {
+  const count = findsCount(finds);
+  return (
+    <>
+      <div className="settings-section-heading">
+        <div>
+          <h3 id={headingId}>Search</h3>
+          <p aria-live="polite">
+            {count === 0
+              ? `Nothing matches “${query.trim()}”.`
+              : `${count} ${count === 1 ? "match" : "matches"} for “${query.trim()}”.`}
+          </p>
+        </div>
+      </div>
+      {count === 0 ? (
+        <div className="settings-found-none">
+          <MaterialIcon icon="search_off" />
+          <span>
+            Try a word from a setting’s name, like “mask”, “3D” or “dark”.
+          </span>
+        </div>
+      ) : (
+        finds.map((find) => (
+          <FoundGroup key={find.section.id} find={find} onSection={onSection} />
+        ))
+      )}
+    </>
   );
 }
 
@@ -375,7 +632,8 @@ function SectionBody({ sectionId, onClose }) {
 const changedCount = (sectionId) =>
   settingsIn(sectionId).filter(({ id }) => isCustomized(id)).length;
 
-function SectionNav({ section, onSection }) {
+/** `found` is null with no search, else the sections the search found. */
+function SectionNav({ section, found, onSection }) {
   return (
     <nav className="settings-nav" aria-label="Settings sections">
       {SECTIONS.map(({ id, label, icon }) => {
@@ -385,7 +643,8 @@ function SectionNav({ section, onSection }) {
             key={id}
             type="button"
             className="settings-nav-item"
-            aria-current={id === section ? "page" : undefined}
+            aria-current={!found && id === section ? "page" : undefined}
+            data-dim={found && !found.has(id) ? "" : undefined}
             onClick={() => onSection(id)}
           >
             <MaterialIcon icon={icon} />
@@ -429,18 +688,41 @@ function SectionHeading({ sectionId, headingId }) {
   );
 }
 
-/** Escape closes; no key reaches the page behind while the dialog is up. */
-function useModalKeys(dialogRef, onClose) {
+const isFindKey = (event) =>
+  (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f";
+
+/**
+ * Escape closes (after emptying the search, if it holds anything); Ctrl/⌘F
+ * goes to the search; no key reaches the page behind while the dialog is up.
+ * With a mouse the search has the focus at once, so typing searches; on a
+ * touch screen it waits for a tap, so no keyboard pops up unasked.
+ */
+function useModalKeys(dialogRef, searchRef, onClose) {
+  // Read through a ref: the effect runs once, so it never takes the focus
+  // back from a section button when a section is picked.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     const previousFocus = document.activeElement;
-    dialogRef.current
-      ?.querySelector(".settings-nav-item[aria-current]")
-      ?.focus();
+    const firstFocus = window.matchMedia?.("(pointer: fine)").matches
+      ? searchRef.current
+      : dialogRef.current?.querySelector(".settings-nav-item[aria-current]");
+    firstFocus?.focus();
     const onKeyDown = (event) => {
+      if (isFindKey(event)) {
+        event.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+        return;
+      }
       if (event.key === "Escape") {
+        // The search field's own Escape empties it.
+        if (event.target === searchRef.current && searchRef.current.value) {
+          return;
+        }
         event.preventDefault();
         event.stopPropagation();
-        onClose();
+        closeRef.current();
         return;
       }
       if (!dialogRef.current?.contains(event.target)) event.stopPropagation();
@@ -450,17 +732,26 @@ function useModalKeys(dialogRef, onClose) {
       document.removeEventListener("keydown", onKeyDown, true);
       if (previousFocus?.isConnected) previousFocus.focus?.();
     };
-  }, [dialogRef, onClose]);
+  }, [dialogRef, searchRef]);
 }
 
 export default function SettingsDialog({ section, onSection, onClose }) {
   // Every row reads the store, so the dialog draws again on each change.
   useSettings();
   const dialogRef = useRef(null);
+  const searchRef = useRef(null);
   const titleId = useId();
   const headingId = useId();
-  useModalKeys(dialogRef, onClose);
+  const [query, setQuery] = useState("");
+  useModalKeys(dialogRef, searchRef, onClose);
   const anyChanged = SETTINGS.some(({ id }) => isCustomized(id));
+  const words = searchWords(query);
+  const finds = words.length > 0 ? searchFinds(words) : null;
+  const found = finds && new Set(finds.map(({ section: { id } }) => id));
+  const openSection = (sectionId) => {
+    setQuery("");
+    onSection(sectionId);
+  };
 
   return createPortal(
     <div className="settings-backdrop" onPointerDown={onClose}>
@@ -483,6 +774,7 @@ export default function SettingsDialog({ section, onSection, onClose }) {
               Defaults apply from the next exam you open. Saved in this browser.
             </p>
           </div>
+          <SearchField inputRef={searchRef} query={query} onQuery={setQuery} />
           <button
             type="button"
             className="settings-close"
@@ -493,14 +785,27 @@ export default function SettingsDialog({ section, onSection, onClose }) {
           </button>
         </header>
         <div className="settings-body">
-          <SectionNav section={section} onSection={onSection} />
+          <SectionNav section={section} found={found} onSection={openSection} />
+          {/* Keyed so the results and each section start scrolled to the top. */}
           <div
+            key={finds ? "search" : section}
             className="settings-content"
             role="region"
             aria-labelledby={headingId}
           >
-            <SectionHeading sectionId={section} headingId={headingId} />
-            <SectionBody key={section} sectionId={section} onClose={onClose} />
+            {finds ? (
+              <SearchResults
+                query={query}
+                finds={finds}
+                headingId={headingId}
+                onSection={openSection}
+              />
+            ) : (
+              <>
+                <SectionHeading sectionId={section} headingId={headingId} />
+                <SectionBody sectionId={section} onClose={onClose} />
+              </>
+            )}
           </div>
         </div>
         <footer className="settings-footer">

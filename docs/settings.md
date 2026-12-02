@@ -37,6 +37,13 @@ Saved in `localStorage["mirabelle.settings"]`, holding only what was changed.
 | Appearance | The title bar's Appearance panel, laid in |
 | Memory | The title bar's Memory panel, laid in |
 
+**Search** (header field, focused on open with a mouse, Ctrl/⌘F) shows the
+matching rows of every section, ready to change in place. A row is found by its
+section, name, hint and choice names. Appearance and Memory are other panels,
+so `topics` in `SECTIONS` (SettingsDialog.jsx) stand in for their rows: keep
+them in step with `AppearanceControl` and `CachePanel`. Escape empties the
+search first, then closes.
+
 Full screen style and the PHI Check rows are the same switches as on the page,
 so they apply at once. Auto PHI masks On picks Multi, and Single turns Auto PHI
 masks off, as on the Mask page.

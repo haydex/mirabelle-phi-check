@@ -81,7 +81,6 @@ components/
 ├── CachePanel.jsx                   # Memory panel: usage, the limit, cached exams with Free
 ├── CacheStatus.jsx                  # Header memory readout; opens the Memory panel
 ├── Context.js                       # React context definitions
-├── CornerstoneGate.jsx              # Shows a page that still runs on Cornerstone, loading it first if need be
 ├── Counter.css
 ├── Counter.jsx                      # Counter component
 ├── DicomDump.css
@@ -155,10 +154,11 @@ config/
 
 The only place that imports Cornerstone's packages. webpack keeps it, and
 them, in a file of their own, which the browser fetches when something asks
-for Cornerstone through `engine/cornerstoneLink.js`: at start-up with the
-Cornerstone engine chosen (Settings > Viewing > Viewer), or when a
-page Mirabelle's own engine can't show yet opens. Every other file reaches
-Cornerstone through that link, never by importing a package.
+for Cornerstone through `engine/cornerstoneLink.js`: at start-up with
+Cornerstone chosen (Settings > Viewing > Viewer), or, with the Native
+renderer chosen, when a curator opens with Cornerstone an exam its own
+loader can't read. No page needs Cornerstone to open. Every other file
+reaches Cornerstone through that link, never by importing a package.
 
 ```
 cornerstone/
@@ -168,8 +168,9 @@ cornerstone/
 ## engine/
 
 Mirabelle's own imaging engine (the "Native renderer" in the app): it loads
-DICOM volumes and NIfTI files, draws them, and keeps the Mask page's
-selection, with no Cornerstone. Nothing in here imports Cornerstone. `index.js` is the front the
+DICOM volumes, stacks, SEGs and NIfTI files, draws them, and keeps the Mask
+page's selection, with no Cornerstone. Nothing in here imports Cornerstone.
+`index.js` is the front the
 app asks, answered by this engine first and by Cornerstone after it, so code
 moves over by changing where it imports from. What it reads and what it
 refuses is set out in the loader (`dicom/volumeLoader.js`).
@@ -202,6 +203,11 @@ engine/
 │   └── glHelpers.js                 # Shader programs, uniforms and textures
 ├── image/
 │   └── paintImage.js                # Paints one image into a plain canvas, fitted to it
+├── labels/
+│   ├── labelLayers.js               # What a SEG marks in a volume: label layers and how each is drawn
+│   ├── segReader.js                 # Reads a DICOM SEG file into label layers (through dcmjs)
+│   ├── segmentColours.js            # The stock colours segments are drawn in, as Cornerstone has them
+│   └── surfaceNets.js               # A segment's 3D shape: the surface of its block of voxels
 ├── math/
 │   └── vec3.js                      # Three-number vectors
 ├── nifti/

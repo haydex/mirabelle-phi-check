@@ -532,7 +532,7 @@ async function runThumbnailJob(key, job) {
 function failureReason(error) {
   if (error instanceof NiftiThumbnailError) return error.message;
   if (error instanceof UnreadableDicomError) {
-    return `Mirabelle can't read it yet: ${error.reason}`;
+    return `The Native renderer can't read it yet: ${error.reason}`;
   }
   return "it couldn't be drawn";
 }

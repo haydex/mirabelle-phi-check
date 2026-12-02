@@ -8,12 +8,7 @@
  */
 import { getHeader, getImage } from "../nativeStore";
 import { rgbPixels, isColour } from "./colour";
-import {
-  headerOnly,
-  parseDicomFile,
-  pixelFactsOf,
-  readFrame,
-} from "./dicomFile";
+import { headerOnly, parseDicomFile, readFrame } from "./dicomFile";
 import { parseImageId } from "./imageId";
 import { createNativeImage, scalingOf, volumeDataType } from "./nativeImage";
 import { downloadDicomFile } from "./volumeLoader";
@@ -25,11 +20,14 @@ import { downloadDicomFile } from "./volumeLoader";
  *
  * @param {object} dataSet The file's dicom-parser data set.
  * @param {number} frame Which frame, counting from 0.
+ * @param {object} [options]
+ * @param {AbortSignal} [options.signal] Gives up a compressed frame that is
+ *   still waiting for a decoder.
+ * @returns {Promise<ArrayLike<number>>}
  * @throws {UnreadableDicomError} for a file this reader can't read.
  */
-export function frameValues(dataSet, frame) {
-  const facts = pixelFactsOf(dataSet);
-  const stored = readFrame(dataSet, frame);
+export async function frameValues(dataSet, frame, options) {
+  const { stored, facts } = await readFrame(dataSet, frame, options);
   return isColour(facts) ? rgbPixels(dataSet, stored, facts) : stored;
 }
 
@@ -39,8 +37,8 @@ export function frameValues(dataSet, frame) {
  * @param {AbortSignal} [options.signal] Stops the download.
  * @returns {Promise<{ image: object, dataSet: object }>} The image, shaped
  *   as Cornerstone shapes its own, and its file's header.
- * @throws {UnreadableDicomError} for a file this reader can't read
- *   (compressed, say).
+ * @throws {UnreadableDicomError} for a file this reader can't read (a
+ *   video, say).
  * @throws {FileDownloadError} when the file won't download.
  */
 export async function readNativeImage(imageId, { signal } = {}) {
@@ -48,12 +46,12 @@ export async function readNativeImage(imageId, { signal } = {}) {
   const held = getImage(imageId);
   if (held) return { image: held, dataSet: getHeader(url) };
 
-  const dataSet = parseDicomFile(await downloadDicomFile(url, signal));
+  const dataSet = await parseDicomFile(await downloadDicomFile(url, signal));
   const header = headerOnly(dataSet);
   const image = createNativeImage({
     imageId,
     dataSet,
-    stored: frameValues(dataSet, frame),
+    stored: await frameValues(dataSet, frame, { signal }),
     dataType: volumeDataType(dataSet, [scalingOf(dataSet)]),
     header: () => header,
   });

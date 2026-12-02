@@ -3,21 +3,54 @@
  * (the parser Cornerstone's own loader is built on, so headers read the same
  * either way), and each frame's pixels as numbers.
  *
- * Uncompressed and RLE pixel data are read here. A file compressed any other
- * way (JPEG, JPEG-LS, JPEG 2000) is refused, so its exam can be opened
- * through Cornerstone, which has those decoders.
+ * Uncompressed and RLE pixel data are read here, and a deflated file is
+ * inflated first. Frames compressed as JPEG (lossy or lossless), JPEG-LS,
+ * JPEG 2000, HTJ2K or JPEG XL are decoded by workers (frameDecoder.js). A
+ * file compressed any other way (video) is refused.
  */
 import * as dicomParser from "dicom-parser";
+
+import { decodeFrame } from "./frameDecoder";
 
 const IMPLICIT_LITTLE_ENDIAN = "1.2.840.10008.1.2";
 const EXPLICIT_LITTLE_ENDIAN = "1.2.840.10008.1.2.1";
 const EXPLICIT_BIG_ENDIAN = "1.2.840.10008.1.2.2";
+const ENCAPSULATED_UNCOMPRESSED = "1.2.840.10008.1.2.1.98";
+const DEFLATED = "1.2.840.10008.1.2.1.99";
 const RLE_LOSSLESS = "1.2.840.10008.1.2.5";
+const JPEG_BASELINE = "1.2.840.10008.1.2.4.50";
 const READ_AS_STORED = new Set([
   IMPLICIT_LITTLE_ENDIAN,
   EXPLICIT_LITTLE_ENDIAN,
   EXPLICIT_BIG_ENDIAN,
 ]);
+// The decoder (frameDecoder.js) for each way of compressing frames.
+const DECODER_OF_SYNTAX = new Map([
+  [JPEG_BASELINE, "jpeg"],
+  ["1.2.840.10008.1.2.4.51", "jpeg"],
+  ["1.2.840.10008.1.2.4.57", "jpeg"],
+  ["1.2.840.10008.1.2.4.70", "jpeg"],
+  ["1.2.840.10008.1.2.4.80", "jpegLs"],
+  ["1.2.840.10008.1.2.4.81", "jpegLs"],
+  ["1.2.840.10008.1.2.4.90", "jpeg2000"],
+  ["1.2.840.10008.1.2.4.91", "jpeg2000"],
+  ["1.2.840.10008.1.2.4.110", "jpegXl"],
+  ["1.2.840.10008.1.2.4.112", "jpegXl"],
+  ["1.2.840.10008.1.2.4.201", "htJpeg2000"],
+  ["1.2.840.10008.1.2.4.202", "htJpeg2000"],
+  ["1.2.840.10008.1.2.4.203", "htJpeg2000"],
+]);
+// Each of these ends a frame with the same two bytes, which is how frames
+// are found in a file that doesn't say where they start.
+const ENDS_FRAMES_WITH_A_MARK = new Set([
+  "jpeg",
+  "jpegLs",
+  "jpeg2000",
+  "htJpeg2000",
+]);
+// Colours a JPEG 2000 decoder has already turned to red, green and blue.
+const DECODED_AS_RGB = new Set(["YBR_RCT", "YBR_ICT"]);
+const TRANSFER_SYNTAX = "x00020010";
 const PIXEL_DATA = "x7fe00010";
 const READABLE_BITS = new Set([8, 16, 32]);
 
@@ -36,19 +69,42 @@ export class UnreadableDicomError extends Error {
 
 export const UNREADABLE_REASONS = Object.freeze({
   notDicom: "not a DICOM file, or cut short",
-  compressed: "compressed pixel data",
+  compressed: "a kind of compression it has no decoder for",
+  notDecoded: "compressed pixel data its decoder couldn't read",
   pixelFormat: "a pixel format the reader doesn't know",
   noPixels: "no pixel data",
 });
 
+// A deflated file holds everything after its first header squeezed. This
+// gives the same file unsqueezed, named as plain explicit little endian in
+// that header, which is what its bytes then are. Any other file comes back
+// as it is.
+async function withoutDeflate(bytes) {
+  const header = dicomParser.readPart10Header(bytes);
+  const named = header.elements[TRANSFER_SYNTAX];
+  if (!named || header.string(TRANSFER_SYNTAX) !== DEFLATED) return bytes;
+  const squeezed = new Blob([bytes.subarray(header.position)]).stream();
+  const unsqueezed = squeezed.pipeThrough(
+    new DecompressionStream("deflate-raw"),
+  );
+  const body = new Uint8Array(await new Response(unsqueezed).arrayBuffer());
+  const whole = new Uint8Array(header.position + body.length);
+  whole.set(bytes.subarray(0, header.position));
+  whole.set(body, header.position);
+  // The shorter name over the longer one, the rest of its room left empty.
+  whole.fill(0, named.dataOffset, named.dataOffset + named.length);
+  whole.set(new TextEncoder().encode(EXPLICIT_LITTLE_ENDIAN), named.dataOffset);
+  return whole;
+}
+
 /**
  * @param {Uint8Array} bytes The whole file.
- * @returns {object} dicom-parser's data set.
+ * @returns {Promise<object>} dicom-parser's data set.
  * @throws {UnreadableDicomError}
  */
-export function parseDicomFile(bytes) {
+export async function parseDicomFile(bytes) {
   try {
-    return dicomParser.parseDicom(bytes);
+    return dicomParser.parseDicom(await withoutDeflate(bytes));
   } catch {
     // dicom-parser's own message can quote the file, so it isn't kept.
     throw new UnreadableDicomError(UNREADABLE_REASONS.notDicom);
@@ -56,15 +112,17 @@ export function parseDicomFile(bytes) {
 }
 
 export const transferSyntaxOf = (dataSet) =>
-  dataSet.string("x00020010") ?? IMPLICIT_LITTLE_ENDIAN;
+  dataSet.string(TRANSFER_SYNTAX) ?? IMPLICIT_LITTLE_ENDIAN;
 
 /** What a frame's pixels are made of, from the header. */
 export function pixelFactsOf(dataSet) {
+  const bitsAllocated = dataSet.uint16("x00280100");
   return {
     rows: dataSet.uint16("x00280010"),
     columns: dataSet.uint16("x00280011"),
     samplesPerPixel: dataSet.uint16("x00280002") ?? 1,
-    bitsAllocated: dataSet.uint16("x00280100"),
+    bitsAllocated,
+    bitsStored: dataSet.uint16("x00280101") ?? bitsAllocated,
     pixelRepresentation: dataSet.uint16("x00280103") ?? 0,
     planarConfiguration: dataSet.uint16("x00280006") ?? 0,
     photometricInterpretation: dataSet.string("x00280004"),
@@ -79,16 +137,19 @@ export function pixelFactsOf(dataSet) {
 export function unreadableReason(dataSet) {
   if (!dataSet.elements[PIXEL_DATA]) return UNREADABLE_REASONS.noPixels;
   const syntax = transferSyntaxOf(dataSet);
-  if (!READ_AS_STORED.has(syntax) && syntax !== RLE_LOSSLESS) {
-    return UNREADABLE_REASONS.compressed;
-  }
+  const isDecoded = DECODER_OF_SYNTAX.has(syntax);
+  const isRead =
+    isDecoded ||
+    READ_AS_STORED.has(syntax) ||
+    syntax === RLE_LOSSLESS ||
+    syntax === ENCAPSULATED_UNCOMPRESSED;
+  if (!isRead) return UNREADABLE_REASONS.compressed;
   const { bitsAllocated, rows, columns } = pixelFactsOf(dataSet);
   const isKnown = READABLE_BITS.has(bitsAllocated) && rows > 0 && columns > 0;
   if (!isKnown) return UNREADABLE_REASONS.pixelFormat;
-  // RLE is defined for 8 and 16 bits only.
-  if (syntax === RLE_LOSSLESS && bitsAllocated === 32) {
-    return UNREADABLE_REASONS.pixelFormat;
-  }
+  // RLE and the decoders give 8 or 16 bits a sample, never 32.
+  const isNarrow = isDecoded || syntax === RLE_LOSSLESS;
+  if (isNarrow && bitsAllocated === 32) return UNREADABLE_REASONS.pixelFormat;
   return null;
 }
 
@@ -127,14 +188,27 @@ function readStoredFrame(dataSet, frame, facts) {
   return storedValues(copy, facts);
 }
 
-// ————— RLE —————
+// ————— Frames held in pieces —————
 
-// The bytes of one RLE frame: a header of offsets, then a run-coded segment
-// for each byte of each sample.
-function encodedFrame(dataSet, frame) {
+// The bytes of one frame of a file that holds its frames in pieces (RLE,
+// and everything compressed). A file that doesn't say where its frames start
+// is taken as one piece a frame. Where that can't be (more or fewer pieces
+// than frames) and the frames end with a mark, they are found by their
+// marks, as Cornerstone's loader finds them.
+function piecesOfFrame(dataSet, frame, { endsWithMark = false } = {}) {
   const element = dataSet.elements[PIXEL_DATA];
   if (element.basicOffsetTable?.length) {
     return dicomParser.readEncapsulatedImageFrame(dataSet, element, frame);
+  }
+  const { numberOfFrames } = pixelFactsOf(dataSet);
+  if (endsWithMark && element.fragments?.length !== numberOfFrames) {
+    const starts = dicomParser.createJPEGBasicOffsetTable(dataSet, element);
+    return dicomParser.readEncapsulatedImageFrame(
+      dataSet,
+      element,
+      frame,
+      starts,
+    );
   }
   return dicomParser.readEncapsulatedPixelDataFromFragments(
     dataSet,
@@ -142,6 +216,18 @@ function encodedFrame(dataSet, frame) {
     frame,
   );
 }
+
+// The same, for a frame that has to be there: dicom-parser's own message
+// for one that isn't can quote the file, so it isn't kept.
+function encodedFrame(dataSet, frame, options) {
+  try {
+    return piecesOfFrame(dataSet, frame, options);
+  } catch {
+    throw new UnreadableDicomError(UNREADABLE_REASONS.notDicom);
+  }
+}
+
+// ————— RLE —————
 
 // Unpacks one segment's runs into `out`, from `outStart`, every `outStep`th
 // byte, never past `outEnd`.
@@ -201,21 +287,107 @@ function readRleFrame(dataSet, frame, facts) {
   return storedValues(out.buffer, facts);
 }
 
+// ————— Compressed frames —————
+
+// A frame kept in pieces but not compressed: its bytes are the samples.
+function readPiecedFrame(dataSet, frame, facts) {
+  const { rows, columns, samplesPerPixel, bitsAllocated } = facts;
+  const frameBytes = rows * columns * samplesPerPixel * (bitsAllocated / 8);
+  const pieces = encodedFrame(dataSet, frame);
+  if (pieces.length < frameBytes) {
+    throw new UnreadableDicomError(UNREADABLE_REASONS.notDicom);
+  }
+  // A copy, as for a frame stored plainly. A byte of padding is left out.
+  return storedValues(pieces.slice(0, frameBytes).buffer, facts);
+}
+
+// What a JPEG decoder is told, as the decoders' own package tells it: a
+// baseline JPEG's colours are always turned to red, green and blue, and any
+// other JPEG's unless the file says that is what they are.
+function decoderParameters(decoder, syntax, { photometricInterpretation }) {
+  if (decoder !== "jpeg") return {};
+  const isBaseline = syntax === JPEG_BASELINE;
+  return {
+    convertColorspaceToRgb: isBaseline || photometricInterpretation !== "RGB",
+  };
+}
+
+// How decoded samples are to be read: by what the decoder says of them, and
+// as red, green and blue where it has already turned the colours.
+function factsOfDecoded(fileFacts, decoded, parameters) {
+  const facts = {
+    ...fileFacts,
+    bitsAllocated: decoded.bitsAllocated,
+    pixelRepresentation: decoded.pixelRepresentation,
+    planarConfiguration: decoded.planarConfiguration,
+    photometricInterpretation: decoded.photometricInterpretation,
+  };
+  const isTurnedToRgb =
+    parameters.convertColorspaceToRgb ||
+    DECODED_AS_RGB.has(decoded.photometricInterpretation);
+  if (facts.samplesPerPixel === 3 && isTurnedToRgb) {
+    facts.photometricInterpretation = "RGB";
+  }
+  return facts;
+}
+
+async function readCompressedFrame(dataSet, frame, fileFacts, signal) {
+  const syntax = transferSyntaxOf(dataSet);
+  const decoder = DECODER_OF_SYNTAX.get(syntax);
+  const encoded = encodedFrame(dataSet, frame, {
+    endsWithMark: ENDS_FRAMES_WITH_A_MARK.has(decoder),
+  });
+  const parameters = decoderParameters(decoder, syntax, fileFacts);
+  let decoded;
+  try {
+    decoded = await decodeFrame(
+      { codec: decoder, facts: fileFacts, parameters, encoded },
+      signal,
+    );
+  } catch (error) {
+    // Given up, not failed: the exam was left while the frame waited.
+    if (signal?.aborted) throw error;
+    throw new UnreadableDicomError(UNREADABLE_REASONS.notDecoded);
+  }
+  const facts = factsOfDecoded(fileFacts, decoded.facts, parameters);
+  const { rows, columns, samplesPerPixel, bitsAllocated } = facts;
+  const frameBytes = rows * columns * samplesPerPixel * (bitsAllocated / 8);
+  const isWhole =
+    READABLE_BITS.has(bitsAllocated) && decoded.bytes.byteLength === frameBytes;
+  if (!isWhole) throw new UnreadableDicomError(UNREADABLE_REASONS.notDecoded);
+  return { stored: storedValues(decoded.bytes, facts), facts };
+}
+
 /**
- * One frame's pixels as the file stores them: whole numbers, row by row.
+ * One frame's pixels as whole numbers, row by row: as the file stores them,
+ * or as its decoder gives them.
  *
  * @param {object} dataSet From parseDicomFile, with its pixel data.
  * @param {number} [frame] From 0.
- * @returns {Uint8Array | Uint16Array | Int16Array | Uint32Array | Int32Array}
+ * @param {object} [options]
+ * @param {AbortSignal} [options.signal] Gives up a compressed frame that is
+ *   still waiting for a decoder.
+ * @returns {Promise<{ stored: Uint8Array | Uint16Array | Int16Array |
+ *   Uint32Array | Int32Array, facts: object }>} The samples, and what they
+ *   are made of: pixelFactsOf(dataSet), with the sample size, sign, layout
+ *   and kind of colour a decoder gave them where it differs.
  * @throws {UnreadableDicomError}
  */
-export function readFrame(dataSet, frame = 0) {
+export async function readFrame(dataSet, frame = 0, { signal } = {}) {
   const reason = unreadableReason(dataSet);
   if (reason) throw new UnreadableDicomError(reason);
   const facts = pixelFactsOf(dataSet);
-  return transferSyntaxOf(dataSet) === RLE_LOSSLESS
-    ? readRleFrame(dataSet, frame, facts)
-    : readStoredFrame(dataSet, frame, facts);
+  const syntax = transferSyntaxOf(dataSet);
+  if (DECODER_OF_SYNTAX.has(syntax)) {
+    return readCompressedFrame(dataSet, frame, facts, signal);
+  }
+  if (syntax === RLE_LOSSLESS) {
+    return { stored: readRleFrame(dataSet, frame, facts), facts };
+  }
+  if (syntax === ENCAPSULATED_UNCOMPRESSED) {
+    return { stored: readPiecedFrame(dataSet, frame, facts), facts };
+  }
+  return { stored: readStoredFrame(dataSet, frame, facts), facts };
 }
 
 /**

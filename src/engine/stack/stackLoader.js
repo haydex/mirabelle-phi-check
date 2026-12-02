@@ -33,6 +33,8 @@ import { ExamNotReadError, downloadDicomFile } from "../dicom/volumeLoader";
 
 // As many files as a browser fetches from one place at a time.
 const FILES_AT_ONCE = 6;
+// As many frames of one file as there are decoders to read them.
+const FRAMES_AT_ONCE = 4;
 
 // The stacks held, by their first image: each one's images, what stops its
 // download, and whether every image has arrived or failed.
@@ -60,61 +62,91 @@ function imagesByFile(imageIds) {
   return [...files];
 }
 
-// Reads the images asked for out of their file into the store.
-function keepImages(url, imageIds, dataSet) {
+// Reads the images asked for out of their file into the store, in the
+// stack's order, each as soon as it is read. Compressed frames take a
+// moment to decode, so a few are read side by side: not all of a long file
+// at once, which would hold a second copy of it while they wait. A stack
+// that has been let go meanwhile keeps none of the rest. `onKept` is called
+// as each image goes into the store.
+async function keepImages(url, imageIds, dataSet, signal, onKept) {
   const dataType = volumeDataType(dataSet, [scalingOf(dataSet)]);
-  imageIds.forEach((imageId) => {
-    putImage(
-      createNativeImage({
-        imageId,
-        dataSet,
-        stored: frameValues(dataSet, parseImageId(imageId).frame),
-        dataType,
-        header: () => getHeader(url),
-      }),
+  for (let from = 0; from < imageIds.length; from += FRAMES_AT_ONCE) {
+    const few = imageIds.slice(from, from + FRAMES_AT_ONCE);
+    const reading = few.map((imageId) =>
+      frameValues(dataSet, parseImageId(imageId).frame, { signal }),
     );
-  });
+    // A frame that fails is heard in its turn below, where the first stops
+    // the file: none is left to fail unheard while an earlier one is waited
+    // for.
+    reading.forEach((frame) => frame.catch(() => {}));
+    for (const [index, imageId] of few.entries()) {
+      const stored = await reading[index];
+      if (signal?.aborted) return;
+      putImage(
+        createNativeImage({
+          imageId,
+          dataSet,
+          stored,
+          dataType,
+          header: () => getHeader(url),
+        }),
+      );
+      onKept?.(imageId);
+    }
+  }
 }
 
 // Downloads a file and keeps those of its images that aren't here yet. The
 // file's pixel bytes are let go once they are read, or can't be.
-async function fetchFile(url, imageIds, signal) {
+async function fetchFile(url, imageIds, signal, onKept) {
   const missing = imageIds.filter((imageId) => !getImage(imageId));
   if (missing.length === 0) return;
-  const dataSet = parseDicomFile(await downloadDicomFile(url, signal));
+  const dataSet = await parseDicomFile(await downloadDicomFile(url, signal));
   // The header is there before the images are announced, for what reads it
   // as they arrive (the PHI check).
   putHeader(url, dataSet);
   try {
-    keepImages(url, missing, dataSet);
+    await keepImages(url, missing, dataSet, signal, onKept);
   } finally {
     putHeader(url, headerOnly(dataSet));
   }
 }
 
-// One of the files after the first: a file that won't load leaves its images
-// out, and the stack carries on.
-async function fetchLaterFile(stack, [url, imageIds]) {
+// The same, counting each of the file's images once: as it goes into the
+// store, and at the end those that didn't (already here, or failed).
+async function fetchCounted([url, imageIds], signal, count, onFirstKept) {
+  let kept = 0;
+  const onKept = () => {
+    kept += 1;
+    count(1);
+    if (kept === 1) onFirstKept?.();
+  };
   try {
-    await fetchFile(url, imageIds, stack.controller.signal);
-  } catch (error) {
-    if (stack.controller.signal.aborted) return;
-    // Only the kind of error is noted: a reply or a file can hold patient
-    // details.
-    console.warn("[engine] a stack file didn't load:", error?.name);
-    imageIds.forEach((imageId) =>
-      announce(EVENTS.IMAGE_LOAD_FAILED, { imageId }),
-    );
+    await fetchFile(url, imageIds, signal, onKept);
+  } finally {
+    count(imageIds.length - kept);
   }
 }
 
-async function fetchLaterFiles(stack, files, onFileDone) {
+// A file some of whose images didn't load leaves those out, and the stack
+// carries on. Only the kind of error is noted: a reply or a file can hold
+// patient details.
+function leaveOutUnloaded(stack, [, imageIds], error) {
+  if (stack.controller.signal.aborted) return;
+  console.warn("[engine] a stack file didn't load:", error?.name);
+  imageIds
+    .filter((imageId) => !getImage(imageId))
+    .forEach((imageId) => announce(EVENTS.IMAGE_LOAD_FAILED, { imageId }));
+}
+
+async function fetchLaterFiles(stack, files, count) {
   const waiting = [...files];
   const fetchNext = async () => {
     while (waiting.length > 0 && !stack.controller.signal.aborted) {
       const file = waiting.shift();
-      await fetchLaterFile(stack, file);
-      onFileDone(file);
+      await fetchCounted(file, stack.controller.signal, count).catch((error) =>
+        leaveOutUnloaded(stack, file, error),
+      );
     }
   };
   await Promise.all(Array.from({ length: FILES_AT_ONCE }, fetchNext));
@@ -144,22 +176,32 @@ function startStack(imageIds) {
  *   Called as images arrive or fail, with how many have.
  * @param {() => void} [options.onLoaded] Called once, when every image has
  *   arrived or failed.
- * @returns {Promise<void>} Resolves once the first file's images are in:
- *   the stack can be shown, and the rest keep arriving.
+ * @returns {Promise<void>} Resolves once the first file's first image is
+ *   in: the stack can be shown, and the rest keep arriving (the file's
+ *   other frames too, which take a while when they are compressed).
  * @throws {ExamNotReadError} when this loader can't read the first file.
  * @throws {FileDownloadError} when the first file won't download.
  */
 export async function loadNativeStack(imageIds, { onProgress, onLoaded } = {}) {
   const stack = startStack(imageIds);
+  const { signal } = stack.controller;
   const [firstFile, ...laterFiles] = imagesByFile(imageIds);
   let settled = 0;
-  const countFile = ([, fileImageIds]) => {
-    settled += fileImageIds.length;
+  const count = (images) => {
+    if (images === 0) return;
+    settled += images;
     onProgress?.(settled, imageIds.length);
   };
 
+  let showFirstImage;
+  const firstImageIn = new Promise((resolve) => {
+    showFirstImage = resolve;
+  });
+  const firstFileDone = fetchCounted(firstFile, signal, count, showFirstImage);
   try {
-    await fetchFile(firstFile[0], firstFile[1], stack.controller.signal);
+    // Whichever comes first: its first image, or the file failing (or
+    // finishing with every image already here).
+    await Promise.race([firstImageIn, firstFileDone]);
   } catch (error) {
     stacks.delete(imageIds[0]);
     if (error instanceof UnreadableDicomError) {
@@ -167,13 +209,17 @@ export async function loadNativeStack(imageIds, { onProgress, onLoaded } = {}) {
     }
     throw error;
   }
-  countFile(firstFile);
 
-  fetchLaterFiles(stack, laterFiles, countFile).then(() => {
-    if (stack.controller.signal.aborted) return;
-    stack.loaded = true;
-    onLoaded?.();
-  });
+  // The rest of the first file, then the other files, behind the stack that
+  // is now on screen.
+  firstFileDone
+    .catch((error) => leaveOutUnloaded(stack, firstFile, error))
+    .then(() => fetchLaterFiles(stack, laterFiles, count))
+    .then(() => {
+      if (signal.aborted) return;
+      stack.loaded = true;
+      onLoaded?.();
+    });
 }
 
 /** Whether every image of the stack that starts with this one is in. */

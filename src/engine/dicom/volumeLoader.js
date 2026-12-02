@@ -101,7 +101,7 @@ export const downloadDicomFile = (url, signal) =>
   queued(url, () => downloadFile(url, signal));
 
 async function fetchDataSet(url, signal) {
-  const dataSet = parseDicomFile(await downloadDicomFile(url, signal));
+  const dataSet = await parseDicomFile(await downloadDicomFile(url, signal));
   putHeader(url, dataSet);
   return dataSet;
 }
@@ -152,15 +152,17 @@ function seriesFactsOf(dataSet) {
 }
 
 // Reads one slice out of its file into the volume, and lets the file's
-// pixel bytes go.
-function addSlice(volume, imageId, dataSet) {
+// pixel bytes go. A compressed slice takes a moment to decode: one of a
+// volume let go meanwhile is dropped.
+async function addSlice(volume, imageId, dataSet, signal) {
   const { url, frame } = parseImageId(imageId);
   const { rows, columns } = pixelFactsOf(dataSet);
   const [volumeColumns, volumeRows] = volume.dimensions;
   if (rows !== volumeRows || columns !== volumeColumns) {
     throw new UnreadableDicomError("a slice of another size");
   }
-  const stored = readFrame(dataSet, frame);
+  const { stored } = await readFrame(dataSet, frame, { signal });
+  if (signal?.aborted || getVolume(volume.volumeId) !== volume) return;
   putImage(
     createNativeImage({
       imageId,
@@ -194,7 +196,7 @@ function finishLoading(volume) {
 async function fetchSlice(volume, imageId, signal) {
   try {
     const dataSet = await fetchDataSet(parseImageId(imageId).url, signal);
-    addSlice(volume, imageId, dataSet);
+    await addSlice(volume, imageId, dataSet, signal);
   } catch (error) {
     if (signal.aborted) return;
     // One bad slice leaves a gap, not a failed exam. Only the kind of error
@@ -248,7 +250,7 @@ function placingSlices(imageIds) {
 
 // Builds the volume from the files that place it. Throws for an exam this
 // loader can't read.
-function volumeFromPlacingFiles(volumeId, imageIds, placing, dataSets) {
+async function volumeFromPlacingFiles(volumeId, imageIds, placing, dataSets) {
   const unreadable = dataSets.map(unreadableReason).find(Boolean);
   if (unreadable) throw new ExamNotReadError(unreadable);
   if (!dataSets.every(isGreyscale)) {
@@ -274,10 +276,17 @@ function volumeFromPlacingFiles(volumeId, imageIds, placing, dataSets) {
     metadata: seriesFactsOf(dataSets[0]),
   });
   volume.loadCallbacks = [];
+  // Marked as loading while its first slices are read (compressed ones take
+  // a moment), so a second call for the same volume meanwhile doesn't start
+  // fetching the rest beside this one.
+  volume.loadStatus.loading = true;
   putVolume(volume);
-  placing.forEach((imageId, index) =>
-    addSlice(volume, imageId, dataSets[index]),
+  // Read before the volume is handed over, so a slice that can't be read
+  // (or decoded) says so for the whole exam.
+  await Promise.all(
+    placing.map((imageId, index) => addSlice(volume, imageId, dataSets[index])),
   );
+  volume.loadStatus.loading = false;
   return volume;
 }
 
@@ -302,7 +311,7 @@ async function createVolume(volumeId, imageIds) {
     const dataSets = await Promise.all(
       placing.map((imageId) => fetchDataSet(parseImageId(imageId).url)),
     );
-    return volumeFromPlacingFiles(volumeId, imageIds, placing, dataSets);
+    return await volumeFromPlacingFiles(volumeId, imageIds, placing, dataSets);
   } catch (error) {
     // A volume half made (its first files didn't fit together) goes too.
     releaseNativeVolume(volumeId);

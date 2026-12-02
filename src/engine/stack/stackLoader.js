@@ -19,8 +19,11 @@ import {
 } from "../nativeStore";
 import {
   UnreadableDicomError,
+  doneReadingFrames,
   headerOnly,
   parseDicomFile,
+  pixelFactsOf,
+  videoKindOfFile,
 } from "../dicom/dicomFile";
 import { parseImageId } from "../dicom/imageId";
 import { frameValues } from "../dicom/colour";
@@ -35,6 +38,8 @@ import { ExamNotReadError, downloadDicomFile } from "../dicom/volumeLoader";
 const FILES_AT_ONCE = 6;
 // As many frames of one file as there are decoders to read them.
 const FRAMES_AT_ONCE = 4;
+// A video's frames are kept as red, green and blue.
+const VIDEO_BYTES_A_PIXEL = 3;
 
 // The stacks held, by their first image: each one's images, what stops its
 // download, and whether every image has arrived or failed.
@@ -99,9 +104,29 @@ async function keepImages(url, imageIds, dataSet, signal, onKept) {
   }
 }
 
+// Why a video is refused whose stack asks for more frames than fit in
+// memory: with what the Decimation tool has to be set to. Numbers alone,
+// nothing of the file.
+const tooManyVideoFrames = (framesThatFit) =>
+  `a video with more frames than fit in memory (set Decimation to ${framesThatFit} or lower to see it)`;
+
+// A video is small as a file and large decoded: a stack that asks for more
+// of its frames than `mostBytes` holds is refused before any is decoded.
+// The whole stack is counted as if every image were one of this video's
+// frames, which is what a video exam is.
+function checkVideoFits(dataSet, stackImages, mostBytes) {
+  if (!mostBytes || !videoKindOfFile(dataSet)) return;
+  const { rows, columns } = pixelFactsOf(dataSet);
+  const fit = Math.floor(mostBytes / (rows * columns * VIDEO_BYTES_A_PIXEL));
+  if (stackImages <= fit) return;
+  // Decimation keeps one image more than it is set to: the last.
+  throw new UnreadableDicomError(tooManyVideoFrames(Math.max(1, fit - 1)));
+}
+
 // Downloads a file and keeps those of its images that aren't here yet. The
-// file's pixel bytes are let go once they are read, or can't be.
-async function fetchFile(url, imageIds, signal, onKept) {
+// file's pixel bytes are let go once they are read, or can't be. `checkFits`
+// throws for a file whose images would take too much memory.
+async function fetchFile(url, imageIds, signal, onKept, checkFits) {
   const missing = imageIds.filter((imageId) => !getImage(imageId));
   if (missing.length === 0) return;
   const dataSet = await parseDicomFile(await downloadDicomFile(url, signal));
@@ -109,23 +134,26 @@ async function fetchFile(url, imageIds, signal, onKept) {
   // as they arrive (the PHI check).
   putHeader(url, dataSet);
   try {
+    checkFits(dataSet);
     await keepImages(url, missing, dataSet, signal, onKept);
   } finally {
+    doneReadingFrames(dataSet);
     putHeader(url, headerOnly(dataSet));
   }
 }
 
 // The same, counting each of the file's images once: as it goes into the
 // store, and at the end those that didn't (already here, or failed).
-async function fetchCounted([url, imageIds], signal, count, onFirstKept) {
+async function fetchCounted([url, imageIds], stack, count, onFirstKept) {
   let kept = 0;
   const onKept = () => {
     kept += 1;
     count(1);
     if (kept === 1) onFirstKept?.();
   };
+  const { signal } = stack.controller;
   try {
-    await fetchFile(url, imageIds, signal, onKept);
+    await fetchFile(url, imageIds, signal, onKept, stack.checkFits);
   } finally {
     count(imageIds.length - kept);
   }
@@ -147,7 +175,7 @@ async function fetchLaterFiles(stack, files, count) {
   const fetchNext = async () => {
     while (waiting.length > 0 && !stack.controller.signal.aborted) {
       const file = waiting.shift();
-      await fetchCounted(file, stack.controller.signal, count).catch((error) =>
+      await fetchCounted(file, stack, count).catch((error) =>
         leaveOutUnloaded(stack, file, error),
       );
     }
@@ -155,7 +183,7 @@ async function fetchLaterFiles(stack, files, count) {
   await Promise.all(Array.from({ length: FILES_AT_ONCE }, fetchNext));
 }
 
-function startStack(imageIds) {
+function startStack(imageIds, mostVideoBytes) {
   const key = imageIds[0];
   // A load left under way for the same exam is taken over.
   stacks.get(key)?.controller.abort();
@@ -164,6 +192,8 @@ function startStack(imageIds) {
     held: new Set(imageIds),
     controller: new AbortController(),
     loaded: false,
+    checkFits: (dataSet) =>
+      checkVideoFits(dataSet, imageIds.length, mostVideoBytes),
   };
   stacks.set(key, stack);
   return stack;
@@ -179,14 +209,19 @@ function startStack(imageIds) {
  *   Called as images arrive or fail, with how many have.
  * @param {() => void} [options.onLoaded] Called once, when every image has
  *   arrived or failed.
+ * @param {number} [options.mostVideoBytes] The most memory a video's
+ *   frames may take. A stack that asks for more of them is refused.
  * @returns {Promise<void>} Resolves once the first file's first image is
  *   in: the stack can be shown, and the rest keep arriving (the file's
  *   other frames too, which take a while when they are compressed).
  * @throws {ExamNotReadError} when this loader can't read the first file.
  * @throws {FileDownloadError} when the first file won't download.
  */
-export async function loadNativeStack(imageIds, { onProgress, onLoaded } = {}) {
-  const stack = startStack(imageIds);
+export async function loadNativeStack(
+  imageIds,
+  { onProgress, onLoaded, mostVideoBytes } = {},
+) {
+  const stack = startStack(imageIds, mostVideoBytes);
   const { signal } = stack.controller;
   const [firstFile, ...laterFiles] = imagesByFile(imageIds);
   let settled = 0;
@@ -200,7 +235,7 @@ export async function loadNativeStack(imageIds, { onProgress, onLoaded } = {}) {
   const firstImageIn = new Promise((resolve) => {
     showFirstImage = resolve;
   });
-  const firstFileDone = fetchCounted(firstFile, signal, count, showFirstImage);
+  const firstFileDone = fetchCounted(firstFile, stack, count, showFirstImage);
   try {
     // Whichever comes first: its first image, or the file failing (or
     // finishing with every image already here).

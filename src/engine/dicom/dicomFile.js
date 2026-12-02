@@ -6,11 +6,21 @@
  * Uncompressed and RLE pixel data are read here, and a deflated file is
  * inflated first. Frames compressed as JPEG (lossy or lossless), JPEG-LS,
  * JPEG 2000, HTJ2K or JPEG XL are decoded by workers (frameDecoder.js). A
- * file compressed any other way (video) is refused.
+ * video's frames (H.264 or HEVC) are decoded by the browser's own video
+ * decoder (videoFrames.js). An MPEG-2 video, which no browser decodes, is
+ * refused, as is a file compressed any other way.
  */
 import * as dicomParser from "dicom-parser";
 
+import { VideoNotDecodedError } from "../video/videoReader";
 import { decodeFrame } from "./frameDecoder";
+import {
+  VIDEO_PROBLEMS,
+  letVideoGo,
+  readVideoFrame,
+  videoKindOf,
+  videoProblemOf,
+} from "./videoFrames";
 
 const IMPLICIT_LITTLE_ENDIAN = "1.2.840.10008.1.2";
 const EXPLICIT_LITTLE_ENDIAN = "1.2.840.10008.1.2.1";
@@ -73,6 +83,15 @@ export const UNREADABLE_REASONS = Object.freeze({
   notDecoded: "compressed pixel data its decoder couldn't read",
   pixelFormat: "a pixel format the reader doesn't know",
   noPixels: "no pixel data",
+  mpeg2Video: "an MPEG-2 video, which no browser decodes",
+  videoWrapping: "a video wrapped in a way the reader doesn't take",
+  videoNotDecoded: "a video this browser couldn't decode",
+});
+
+const REASON_OF_VIDEO_PROBLEM = Object.freeze({
+  [VIDEO_PROBLEMS.mpeg2]: UNREADABLE_REASONS.mpeg2Video,
+  [VIDEO_PROBLEMS.layout]: UNREADABLE_REASONS.videoWrapping,
+  [VIDEO_PROBLEMS.noDecoder]: UNREADABLE_REASONS.videoNotDecoded,
 });
 
 // A deflated file holds everything after its first header squeezed. This
@@ -131,12 +150,32 @@ export function pixelFactsOf(dataSet) {
 }
 
 /**
+ * What kind of video a file's pixel data is, or null for a file of frames
+ * each held by itself.
+ * @returns {"mpeg2" | "h264" | "hevc" | null}
+ */
+export const videoKindOfFile = (dataSet) =>
+  videoKindOf(transferSyntaxOf(dataSet));
+
+// A video's frames come out of the decoder as colours, whatever size its
+// samples are in the file: only a file that says they are colours is read.
+function unreadableVideoReason(dataSet, kind) {
+  const problem = videoProblemOf(dataSet, kind);
+  if (problem) return REASON_OF_VIDEO_PROBLEM[problem];
+  const { rows, columns, samplesPerPixel } = pixelFactsOf(dataSet);
+  const isKnown = rows > 0 && columns > 0 && samplesPerPixel === 3;
+  return isKnown ? null : UNREADABLE_REASONS.pixelFormat;
+}
+
+/**
  * Why this file's pixels can't be read here, or null when they can.
  * @returns {string | null} One of UNREADABLE_REASONS.
  */
 export function unreadableReason(dataSet) {
   if (!dataSet.elements[PIXEL_DATA]) return UNREADABLE_REASONS.noPixels;
   const syntax = transferSyntaxOf(dataSet);
+  const videoKind = videoKindOf(syntax);
+  if (videoKind) return unreadableVideoReason(dataSet, videoKind);
   const isDecoded = DECODER_OF_SYNTAX.has(syntax);
   const isRead =
     isDecoded ||
@@ -358,6 +397,32 @@ async function readCompressedFrame(dataSet, frame, fileFacts, signal) {
   return { stored: storedValues(decoded.bytes, facts), facts };
 }
 
+// ————— Video —————
+
+// One frame of a video, which the browser's decoder gives as red, green and
+// blue, a byte each, whatever the file says of its samples.
+async function readFrameOfVideo(dataSet, kind, frame, fileFacts, signal) {
+  const size = { width: fileFacts.columns, height: fileFacts.rows };
+  let stored;
+  try {
+    stored = await readVideoFrame(dataSet, kind, frame, size, signal);
+  } catch (error) {
+    // Given up, not failed: the exam was left while the frame waited.
+    if (signal?.aborted) throw error;
+    if (!(error instanceof VideoNotDecodedError)) throw error;
+    throw new UnreadableDicomError(UNREADABLE_REASONS.videoNotDecoded);
+  }
+  const facts = {
+    ...fileFacts,
+    bitsAllocated: 8,
+    bitsStored: 8,
+    pixelRepresentation: 0,
+    planarConfiguration: 0,
+    photometricInterpretation: "RGB",
+  };
+  return { stored, facts };
+}
+
 /**
  * One frame's pixels as whole numbers, row by row: as the file stores them,
  * or as its decoder gives them.
@@ -378,6 +443,10 @@ export async function readFrame(dataSet, frame = 0, { signal } = {}) {
   if (reason) throw new UnreadableDicomError(reason);
   const facts = pixelFactsOf(dataSet);
   const syntax = transferSyntaxOf(dataSet);
+  const videoKind = videoKindOf(syntax);
+  if (videoKind) {
+    return readFrameOfVideo(dataSet, videoKind, frame, facts, signal);
+  }
   if (DECODER_OF_SYNTAX.has(syntax)) {
     return readCompressedFrame(dataSet, frame, facts, signal);
   }
@@ -389,6 +458,12 @@ export async function readFrame(dataSet, frame = 0, { signal } = {}) {
   }
   return { stored: readStoredFrame(dataSet, frame, facts), facts };
 }
+
+/**
+ * Lets go of what reading a file's frames started and would keep for the
+ * next one (a video's decoder). Called once the frames wanted are read.
+ */
+export const doneReadingFrames = (dataSet) => letVideoGo(dataSet);
 
 /**
  * The header alone, as a data set of its own: the file's bytes up to the

@@ -19,7 +19,11 @@ import { focusExamDownloads } from "@/lib/examDownloads";
 import { rememberExamFiles } from "@/lib/examFiles";
 import { streamDicomFile, trackFramesArrived } from "@/lib/dicomFileStreams";
 import { appBytesCounted, subscribeAppMemory } from "@/lib/appMemory";
-import { getMemoryLimit, subscribeMemoryLimit } from "@/lib/cacheSizing";
+import {
+  getMemoryLimit,
+  pixelCeilingBytes,
+  subscribeMemoryLimit,
+} from "@/lib/cacheSizing";
 import { getSavingOptions, subscribeSavingOptions } from "@/lib/savingOptions";
 import {
   examBytes,
@@ -881,7 +885,7 @@ export function loadStackAlongside(imageIds, onScreenImageIds) {
 export function loadStackAlongsideNatively(imageIds, onScreenImageIds) {
   focusExamDownloads([...onScreenImageIds, ...imageIds]);
   registerStackExam(imageIds, [stackExamKey(onScreenImageIds)]);
-  return loadNativeStack(imageIds);
+  return loadNativeStack(imageIds, { mostVideoBytes: pixelCeilingBytes() });
 }
 
 // Monotonic token for the most recent exam load. Rapid navigation abandons
@@ -1392,6 +1396,8 @@ export async function loadStackNatively(imageIds, onLoaded = null) {
   await loadNativeStack(imageIds, {
     onProgress: (settled, total) => reportProgress(toPercent(settled, total)),
     onLoaded: () => onLoaded?.(),
+    // A video's frames decoded can be far more than the computer holds.
+    mostVideoBytes: pixelCeilingBytes(),
   });
 }
 

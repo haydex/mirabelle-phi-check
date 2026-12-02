@@ -8,7 +8,7 @@
  */
 import { getHeader, getImage } from "../nativeStore";
 import { frameValues } from "./colour";
-import { headerOnly, parseDicomFile } from "./dicomFile";
+import { doneReadingFrames, headerOnly, parseDicomFile } from "./dicomFile";
 import { parseImageId } from "./imageId";
 import { createNativeImage, scalingOf, volumeDataType } from "./nativeImage";
 import { downloadDicomFile } from "./volumeLoader";
@@ -30,12 +30,16 @@ export async function readNativeImage(imageId, { signal } = {}) {
 
   const dataSet = await parseDicomFile(await downloadDicomFile(url, signal));
   const header = headerOnly(dataSet);
-  const image = createNativeImage({
-    imageId,
-    dataSet,
-    stored: await frameValues(dataSet, frame, { signal }),
-    dataType: volumeDataType(dataSet, [scalingOf(dataSet, frame)]),
-    header: () => header,
-  });
-  return { image, dataSet: header };
+  try {
+    const image = createNativeImage({
+      imageId,
+      dataSet,
+      stored: await frameValues(dataSet, frame, { signal }),
+      dataType: volumeDataType(dataSet, [scalingOf(dataSet, frame)]),
+      header: () => header,
+    });
+    return { image, dataSet: header };
+  } finally {
+    doneReadingFrames(dataSet);
+  }
 }

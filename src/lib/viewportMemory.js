@@ -14,14 +14,17 @@
  * logged.
  */
 
-import { Enums } from "@cornerstonejs/core";
 import {
-  CrosshairsTool,
-  Enums as ToolsEnums,
-  ToolGroupManager,
-} from "@cornerstonejs/tools";
+  cornerstoneTools,
+  isCornerstoneStarted,
+} from "@/engine/cornerstoneLink";
+import { Enums, ToolsEnums } from "@/engine/enums";
 import { describeError } from "@/lib/describeError";
 import { sameRange } from "@/features/nifti-review/niftiLoadingWindow";
+
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded.
+const { CrosshairsTool, ToolGroupManager } = cornerstoneTools;
 
 const { BlendModes, ViewportType } = Enums;
 
@@ -259,6 +262,9 @@ function fitToPane({ viewport, marginZoom, opening }) {
 
 // The suppressed reset events are what would have moved the crosshairs.
 function recenterActiveCrosshairs() {
+  // Cornerstone's crosshairs tool. Mirabelle's own panes keep theirs in step
+  // by themselves (engine/slice/sliceGroup).
+  if (!isCornerstoneStarted()) return;
   const toolGroups = new Set(
     [...attachedPanes].map(({ viewport }) =>
       ToolGroupManager.getToolGroupForViewport(

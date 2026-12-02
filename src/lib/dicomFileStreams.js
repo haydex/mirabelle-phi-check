@@ -11,11 +11,15 @@
  * watching the URL sees the bytes received so far.
  */
 
-import { cache } from "@cornerstonejs/core";
-import { wadouri } from "@cornerstonejs/dicom-image-loader";
+import { cornerstone, dicomImageLoader } from "@/engine/cornerstoneLink";
 
 import { describeError } from "@/lib/describeError";
 import { queueDownload } from "@/lib/examDownloads";
+
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded.
+const { cache } = cornerstone;
+const { wadouri } = dicomImageLoader;
 
 // A download's buffer when the server sends no Content-Length; it doubles as
 // needed.

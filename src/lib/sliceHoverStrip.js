@@ -16,7 +16,8 @@
  * localStorage for every pane and the next visit.
  */
 
-import { Enums, imageLoader } from "@cornerstonejs/core";
+import { imageLoader } from "@/engine";
+import { Enums } from "@/engine/enums";
 
 import { describeError } from "@/lib/describeError";
 

@@ -1,4 +1,4 @@
-import { TrackballRotateTool } from "@cornerstonejs/tools";
+import { cornerstoneTools } from "@/engine/cornerstoneLink";
 
 /**
  * The 3D rotate tool, without its own answer to a pane changing size.
@@ -13,10 +13,26 @@ import { TrackballRotateTool } from "@cornerstonejs/tools";
  * The rendering engine's own resize (useRendererResize, resizeKeepingZoom)
  * already keeps the whole camera, so the tool's watcher is simply left out.
  */
-export class SteadyTrackballRotateTool extends TrackballRotateTool {
-  constructor(...args) {
-    super(...args);
-    // The base class assigns this in its constructor, so replace it here.
-    this.onSetToolActive = () => {};
-  }
+function defineSteadyTrackballRotateTool() {
+  const { TrackballRotateTool } = cornerstoneTools;
+
+  return class SteadyTrackballRotateTool extends TrackballRotateTool {
+    constructor(...args) {
+      super(...args);
+      // The base class assigns this in its constructor, so replace it here.
+      this.onSetToolActive = () => {};
+    }
+  };
+}
+
+let steadyTool = null;
+
+/**
+ * The tool's class. It extends one of Cornerstone's, which isn't there until
+ * Cornerstone is loaded (engine/cornerstoneLink), so it is made the first
+ * time it is asked for: call this once Cornerstone is loaded.
+ */
+export function steadyTrackballRotateTool() {
+  steadyTool ??= defineSteadyTrackballRotateTool();
+  return steadyTool;
 }

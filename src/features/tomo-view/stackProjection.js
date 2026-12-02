@@ -8,7 +8,7 @@
  * gets a turn between slices.
  */
 
-import { imageLoader } from "@cornerstonejs/core";
+import { imageLoader } from "@/engine";
 
 import { describeError } from "@/lib/describeError";
 

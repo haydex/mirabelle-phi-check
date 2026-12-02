@@ -15,7 +15,7 @@
  * the slices the box actually covers, so it only appears where it applies.
  */
 
-import { Enums } from "@cornerstonejs/core";
+import { Enums } from "@/engine/enums";
 
 import {
   createMaskEffectLayer,

@@ -20,7 +20,7 @@
  * Memory panel (components/CachePanel).
  */
 
-import * as cornerstone from "@cornerstonejs/core";
+import { cornerstonePackagesIfLoaded } from "@/engine/cornerstoneLink";
 
 import { describeError } from "@/lib/describeError";
 
@@ -146,15 +146,28 @@ export function getMemoryLimit() {
   return snapshot;
 }
 
+/**
+ * The most bytes of pixels one exam may hold: what Cornerstone's image cache
+ * is sized to, and what the Native renderer's NIfTI loader refuses a volume
+ * past.
+ */
+export function pixelCeilingBytes() {
+  return pixelCeilingGb(getMemoryLimit().limitGb) * ONE_GB;
+}
+
 /** Subscribe to changes of the limit; returns an unsubscribe. */
 export function subscribeMemoryLimit(listener) {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
+// Cornerstone's own ceiling, when Cornerstone is in the page. Its start-up
+// sets it too (configureCacheSize), so a limit chosen before then isn't lost.
 function applyPixelCeiling() {
   const { limitGb } = getMemoryLimit();
-  cornerstone.cache.setMaxCacheSize(pixelCeilingGb(limitGb) * ONE_GB);
+  cornerstonePackagesIfLoaded()?.core.cache.setMaxCacheSize(
+    pixelCeilingGb(limitGb) * ONE_GB,
+  );
 }
 
 /**

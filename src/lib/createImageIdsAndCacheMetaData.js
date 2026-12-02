@@ -1,5 +1,9 @@
 import { api } from "dicomweb-client";
-import cornerstoneDICOMImageLoader from "@cornerstonejs/dicom-image-loader";
+import { dicomImageLoader } from "@/engine/cornerstoneLink";
+
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded.
+const cornerstoneDICOMImageLoader = dicomImageLoader.default;
 
 /**
 /**

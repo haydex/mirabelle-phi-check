@@ -1,9 +1,13 @@
 // import DEBUG, { log } from '@/debug';
-import * as cornerstone from "@cornerstonejs/core";
-import * as cornerstoneTools from "@cornerstonejs/tools";
-import * as cornerstoneAdapters from "@cornerstonejs/adapters";
+import {
+  cornerstone,
+  cornerstoneTools,
+  cornerstoneAdapters,
+  whenCornerstoneStarts,
+  cornerstoneIfStarted,
+} from "@/engine/cornerstoneLink";
+import { Enums, ToolsEnums as csToolsEnums } from "@/engine/enums";
 import createImageIdsAndCacheMetaData from "./lib/createImageIdsAndCacheMetaData";
-import { eventTarget, triggerEvent } from "@cornerstonejs/core";
 import { useSearchParams } from "react-router-dom";
 
 import { describeError } from "@/lib/describeError";
@@ -27,13 +31,46 @@ import {
   releaseFiles,
 } from "@/lib/examMemory";
 import { appPath, getPageHeader } from "@/lib/pageHeader";
+import { queueDownload } from "@/lib/examDownloads";
+import {
+  loadNativeVolume,
+  releaseNativeVolume,
+  setDownloadQueue,
+} from "@/engine/dicom/volumeLoader";
+import {
+  announceToApp,
+  cache as engineCache,
+  metaData as engineMetaData,
+} from "@/engine";
+import {
+  loadNativeStack,
+  releaseNativeImages,
+} from "@/engine/stack/stackLoader";
+import {
+  createSelection,
+  removeAllSelections,
+} from "@/engine/selection/selectionStore";
+import { EVENTS as ENGINE_EVENTS, nativeEventTarget } from "@/engine/events";
+import {
+  getVolume as getNativeVolume,
+  heldVolumes as nativeVolumes,
+} from "@/engine/nativeStore";
 
 const { volumeLoader, imageLoader, metaData } = cornerstone;
-const { Enums: csToolsEnums, segmentation: csToolsSegmentation } =
-  cornerstoneTools;
+const { segmentation: csToolsSegmentation } = cornerstoneTools;
 const { Cornerstone3D } = cornerstoneAdapters.adaptersSEG;
 
 import dcmjs from "dcmjs";
+
+// Cornerstone's image cache, and the volumes in it, while Cornerstone is
+// started. With the Mirabelle engine it may never be: then it holds nothing,
+// and the exam cache below looks after Mirabelle's own exams alone.
+const cornerstoneCache = () => cornerstoneIfStarted()?.core.cache;
+const cornerstoneVolumes = () => cornerstoneCache()?.getVolumes() ?? [];
+
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded.
+const { eventTarget, triggerEvent } = cornerstone;
 
 function withTimeout(promise, ms, label = 'operation') {
   let timeoutId;
@@ -466,18 +503,25 @@ function forgetExam(examKey) {
  */
 export function decacheVolume(volumeId) {
   forgetExam(volumeId);
-  const volume = cornerstone.cache.getVolume(volumeId);
+  // One loaded by Mirabelle's own engine is held there, not in Cornerstone.
+  releaseNativeVolume(volumeId);
+  const volume = cornerstoneCache()?.getVolume(volumeId);
   if (!volume) return;
   const imageIds = volume.imageIds ?? [];
-  cornerstone.cache.removeVolumeLoadObject(volumeId);
+  cornerstoneCache().removeVolumeLoadObject(volumeId);
   removeCachedImages(imageIds);
 }
 
 export function removeCachedImages(imageIds) {
+  // Those Mirabelle's own engine holds, and the download of their stack.
+  releaseNativeImages(imageIds);
+  const cache = cornerstoneCache();
+  // Without Cornerstone there are none of its images to remove.
+  if (!cache) return;
   imageIds.forEach((imageId) => {
     // Skip images that were never loaded or are already gone.
-    if (cornerstone.cache.getImage(imageId)) {
-      cornerstone.cache.removeImageLoadObject(imageId, { force: true });
+    if (cache.getImage(imageId)) {
+      cache.removeImageLoadObject(imageId, { force: true });
     }
   });
   releaseFilesNoExamUses(imageIds);
@@ -488,9 +532,9 @@ function fileUrlsOfCachedExams() {
   const urls = new Set();
   const addFilesOf = (imageIds) =>
     fileUrlsOf(imageIds).forEach((url) => urls.add(url));
-  cornerstone.cache
-    .getVolumes()
-    .forEach((volume) => addFilesOf(volume?.imageIds ?? []));
+  cornerstoneVolumes().forEach((volume) =>
+    addFilesOf(volume?.imageIds ?? []),
+  );
   stackExamImageIds.forEach(addFilesOf);
   return urls;
 }
@@ -521,8 +565,11 @@ function decacheStackExam(examKey) {
  */
 function getFrameGeometry(imageIds) {
   const middleImageId = imageIds[Math.floor(imageIds.length / 2)];
-  const pixelModule = metaData.get("imagePixelModule", middleImageId) ?? {};
-  const planeModule = metaData.get("imagePlaneModule", middleImageId) ?? {};
+  // From whichever engine has read the file's header.
+  const pixelModule =
+    engineMetaData.get("imagePixelModule", middleImageId) ?? {};
+  const planeModule =
+    engineMetaData.get("imagePlaneModule", middleImageId) ?? {};
   const rows = planeModule.rows ?? pixelModule.rows ?? 512;
   const columns = planeModule.columns ?? pixelModule.columns ?? 512;
   const bytesPerPixel =
@@ -567,20 +614,24 @@ function estimateExamBytes(
  * examLastVisited sort as oldest.
  */
 function listEvictableExams(keepKeys) {
-  const volumeExams = cornerstone.cache
-    .getVolumes()
+  const volumeExams = cornerstoneVolumes()
     .filter((volume) => volume && !keepKeys.includes(volume.volumeId))
     .filter(
       (volume) =>
         !volume.referencedVolumeId ||
-        !cornerstone.cache.getVolume(volume.referencedVolumeId),
+        !cornerstoneCache().getVolume(volume.referencedVolumeId),
     )
+    .map((volume) => ({ key: volume.volumeId, kind: "volume" }));
+  // Volumes of Mirabelle's own engine count as volume exams too:
+  // decacheVolume lets either kind go.
+  const nativeExams = nativeVolumes()
+    .filter((volume) => !keepKeys.includes(volume.volumeId))
     .map((volume) => ({ key: volume.volumeId, kind: "volume" }));
   const stackExams = Array.from(stackExamImageIds.keys())
     .filter((key) => !keepKeys.includes(key))
     .map((key) => ({ key, kind: "stack" }));
 
-  return [...volumeExams, ...stackExams].sort(
+  return [...volumeExams, ...nativeExams, ...stackExams].sort(
     (a, b) =>
       (examLastVisited.get(a.key) ?? 0) - (examLastVisited.get(b.key) ?? 0),
   );
@@ -592,8 +643,7 @@ function evictExam({ key, kind }) {
     // off every cache entry unguarded, and entries whose load promise hasn't
     // resolved yet (common during fast IEC navigation) still have an
     // undefined volume — it throws and fails the whole exam load.
-    cornerstone.cache
-      .getVolumes()
+    cornerstoneVolumes()
       .filter((volume) => volume?.referencedVolumeId === key)
       .forEach((derived) => decacheVolume(derived.volumeId));
     decacheVolume(key);
@@ -675,10 +725,21 @@ function trimExamCacheSoon() {
   }, TRIM_DELAY_MS);
 }
 
-eventTarget.addEventListener(
-  cornerstone.Enums.Events.IMAGE_CACHE_IMAGE_ADDED,
+// Cornerstone announces its images on its own target, once it is started.
+whenCornerstoneStarts(() =>
+  eventTarget.addEventListener(
+    Enums.Events.IMAGE_CACHE_IMAGE_ADDED,
+    trimExamCacheSoon,
+  ),
+);
+// Mirabelle's own engine announces its images on a target of its own.
+nativeEventTarget.addEventListener(
+  ENGINE_EVENTS.IMAGE_CACHE_IMAGE_ADDED,
   trimExamCacheSoon,
 );
+// Its downloads wait their exam's turn in the same queue as Cornerstone's,
+// so leaving an exam holds the rest of its download either way.
+setDownloadQueue(queueDownload);
 subscribeMemoryLimit(trimExamCache);
 // A new reading of the whole app, or the switch for counting it, can leave the
 // exams past the limit.
@@ -687,10 +748,13 @@ subscribeSavingOptions(trimExamCache);
 
 function describeCachedExam(exam) {
   const { key, kind } = exam;
-  const volume = kind === "volume" ? cornerstone.cache.getVolume(key) : null;
-  const labelmaps = cornerstone.cache
-    .getVolumes()
-    .filter((cached) => cached?.referencedVolumeId === key);
+  const volume =
+    kind === "volume"
+      ? (getNativeVolume(key) ?? cornerstoneCache()?.getVolume(key))
+      : null;
+  const labelmaps = cornerstoneVolumes().filter(
+    (cached) => cached?.referencedVolumeId === key,
+  );
   const imageIds = volume?.imageIds ?? stackExamImageIds.get(key) ?? [];
   return {
     key,
@@ -745,7 +809,9 @@ export function makeRoomForExam(
   focusExamDownloads(imageIds);
   const [volumeId] = keepVolumeIds;
   recordVisit(volumeId);
-  const sourceAlreadyCached = Boolean(cornerstone.cache.getVolume(volumeId));
+  const sourceAlreadyCached = Boolean(
+    getNativeVolume(volumeId) ?? cornerstoneCache()?.getVolume(volumeId),
+  );
   const bytesNeeded = estimateExamBytes(imageIds, sourceAlreadyCached, {
     isVolume: true,
     hasLabelmap,
@@ -768,10 +834,11 @@ export function makeRoomForStackExam(imageIds) {
 function registerStackExam(imageIds, otherKeepKeys) {
   const examKey = stackExamKey(imageIds);
   recordVisit(examKey, otherKeepKeys.length === 0);
+  // In either engine's hold.
   const sourceAlreadyCached =
     stackExamImageIds.has(examKey) &&
-    Boolean(cornerstone.cache.getImage(imageIds[0])) &&
-    Boolean(cornerstone.cache.getImage(imageIds[imageIds.length - 1]));
+    Boolean(engineCache.getImage(imageIds[0])) &&
+    Boolean(engineCache.getImage(imageIds[imageIds.length - 1]));
   stackExamImageIds.set(examKey, imageIds);
   const bytesNeeded = estimateExamBytes(imageIds, sourceAlreadyCached, {
     isVolume: false,
@@ -793,6 +860,21 @@ export function loadStackAlongside(imageIds, onScreenImageIds) {
   focusExamDownloads([...onScreenImageIds, ...imageIds]);
   registerStackExam(imageIds, [stackExamKey(onScreenImageIds)]);
   return Promise.allSettled(imageIds.map(loadStreamedStackImage));
+}
+
+/**
+ * loadStackAlongside with Mirabelle's own engine, for a second stack beside
+ * an exam that engine shows.
+ *
+ * @param {string[]} imageIds the second stack
+ * @param {string[]} onScreenImageIds the exam on screen
+ * @returns {Promise<void>} once the first image is in
+ * @throws {ExamNotReadError} for a stack that loader can't read
+ */
+export function loadStackAlongsideNatively(imageIds, onScreenImageIds) {
+  focusExamDownloads([...onScreenImageIds, ...imageIds]);
+  registerStackExam(imageIds, [stackExamKey(onScreenImageIds)]);
+  return loadNativeStack(imageIds);
 }
 
 // Monotonic token for the most recent exam load. Rapid navigation abandons
@@ -892,6 +974,8 @@ export async function loadVolumeAndSegmentation(
 ) {
   const generation = ++examLoadGeneration;
 
+  // Not in memory twice: a copy Mirabelle's own engine loaded goes first.
+  releaseNativeVolume(volumeId);
   // Keep previously visited exams cached (instant back-navigation), but evict
   // the least-recently-viewed ones if this exam and its mask wouldn't fit.
   makeRoomForExam(imageIds, [volumeId, segmentationId], { hasLabelmap: true });
@@ -1042,7 +1126,7 @@ export function startVolumeLoad(
   { reportProgress = true } = {},
 ) {
   const completedEvent =
-    cornerstone.Enums.Events.IMAGE_VOLUME_LOADING_COMPLETED;
+    Enums.Events.IMAGE_VOLUME_LOADING_COMPLETED;
   let finished = false;
   const stopProgress = reportProgress
     ? watchVolumeLoadProgress(volume)
@@ -1067,21 +1151,22 @@ export function startVolumeLoad(
 }
 
 // Reports frames loaded out of the volume's total to the loading indicator.
-// Returns a function that stops.
-function watchVolumeLoadProgress(volume) {
+// `announcer` is where the engine that loads it says so. Returns a function
+// that stops.
+function watchVolumeLoadProgress(volume, announcer = eventTarget) {
   const totalFrames = volume.imageIds?.length;
   if (!totalFrames) return () => {};
   const report = startLoadingProgress();
   report(toPercent(volume.framesProcessed ?? 0, totalFrames));
 
-  const modifiedEvent = cornerstone.Enums.Events.IMAGE_VOLUME_MODIFIED;
+  const modifiedEvent = Enums.Events.IMAGE_VOLUME_MODIFIED;
   const onModified = (evt) => {
     const { volumeId, framesProcessed } = evt.detail ?? {};
     if (volumeId !== volume.volumeId || framesProcessed === undefined) return;
     report(toPercent(framesProcessed, totalFrames));
   };
-  eventTarget.addEventListener(modifiedEvent, onModified);
-  return () => eventTarget.removeEventListener(modifiedEvent, onModified);
+  announcer.addEventListener(modifiedEvent, onModified);
+  return () => announcer.removeEventListener(modifiedEvent, onModified);
 }
 
 /**
@@ -1099,6 +1184,8 @@ export async function loadVolume(
   segmentationId,
   callback = null,
 ) {
+  // Not in memory twice: a copy Mirabelle's own engine loaded goes first.
+  releaseNativeVolume(volumeId);
   // Same cache policy as loadVolumeAndSegmentation: keep old exams for
   // instant revisits, evict least-recently-viewed ones when out of room.
   makeRoomForExam(imageIds, [volumeId, segmentationId].filter(Boolean));
@@ -1119,6 +1206,85 @@ export async function loadVolume(
     volume.load();
   }
 
+  return volume;
+}
+
+/**
+ * Load a volume with Mirabelle's own engine (src/engine), with no Cornerstone:
+ * the same cache policy, download queue and loading indicator as loadVolume.
+ *
+ * @param {Array<string>} imageIds
+ * @param {string} volumeId
+ * @param {function} [callback] invoked once the volume has fully loaded
+ * @returns {Promise<object>} the volume, as soon as it can be shown
+ * @throws {ExamNotReadError} (engine/dicom/volumeLoader) for an exam that
+ *   loader can't read, which loadVolume may
+ */
+export async function loadVolumeNatively(imageIds, volumeId, callback = null) {
+  // Not in memory twice: a copy Cornerstone loaded earlier goes first.
+  if (cornerstoneCache()?.getVolume(volumeId)) decacheVolume(volumeId);
+  makeRoomForExam(imageIds, [volumeId]);
+
+  let loaded = false;
+  let stopProgress = () => {};
+  const volume = await loadNativeVolume(volumeId, imageIds, () => {
+    loaded = true;
+    stopProgress();
+    callback?.();
+  });
+  if (!loaded) stopProgress = watchVolumeLoadProgress(volume, nativeEventTarget);
+  return volume;
+}
+
+/**
+ * loadVolumeAndSegmentation with Mirabelle's own engine: the volume is read by
+ * its own loader, and the mask selection is a plain box (engine/selection)
+ * with no labelmap behind it. The same two moments are announced under the
+ * same names, "MaskSegmentationReady" once the selection exists and
+ * "VolumeReallyLoaded" once every slice is in, so the Mask page follows
+ * either engine's load.
+ *
+ * @param {Array<string>} imageIds
+ * @param {string} volumeId
+ * @param {string} segmentationId the new selection's id
+ * @param {object} [options]
+ * @param {() => boolean} [options.isCurrent] false once the caller no longer
+ *   wants this exam (see loadVolumeAndSegmentation)
+ * @returns {Promise<object>} the volume, as soon as it can be shown
+ * @throws {ExamNotReadError} (engine/dicom/volumeLoader) for an exam that
+ *   loader can't read
+ */
+export async function loadVolumeAndSelectionNatively(
+  imageIds,
+  volumeId,
+  segmentationId,
+  { isCurrent = () => true } = {},
+) {
+  const generation = ++examLoadGeneration;
+  const isWanted = () => generation === examLoadGeneration && isCurrent();
+  // A volume kept from an earlier visit is loaded before its selection is
+  // made, so the announcement waits for whichever comes last.
+  let hasLoaded = false;
+  let hasSelection = false;
+  const announceLoaded = () => {
+    if (!isWanted() || !getNativeVolume(volumeId)) return;
+    announceToApp("VolumeReallyLoaded", { volumeId, segmentationId });
+  };
+
+  const volume = await loadVolumeNatively(imageIds, volumeId, () => {
+    hasLoaded = true;
+    if (hasSelection) announceLoaded();
+  });
+  if (!isWanted()) {
+    console.log("Skipping stale volume setup for", volumeId);
+    return volume;
+  }
+
+  removeAllSelections();
+  createSelection(segmentationId, volume);
+  hasSelection = true;
+  announceToApp("MaskSegmentationReady", { volumeId, segmentationId });
+  if (hasLoaded) announceLoaded();
   return volume;
 }
 
@@ -1196,6 +1362,79 @@ export async function streamStackImages(imageIds) {
 function loadStreamedStackImage(imageId) {
   streamDicomFile(imageId);
   return cornerstone.imageLoader.loadAndCacheImage(imageId);
+}
+
+/**
+ * Load a stack exam with Mirabelle's own engine (src/engine), with no
+ * Cornerstone: the same cache policy, download queue and loading indicator
+ * as streamStackImages.
+ *
+ * @param {string[]} imageIds
+ * @param {function} [onLoaded] invoked once every image has arrived or failed
+ * @returns {Promise<void>} once the first image is in, and the stack can be
+ *   shown
+ * @throws {ExamNotReadError} (engine/dicom/volumeLoader) for an exam that
+ *   loader can't read, which Cornerstone may
+ */
+export async function loadStackNatively(imageIds, onLoaded = null) {
+  // Not in memory twice: copies Cornerstone loaded earlier go first.
+  if (cornerstoneCache()?.getImage(imageIds[0])) removeCachedImages(imageIds);
+  makeRoomForStackExam(imageIds);
+  const reportProgress = startLoadingProgress();
+  reportProgress(0);
+  await loadNativeStack(imageIds, {
+    onProgress: (settled, total) => reportProgress(toPercent(settled, total)),
+    onLoaded: () => onLoaded?.(),
+  });
+}
+
+/**
+ * loadStackSegmentation with Mirabelle's own engine: the stack is read by its
+ * own loader, and the mask selection is a plain box (engine/selection) with
+ * no labelmap behind it. "MaskSegmentationReady" is announced once the
+ * selection exists (the first image is in), and "StackSegmentationReady"
+ * once every image is, as the Cornerstone path announces it.
+ *
+ * @param {string[]} imageIds
+ * @param {string} segmentationId the new selection's id
+ * @param {object} [options]
+ * @param {() => boolean} [options.isCurrent] false once the caller no longer
+ *   wants this exam
+ * @returns {Promise<void>} once the first image is in
+ * @throws {ExamNotReadError} for an exam that loader can't read
+ */
+export async function loadStackAndSelectionNatively(
+  imageIds,
+  segmentationId,
+  { isCurrent = () => true } = {},
+) {
+  const generation = ++examLoadGeneration;
+  const isWanted = () => generation === examLoadGeneration && isCurrent();
+  // A stack kept from an earlier visit is loaded before its selection is
+  // made, so the announcement waits for whichever comes last.
+  let hasLoaded = false;
+  let hasSelection = false;
+  const announceLoaded = () => {
+    if (isWanted()) announceToApp("StackSegmentationReady", { segmentationId });
+  };
+
+  await loadStackNatively(imageIds, () => {
+    hasLoaded = true;
+    if (hasSelection) announceLoaded();
+  });
+  if (!isWanted()) {
+    console.log("Skipping stale stack selection for", segmentationId);
+    return;
+  }
+
+  removeAllSelections();
+  // A stack's images needn't share a size, so its selection has no bounds
+  // of its own to be held to: each rectangle is held to the image it is
+  // drawn on.
+  createSelection(segmentationId, {});
+  hasSelection = true;
+  announceToApp("MaskSegmentationReady", { segmentationId });
+  if (hasLoaded) announceLoaded();
 }
 
 export async function loadStackSegmentation(imageIds, segmentationId) {
@@ -1404,7 +1643,7 @@ export function get3dViewports(renderingEngine) {
 
   // Find 3D viewports
   return viewports.find((viewport) => {
-    return viewport.type === cornerstone.Enums.ViewportType.VOLUME_3D;
+    return viewport.type === Enums.ViewportType.VOLUME_3D;
   });
 }
 

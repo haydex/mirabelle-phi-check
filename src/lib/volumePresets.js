@@ -1,4 +1,4 @@
-import * as cornerstone from "@cornerstonejs/core";
+import BUILT_IN_PRESETS from "@/engine/volume3d/builtInPresets";
 
 // The threshold slider's range. At THRESHOLD_OFF it hides nothing: air sits at
 // -1000 HU, so any cut has to start above it. The top leaves only the densest
@@ -124,11 +124,24 @@ const MUSCLE_SKELETON_PRESET = {
     "28 -3024 0 0 0 -60 0.55 0.2 0.12 40 0.72 0.28 0.2 120 0.85 0.45 0.3 250 0.85 0.76 0.62 600 0.88 0.82 0.72 3071 0.92 0.9 0.85",
 };
 
-// Viewports look presets up by name in this array and the preset dropdown is
-// built from it, so adding the presets here offers them on every route.
-cornerstone.CONSTANTS.VIEWPORT_PRESETS.unshift(
+/** Mirabelle's own presets, in the order the dropdown lists them. */
+export const APP_PRESETS = Object.freeze([
   ALL_LAYERS_PRESET,
   ALL_LAYERS_HAIR_PRESET,
   ALL_LAYERS_HAIR_MAX_PRESET,
   MUSCLE_SKELETON_PRESET,
-);
+]);
+
+/**
+ * Every 3D preset, Mirabelle's own first. The preset dropdown is built from
+ * this list and the native 3D pane looks names up in it. Cornerstone looks
+ * names up in a list of its own, which gets Mirabelle's presets when it
+ * starts (components/EnableCornerstone).
+ */
+export const VOLUME_PRESETS = Object.freeze([
+  ...APP_PRESETS,
+  ...BUILT_IN_PRESETS,
+]);
+
+export const presetNamed = (name) =>
+  VOLUME_PRESETS.find((preset) => preset.name === name);

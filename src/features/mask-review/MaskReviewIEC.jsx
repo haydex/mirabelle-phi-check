@@ -27,31 +27,26 @@ import { notify } from "@/lib/notify";
 import { pauseExamDownloads } from "@/lib/examDownloads";
 import { messages } from "@/lib/messages";
 
-import createImageIdsAndCacheMetaData from "@/lib/createImageIdsAndCacheMetaData";
-import * as cornerstone from "@cornerstonejs/core";
-import * as cornerstoneTools from "@cornerstonejs/tools";
-import {
-  isSegFlat,
-  loadVolumeAndSegmentation,
-  getIECInfo,
-  makeRoomForExam,
-  makeRoomForStackExam,
-  startVolumeLoad,
-  streamStackImages,
-  decacheVolume,
-  removeCachedImages,
-} from "@/utilities";
+import { cache } from "@/engine";
+import { ExamNotReadError } from "@/engine/dicom/volumeLoader";
+import { loadPlainStack, loadPlainVolume } from "@/lib/examVolume";
+import { getIECInfo, decacheVolume, removeCachedImages } from "@/utilities";
 import { getDicomDetails } from "@/visualreview";
 import { getMaskingDetails, setMaskingStatus } from "@/masking.js";
 import { describeMaskingParameters } from "@/lib/maskingParameters";
 import { usePreviousMaskOverlay } from "@/features/mask/usePreviousMaskOverlay";
-import { examStartValue } from "@/features/settings/settingsStore";
+import {
+  examStartValue,
+  usesNativeEngine,
+} from "@/features/settings/settingsStore";
 import { examStartVolumeView } from "@/features/settings/toolDefaults";
 
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { VolumeView } from "@/features/volume-view";
+import { NativeStackView, NativeVolumeView } from "@/features/native-view";
 import { StackView } from "@/features/stack-view";
 import { ToolsPanel } from "@/features/tools";
+import useCornerstoneToolGroups from "@/features/tools/useCornerstoneToolGroups";
 import OperationsPanel from "@/components/OperationsPanel";
 import NavigationPanel from "@/components/NavigationPanel";
 import IecExplorer from "@/components/IecExplorer";
@@ -64,13 +59,6 @@ import ViewportPlaceholder from "@/components/ViewportPlaceholder";
 import ViewportGridPlaceholder from "@/components/ViewportGridPlaceholder";
 
 import "./MaskReviewIEC.css";
-
-const {
-  ToolGroupManager,
-  TrackballRotateTool,
-  Enums: csToolsEnums,
-  segmentation,
-} = cornerstoneTools;
 
 function transformDetails(details, maskingDetails) {
   return {
@@ -135,16 +123,15 @@ export default function MaskReviewIEC({
   const handleToggleLeft = () => dispatch(toggleLeftPanel());
   const handleToggleRight = () => dispatch(toggleRightPanel());
 
-  const [renderingEngine, setRenderingEngine] = useState(
-    cornerstone.getRenderingEngine("re1"),
-  );
-
   const [volumeId, setVolumeId] = useState();
   const [imageIds, setImageIds] = useState();
   const [frameCounts, setFrameCounts] = useState();
 
-  const [toolGroup, setToolGroup] = useState();
-  const [toolGroup3d, setToolGroup3d] = useState();
+  // Cornerstone's tool groups, which its panes and the Tools panel work
+  // through. With the Native renderer chosen they are only made when an exam
+  // needs Cornerstone (cornerstoneFor, in the load below).
+  const { toolGroup, toolGroup3d, cornerstoneFor } =
+    useCornerstoneToolGroups(iec);
   const preset3d = useSelector((state) => state.options.preset);
   const optionsDecimate = useSelector((state) => state.options.decimate);
 
@@ -154,6 +141,15 @@ export default function MaskReviewIEC({
   const [hasNoFrames, setHasNoFrames] = useState(false);
 
   const [volumetric, setVolumetric] = useState(true);
+  // Whether the Native renderer loaded the exam on screen, and so draws it
+  // (Settings > Viewing > Viewer). Cornerstone does otherwise.
+  const [isNativeExam, setIsNativeExam] = useState(false);
+  // Why the Native renderer couldn't read the exam on screen (one of its
+  // loader's fixed phrases), while the curator hasn't asked for Cornerstone
+  // to open it.
+  const [unreadReason, setUnreadReason] = useState(null);
+  // The exam the curator asked to open with Cornerstone, from that notice.
+  const cornerstoneExamRef = useRef(null);
   // null until fetched — the layout shell renders before these arrive, so the
   // details panel gates on them instead of assuming they exist.
   const [details, setDetails] = useState(null);
@@ -180,41 +176,10 @@ export default function MaskReviewIEC({
 
   let viewer;
 
-  /**
-   * Setup the RenderingEngine and ToolGroup
-   */
-
   // Fire a resize event whenever the right and left panels toggle
   useEffect(() => {
     window.dispatchEvent(new Event("resize"));
   }, [showLeftPanel, showRightPanel]);
-
-  useEffect(() => {
-    // Only create a new rendering engine if one doesn't already exist
-    if (renderingEngine === undefined) {
-      console.log("Creating new rendering engine");
-      setRenderingEngine(new cornerstone.RenderingEngine("re1"));
-    }
-
-    let toolGroup = ToolGroupManager.createToolGroup("toolGroup2d");
-    let toolGroup3d = ToolGroupManager.createToolGroup("toolGroup3d");
-
-    setToolGroup(toolGroup);
-    setToolGroup3d(toolGroup3d);
-
-    // TODO: this is for debug use only
-    window.ToolGroupManager = ToolGroupManager;
-    window.renderingEngine = renderingEngine;
-    window.toolGroup2d = toolGroup;
-
-    // Teardown function
-    return () => {
-      ToolGroupManager.destroyToolGroup("toolGroup2d");
-      ToolGroupManager.destroyToolGroup("toolGroup3d");
-      // Do not delete the RenderingEngine here, it needs
-      // to stay, for now
-    };
-  }, [iec]);
 
   // Load the volume into the cache
   useEffect(() => {
@@ -229,6 +194,7 @@ export default function MaskReviewIEC({
       // title) while the new ones are fetched — the layout shell stays
       // mounted across IEC navigation.
       setIsErrored(false);
+      setUnreadReason(null);
       setDetails(null);
       setMaskingDetails(null);
       dispatch(setTitleDetail(null));
@@ -373,43 +339,46 @@ export default function MaskReviewIEC({
       try {
         // for testing error handling
         if (volumetric) {
-          // Keep previously visited exams cached (instant back-navigation),
-          // but evict the least-recently-viewed ones if this one wouldn't fit.
-          makeRoomForExam(frames, [volumeId]);
-          // A new mask makes new masked images. A volume cached from an earlier
-          // visit would go on showing the old ones.
-          const cached = cornerstone.cache.getVolume(volumeId);
-          if (cached && !isSameList(cached.imageIds, frames)) {
+          // A new mask makes new masked images. A volume kept from an earlier
+          // visit, by either viewer, would go on showing the old ones.
+          const kept = cache.getVolume(volumeId);
+          if (kept && !isSameList(kept.imageIds, frames)) {
             decacheVolume(volumeId);
           }
-          const volume = await cornerstone.volumeLoader.createAndCacheVolume(
+          // Previously visited exams stay cached (instant back-navigation),
+          // and the least-recently-viewed ones go if this one wouldn't fit.
+          // The completion callback, not the volume's creation, takes the
+          // spinner down, once the pixel data has actually streamed in.
+          const shownNatively = await loadPlainVolume({
+            imageIds: frames,
             volumeId,
-            {
-              imageIds: frames,
+            onLoaded: () => {
+              if (isStale()) return;
+              dispatch(setLoading(false));
             },
-          );
-          // The completion callback — not the volume-shell creation above —
-          // takes the spinner down, once the pixel data has actually
-          // streamed in.
-          startVolumeLoad(volume, () => {
-            if (isCancelled || requestId !== loadRequestRef.current) return;
-            dispatch(setLoading(false));
+            withCornerstone: cornerstoneExamRef.current === iec,
+            cornerstoneFor,
           });
-          if (isCancelled || requestId !== loadRequestRef.current) {
-            console.log("---------------> loadVolumeAndSegmentation cancelled");
+          if (isStale()) {
+            console.log("---------------> the masked volume's load cancelled");
             return;
           }
+          setIsNativeExam(shownNatively);
         } else {
-          // Register the frames (pinned wadouri images) so the exam-LRU
-          // eviction can free them, then stream them all in the background:
-          // the first frame shows as soon as it lands, scrolling doesn't wait
-          // on each frame, and the indicator counts them in. It comes down
-          // once every frame is in.
-          makeRoomForStackExam(frames);
-          streamStackImages(frames).then(() => {
-            if (isCancelled || requestId !== loadRequestRef.current) return;
-            dispatch(setLoading(false));
+          // Every frame streams in the background: the first shows as soon
+          // as it lands, scrolling doesn't wait on each one, and the
+          // indicator counts them in. It comes down once every frame is in.
+          const shownNatively = await loadPlainStack({
+            imageIds: frames,
+            onLoaded: () => {
+              if (isStale()) return;
+              dispatch(setLoading(false));
+            },
+            withCornerstone: cornerstoneExamRef.current === iec,
+            cornerstoneFor,
           });
+          if (isStale()) return;
+          setIsNativeExam(shownNatively);
         }
         // throw new Error("This is a test error");
       } catch (error) {
@@ -418,6 +387,13 @@ export default function MaskReviewIEC({
         // lose a cache reservation the live exam has since taken — that's
         // expected, and must not flag the exam now on screen as errored.
         if (isCancelled || requestId !== loadRequestRef.current) return;
+        // Not a failure: the Native renderer doesn't read this exam yet. The
+        // page says so, and offers to open it with Cornerstone.
+        if (error instanceof ExamNotReadError) {
+          setUnreadReason(error.reason);
+          dispatch(setLoading(false));
+          return;
+        }
         notify.error(error, messages.errors.loadImage);
         setIsErrored(true);
         // The load never completes, so its completion callback won't take
@@ -472,6 +448,17 @@ export default function MaskReviewIEC({
     setReloadToken((token) => token + 1);
   }
 
+  // Opens the exam on screen with Cornerstone, after the notice that the
+  // Native renderer can't read it.
+  function handleOpenWithCornerstone() {
+    cornerstoneExamRef.current = iec;
+    setReloadToken((token) => token + 1);
+  }
+
+  // The images aren't on screen, and so can't be judged, after a failed load
+  // or while an exam the Native renderer can't read waits for the curator.
+  const imagesNotShown = isErrored || Boolean(unreadReason);
+
   function handleFilterAction({
     maskingStatus: newMaskingStatus,
     dicomType: newDicomType,
@@ -486,7 +473,7 @@ export default function MaskReviewIEC({
   usePhiCheck(
     iec ? `iec-masked:${iec}` : null,
     details ? transformDetails(details, maskingDetails) : null,
-    isErrored,
+    imagesNotShown,
   );
 
   const runExamAction = useExamAction(iec);
@@ -509,7 +496,7 @@ export default function MaskReviewIEC({
       console.warn(`Unknown action: ${action}`);
       return;
     }
-    if (isErrored && action === "accept mask") {
+    if (imagesNotShown && action === "accept mask") {
       notify.info(messages.errors.imagesNotSeen);
       return;
     }
@@ -582,9 +569,31 @@ export default function MaskReviewIEC({
         action={{ label: "Reload Image", onClick: handleReload }}
       />
     );
+  } else if (unreadReason) {
+    viewer = (
+      <ViewportPlaceholder
+        message={messages.engine.cantRead(unreadReason)}
+        action={{
+          label: messages.engine.openWithCornerstone,
+          onClick: handleOpenWithCornerstone,
+        }}
+      />
+    );
   } else if (hasNoFrames) {
     viewer = <ViewportPlaceholder message={messages.viewport.noMaskedImages} />;
-  } else if (isInitialized) {
+  } else if (isInitialized && volumetric && isNativeExam) {
+    viewer = (
+      <NativeVolumeView
+        volumeId={volumeId}
+        preset3d={preset3d}
+        modality={details?.modality}
+      />
+    );
+  } else if (isInitialized && isNativeExam) {
+    viewer = <NativeStackView frames={imageIds} />;
+    // Cornerstone's viewers work through its tool groups, which exist once it
+    // has been made ready for this exam.
+  } else if (isInitialized && toolGroup) {
     if (volumetric) {
       console.log(">>>>> about to pass volumeId=", volumeId);
       viewer = (
@@ -631,12 +640,13 @@ export default function MaskReviewIEC({
           />
         ),
         explorer: vr && <IecExplorer />,
-        // The shell renders before the effect that creates the tool groups
-        // has run — ToolsPanel calls toolGroup.addTool on mount, so it must
-        // not mount until they exist. Until then an empty card holds its
-        // place, so its column doesn't shut for a moment.
+        // With Cornerstone as the viewer, the shell renders before its tool
+        // groups exist, and the Tools panel sets its tools up on them as it
+        // mounts: until then an empty card holds its place, so its column
+        // doesn't shut for a moment. With the Native renderer the panel
+        // needs none, and takes them if an exam brings Cornerstone in.
         tools:
-          toolGroup && toolGroup3d ? (
+          (toolGroup && toolGroup3d) || usesNativeEngine() ? (
             <ToolsPanel
               toolGroup={toolGroup}
               toolGroup3d={toolGroup3d}

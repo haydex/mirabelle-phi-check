@@ -9,7 +9,7 @@
  * Only the labels take the mouse, so rotating works through the rest.
  */
 
-import { Enums } from "@cornerstonejs/core";
+import { Enums } from "@/engine/enums";
 
 import { describeError } from "@/lib/describeError";
 import { messages } from "@/lib/messages";
@@ -244,6 +244,17 @@ function pictureHash(data) {
   return hash;
 }
 
+// What the pane is showing, as rows of pixels from the top. Cornerstone
+// draws into a 2D canvas that can be read as it is. The native 3D pane
+// (features/native-3d) draws with the graphics card, and hands its own over.
+function pictureOf(viewport) {
+  if (typeof viewport.readPicture === "function") return viewport.readPicture();
+  const { canvas } = viewport;
+  return canvas
+    .getContext("2d")
+    .getImageData(0, 0, canvas.width, canvas.height);
+}
+
 function cropOfCanvas(data, canvasWidth, box) {
   const pixels = new Uint8ClampedArray(box.width * box.height * 4);
   for (let row = 0; row < box.height; row += 1) {
@@ -278,7 +289,7 @@ function boundsOfPoints(points) {
 /**
  * Show PHI marks on the 3D pane, and check what it shows.
  *
- * @param {object} viewport a VolumeViewport3D
+ * @param {object} viewport a VolumeViewport3D, or the native 3D pane
  * @param {HTMLElement} element its element
  * @returns {() => void} removes them
  */
@@ -533,9 +544,7 @@ export function attachPhi3dMarks(viewport, element) {
       return;
     }
     const { examKey } = snapshot;
-    const { data, width, height } = canvas
-      .getContext("2d")
-      .getImageData(0, 0, canvas.width, canvas.height);
+    const { data, width, height } = pictureOf(viewport);
     const hash = pictureHash(data);
     if (hash === lastPictureHash) return;
     lastPictureHash = hash;

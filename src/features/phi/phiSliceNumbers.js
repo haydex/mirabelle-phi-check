@@ -17,16 +17,19 @@
  * Development builds only: see index.js.
  */
 
-import {
-  cache,
-  Enums,
-  getRenderingEngines,
-  metaData,
-} from "@cornerstonejs/core";
+import { cornerstone, isCornerstoneStarted } from "@/engine/cornerstoneLink";
+
+const NEEDS_CORNERSTONE =
+  "The readout reads Cornerstone's panes, and Cornerstone isn't loaded. Set Settings > Viewing > Viewer to Cornerstone, open the exam again, then copy it again.";
+import { Enums } from "@/engine/enums";
 
 import { detectBurnedInText, weighedLineFacts } from "./burnedInText";
 import { getPhiSnapshot } from "./phiStore";
 import { shownRangeOf, takesSoftLooks } from "./shownRange";
+
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded.
+const { cache, getRenderingEngines, metaData } = cornerstone;
 
 const READOUT_VERSION = 1;
 const PERCENTILES = [0, 1, 5, 25, 50, 75, 95, 99, 100];
@@ -346,6 +349,8 @@ function storedFacts(imageId, region) {
 }
 
 export async function readSliceNumbers() {
+  // The readout takes its numbers from Cornerstone's panes and cache.
+  if (!isCornerstoneStarted()) return NEEDS_CORNERSTONE;
   const viewport = findStackPane();
   const imageId = viewport?.getCurrentImageId();
   const image = imageId ? cache.getImage(imageId) : null;

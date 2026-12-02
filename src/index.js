@@ -12,7 +12,9 @@ import { Provider } from "react-redux";
 import installGlobalErrorHandlers from "@/lib/installGlobalErrorHandlers";
 import installUnsavedWorkWarning from "@/features/mask/unsavedMaskWork";
 import { initializeAppearance } from "@/lib/appearance";
+import { messages } from "@/lib/messages";
 
+import CornerstoneGate from "@/components/CornerstoneGate";
 import EnableCornerstone from "@/components/EnableCornerstone";
 import LoadingOverlay from "@/components/LoadingOverlay";
 
@@ -71,6 +73,16 @@ import RouteTests from "@/components/RouteTests";
 
 import RouteMessagesPlayground from "./routes/dev/RouteMessagesPlayground";
 
+// A page that still runs on Cornerstone. With the Native renderer chosen,
+// Cornerstone isn't started with the app: it is loaded when such a page
+// opens, and the version card says what for (components/CornerstoneGate).
+// The exam pages (review, mask, mask review, NIfTI) aren't among them: they
+// ask for it themselves, and only for an exam the Native renderer can't show.
+const neededFor = messages.engine.neededFor;
+const onCornerstone = (page, reason) => (
+  <CornerstoneGate reason={reason}>{page}</CornerstoneGate>
+);
+
 const router = createBrowserRouter(
   [
     {
@@ -88,22 +100,31 @@ const router = createBrowserRouter(
         // ----------------------------------
         {
           path: "explore",
-          element: <RouteExplorer />,
+          element: onCornerstone(<RouteExplorer />, neededFor.explorer),
           HydrateFallback: LoadingPage,
         },
         {
           path: "explore/dicom/:vr",
-          element: <RouteExplorerReview format="dicom" />,
+          element: onCornerstone(
+            <RouteExplorerReview format="dicom" />,
+            neededFor.explorer,
+          ),
           HydrateFallback: LoadingPage,
         },
         {
           path: "explore/dicom/:vr/:workflow",
-          element: <RouteExplorerReview format="dicom" />,
+          element: onCornerstone(
+            <RouteExplorerReview format="dicom" />,
+            neededFor.explorer,
+          ),
           HydrateFallback: LoadingPage,
         },
         {
           path: "explore/nifti/:vr",
-          element: <RouteExplorerReview format="nifti" />,
+          element: onCornerstone(
+            <RouteExplorerReview format="nifti" />,
+            neededFor.explorer,
+          ),
           HydrateFallback: LoadingPage,
         },
         // Mask Routes
@@ -218,12 +239,12 @@ const router = createBrowserRouter(
         },
         {
           path: "test/:vr/:file_id",
-          element: <RouteTests />,
+          element: onCornerstone(<RouteTests />, neededFor.tests),
           HydrateFallback: LoadingPage,
         },
         {
           path: "test/:vr",
-          element: <RouteTests />,
+          element: onCornerstone(<RouteTests />, neededFor.tests),
           HydrateFallback: LoadingPage,
         },
         {

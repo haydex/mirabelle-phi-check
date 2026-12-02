@@ -1,0 +1,296 @@
+/**
+ * The 3D pane drawn by Mirabelle's own renderer (volumePane.js) instead of
+ * Cornerstone's, when Settings > Viewing > Viewer is the Native renderer.
+ * The exam may have been loaded by Cornerstone or by Mirabelle's own engine:
+ * this pane draws either.
+ *
+ * It takes the place of components/VolumeViewport3d and keeps everything
+ * that pane has: presets and both sliders, turning, the corner buttons, the
+ * view remembered per exam, the mask boxes, a SEG's shapes, and the PHI
+ * marks with the check of the 3D picture.
+ */
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { useDispatch, useSelector } from "react-redux";
+
+import ViewportExpandButton from "@/components/ViewportExpandButton";
+import ViewportFitButton from "@/components/ViewportFitButton";
+import ViewportResetButton from "@/components/ViewportResetButton";
+import ViewportTurnButton from "@/components/ViewportTurnButton";
+import { setOption } from "@/features/optionSlice";
+import { PhiPaneNote, attachPhi3dMarks } from "@/features/phi";
+import { attachSegmentSurfaces, useBodyOpacity } from "@/features/seg";
+import { presetForModality } from "@/features/settings/settingsStore";
+import PaneHandle from "@/features/volume-view/PaneHandle";
+import { useAutoTurn3d } from "@/features/volume-view/useAutoTurn3d";
+import { currentExamKey } from "@/features/volume-view/viewportPanes";
+import { subscribeAppearance } from "@/lib/appearance";
+import { describeError } from "@/lib/describeError";
+import { messages } from "@/lib/messages";
+import { getViewportBackground } from "@/lib/viewportBackground";
+import { attachViewMemory } from "@/lib/viewportMemory";
+import { toggleViewportExpanded } from "@/lib/viewportView";
+import {
+  detectModalityFromImageData,
+  sampledVoxels,
+  whenVolumeLoaded,
+} from "@/lib/volumeModality";
+import { presetNamed, thresholdedOpacityCurve } from "@/lib/volumePresets";
+
+import { cache } from "@/engine";
+import { announceNativeVolume, registerNativePane } from "@/engine/panes";
+import { attachPaneControls } from "@/engine/volume3d/paneControls";
+import { feedVolume } from "@/engine/volume3d/volumeFeed";
+import { createVolumePane } from "@/engine/volume3d/volumePane";
+
+// The box and corner buttons every pane has.
+import "@/components/VolumeViewport.css";
+import "./NativeVolumeViewport3d.css";
+
+const FAILED_NOTE =
+  "The Native renderer couldn't start here. Settings > Viewing > Viewer switches back to Cornerstone.";
+
+// The pane draws into a canvas of its own, made here and not by React: a
+// pane that is closed gives its graphics context back for good, so the next
+// one needs a new canvas.
+function addCanvas(element) {
+  const canvas = document.createElement("canvas");
+  canvas.className = "native-3d-canvas";
+  element.append(canvas);
+  return canvas;
+}
+
+function NativeVolumeViewport3d({
+  viewportId,
+  renderingEngine,
+  volumeId,
+  preset3d,
+  modality,
+}) {
+  const dispatch = useDispatch();
+  const elementRef = useRef(null);
+  const paneRef = useRef(null);
+  const [failed, setFailed] = useState(false);
+  // Counts the times the browser took the graphics context and gave it back:
+  // the volume and its look have to be sent again each time.
+  const [contextCount, setContextCount] = useState(0);
+  const [readyVolumeId, setReadyVolumeId] = useState(null);
+  const [expanded, setExpanded] = useState(false);
+  // Setup runs once per volume, and has to see a choice made since it started.
+  const presetRef = useRef(preset3d);
+  presetRef.current = preset3d;
+  // The preset this exam opens with, for Reset everything.
+  const openingPresetRef = useRef(null);
+
+  const opacity = useSelector((state) => state.options.opacity);
+  const threshold = useSelector((state) => state.options.volumeThreshold);
+  const activeViewport = useSelector((state) => state.options.viewport);
+  const rightClick = useSelector((state) => state.options.rightClick);
+  const rightClickRef = useRef(rightClick);
+  rightClickRef.current = rightClick;
+  // Below 1 while a SEG's segments are shown inside the body.
+  const bodyOpacity = useBodyOpacity();
+
+  const getPane = useCallback(() => paneRef.current, []);
+  const {
+    turning,
+    toggleTurning,
+    hold: holdTurning,
+  } = useAutoTurn3d({
+    getViewport: getPane,
+    viewportId,
+    elementRef,
+    volumeId,
+    ready: readyVolumeId === volumeId,
+  });
+  // Read through a ref: view memory keeps the first callback it gets.
+  const holdTurningRef = useRef(holdTurning);
+  holdTurningRef.current = holdTurning;
+
+  // Same full-size behaviour as the Cornerstone pane (VolumeViewport3d).
+  const expandedRef = useRef(false);
+  const handleToggleExpand = useCallback(() => {
+    const nowExpanded = toggleViewportExpanded(
+      elementRef.current,
+      renderingEngine,
+    );
+    expandedRef.current = nowExpanded;
+    setExpanded(nowExpanded);
+  }, [renderingEngine]);
+
+  useLayoutEffect(() => {
+    const wrapper = elementRef.current;
+    if (!wrapper?.parentElement?.classList.contains("expanded")) return;
+    wrapper.classList.toggle("expanded", expandedRef.current);
+    wrapper.classList.toggle("minimized", !expandedRef.current);
+  });
+
+  useEffect(() => {
+    const wrapper = elementRef.current;
+    wrapper.addEventListener("dblclick", handleToggleExpand);
+    return () => wrapper.removeEventListener("dblclick", handleToggleExpand);
+  }, [handleToggleExpand]);
+
+  // The pane itself, for as long as this component is on the page.
+  useEffect(() => {
+    const element = elementRef.current;
+    const canvas = addCanvas(element);
+    let pane;
+    try {
+      pane = createVolumePane({
+        element,
+        canvas,
+        id: viewportId,
+        onContextRestored: () => setContextCount((count) => count + 1),
+      });
+    } catch (error) {
+      console.error("[native-3d] couldn't start:", describeError(error));
+      canvas.remove();
+      setFailed(true);
+      return undefined;
+    }
+    paneRef.current = pane;
+    const unregister = registerNativePane(pane);
+    const detachControls = attachPaneControls(pane, {
+      getSecondaryDrag: () => rightClickRef.current,
+    });
+    return () => {
+      detachControls();
+      unregister();
+      pane.dispose();
+      canvas.remove();
+      paneRef.current = null;
+    };
+  }, [viewportId]);
+
+  // The exam's volume, its opening preset and the view it was left with.
+  useEffect(() => {
+    const pane = paneRef.current;
+    if (!pane) return undefined;
+    let stopFeeding = () => {};
+    try {
+      stopFeeding = feedVolume(volumeId, pane);
+    } catch (error) {
+      console.error(
+        "[native-3d] couldn't show the volume:",
+        describeError(error),
+      );
+      setFailed(true);
+      return undefined;
+    }
+    if (!pane.hasVolume()) return stopFeeding;
+
+    const stopWaitingForValues = choosePreset();
+    const examKey = currentExamKey();
+    const detachViewMemory = attachViewMemory(pane, {
+      viewKey: examKey ? `${examKey}:${viewportId}` : undefined,
+      examKey,
+      isExpanded: () => expandedRef.current,
+      toggleExpanded: handleToggleExpand,
+      onResetCamera: () => holdTurningRef.current(),
+      onResetEverything: () => {
+        if (elementRef.current?.classList.contains("expanded")) {
+          handleToggleExpand();
+        }
+        dispatch(setOption({ key: "preset", value: openingPresetRef.current }));
+      },
+    });
+    // The same marks, picture check and SEG shapes as the Cornerstone pane.
+    const detachPhiMarks = attachPhi3dMarks(pane, elementRef.current);
+    const detachSegmentSurfaces = attachSegmentSurfaces(pane);
+    setReadyVolumeId(volumeId);
+    // The mask boxes are drawn by the page, which has to hear that this
+    // pane can carry them now.
+    announceNativeVolume();
+
+    return () => {
+      stopFeeding();
+      stopWaitingForValues();
+      detachViewMemory();
+      detachPhiMarks();
+      detachSegmentSurfaces();
+    };
+  }, [volumeId, contextCount]);
+
+  // The exam's preset: the one already picked, else the curator's choice for
+  // its modality. With no modality to go on (a NIfTI file) the values have to
+  // say, and they can't until the volume has loaded: until then it opens as
+  // MR. Returns what stops that wait.
+  function choosePreset() {
+    const volume = cache.getVolume(volumeId);
+    const isLoaded = Boolean(volume?.loadStatus?.loaded);
+    const detected = () => detectModalityFromImageData(sampledVoxels(volume));
+    const openingModality = modality || (isLoaded ? detected() : "MR");
+    const openingPreset = presetForModality(openingModality);
+    openingPresetRef.current = openingPreset;
+    if (!presetRef.current) {
+      dispatch(setOption({ key: "preset", value: openingPreset }));
+    }
+    if (modality || isLoaded) return () => {};
+
+    return whenVolumeLoaded(volumeId, () => {
+      const preset = presetForModality(detected());
+      openingPresetRef.current = preset;
+      // The curator's own choice, made while it loaded, stands.
+      const isOurs = [null, undefined, openingPreset].includes(
+        presetRef.current,
+      );
+      if (isOurs && preset !== openingPreset) {
+        dispatch(setOption({ key: "preset", value: preset }));
+      }
+    });
+  }
+
+  // The preset with both sliders on its curve: the threshold hides what is
+  // below it, and the opacity fades what is left (as in VolumeViewport3d).
+  useEffect(() => {
+    const preset = presetNamed(preset3d);
+    if (!paneRef.current || !preset) return;
+    paneRef.current.setAppearance({
+      preset,
+      opacityCurve: thresholdedOpacityCurve(preset, threshold),
+      opacityScale: opacity * bodyOpacity,
+    });
+  }, [preset3d, opacity, bodyOpacity, threshold, contextCount]);
+
+  // The pane's own background, which follows the theme (black for 3D).
+  useEffect(() => {
+    const applyBackground = () =>
+      paneRef.current?.setBackground(getViewportBackground(elementRef.current));
+    applyBackground();
+    return subscribeAppearance(applyBackground);
+  }, []);
+
+  return (
+    <div
+      id={viewportId}
+      ref={elementRef}
+      onContextMenu={(e) => e.preventDefault()}
+      onPointerDownCapture={() =>
+        dispatch(setOption({ key: "viewport", value: viewportId }))
+      }
+      className={`volume-viewport viewport viewport--3d viewport--native-3d${
+        activeViewport === viewportId ? " active" : ""
+      }`}
+    >
+      <PaneHandle viewportId={viewportId} name={messages.appVersion.paneName} />
+      <PhiPaneNote />
+      {failed && (
+        <p className="native-3d-note" role="alert">
+          {FAILED_NOTE}
+        </p>
+      )}
+      <ViewportExpandButton expanded={expanded} onToggle={handleToggleExpand} />
+      <ViewportFitButton viewportId={viewportId} />
+      <ViewportResetButton viewportId={viewportId} />
+      <ViewportTurnButton turning={turning} onToggle={toggleTurning} />
+    </div>
+  );
+}
+
+export default NativeVolumeViewport3d;

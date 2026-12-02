@@ -11,9 +11,17 @@
  * `<route>-<iec>-decimate-<n>`, or a stack's frames as utilities.getIECInfo
  * lists them. A route that names them otherwise just never shows the mark.
  */
-import * as cornerstone from "@cornerstonejs/core";
+import { cornerstoneIfStarted } from "@/engine/cornerstoneLink";
 
+import {
+  getVolume as getNativeVolume,
+  heldVolumes as nativeVolumes,
+} from "@/engine/nativeStore";
 import { fileImageIds, getFrameList } from "@/lib/iecExplorerData";
+
+// Cornerstone's image cache while Cornerstone is started. With the Mirabelle
+// engine it may never be, and then it holds nothing.
+const cornerstoneCache = () => cornerstoneIfStarted()?.core.cache;
 
 // The volume id prefix each route gives an exam (see the routes' initialize).
 // NIfTI files are left out: their volumes have no load status, and one that
@@ -78,7 +86,7 @@ function volumeSizeBytes(volume) {
 function stackSizeBytes(imageIds) {
   const total = imageIds.reduce(
     (sum, imageId) =>
-      sum + (cornerstone.cache.getImage(imageId)?.sizeInBytes ?? 0),
+      sum + (cornerstoneCache()?.getImage(imageId)?.sizeInBytes ?? 0),
     0,
   );
   return total > 0 ? total : null;
@@ -92,15 +100,14 @@ function loadedVolumeOf(kind, id) {
   if (!prefix) return null;
   const escapedId = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const name = new RegExp(`^${prefix}-${escapedId}-decimate-\\d+$`);
+  // In either engine's memory.
   return (
-    cornerstone.cache
-      .getVolumes()
-      .find(
-        (volume) =>
-          volume &&
-          name.test(volume.volumeId) &&
-          volume.loadStatus?.loaded === true,
-      ) ?? null
+    [...(cornerstoneCache()?.getVolumes() ?? []), ...nativeVolumes()].find(
+      (volume) =>
+        volume &&
+        name.test(volume.volumeId) &&
+        volume.loadStatus?.loaded === true,
+    ) ?? null
   );
 }
 
@@ -109,7 +116,7 @@ async function loadedStackImageIds(kind, id) {
   const imageIds = files.flatMap(fileImageIds);
   if (imageIds.length === 0) return null;
   // A frame whose download failed is missing, so this is all or nothing.
-  return imageIds.every((imageId) => cornerstone.cache.getImage(imageId))
+  return imageIds.every((imageId) => cornerstoneCache()?.getImage(imageId))
     ? imageIds
     : null;
 }
@@ -140,8 +147,12 @@ export async function checkExamLoaded(kind, id) {
 
 // Exams are evicted whole, so one lookup each is enough.
 function stillCached({ volumeId, imageIds }) {
-  if (volumeId) return Boolean(cornerstone.cache.getVolume(volumeId));
-  return Boolean(imageIds?.length && cornerstone.cache.getImage(imageIds[0]));
+  if (volumeId) {
+    return Boolean(
+      getNativeVolume(volumeId) ?? cornerstoneCache()?.getVolume(volumeId),
+    );
+  }
+  return Boolean(imageIds?.length && cornerstoneCache()?.getImage(imageIds[0]));
 }
 
 /** Drop the exams whose data the cache has since evicted. */

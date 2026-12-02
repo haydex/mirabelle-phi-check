@@ -21,6 +21,7 @@ import {
 import { describeError } from "@/lib/describeError";
 
 import {
+  ENGINES,
   LAST_USED,
   SCOPES,
   SETTINGS_BY_ID,
@@ -268,6 +269,15 @@ export function presetForModality(modality) {
     default:
       return settingValue("presetOther");
   }
+}
+
+/**
+ * Whether Settings > Viewing > Viewer is the Native renderer: exams are
+ * opened with Mirabelle's own engine first (Cornerstone only when that can't
+ * read them), and the 3D pane is always Mirabelle's own.
+ */
+export function usesNativeEngine() {
+  return settingValue("imagingEngine") === ENGINES.MIRABELLE;
 }
 
 /** Whether the 3D pane turns on an exam opening, or null for the Motion setting. */

@@ -5,7 +5,7 @@
  * thin slices even while the main pane shows slabs.
  */
 import React, { memo, useEffect, useRef, useState } from "react";
-import { imageLoader } from "@cornerstonejs/core";
+import { imageLoader } from "@/engine";
 
 import MaterialIcon from "@/components/MaterialIcon";
 import { usePhiSnapshot } from "@/features/phi";

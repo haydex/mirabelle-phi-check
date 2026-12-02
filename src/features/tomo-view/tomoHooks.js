@@ -3,7 +3,8 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Enums, imageLoader } from "@cornerstonejs/core";
+import { imageLoader } from "@/engine";
+import { Enums } from "@/engine/enums";
 
 import { describeError } from "@/lib/describeError";
 

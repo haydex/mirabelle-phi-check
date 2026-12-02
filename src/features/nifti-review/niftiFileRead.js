@@ -13,8 +13,10 @@
  * a failed one is forgotten so the next visit downloads it again.
  */
 
-import { eventTarget } from "@cornerstonejs/core";
-import { Enums as NiftiEnums } from "@cornerstonejs/nifti-volume-loader";
+// Heard from whichever engine reads the file: Cornerstone's NIfTI loader or
+// the Native renderer's own (src/engine/nifti), which say it the same way.
+import { eventTarget } from "@/engine";
+import { NiftiEnums } from "@/engine/enums";
 
 import { messages } from "@/lib/messages";
 import { toPercent } from "@/lib/loadingProgress";

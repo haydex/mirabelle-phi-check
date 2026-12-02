@@ -8,11 +8,12 @@ import {
   THRESHOLD_STEP,
 } from "@/lib/volumePresets";
 
-import * as cornerstone from "@cornerstonejs/core";
-import * as cornerstoneTools from "@cornerstonejs/tools";
+import { eventTarget } from "@/engine";
+import { cornerstoneIfStarted } from "@/engine/cornerstoneLink";
 
 import MaterialButtonSet from "@/components/MaterialButtonSet";
 import MaterialIcon from "@/components/MaterialIcon";
+import AppVersion from "@/components/AppVersion";
 import DecimationNotice from "@/components/DecimationNotice";
 import { settingValue } from "@/features/settings/settingsStore";
 import {
@@ -25,7 +26,6 @@ import useToolsConfigs from "./toolsConfig";
 import ToolsSection from "./ToolsSection";
 import ViewResetControls from "./ViewResetControls";
 import MoreToolsToggle, { useShowsAllTools } from "./MoreToolsToggle";
-import packageInfo from "../../../package.json";
 
 import "./ToolsPanel.css";
 
@@ -239,14 +239,17 @@ export default function ToolsPanel({
       // finishing setup. Panes without the rep yet are skipped; they'll fire
       // their own event and re-run this handler once they're ready.
       const readySegmentationId = evt.detail?.segmentationId;
-      if (readySegmentationId) {
-        cornerstone
+      // Cornerstone's panes only: a native pane draws on the page's
+      // selection with no segmentation to make active.
+      const started = cornerstoneIfStarted();
+      if (readySegmentationId && started) {
+        started.core
           .getRenderingEngines()[0]
           ?.getViewports()
           .forEach((vp) => {
             if (vp.id.startsWith("coronal3d")) return; // 3D pane: no drawing
             try {
-              cornerstoneTools.segmentation.activeSegmentation.setActiveSegmentation(
+              started.tools.segmentation.activeSegmentation.setActiveSegmentation(
                 vp.id,
                 readySegmentationId,
               );
@@ -265,15 +268,11 @@ export default function ToolsPanel({
         );
       }
     };
-    cornerstone.eventTarget.addEventListener(
-      "AllowSegmentationDrawing",
-      handler,
-    );
+    // Cornerstone's panes announce it on Cornerstone's own target, which
+    // the engine's front listens to once Cornerstone is loaded.
+    eventTarget.addEventListener("AllowSegmentationDrawing", handler);
     return () => {
-      cornerstone.eventTarget.removeEventListener(
-        "AllowSegmentationDrawing",
-        handler,
-      );
+      eventTarget.removeEventListener("AllowSegmentationDrawing", handler);
     };
   }, []);
 
@@ -717,7 +716,7 @@ export default function ToolsPanel({
       {/* Its own card, but in Tools' dock frame, so it stays under Tools
         wherever Tools is moved and is never moved on its own. */}
       <div className="side-panel app-version-panel">
-        Mirabelle v{packageInfo.version} · Cornerstone v{cornerstone.version}
+        <AppVersion />
       </div>
     </>
   );

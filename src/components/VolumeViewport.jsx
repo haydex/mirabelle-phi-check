@@ -20,6 +20,7 @@ import { currentExamKey } from "@/features/volume-view/viewportPanes";
 import { attachPhiMarks } from "@/features/phi";
 import { syncSegmentPane } from "@/features/seg";
 import {
+  MARGIN_ZOOM,
   acquisitionPaneOrientation,
   toggleViewportExpanded,
 } from "@/lib/viewportView";
@@ -29,14 +30,16 @@ import ViewportFitButton from "@/components/ViewportFitButton";
 import ViewportResetButton from "@/components/ViewportResetButton";
 import { niftiViewWindow } from "@/features/nifti-review/niftiViewWindow";
 
-import * as cornerstone from "@cornerstonejs/core";
-import * as cornerstoneTools from "@cornerstonejs/tools";
-import { RenderingEngine, Enums, volumeLoader } from "@cornerstonejs/core";
+import { cornerstone, cornerstoneTools } from "@/engine/cornerstoneLink";
+import { Enums, ToolsEnums as csToolsEnums } from "@/engine/enums";
 
 import "./VolumeViewport.css";
 import { re } from "mathjs";
 
-import { eventTarget } from "@cornerstonejs/core";
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded.
+const { RenderingEngine, volumeLoader } = cornerstone;
+const { eventTarget } = cornerstone;
 
 const { Events } = Enums;
 
@@ -47,7 +50,6 @@ const {
   ZoomTool,
   PlanarRotateTool,
   ToolGroupManager,
-  Enums: csToolsEnums,
   segmentation,
   utilities: cstUtils,
 } = cornerstoneTools;
@@ -55,11 +57,6 @@ const {
 const { segmentation: segmentationUtils } = cstUtils;
 
 const { ViewportType } = Enums;
-
-// Zoom the 2D viewports out slightly so the image doesn't touch the panel edge.
-// This keeps the mask outline, the data-boundary frame, and any selection drawn
-// to the edge of the image visible inside the panel.
-const MARGIN_ZOOM = 0.92;
 
 window.eventTarget = eventTarget;
 
@@ -175,7 +172,7 @@ function VolumeViewport({
       }
 
       // elementRef.current.addEventListener(
-      //   cornerstone.Enums.Events.VOLUME_LOADED,
+      //   Enums.Events.VOLUME_LOADED,
       //   (evt) => {
       //   }
       // );
@@ -455,8 +452,8 @@ function VolumeViewport({
     // MIP and MinIP differ only in which sample along each ray wins; both
     // project through the whole volume.
     const projectionBlendMode = {
-      projection: cornerstone.Enums.BlendModes.MAXIMUM_INTENSITY_BLEND,
-      min_projection: cornerstone.Enums.BlendModes.MINIMUM_INTENSITY_BLEND,
+      projection: Enums.BlendModes.MAXIMUM_INTENSITY_BLEND,
+      min_projection: Enums.BlendModes.MINIMUM_INTENSITY_BLEND,
     }[viewMode];
 
     if (projectionBlendMode !== undefined) {
@@ -477,7 +474,7 @@ function VolumeViewport({
     } else if (viewMode === "volume") {
       // Only what the projection changed: resetProperties would also move the
       // curator back to the middle slice and lose their zoom.
-      viewport.setBlendMode(cornerstone.Enums.BlendModes.COMPOSITE);
+      viewport.setBlendMode(Enums.BlendModes.COMPOSITE);
       viewport.resetSlabThickness();
     }
 

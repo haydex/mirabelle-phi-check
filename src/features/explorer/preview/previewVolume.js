@@ -11,13 +11,16 @@
  * Nothing here is kept after the preview closes, and none of it is stored:
  * the voxels and pictures live in memory only, like the viewer's.
  */
-import * as cornerstone from "@cornerstonejs/core";
-import { wadouri } from "@cornerstonejs/dicom-image-loader";
+import { cornerstone, dicomImageLoader } from "@/engine/cornerstoneLink";
 
 import { describeError } from "@/lib/describeError";
 import { allowPreviewDownloads, isExamFile } from "@/lib/examDownloads";
 import { fileImageIds, getFrameList, getRowInfo } from "@/lib/iecExplorerData";
 import { NiftiThumbnailError, streamNiftiSlices } from "@/lib/niftiThumbnail";
+
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded.
+const { wadouri } = dicomImageLoader;
 
 export const PREVIEW_SLICES = 72;
 export const PREVIEW_SIDE = 144;

@@ -17,10 +17,15 @@
  * (pauseNiftiFileLoad / resumeNiftiFileLoad).
  */
 
-import { Enums, imageLoadPoolManager } from "@cornerstonejs/core";
-import { wadouri } from "@cornerstonejs/dicom-image-loader";
+import { cornerstone } from "@/engine/cornerstoneLink";
+import { Enums } from "@/engine/enums";
 
+import { parseImageId } from "@/engine/dicom/imageId";
 import { describeError } from "@/lib/describeError";
+
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded.
+const { imageLoadPoolManager } = cornerstone;
 
 // A couple more than a browser's six HTTP/1.1 connections per host, so the
 // connections stay busy, while leaving an exam lets only a handful of its
@@ -164,7 +169,7 @@ function examKey(imageIds) {
 // The file a wadouri image id downloads; several frames can share one file.
 function fileUrlOf(imageId) {
   if (!imageId?.startsWith("wadouri:")) return null;
-  return wadouri.parseImageId(imageId).url;
+  return parseImageId(imageId).url;
 }
 
 // URLs of exams other than the one on screen (a URL the on-screen exam also

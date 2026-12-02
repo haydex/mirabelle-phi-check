@@ -90,7 +90,13 @@ function canTurnNow(viewport) {
   );
 }
 
-function useTurningLoop({ turning, heldRef, renderingEngine, viewportId }) {
+function useTurningLoop({
+  turning,
+  heldRef,
+  renderingEngine,
+  viewportId,
+  getViewport,
+}) {
   useEffect(() => {
     if (!turning) return undefined;
     let frame = 0;
@@ -112,7 +118,9 @@ function useTurningLoop({ turning, heldRef, renderingEngine, viewportId }) {
           ? 0
           : Math.min((time - lastTime) / 1000, MAX_STEP_SECONDS);
       lastTime = time;
-      const viewport = renderingEngine?.getViewport(viewportId);
+      const viewport = getViewport
+        ? getViewport()
+        : renderingEngine?.getViewport(viewportId);
       if (!heldRef.current && viewport && seconds > 0 && canTurnNow(viewport)) {
         try {
           const radians = (2 * Math.PI * seconds) / SECONDS_PER_TURN;
@@ -134,7 +142,7 @@ function useTurningLoop({ turning, heldRef, renderingEngine, viewportId }) {
       cancelAnimationFrame(frame);
       clearTimeout(sleep);
     };
-  }, [turning, heldRef, renderingEngine, viewportId]);
+  }, [turning, heldRef, renderingEngine, viewportId, getViewport]);
 }
 
 // Grabbing the volume holds it still: the curator wants to look at something.
@@ -169,8 +177,10 @@ function useHoldOnPhiTurn(hold) {
 
 /**
  * @param {object} options
- * @param {object} options.renderingEngine
+ * @param {object} [options.renderingEngine] where a Cornerstone pane is found
  * @param {string} options.viewportId
+ * @param {() => object | null} [options.getViewport] gives the pane itself,
+ *   for one that isn't Cornerstone's (the native 3D pane)
  * @param {{ current: HTMLElement | null }} options.elementRef the pane
  * @param {string} options.volumeId the exam's volume: a new one starts again
  * @param {boolean} options.ready whether the pane has set up this volume, so
@@ -182,6 +192,7 @@ function useHoldOnPhiTurn(hold) {
 export function useAutoTurn3d({
   renderingEngine,
   viewportId,
+  getViewport,
   elementRef,
   volumeId,
   ready,
@@ -215,6 +226,7 @@ export function useAutoTurn3d({
     heldRef,
     renderingEngine,
     viewportId,
+    getViewport,
   });
   useHoldOnGrab(elementRef, hold);
   useHoldOnPhiTurn(hold);

@@ -1,11 +1,15 @@
 import React, { useState, useEffect, useRef } from "react";
-import * as cornerstoneTools from "@cornerstonejs/tools";
+import {
+  cornerstoneTools,
+  isCornerstoneStarted,
+} from "@/engine/cornerstoneLink";
+import { ToolsEnums as csToolsEnums } from "@/engine/enums";
 import { useSelector, useDispatch } from "react-redux";
 import { setFunction, setForm } from "@/features/maskingSlice";
 import { Enums } from "@/features/presentationSlice";
 import { setOption } from "@/features/optionSlice";
 import { rememberChoice } from "@/features/settings/settingsStore";
-import { ClampedRectangleScissorsTool } from "@/lib/clampedRectangleScissors";
+import { clampedRectangleScissorsTool } from "@/lib/clampedRectangleScissors";
 
 // Use this global to track when the tools have been added globally
 let toolsLoaded = false;
@@ -19,7 +23,6 @@ const {
   CrosshairsTool,
   PanTool,
   ZoomTool,
-  Enums: csToolsEnums,
 } = cornerstoneTools;
 
 const { MouseBindings } = csToolsEnums;
@@ -56,9 +59,12 @@ export default function useToolsManager({
   const _maskingOperation = useSelector((state) => state.masking.operation);
   const dispatch = useDispatch();
 
-  if (!toolsLoaded) {
+  // An exam Mirabelle's own engine shows has no Cornerstone tool group, and
+  // Cornerstone may not be loaded at all. The choices made here are then only
+  // kept in the options, which is where Mirabelle's own panes read them.
+  if (!toolsLoaded && isCornerstoneStarted()) {
     // add tools globally to cornerstone, but only once ever
-    cornerstoneTools.addTool(ClampedRectangleScissorsTool);
+    cornerstoneTools.addTool(clampedRectangleScissorsTool());
     cornerstoneTools.addTool(StackScrollTool);
     cornerstoneTools.addTool(WindowLevelTool);
     cornerstoneTools.addTool(CrosshairsTool);
@@ -71,32 +77,24 @@ export default function useToolsManager({
   // active on the primary button. Used to keep the left-click inert while an
   // image loads instead of falling back to the window-level tool.
   const disableLeftClick = () => {
+    if (!toolGroup) return;
     getActiveTools(toolGroup, MouseBindings.Primary).forEach((tool) => {
       toolGroup.setToolDisabled(tool);
     });
   };
 
+  // Cornerstone's tool for each left-click choice, looked up only when there
+  // is a tool group to set it on.
+  const leftClickTools = {
+    [Enums.LeftClickOptions.WINDOW_LEVEL]: () => WindowLevelTool,
+    [Enums.LeftClickOptions.CROSSHAIRS]: () => CrosshairsTool,
+    [Enums.LeftClickOptions.SELECTION]: () => clampedRectangleScissorsTool(),
+  };
+
   const switchLeftClickMode = (new_mode) => {
-    getActiveTools(toolGroup, MouseBindings.Primary).forEach((tool) => {
-      toolGroup.setToolDisabled(tool);
-    });
-    let newTool;
+    disableLeftClick();
 
-    switch (new_mode) {
-      case Enums.LeftClickOptions.WINDOW_LEVEL:
-        newTool = WindowLevelTool;
-        break;
-
-      case Enums.LeftClickOptions.CROSSHAIRS:
-        newTool = CrosshairsTool;
-        break;
-
-      case Enums.LeftClickOptions.SELECTION:
-        newTool = ClampedRectangleScissorsTool;
-        break;
-    }
-
-    if (newTool === undefined) {
+    if (leftClickTools[new_mode] === undefined) {
       // nothing to do, not sure what is going on
       console.error("Left Click mode was invalid: ", new_mode);
       return;
@@ -109,7 +107,8 @@ export default function useToolsManager({
     dispatch(setOption({ key: "leftClick", value: new_mode }));
     if (leftClickSetting) rememberChoice(leftClickSetting, new_mode);
 
-    toolGroup.setToolActive(newTool.toolName, {
+    if (!toolGroup) return;
+    toolGroup.setToolActive(leftClickTools[new_mode]().toolName, {
       bindings: [
         { mouseButton: csToolsEnums.MouseBindings.Primary },
         { numTouchPoints: 1 },
@@ -118,26 +117,22 @@ export default function useToolsManager({
   };
 
   const switchRightClickMode = (new_mode) => {
-    getActiveTools(toolGroup, MouseBindings.Secondary).forEach((tool) => {
-      toolGroup.setToolDisabled(tool);
-    });
+    if (toolGroup) {
+      getActiveTools(toolGroup, MouseBindings.Secondary).forEach((tool) => {
+        toolGroup.setToolDisabled(tool);
+      });
+    }
     if (toolGroup3d) {
       getActiveTools(toolGroup3d, MouseBindings.Secondary).forEach((tool) => {
         toolGroup3d.setToolDisabled(tool);
       });
     }
 
-    let newTool;
-
-    switch (new_mode) {
-      case Enums.RightClickOptions.PAN:
-        newTool = PanTool;
-        break;
-
-      case Enums.RightClickOptions.ZOOM:
-        newTool = ZoomTool;
-        break;
-    }
+    const rightClickTools = {
+      [Enums.RightClickOptions.PAN]: PanTool,
+      [Enums.RightClickOptions.ZOOM]: ZoomTool,
+    };
+    const newTool = rightClickTools[new_mode];
 
     if (newTool === undefined) {
       console.error("Right Click mode was invalid: ", new_mode);
@@ -147,6 +142,7 @@ export default function useToolsManager({
     dispatch(setOption({ key: "rightClick", value: new_mode }));
     rememberChoice("rightClick", new_mode);
 
+    if (!toolGroup) return;
     toolGroup.setToolActive(newTool.toolName, {
       bindings: [
         { mouseButton: csToolsEnums.MouseBindings.Secondary },
@@ -173,10 +169,19 @@ export default function useToolsManager({
     // recreates it). Setting tool modes on it then crashes: Crosshairs looks
     // its group up by id and finds nothing ("reading 'viewportsInfo'"). Skip
     // the stale group; this effect re-runs once the new one arrives.
+    if (!toolGroup) {
+      // No Cornerstone tool group (see the note at the top): the exam's
+      // starting choices are set in the options alone.
+      if (defaultLeftClickMode !== Enums.LeftClickOptions.SELECTION) {
+        switchLeftClickMode(defaultLeftClickMode);
+      }
+      switchRightClickMode(defaultRightClickMode);
+      return;
+    }
     if (ToolGroupManager.getToolGroup(toolGroup.id) !== toolGroup) return;
 
     // add tools and setup default toolGroup actions
-    toolGroup.addTool(ClampedRectangleScissorsTool.toolName);
+    toolGroup.addTool(clampedRectangleScissorsTool().toolName);
     toolGroup.addTool(StackScrollTool.toolName);
     toolGroup.addTool(WindowLevelTool.toolName);
     console.log(console.log(toolGroup));

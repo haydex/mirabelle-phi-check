@@ -11,11 +11,34 @@
  *
  * The exam cache (utilities.js) limits the sum of the three, and the header's
  * Memory panel shows it (components/CachePanel).
+ *
+ * An exam loaded by Mirabelle's own engine (src/engine) is counted the same
+ * way, from what that engine holds: its decoded pixels, its files' headers
+ * (it lets the files themselves go), and the 3D pane's texture.
  */
-import { cache, getRenderingEngines } from "@cornerstonejs/core";
-import { wadouri } from "@cornerstonejs/dicom-image-loader";
+import { cornerstoneIfStarted } from "@/engine/cornerstoneLink";
+import { parseImageId } from "@/engine/dicom/imageId";
+import {
+  getImage as getNativeImage,
+  headerBytesOf,
+  heldHeaderBytes,
+  heldPixelBytes,
+} from "@/engine/nativeStore";
+import { nativePanes } from "@/engine/panes";
+
+// Cornerstone's image cache and its store of DICOM files, while Cornerstone
+// is started. With the Mirabelle engine it may never be: then it holds
+// nothing, and every count below comes out as Mirabelle's own alone.
+const cornerstoneCache = () => cornerstoneIfStarted()?.core.cache;
+const cornerstoneFiles = () =>
+  cornerstoneIfStarted()?.dicomLoader.wadouri.dataSetCacheManager;
+const cornerstoneEngines = () =>
+  cornerstoneIfStarted()?.core.getRenderingEngines() ?? [];
 
 const WADOURI_SCHEME = "wadouri:";
+// Cornerstone's name for a pane that shows a stack, which Mirabelle's own
+// stack pane takes too.
+const STACK_PANE = "stack";
 
 /** Whether `imageIds` are read from DICOM files, which stay in memory. */
 export function keepsFiles(imageIds) {
@@ -27,11 +50,29 @@ function textureBytes(volume) {
   return volume?.vtkOpenGLTexture?.getAllocatedGPUMemoryInBytes?.() ?? 0;
 }
 
+// A slice is held by one engine or the other.
+const imageOf = (imageId) =>
+  getNativeImage(imageId) ?? cornerstoneCache()?.getImage(imageId);
+
 function decodedBytesOf(imageIds) {
   return imageIds.reduce(
-    (sum, imageId) => sum + (cache.getImage(imageId)?.sizeInBytes ?? 0),
+    (sum, imageId) => sum + (imageOf(imageId)?.sizeInBytes ?? 0),
     0,
   );
+}
+
+// The native 3D panes' textures. One pane, so one exam's, at a time.
+function nativeGraphicsBytes() {
+  return nativePanes().reduce(
+    (sum, pane) => sum + (pane.getGraphicsBytes?.() ?? 0),
+    0,
+  );
+}
+
+// A native 3D pane holds the texture of the volume the panes are showing.
+function nativeTextureBytes(volume) {
+  if (!volume?.isNative || !isNativeVolumeShown(volume.volumeId)) return 0;
+  return nativeGraphicsBytes();
 }
 
 /**
@@ -43,13 +84,14 @@ function decodedBytesOf(imageIds) {
  */
 export function fileUrlsOf(imageIds) {
   if (!keepsFiles(imageIds)) return new Set();
-  return new Set(imageIds.map((imageId) => wadouri.parseImageId(imageId).url));
+  return new Set(imageIds.map((imageId) => parseImageId(imageId).url));
 }
 
 function fileBytesOf(imageIds) {
   let bytes = 0;
   fileUrlsOf(imageIds).forEach((url) => {
-    bytes += wadouri.dataSetCacheManager.get(url)?.byteArray?.length ?? 0;
+    bytes += cornerstoneFiles()?.get(url)?.byteArray?.length ?? 0;
+    bytes += headerBytesOf(url);
   });
   return bytes;
 }
@@ -68,7 +110,8 @@ const MAX_FILE_HOLDS = 100_000;
  * @param {Iterable<string>} urls files no cached exam is read from
  */
 export function releaseFiles(urls) {
-  const { dataSetCacheManager } = wadouri;
+  const dataSetCacheManager = cornerstoneFiles();
+  if (!dataSetCacheManager) return;
   for (const url of urls) {
     for (
       let holds = 0;
@@ -97,7 +140,8 @@ export function examBytes({ imageIds, volume = null, labelmaps = [] }) {
     decodedBytesOf(imageIds) +
     decodedBytesOf(labelmapImageIds) +
     fileBytesOf(imageIds) +
-    [volume, ...labelmaps].reduce((sum, each) => sum + textureBytes(each), 0)
+    [volume, ...labelmaps].reduce((sum, each) => sum + textureBytes(each), 0) +
+    nativeTextureBytes(volume)
   );
 }
 
@@ -108,30 +152,50 @@ export function examBytes({ imageIds, volume = null, labelmaps = [] }) {
  *   bytes
  */
 export function examMemoryInUse() {
-  const pixels = cache.getCacheSize();
-  const files = wadouri.dataSetCacheManager.getInfo().cacheSizeInBytes;
-  const graphics = cache
-    .getVolumes()
-    .reduce((sum, volume) => sum + textureBytes(volume), 0);
+  const pixels = (cornerstoneCache()?.getCacheSize() ?? 0) + heldPixelBytes();
+  const files =
+    (cornerstoneFiles()?.getInfo().cacheSizeInBytes ?? 0) + heldHeaderBytes();
+  const cornerstoneVolumes = cornerstoneCache()?.getVolumes() ?? [];
+  const graphics =
+    cornerstoneVolumes.reduce((sum, volume) => sum + textureBytes(volume), 0) +
+    nativeGraphicsBytes();
   return { pixels, files, graphics, total: pixels + files + graphics };
 }
 
 function volumeViewports() {
-  return getRenderingEngines().flatMap((engine) => engine.getVolumeViewports());
+  return cornerstoneEngines().flatMap((engine) => engine.getVolumeViewports());
 }
 
 function stackViewports() {
-  return getRenderingEngines().flatMap((engine) => engine.getStackViewports());
+  return cornerstoneEngines().flatMap((engine) => engine.getStackViewports());
+}
+
+// Mirabelle's own 2D panes say which volume they show. They are on the page
+// whenever its 3D pane is.
+function isNativeVolumeShown(volumeId) {
+  return nativePanes().some((pane) => pane.getVolumeId?.() === volumeId);
 }
 
 /** Whether a pane is showing this volume now. */
 export function isVolumeShown(volumeId) {
-  return volumeViewports().some((viewport) => viewport.hasVolumeId(volumeId));
+  return (
+    volumeViewports().some((viewport) => viewport.hasVolumeId(volumeId)) ||
+    isNativeVolumeShown(volumeId)
+  );
+}
+
+// Mirabelle's own stack panes say which images they show.
+function isNativeStackShown(imageIds) {
+  return nativePanes().some(
+    (pane) => pane.type === STACK_PANE && pane.hasImageId(imageIds[0]),
+  );
 }
 
 /** Whether a pane is showing this stack now. */
 export function isStackShown(imageIds) {
-  return stackViewports().some((viewport) =>
-    viewport.getImageIds().includes(imageIds[0]),
+  return (
+    stackViewports().some((viewport) =>
+      viewport.getImageIds().includes(imageIds[0]),
+    ) || isNativeStackShown(imageIds)
   );
 }

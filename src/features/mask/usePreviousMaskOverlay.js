@@ -16,7 +16,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
-import * as cornerstone from "@cornerstonejs/core";
+import { cache, eventTarget, getViewports, metaData } from "@/engine";
+import { Enums } from "@/engine/enums";
 
 import { setOption } from "@/features/optionSlice";
 import {
@@ -26,6 +27,7 @@ import {
   PREVIOUS_EDGE_COLOR,
   PREVIOUS_FILL_COLOR,
 } from "@/lib/maskBox";
+import { watchNativeVolumes } from "@/engine/panes";
 import { fromSeriesSlices } from "@/lib/maskDrafts";
 import { maskingParametersToBounds } from "@/lib/maskingParameters";
 import { stackMaskSpacing } from "@/lib/stackMaskSpacing";
@@ -69,7 +71,7 @@ const PREVIOUS_BOX_STYLE = {
 // direction included) for the pipeline's corner-relative parameters — see
 // maskingParametersToBounds for how the readings are tried.
 function loadedVolumeGeometry(volumeId) {
-  const volume = cornerstone.cache.getVolume(volumeId);
+  const volume = cache.getVolume(volumeId);
   if (!volume) return null;
   const imageData = volume.imageData;
   // getBounds() is the volume's patient-space AABB (direction applied):
@@ -95,7 +97,7 @@ function loadedVolumeGeometry(volumeId) {
 // corners. Any missing piece just omits the world pieces — the index-relative
 // reading still works without them.
 function stackWorldGeometry(imageIds, spacing, dimensions) {
-  const plane = cornerstone.metaData.get("imagePlaneModule", imageIds[0]);
+  const plane = metaData.get("imagePlaneModule", imageIds[0]);
   const origin = plane?.imagePositionPatient;
   // rowCosines run along a row (increasing column index i); columnCosines down
   // a column (increasing row index j).
@@ -113,8 +115,7 @@ function stackWorldGeometry(imageIds, spacing, dimensions) {
   let sliceStep = 1;
   const secondOrigin =
     imageIds.length > 1
-      ? cornerstone.metaData.get("imagePlaneModule", imageIds[1])
-          ?.imagePositionPatient
+      ? metaData.get("imagePlaneModule", imageIds[1])?.imagePositionPatient
       : null;
   if (secondOrigin) {
     const step = Math.hypot(
@@ -129,7 +130,7 @@ function stackWorldGeometry(imageIds, spacing, dimensions) {
   // frame, so the slice extent is covered too).
   const rectOrigins = [origin];
   if (imageIds.length > 1) {
-    const last = cornerstone.metaData.get(
+    const last = metaData.get(
       "imagePlaneModule",
       imageIds[imageIds.length - 1],
     )?.imagePositionPatient;
@@ -179,7 +180,7 @@ function loadedStackGeometry(imageIds, justLoadedImage) {
   const firstImageId = imageIds?.length ? imageIds[0] : null;
   if (!firstImageId) return null;
   const image =
-    cornerstone.cache.getImage(firstImageId) ??
+    cache.getImage(firstImageId) ??
     (justLoadedImage?.imageId === firstImageId ? justLoadedImage : null);
   if (!image) return null;
   const pixelSpacing = [
@@ -212,7 +213,7 @@ function loadedStackGeometry(imageIds, justLoadedImage) {
  * this hook's amber box and MaskIEC's green selection box.
  */
 export function watchViewportVolumeAttach(draw) {
-  const newVolumeEvent = cornerstone.Enums.Events.VOLUME_VIEWPORT_NEW_VOLUME;
+  const newVolumeEvent = Enums.Events.VOLUME_VIEWPORT_NEW_VOLUME;
   const listeningElements = new Set();
   const attachNewVolumeListener = (element) => {
     if (!element || listeningElements.has(element)) return;
@@ -221,17 +222,18 @@ export function watchViewportVolumeAttach(draw) {
   };
   const handleElementEnabled = (evt) =>
     attachNewVolumeListener(evt.detail?.element);
-  cornerstone.eventTarget.addEventListener(
-    cornerstone.Enums.Events.ELEMENT_ENABLED,
+  eventTarget.addEventListener(
+    Enums.Events.ELEMENT_ENABLED,
     handleElementEnabled,
   );
-  cornerstone
-    .getRenderingEngines()[0]
-    ?.getViewports()
-    .forEach((item) => attachNewVolumeListener(item.element));
+  getViewports().forEach((item) => attachNewVolumeListener(item.element));
+  // A native pane isn't one of Cornerstone's and never fires that event, so
+  // it says for itself when it has a volume to carry a box.
+  const stopWatchingNative = watchNativeVolumes(draw);
   return () => {
-    cornerstone.eventTarget.removeEventListener(
-      cornerstone.Enums.Events.ELEMENT_ENABLED,
+    stopWatchingNative();
+    eventTarget.removeEventListener(
+      Enums.Events.ELEMENT_ENABLED,
       handleElementEnabled,
     );
     listeningElements.forEach((element) =>
@@ -342,24 +344,15 @@ export function usePreviousMaskOverlay({
         evt?.detail?.image,
       );
       if (!retryGeometry) return;
-      cornerstone.eventTarget.removeEventListener(
-        cornerstone.Enums.Events.IMAGE_LOADED,
-        retry,
-      );
+      eventTarget.removeEventListener(Enums.Events.IMAGE_LOADED, retry);
       setPreviousBounds(retryBounds);
       dispatch(
         setOption({ key: "prevMaskAvailable", value: Boolean(retryBounds) }),
       );
     };
-    cornerstone.eventTarget.addEventListener(
-      cornerstone.Enums.Events.IMAGE_LOADED,
-      retry,
-    );
+    eventTarget.addEventListener(Enums.Events.IMAGE_LOADED, retry);
     return () => {
-      cornerstone.eventTarget.removeEventListener(
-        cornerstone.Enums.Events.IMAGE_LOADED,
-        retry,
-      );
+      eventTarget.removeEventListener(Enums.Events.IMAGE_LOADED, retry);
     };
   }, [
     isInitialized,
@@ -380,10 +373,8 @@ export function usePreviousMaskOverlay({
     if (!isInitialized) return undefined;
 
     const draw = () => {
-      const renderingEngine = cornerstone.getRenderingEngines()[0];
-      if (!renderingEngine) return;
-      const volume = volumetric ? cornerstone.cache.getVolume(volumeId) : null;
-      renderingEngine.getViewports().forEach((item) => {
+      const volume = volumetric ? cache.getVolume(volumeId) : null;
+      getViewports().forEach((item) => {
         const is3d = is3dViewport(item.id);
         const is2d = is2dViewport(item.id);
         if (!is3d && !is2d) return;
@@ -423,18 +414,14 @@ export function usePreviousMaskOverlay({
     // draw above — the 3D glass fill needs the volume actor's shared scalar
     // texture, which can trail the actor itself, so this redraw completes a
     // wireframe-only early box (and re-anchors the stack overlays).
-    cornerstone.eventTarget.addEventListener("VolumeReallyLoaded", draw);
-    cornerstone.eventTarget.addEventListener("StackSegmentationReady", draw);
+    eventTarget.addEventListener("VolumeReallyLoaded", draw);
+    eventTarget.addEventListener("StackSegmentationReady", draw);
 
     return () => {
       detachVolumeAttach();
-      cornerstone.eventTarget.removeEventListener("VolumeReallyLoaded", draw);
-      cornerstone.eventTarget.removeEventListener(
-        "StackSegmentationReady",
-        draw,
-      );
-      const renderingEngine = cornerstone.getRenderingEngines()[0];
-      renderingEngine?.getViewports().forEach((item) => {
+      eventTarget.removeEventListener("VolumeReallyLoaded", draw);
+      eventTarget.removeEventListener("StackSegmentationReady", draw);
+      getViewports().forEach((item) => {
         if (is3dViewport(item.id)) {
           removePreviousMaskBox(item);
           removePreviousMaskLabel3D(item);
@@ -449,9 +436,7 @@ export function usePreviousMaskOverlay({
     if (!isInitialized || !previousBounds || !prevMaskVisible) return undefined;
     let raf = requestAnimationFrame(() => {
       raf = 0;
-      const renderingEngine = cornerstone.getRenderingEngines()[0];
-      if (!renderingEngine) return;
-      renderingEngine.getViewports().forEach((item) => {
+      getViewports().forEach((item) => {
         if (is3dViewport(item.id)) {
           setPreviousMaskBoxStyle(item, {
             ...PREVIOUS_BOX_STYLE.box3d,

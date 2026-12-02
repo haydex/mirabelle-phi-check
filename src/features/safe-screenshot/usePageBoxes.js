@@ -8,8 +8,9 @@
  * else, and the box follows. Left where it was drawn, it could slide off its target.
  */
 
-import { getEnabledElement } from "@cornerstonejs/core";
 import { useLayoutEffect, useRef, useState } from "react";
+
+import { viewportOfElement } from "@/engine";
 
 import { editedRect } from "./boxGeometry";
 
@@ -31,7 +32,8 @@ function appElementAt(x, y) {
 
 function viewportHolding(element) {
   const pane = element.closest(".viewport");
-  return pane ? getEnabledElement(pane)?.viewport : undefined;
+  // Cornerstone's pane or Mirabelle's own.
+  return pane ? viewportOfElement(pane) : undefined;
 }
 
 function anchorAt(x, y) {

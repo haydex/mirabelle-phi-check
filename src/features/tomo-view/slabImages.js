@@ -10,11 +10,31 @@
  * needs the whole stack as one 3D texture. DBT frames are often larger than
  * many GPUs allow for one (2048 pixels is a common limit), and a DBT file's
  * frames don't always carry the geometry a volume needs.
+ *
+ * Whichever engine loaded the stack makes its slabs: Cornerstone through an
+ * image loader of its own, registered once it starts, and the Native
+ * renderer through the engine's made images (engine/madeImages.js). The
+ * blending is the same code for both.
  */
 
-import { cache, imageLoader, metaData, utilities } from "@cornerstonejs/core";
+import {
+  imageLoader as engineImageLoader,
+  metaData as engineMetaData,
+} from "@/engine";
+import {
+  cornerstone,
+  cornerstoneIfStarted,
+  whenCornerstoneStarts,
+} from "@/engine/cornerstoneLink";
+import { registerImageMaker } from "@/engine/madeImages";
+import { removeImage as removeNativeImage } from "@/engine/nativeStore";
+import { isNativeStackImage } from "@/engine/stack/stackLoader";
 
 import { SlabMode } from "./tomoOptions";
+
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded. Only used for a stack Cornerstone loaded.
+const { imageLoader, metaData, utilities } = cornerstone;
 
 const SCHEME = "tomoslab";
 const SCHEME_PREFIX = `${SCHEME}:`;
@@ -119,9 +139,12 @@ export function releaseSlabs(frames) {
   stackIds.delete(frames);
 }
 
+// A slab is held by the engine that made it.
 function removeSlab(imageId) {
-  if (cache.getImageLoadObject(imageId)) {
-    cache.removeImageLoadObject(imageId, { force: true });
+  removeNativeImage(imageId);
+  const cornerstoneCache = cornerstoneIfStarted()?.core.cache;
+  if (cornerstoneCache?.getImageLoadObject(imageId)) {
+    cornerstoneCache.removeImageLoadObject(imageId, { force: true });
   }
 }
 
@@ -181,10 +204,9 @@ export function blendSlices(layers, mode, invert) {
 
 // The slab is only as good as what loaded, so a failed neighbour is left out.
 // The centre slice has to be there: it supplies the slab's metadata.
-async function loadSlabFrames(frameIds, centerOffset, options) {
-  const results = await Promise.allSettled(
-    frameIds.map((imageId) => imageLoader.loadAndCacheImage(imageId, options)),
-  );
+// `loadFrame` gets a frame from the engine that holds the stack.
+async function loadSlabFrames(frameIds, centerOffset, loadFrame) {
+  const results = await Promise.allSettled(frameIds.map(loadFrame));
   const centerResult = results[centerOffset];
   if (centerResult.status === "rejected") throw centerResult.reason;
   const center = centerResult.value;
@@ -221,21 +243,49 @@ function createSlabImage(imageId, center, images, pixels) {
   };
 }
 
-async function buildSlabImage(imageId, options) {
+function rangeOf(pixels) {
+  let min = Infinity;
+  let max = -Infinity;
+  for (let i = 0; i < pixels.length; i++) {
+    if (pixels[i] < min) min = pixels[i];
+    if (pixels[i] > max) max = pixels[i];
+  }
+  return { min, max };
+}
+
+// The same image, shaped as the Native renderer's own are.
+function createNativeSlabImage(imageId, center, images, pixels) {
+  const range = rangeOf(pixels);
+  return {
+    // Window/level, rescale, spacing and the rest are the centre slice's.
+    ...center,
+    imageId,
+    minPixelValue: range.min,
+    maxPixelValue: range.max,
+    sizeInBytes: pixels.byteLength,
+    voxelManager: { getScalarData: () => pixels, getMinMax: () => range },
+    getPixelData: () => pixels,
+    // So the PHI marks can show flags on any of the slices blended into it.
+    slabImageIds: images.map((image) => image.imageId),
+  };
+}
+
+// `loadFrame` and `createImage` are the engine's that holds the stack.
+async function buildSlabImage(imageId, { loadFrame, createImage }) {
   const { frames, mode, slices, center } = parseSlabImageId(imageId);
   if (!frames) throw new Error(`No stack for slab image ${imageId}`);
   const { first, last } = slabRange(center, slices, frames.length);
   const { center: centerImage, images } = await loadSlabFrames(
     frames.slice(first, last + 1),
     center - first,
-    options,
+    loadFrame,
   );
   const pixels = blendSlices(
     images.map((image) => image.getPixelData()),
     mode,
     Boolean(centerImage.invert),
   );
-  return createSlabImage(imageId, centerImage, images, pixels);
+  return createImage(imageId, centerImage, images, pixels);
 }
 
 // Everything but the pixels is the centre slice's.
@@ -245,8 +295,39 @@ function slabMetadata(type, imageId) {
   return centerFrame ? metaData.get(type, centerFrame) : undefined;
 }
 
-imageLoader.registerImageLoader(SCHEME, (imageId, options) => {
-  keepSlab(imageId);
-  return { promise: buildSlabImage(imageId, options) };
+// Whether a slab is the Native renderer's to make: its stack is one that
+// engine's loader holds.
+function isNativeSlab(imageId) {
+  const firstFrame = parseSlabImageId(imageId).frames?.[0];
+  return Boolean(firstFrame) && isNativeStackImage(firstFrame);
+}
+
+registerImageMaker(SCHEME, {
+  handles: isNativeSlab,
+  make(imageId) {
+    keepSlab(imageId);
+    return buildSlabImage(imageId, {
+      loadFrame: (frameId) => engineImageLoader.loadAndCacheImage(frameId),
+      createImage: createNativeSlabImage,
+    });
+  },
+  metadata(type, imageId) {
+    const centerFrame = centerFrameOf(imageId);
+    return centerFrame ? engineMetaData.get(type, centerFrame) : undefined;
+  },
 });
-metaData.addProvider(slabMetadata, METADATA_PRIORITY);
+
+// Cornerstone's slabs are Cornerstone images, so their loader is registered
+// once it starts.
+whenCornerstoneStarts(() => {
+  imageLoader.registerImageLoader(SCHEME, (imageId, options) => {
+    keepSlab(imageId);
+    return {
+      promise: buildSlabImage(imageId, {
+        loadFrame: (frameId) => imageLoader.loadAndCacheImage(frameId, options),
+        createImage: createSlabImage,
+      }),
+    };
+  });
+  metaData.addProvider(slabMetadata, METADATA_PRIORITY);
+});

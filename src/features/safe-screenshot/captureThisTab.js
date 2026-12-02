@@ -4,7 +4,7 @@
  * whatever the safe screenshot's masks hide can't come back.
  */
 
-import { Enums } from "@cornerstonejs/core";
+import { Enums } from "@/engine/enums";
 
 // The browser's "sharing this tab" bar resizes the page, and panes redraw after
 // that. A black-out is only in the right place once they've stopped.

@@ -1,6 +1,9 @@
 /**
  * Renders one image into a canvas, for the stack's slice browser thumbnails.
  *
+ * An exam the Native renderer loads is painted by its own engine
+ * (engine/image/paintImage). The rest of this is about Cornerstone's.
+ *
  * Cornerstone's loadImageToCanvas does this, but it doesn't pass a render
  * error on: the error escapes as an uncaught rejection (an error toast) and
  * the promise it returned never settles. And rendering throws for some PT
@@ -18,9 +21,19 @@
  * "Something went wrong" toast.
  */
 
-import { imageLoader, metaData, utilities } from "@cornerstonejs/core";
+import { cornerstone, needCornerstone } from "@/engine/cornerstoneLink";
+import { paintImageToCanvas } from "@/engine/image/paintImage";
+import {
+  isNativeStackImage,
+  nativeStackImage,
+} from "@/engine/stack/stackLoader";
 
 import { markErrorHandled } from "@/lib/installGlobalErrorHandlers";
+import { messages } from "@/lib/messages";
+
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded.
+const { imageLoader, metaData, utilities } = cornerstone;
 
 /**
  * @param {HTMLCanvasElement} canvas drawn at its width and height
@@ -28,6 +41,14 @@ import { markErrorHandled } from "@/lib/installGlobalErrorHandlers";
  * @returns {Promise<void>} rejects if the image can't be loaded or drawn
  */
 export async function renderImageToCanvas(canvas, imageId) {
+  // An image of a stack the Native renderer loads is painted by it, once it
+  // has arrived, with no Cornerstone.
+  if (isNativeStackImage(imageId)) {
+    paintImageToCanvas(canvas, await nativeStackImage(imageId));
+    return;
+  }
+  // Otherwise Cornerstone loads and draws the image, so it has to be there.
+  await needCornerstone(messages.engine.neededFor.thumbnails);
   let image;
   try {
     image = await imageLoader.loadAndCacheImage(imageId);

@@ -9,7 +9,9 @@
  * what's being flagged.
  */
 
-import { Enums, utilities } from "@cornerstonejs/core";
+import { Enums } from "@/engine/enums";
+
+import { volumeScrollInfo } from "@/engine";
 
 import {
   disposeMaskBoxControls,
@@ -162,10 +164,7 @@ function styleMark(entry, finding, selected) {
 function paneFractionReader(viewport) {
   const volumeId = viewport.getVolumeId?.();
   if (!volumeId) return null;
-  const { sliceRangeInfo } = utilities.getVolumeViewportScrollInfo(
-    viewport,
-    volumeId,
-  );
+  const { sliceRangeInfo } = volumeScrollInfo(viewport, volumeId);
   const { sliceRange, camera } = sliceRangeInfo;
   const { min, max, current } = sliceRange;
   if (!(max > min)) return null;

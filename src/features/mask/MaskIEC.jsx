@@ -28,14 +28,24 @@ import { pauseExamDownloads } from "@/lib/examDownloads";
 import { messages } from "@/lib/messages";
 
 import createImageIdsAndCacheMetaData from "@/lib/createImageIdsAndCacheMetaData";
-import * as cornerstone from "@cornerstonejs/core";
-import * as cornerstoneTools from "@cornerstonejs/tools";
+import { announceToApp, cache, eventTarget, getViewports } from "@/engine";
+import {
+  cornerstone,
+  cornerstoneIfStarted,
+  cornerstoneTools,
+} from "@/engine/cornerstoneLink";
+import { ExamNotReadError } from "@/engine/dicom/volumeLoader";
+import { Enums as CoreEnums, ToolsEnums as csToolsEnums } from "@/engine/enums";
+import {
+  hasSelection as isNativeSelection,
+  removeSelection as removeNativeSelection,
+} from "@/engine/selection/selectionStore";
 import {
   createEmptyLabelmap,
-  getCoordsForStackSeg,
-  getLabelmapBounds,
   loadIECVolumeAndSegmentation,
   loadVolumeAndSegmentation,
+  loadVolumeAndSelectionNatively,
+  loadStackAndSelectionNatively,
   getIECInfo,
   getImageIdsFromIEC,
   loadStackSegmentation,
@@ -74,6 +84,7 @@ import {
 import {
   clearPaintedVoxels,
   forgetMaskDraft,
+  maskSelectionExists,
   readMaskSelection,
   replaceMaskSelection,
   toSeriesSlices,
@@ -98,13 +109,16 @@ import { SCOPES } from "@/features/settings/settingsCatalog";
 import {
   examStartMaskView,
   settingScope,
+  usesNativeEngine,
 } from "@/features/settings/settingsStore";
 import { examStartVolumeView } from "@/features/settings/toolDefaults";
 
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { VolumeView } from "@/features/volume-view";
+import { NativeStackView, NativeVolumeView } from "@/features/native-view";
 import { StackView } from "@/features/stack-view";
 import { ToolsPanel } from "@/features/tools";
+import useCornerstoneToolGroups from "@/features/tools/useCornerstoneToolGroups";
 import OperationsPanel from "@/components/OperationsPanel";
 import NavigationPanel from "@/components/NavigationPanel";
 import IecExplorer from "@/components/IecExplorer";
@@ -119,12 +133,9 @@ import ViewportGridPlaceholder from "@/components/ViewportGridPlaceholder";
 
 import "./MaskIEC.css";
 
-const {
-  ToolGroupManager,
-  TrackballRotateTool,
-  Enums: csToolsEnums,
-  segmentation,
-} = cornerstoneTools;
+// Cornerstone's own, reached through engine/cornerstoneLink: a stand-in until
+// it is loaded. Only used for an exam Cornerstone shows.
+const { segmentation } = cornerstoneTools;
 
 // The selection green as a CSS colour, for the DOM overlays on the 2D panes.
 const selectionCss = (color, alpha) =>
@@ -187,6 +198,64 @@ const PREVIEW_3D_MAX_IDLE_MS = 250;
 // If IMAGE_RENDERED never arrives (viewport torn down mid-drag), stop waiting
 // after this long so the 3D preview can't wedge for the rest of the drag.
 const PREVIEW_3D_STALL_MS = 500;
+
+// Loads a volume exam and its mask selection with the viewer chosen in
+// Settings > Viewing, and resolves to whether the Native renderer has it.
+//
+// With the Native renderer, Mirabelle's own loader reads the exam, its
+// selection is a plain box, and Cornerstone isn't touched. An exam that
+// loader can't read yet rejects with ExamNotReadError: the page then says
+// why and offers to open that exam with Cornerstone, which comes back here
+// with `withCornerstone`. `cornerstoneFor(reason)` gets Cornerstone ready.
+async function loadMaskVolume({
+  imageIds,
+  volumeId,
+  segmentationId,
+  isCurrent,
+  withCornerstone,
+  cornerstoneFor,
+}) {
+  if (usesNativeEngine() && !withCornerstone) {
+    await loadVolumeAndSelectionNatively(imageIds, volumeId, segmentationId, {
+      isCurrent,
+    });
+    return true;
+  }
+  const { neededFor } = messages.engine;
+  await cornerstoneFor(
+    withCornerstone ? neededFor.askedForExam : neededFor.chosenEngine,
+  );
+  await loadVolumeAndSegmentation(imageIds, volumeId, segmentationId, {
+    isCurrent,
+  });
+  return false;
+}
+
+// The same for a stack exam. Cornerstone's load isn't waited for: its stack
+// viewport fetches frames on demand from the moment it mounts, and adds the
+// labelmap when "StackSegmentationReady" fires, so the viewer mounts at once
+// and `onCornerstoneFailure` hears of a load that fails later.
+async function loadMaskStack({
+  imageIds,
+  segmentationId,
+  isCurrent,
+  withCornerstone,
+  cornerstoneFor,
+  onCornerstoneFailure,
+}) {
+  if (usesNativeEngine() && !withCornerstone) {
+    await loadStackAndSelectionNatively(imageIds, segmentationId, {
+      isCurrent,
+    });
+    return true;
+  }
+  const { neededFor } = messages.engine;
+  await cornerstoneFor(
+    withCornerstone ? neededFor.askedForExam : neededFor.chosenEngine,
+  );
+  loadStackSegmentation(imageIds, segmentationId).catch(onCornerstoneFailure);
+  return false;
+}
 
 function transformDetails(details, maskingDetails) {
   return {
@@ -284,23 +353,33 @@ export default function MaskIEC({
   // usePreviousMaskOverlay below; these feed the per-exam view memory.
   const prevMaskOpacity = useSelector((state) => state.options.prevMaskOpacity);
   const prevMaskVisible = useSelector((state) => state.options.prevMaskVisible);
-  const [renderingEngine, setRenderingEngine] = useState(
-    cornerstone.getRenderingEngine("re1"),
-  );
 
   const [volumeId, setVolumeId] = useState();
   const [segmentationId, setSegmentationId] = useState();
   const [imageIds, setImageIds] = useState();
   const [frameCounts, setFrameCounts] = useState();
 
-  const [toolGroup, setToolGroup] = useState();
-  const [toolGroup3d, setToolGroup3d] = useState();
+  // Cornerstone's tool groups, which its panes and the Tools panel work
+  // through. With the Native renderer chosen they are only made when an exam
+  // needs Cornerstone (cornerstoneFor, in the load below).
+  const { toolGroup, toolGroup3d, cornerstoneFor } =
+    useCornerstoneToolGroups(iec);
   const preset3d = useSelector((state) => state.options.preset);
 
   const [isInitialized, setIsInitialized] = useState(false);
   const [isErrored, setIsErrored] = useState(false);
 
   const [volumetric, setVolumetric] = useState(true);
+  // Whether the Native renderer loaded the exam on screen, and so draws it
+  // and keeps its selection (Settings > Viewing > Viewer). Cornerstone does
+  // otherwise.
+  const [isNativeExam, setIsNativeExam] = useState(false);
+  // Why the Native renderer couldn't read the exam on screen (one of its
+  // loader's fixed phrases), while the curator hasn't asked for Cornerstone
+  // to open it.
+  const [unreadReason, setUnreadReason] = useState(null);
+  // The exam the curator asked to open with Cornerstone, from that notice.
+  const cornerstoneExamRef = useRef(null);
   // null until fetched — the layout shell renders before these arrive, so the
   // details panel gates on them instead of assuming they exist.
   const [details, setDetails] = useState(null);
@@ -355,25 +434,23 @@ export default function MaskIEC({
       if (!evt.detail?.volumeId && !evt.detail?.segmentationId) return;
       // trigger a new event, to enable segmentation drawing
       console.log("[callback] AllowSegmentationDrawing firing...");
-      cornerstone.triggerEvent(
-        cornerstone.eventTarget,
-        "AllowSegmentationDrawing",
-        {
-          volumeId,
-        },
-      );
+      announceToApp("AllowSegmentationDrawing", { volumeId });
+    };
+    // The Native renderer's selection can be drawn on from the moment it
+    // exists: it has no labelmap that a pane must be showing first.
+    const allowNativeDrawing = (evt) => {
+      if (isNativeSelection(evt.detail?.segmentationId)) callback(evt);
     };
 
     // The volume fires "VolumeReallyLoaded"; the stack fires
     // "StackSegmentationReady". Both must enable segmentation drawing (activate
-    // the scissors), so listen for both.
+    // the scissors), so listen for both. Heard through the engine's front,
+    // whichever engine loads the exam.
     // TODO: these string based event names need to be collected into
     // a library and accessed as enums
-    cornerstone.eventTarget.addEventListener("VolumeReallyLoaded", callback);
-    cornerstone.eventTarget.addEventListener(
-      "StackSegmentationReady",
-      callback,
-    );
+    eventTarget.addEventListener("VolumeReallyLoaded", callback);
+    eventTarget.addEventListener("StackSegmentationReady", callback);
+    eventTarget.addEventListener("MaskSegmentationReady", allowNativeDrawing);
 
     // The UI mounts long before the images are in (the volume streams, the
     // stack downloads in the background), with the app-wide spinner floating
@@ -386,67 +463,23 @@ export default function MaskIEC({
       if (evt.detail.isFreshSelection) return;
       dispatch(setLoading(false));
     };
-    cornerstone.eventTarget.addEventListener(
-      "VolumeReallyLoaded",
-      clearLoading,
-    );
-    cornerstone.eventTarget.addEventListener(
-      "StackSegmentationReady",
-      clearLoading,
-    );
-    cornerstone.eventTarget.addEventListener("VolumeLoadFailed", clearLoading);
+    eventTarget.addEventListener("VolumeReallyLoaded", clearLoading);
+    eventTarget.addEventListener("StackSegmentationReady", clearLoading);
+    eventTarget.addEventListener("VolumeLoadFailed", clearLoading);
 
     // cleanup the callback
     return () => {
-      cornerstone.eventTarget.removeEventListener(
-        "VolumeReallyLoaded",
-        callback,
+      eventTarget.removeEventListener("VolumeReallyLoaded", callback);
+      eventTarget.removeEventListener("StackSegmentationReady", callback);
+      eventTarget.removeEventListener(
+        "MaskSegmentationReady",
+        allowNativeDrawing,
       );
-      cornerstone.eventTarget.removeEventListener(
-        "StackSegmentationReady",
-        callback,
-      );
-      cornerstone.eventTarget.removeEventListener(
-        "VolumeReallyLoaded",
-        clearLoading,
-      );
-      cornerstone.eventTarget.removeEventListener(
-        "StackSegmentationReady",
-        clearLoading,
-      );
-      cornerstone.eventTarget.removeEventListener(
-        "VolumeLoadFailed",
-        clearLoading,
-      );
+      eventTarget.removeEventListener("VolumeReallyLoaded", clearLoading);
+      eventTarget.removeEventListener("StackSegmentationReady", clearLoading);
+      eventTarget.removeEventListener("VolumeLoadFailed", clearLoading);
     };
   }, []);
-
-  useEffect(() => {
-    // Only create a new rendering engine if one doesn't already exist
-    if (renderingEngine === undefined) {
-      console.log("Creating new rendering engine");
-      setRenderingEngine(new cornerstone.RenderingEngine("re1"));
-    }
-
-    let toolGroup = ToolGroupManager.createToolGroup("toolGroup2d");
-    let toolGroup3d = ToolGroupManager.createToolGroup("toolGroup3d");
-
-    setToolGroup(toolGroup);
-    setToolGroup3d(toolGroup3d);
-
-    // TODO: this is for debug use only
-    window.ToolGroupManager = ToolGroupManager;
-    window.renderingEngine = renderingEngine;
-    window.toolGroup2d = toolGroup;
-
-    // Teardown function
-    return () => {
-      ToolGroupManager.destroyToolGroup("toolGroup2d");
-      ToolGroupManager.destroyToolGroup("toolGroup3d");
-      // Do not delete the RenderingEngine here, it needs
-      // to stay, for now
-    };
-  }, [iec]);
 
   useLayoutEffect(() => {
     if (!iec) return; // nothing to load until an IEC is resolved
@@ -493,22 +526,14 @@ export default function MaskIEC({
         selectionHistory.startFrom(readMaskSelection(segId));
       }
     };
-    cornerstone.eventTarget.addEventListener(
-      "MaskSegmentationReady",
-      restoreDraft,
-    );
-    cornerstone.eventTarget.addEventListener(
-      "VolumeReallyLoaded",
-      restoreDraft,
-    );
-    cornerstone.eventTarget.addEventListener(
-      "StackSegmentationReady",
-      restoreDraft,
-    );
+    eventTarget.addEventListener("MaskSegmentationReady", restoreDraft);
+    eventTarget.addEventListener("VolumeReallyLoaded", restoreDraft);
+    eventTarget.addEventListener("StackSegmentationReady", restoreDraft);
 
     const initialize = async () => {
       setIsInitialized(false);
       setIsErrored(false);
+      setUnreadReason(null);
       // Don't show the previous exam's details (or its context beside the
       // title) while the new ones are fetched — the shell stays mounted
       // across IEC navigation now.
@@ -655,26 +680,39 @@ export default function MaskIEC({
           // the viewports render slices as they arrive. The segmentation is
           // created in the load-completion callback, which the viewports
           // handle via the "VolumeReallyLoaded" event.
-          await loadVolumeAndSegmentation(imageIds, volumeId, segmentationId, {
+          const shownNatively = await loadMaskVolume({
+            imageIds,
+            volumeId,
+            segmentationId,
             isCurrent: isCurrentRequest,
+            withCornerstone: cornerstoneExamRef.current === iec,
+            cornerstoneFor,
           });
           if (isCancelled || requestId !== loadRequestRef.current) {
             console.log("---------------> loadVolumeAndSegmentation cancelled");
             return;
           }
+          setIsNativeExam(shownNatively);
         } else {
-          // Don't hold the UI for the full stack download: the stack viewport
-          // fetches frames on demand from the moment it mounts, and it adds
-          // the labelmap representation when "StackSegmentationReady" fires —
-          // it is explicitly built for the segmentation arriving late. Kick
-          // the download + segmentation off in the background and mount now.
-          loadStackSegmentation(imageIds, segmentationId).catch((error) => {
-            if (isCancelled || requestId !== loadRequestRef.current) return;
-            console.error(describeError(error));
-            notify.error(error, messages.errors.loadImage);
-            setIsErrored(true);
-            dispatch(setLoading(false));
+          // The UI isn't held for the full stack download: the viewer mounts
+          // once the first image is in (the Native renderer) or at once
+          // (Cornerstone), and the rest arrive in the background.
+          const shownNatively = await loadMaskStack({
+            imageIds,
+            segmentationId,
+            isCurrent: isCurrentRequest,
+            withCornerstone: cornerstoneExamRef.current === iec,
+            cornerstoneFor,
+            onCornerstoneFailure: (error) => {
+              if (isCancelled || requestId !== loadRequestRef.current) return;
+              console.error(describeError(error));
+              notify.error(error, messages.errors.loadImage);
+              setIsErrored(true);
+              dispatch(setLoading(false));
+            },
           });
+          if (isCancelled || requestId !== loadRequestRef.current) return;
+          setIsNativeExam(shownNatively);
         }
       } catch (error) {
         console.error(describeError(error));
@@ -682,6 +720,13 @@ export default function MaskIEC({
         // lose a cache reservation the live exam has since taken — that's
         // expected, and must not flag the exam now on screen as errored.
         if (isCancelled || requestId !== loadRequestRef.current) return;
+        // Not a failure: the Native renderer doesn't read this exam yet. The
+        // page says so, and offers to open it with Cornerstone.
+        if (error instanceof ExamNotReadError) {
+          setUnreadReason(error.reason);
+          dispatch(setLoading(false));
+          return;
+        }
         notify.error(error, messages.errors.loadImage);
         setIsErrored(true);
         // The load never completes, so no completion event will take the
@@ -699,14 +744,16 @@ export default function MaskIEC({
       // scissors always has an active segmentation after navigation. The
       // per-viewport "ready" handlers can miss their event (cached load) or run
       // before the segmentation exists; doing it here — after the segmentation
-      // is guaranteed created — is the reliable backstop.
-      cornerstone
+      // is guaranteed created — is the reliable backstop. Cornerstone's panes
+      // only: a native pane draws on the page's selection as it is.
+      const started = cornerstoneIfStarted();
+      started?.core
         .getRenderingEngines()[0]
         ?.getViewports()
         .forEach((vp) => {
           if (vp.id.startsWith("coronal3d")) return; // 3D pane: no drawing
           try {
-            cornerstoneTools.segmentation.activeSegmentation.setActiveSegmentation(
+            started.tools.segmentation.activeSegmentation.setActiveSegmentation(
               vp.id,
               segmentationId,
             );
@@ -766,18 +813,9 @@ export default function MaskIEC({
       // dependent: it only bites when the previous volume outlives the
       // navigation, which is what made the missing box intermittent.)
       activeSegmentationIdRef.current = null;
-      cornerstone.eventTarget.removeEventListener(
-        "MaskSegmentationReady",
-        restoreDraft,
-      );
-      cornerstone.eventTarget.removeEventListener(
-        "VolumeReallyLoaded",
-        restoreDraft,
-      );
-      cornerstone.eventTarget.removeEventListener(
-        "StackSegmentationReady",
-        restoreDraft,
-      );
+      eventTarget.removeEventListener("MaskSegmentationReady", restoreDraft);
+      eventTarget.removeEventListener("VolumeReallyLoaded", restoreDraft);
+      eventTarget.removeEventListener("StackSegmentationReady", restoreDraft);
       // Make sure we disable drawing of the volume
       // when we leave, so the next one doesn't attempt to draw
       // before it exists
@@ -786,8 +824,12 @@ export default function MaskIEC({
       // acted on (or never fire), so don't leave the app-wide spinner up. A
       // follow-up load turns it straight back on.
       dispatch(setLoading(false));
-      cornerstoneTools.segmentation.removeAllSegmentations();
-      cornerstoneTools.segmentation.removeAllSegmentationRepresentations();
+      // Cornerstone's segmentations, when it is there to have any, and the
+      // Native renderer's selection.
+      const started = cornerstoneIfStarted();
+      started?.tools.segmentation.removeAllSegmentations();
+      started?.tools.segmentation.removeAllSegmentationRepresentations();
+      removeNativeSelection(retiredSegmentationId);
       // removeAllSegmentations only drops tool state — free the labelmap
       // volume (and its slice images) too, or each visit leaks a full-size
       // volume into the fixed Cornerstone cache.
@@ -808,6 +850,18 @@ export default function MaskIEC({
     }
     setReloadToken((token) => token + 1);
   }
+
+  // Opens the exam on screen with Cornerstone, after the notice that the
+  // Native renderer can't read it.
+  function handleOpenWithCornerstone() {
+    cornerstoneExamRef.current = iec;
+    setReloadToken((token) => token + 1);
+  }
+
+  // The images aren't on screen, and so can't be masked or checked, after a
+  // failed load or while an exam the Native renderer can't read waits for
+  // the curator's choice.
+  const imagesNotShown = isErrored || Boolean(unreadReason);
 
   // function handleApplyDecimate(decimateValue) {
 
@@ -830,7 +884,7 @@ export default function MaskIEC({
   usePhiCheck(
     iec ? `iec:${iec}` : null,
     details ? transformDetails(details, maskingDetails) : null,
-    isErrored,
+    imagesNotShown,
   );
 
   const runExamAction = useExamAction(iec);
@@ -925,7 +979,7 @@ export default function MaskIEC({
       if (now - preview3dStartedAt < PREVIEW_3D_STALL_MS) return true;
       // Its IMAGE_RENDERED is never coming — drop the wait.
       preview3dElement.removeEventListener(
-        cornerstone.Enums.Events.IMAGE_RENDERED,
+        CoreEnums.Events.IMAGE_RENDERED,
         onPreview3dRendered,
       );
       preview3dElement = null;
@@ -933,13 +987,12 @@ export default function MaskIEC({
     };
     const drawPreviewBoxes = () => {
       previewRaf = 0;
-      const renderingEngine = cornerstone.getRenderingEngines()[0];
-      if (!renderingEngine || !previewCoords) return;
+      if (!previewCoords) return;
       // Nothing to preview while the box is hidden — refreshSelectionBoxes has
       // already torn the overlays down.
       if (!maskVisible) return;
-      const volume = volumetric ? cornerstone.cache.getVolume(volumeId) : null;
-      renderingEngine.getViewports().forEach((item) => {
+      const volume = volumetric ? cache.getVolume(volumeId) : null;
+      getViewports().forEach((item) => {
         if (is3dViewport(item.id)) {
           // previewOnly: addMaskBox moves the wireframe AND the shader fill
           // to the previewed bounds at a coarser render quality — the fill is
@@ -953,7 +1006,7 @@ export default function MaskIEC({
           preview3dStartedAt = now;
           // Paced by when this render actually lands, not by a fixed guess.
           item.element?.addEventListener(
-            cornerstone.Enums.Events.IMAGE_RENDERED,
+            CoreEnums.Events.IMAGE_RENDERED,
             onPreview3dRendered,
             { once: true },
           );
@@ -995,12 +1048,7 @@ export default function MaskIEC({
     // fresh scissors draw's in-progress bounds with prior selection so
     // extending an existing box onto a new slice doesn't preview as a shrink
     // back to just the new stroke while the drag is still in flight.
-    const getCommittedBounds = () => {
-      if (!segmentation.state.getSegmentation(segmentationId)) return null;
-      if (volumetric) return getLabelmapBounds(segmentationId);
-      const imageIds = segmentation.getLabelmapImageIds(segmentationId);
-      return imageIds?.length ? getCoordsForStackSeg(imageIds) : null;
-    };
+    const getCommittedBounds = () => readMaskSelection(segmentationId) ?? null;
 
     // Starting a stroke while the box is hidden un-hides it. Hiding means
     // "let me see the anatomy", not "let me edit blind": the scissors stay
@@ -1059,24 +1107,16 @@ export default function MaskIEC({
     const refreshSelectionBoxes = () => {
       // This redraw is authoritative — a stale preview must not land after it.
       cancelPreview();
-      const renderingEngine = cornerstone.getRenderingEngines()[0];
-      if (!renderingEngine) return;
-      // segmentationId is React state, set before Cornerstone finishes
-      // registering the segmentation. Bail until it exists so the immediate
-      // (mount / tool-change) refresh doesn't call getLabelmapImageIds /
-      // getLabelmapBounds on a segmentation that isn't there yet — that throws
-      // "Cannot read properties of undefined (reading 'representationData')".
-      if (!segmentation.state.getSegmentation(segmentationId)) return;
+      // segmentationId is React state, set before the selection itself is
+      // made (Cornerstone registers its segmentation during the load). Bail
+      // until it exists, so the immediate (mount / tool-change) refresh
+      // doesn't read a selection that isn't there yet.
+      if (!maskSelectionExists(segmentationId)) return;
 
-      let bounds;
-      let volume;
-      if (volumetric) {
-        bounds = getLabelmapBounds(segmentationId);
-        volume = cornerstone.cache.getVolume(volumeId);
-      } else {
-        const imageIds = segmentation.getLabelmapImageIds(segmentationId);
-        bounds = imageIds?.length ? getCoordsForStackSeg(imageIds) : null;
-      }
+      // Either engine's selection: a volume's tracked box, or the box
+      // around a stack's painted pixels (see lib/maskDrafts).
+      const bounds = readMaskSelection(segmentationId) ?? null;
+      const volume = volumetric ? cache.getVolume(volumeId) : undefined;
 
       // Commit a drag-resize of the selection box. The selection is defined
       // solely by its IJK bounding box (the mask is a cuboid/cylinder built
@@ -1087,6 +1127,13 @@ export default function MaskIEC({
       // raw labelmap is hidden, and its now-stale voxels never resurface
       // because the bounds only grow from here as new rectangles are drawn.
       const commitResize = (newCoords) => {
+        // The Native renderer's selection is the box itself. Setting it
+        // announces the change, which redraws the boxes (the listeners
+        // below), saves the draft and notes the step (handleEdit).
+        if (isNativeSelection(segmentationId)) {
+          replaceMaskSelection(segmentationId, newCoords);
+          return;
+        }
         const segVolume = cornerstone.cache.getVolume(segmentationId);
         if (!segVolume?.voxelManager) return;
         // The scissors skips voxels already painted, and only grows the box from
@@ -1119,6 +1166,12 @@ export default function MaskIEC({
       // hidden, so only the overlay box shows; handleAccept reads the same
       // scanned bounds. Mirrors how handleClear mutates the stack pixels.
       const commitStackResize = (newCoords) => {
+        // The Native renderer's selection is the box itself (see
+        // commitResize).
+        if (isNativeSelection(segmentationId)) {
+          replaceMaskSelection(segmentationId, newCoords);
+          return;
+        }
         const labelmapImageIds =
           segmentation.getLabelmapImageIds(segmentationId);
         if (!labelmapImageIds?.length) return;
@@ -1141,7 +1194,7 @@ export default function MaskIEC({
         );
       };
 
-      renderingEngine.getViewports().forEach((item) => {
+      getViewports().forEach((item) => {
         const is3d = is3dViewport(item.id);
         const is2d = is2dViewport(item.id);
         if (!is3d && !is2d) return;
@@ -1190,19 +1243,14 @@ export default function MaskIEC({
       }
     };
 
-    cornerstone.eventTarget.addEventListener(
+    // Through the engine's front: either engine's selection is heard.
+    eventTarget.addEventListener(
       csToolsEnums.Events.SEGMENTATION_DATA_MODIFIED,
       handler,
     );
-    cornerstone.eventTarget.addEventListener(
-      MASK_LIVE_DRAW_EVENT,
-      handleLiveDraw,
-    );
-    cornerstone.eventTarget.addEventListener(
-      MASK_DRAW_START_EVENT,
-      handleDrawStart,
-    );
-    cornerstone.eventTarget.addEventListener(MASK_DRAW_CANCEL_EVENT, handler);
+    eventTarget.addEventListener(MASK_LIVE_DRAW_EVENT, handleLiveDraw);
+    eventTarget.addEventListener(MASK_DRAW_START_EVENT, handleDrawStart);
+    eventTarget.addEventListener(MASK_DRAW_CANCEL_EVENT, handler);
 
     // Draw as early as the panes can carry the box. A draft applies
     // the moment the empty labelmap exists — before the anatomy has streamed
@@ -1213,8 +1261,8 @@ export default function MaskIEC({
     // (its fill needs the volume actor's scalar texture, which trails the
     // actor itself); "StackSegmentationReady" covers the stack's first draw.
     const detachVolumeAttach = watchViewportVolumeAttach(refreshSelectionBoxes);
-    cornerstone.eventTarget.addEventListener("VolumeReallyLoaded", handler);
-    cornerstone.eventTarget.addEventListener("StackSegmentationReady", handler);
+    eventTarget.addEventListener("VolumeReallyLoaded", handler);
+    eventTarget.addEventListener("StackSegmentationReady", handler);
 
     // Redraw immediately so a left-click tool change re-renders any existing box
     // with the right interactivity (frozen vs. movable) without waiting for the
@@ -1223,41 +1271,25 @@ export default function MaskIEC({
 
     return () => {
       detachVolumeAttach();
-      cornerstone.eventTarget.removeEventListener(
-        "VolumeReallyLoaded",
-        handler,
-      );
-      cornerstone.eventTarget.removeEventListener(
-        "StackSegmentationReady",
-        handler,
-      );
-      cornerstone.eventTarget.removeEventListener(
+      eventTarget.removeEventListener("VolumeReallyLoaded", handler);
+      eventTarget.removeEventListener("StackSegmentationReady", handler);
+      eventTarget.removeEventListener(
         csToolsEnums.Events.SEGMENTATION_DATA_MODIFIED,
         handler,
       );
-      cornerstone.eventTarget.removeEventListener(
-        MASK_LIVE_DRAW_EVENT,
-        handleLiveDraw,
-      );
-      cornerstone.eventTarget.removeEventListener(
-        MASK_DRAW_START_EVENT,
-        handleDrawStart,
-      );
-      cornerstone.eventTarget.removeEventListener(
-        MASK_DRAW_CANCEL_EVENT,
-        handler,
-      );
+      eventTarget.removeEventListener(MASK_LIVE_DRAW_EVENT, handleLiveDraw);
+      eventTarget.removeEventListener(MASK_DRAW_START_EVENT, handleDrawStart);
+      eventTarget.removeEventListener(MASK_DRAW_CANCEL_EVENT, handler);
       if (previewRaf) cancelAnimationFrame(previewRaf);
       // A drag that was still waiting on its 3D render when the exam changed
       // would otherwise leave its one-shot listener on the old element.
       preview3dElement?.removeEventListener(
-        cornerstone.Enums.Events.IMAGE_RENDERED,
+        CoreEnums.Events.IMAGE_RENDERED,
         onPreview3dRendered,
       );
       preview3dElement = null;
       // Clear the boxes so they don't linger onto the next segmentation / IEC.
-      const renderingEngine = cornerstone.getRenderingEngines()[0];
-      renderingEngine?.getViewports().forEach((item) => {
+      getViewports().forEach((item) => {
         if (is3dViewport(item.id)) {
           removeMaskBox(item);
           removeMaskLabel3D(item);
@@ -1297,9 +1329,7 @@ export default function MaskIEC({
     if (!segmentationId || !maskVisible) return undefined;
     let raf = requestAnimationFrame(() => {
       raf = 0;
-      const renderingEngine = cornerstone.getRenderingEngines()[0];
-      if (!renderingEngine) return;
-      renderingEngine.getViewports().forEach((item) => {
+      getViewports().forEach((item) => {
         if (is3dViewport(item.id)) {
           setMaskBoxStyle(item, {
             ...SELECTION_BOX_STYLE.box3d,
@@ -1319,8 +1349,7 @@ export default function MaskIEC({
   // and Fill it shows, in place for the same reason as the opacity above.
   useEffect(() => {
     if (!segmentationId || !maskVisible) return;
-    const renderingEngine = cornerstone.getRenderingEngines()[0];
-    renderingEngine?.getViewports().forEach((item) => {
+    getViewports().forEach((item) => {
       if (!is2dViewport(item.id)) return;
       item.element?.__maskBox2dSetEffect?.(maskEffectRef.current);
     });
@@ -1412,12 +1441,12 @@ export default function MaskIEC({
       selectionHistory.record(readMaskSelection(segmentationId));
       rememberMaskSelection(iec, segmentationId, sourceIndicesRef.current);
     };
-    cornerstone.eventTarget.addEventListener(
+    eventTarget.addEventListener(
       csToolsEnums.Events.SEGMENTATION_DATA_MODIFIED,
       handleEdit,
     );
     return () => {
-      cornerstone.eventTarget.removeEventListener(
+      eventTarget.removeEventListener(
         csToolsEnums.Events.SEGMENTATION_DATA_MODIFIED,
         handleEdit,
       );
@@ -1515,10 +1544,7 @@ export default function MaskIEC({
 
   // Before the load has made one, or if it failed, there's no selection to act on.
   const hasSegmentation = () =>
-    !isErrored &&
-    Boolean(
-      cornerstoneTools.segmentation.state.getSegmentation(segmentationId),
-    );
+    !isErrored && maskSelectionExists(segmentationId);
 
   function stepSelection(step) {
     if (!hasSegmentation()) return;
@@ -1548,8 +1574,7 @@ export default function MaskIEC({
     // firing a data-modified event, so the live listener wouldn't catch it.)
     forgetMaskDraft(iec);
     // Clear the selection box overlays from the 3D and 2D viewports.
-    const renderingEngine = cornerstone.getRenderingEngines()[0];
-    renderingEngine?.getViewports().forEach((item) => {
+    getViewports().forEach((item) => {
       if (item.id.startsWith("coronal3d")) {
         removeMaskBox(item);
         removeMaskLabel3D(item);
@@ -1557,6 +1582,13 @@ export default function MaskIEC({
         removeMaskBox2D(item);
       }
     });
+
+    // The Native renderer's selection is simply emptied: it has no labelmap
+    // to swap for a new one.
+    if (isNativeSelection(segmentationId)) {
+      replaceMaskSelection(segmentationId, null);
+      return;
+    }
 
     if (volumetric) {
       // Delete the current segmentation and add a new one (and activate it)
@@ -1619,6 +1651,15 @@ export default function MaskIEC({
 
   // The server takes one box per exam for now, whichever the mode, so a single
   // box left is submitted as a selection would be, with the masking its kind needs.
+  // The stack image a mask's spacing is read from: the Native renderer's own
+  // first image, or Cornerstone's first labelmap image, which names the
+  // image it was made for.
+  function firstStackImage() {
+    if (isNativeSelection(segmentationId)) return cache.getImage(imageIds[0]);
+    const [firstLabelmapId] = segmentation.getLabelmapImageIds(segmentationId);
+    return cornerstone.cache.getImage(firstLabelmapId);
+  }
+
   async function acceptAutoMaskBox() {
     const { box, problem } = boxToAccept(volumetric);
     if (problem) {
@@ -1628,11 +1669,9 @@ export default function MaskIEC({
     let boxCoords = box.coords;
     let spacing;
     if (volumetric) {
-      spacing = cornerstone.cache.getVolume(volumeId).spacing;
+      spacing = cache.getVolume(volumeId).spacing;
     } else {
-      const [firstImageId] = segmentation.getLabelmapImageIds(segmentationId);
-      const image = cornerstone.cache.getImage(firstImageId);
-      spacing = stackMaskSpacing(image);
+      spacing = stackMaskSpacing(firstStackImage());
       boxCoords = toSeriesSlices(boxCoords, sourceIndicesRef.current);
     }
     try {
@@ -1670,7 +1709,7 @@ export default function MaskIEC({
     if (volumetric) {
       // The selection is the bounding box of the drawn voxels. Require a real
       // 3D box: reject an empty selection or one confined to a single plane.
-      const bounds = getLabelmapBounds(segmentationId);
+      const bounds = readMaskSelection(segmentationId);
       if (!bounds) {
         notify.info(messages.maskValidation.emptySelection);
         return false;
@@ -1684,21 +1723,21 @@ export default function MaskIEC({
         return false;
       }
       finalCoords = bounds;
-      const volume = cornerstone.cache.getVolume(volumeId);
+      const volume = cache.getVolume(volumeId);
       spacing = volume.spacing;
     } else {
-      const imageIds = segmentation.getLabelmapImageIds(segmentationId);
       // A stack has no Expand step, so always read the selection from what is
-      // currently drawn rather than reusing coords from an earlier accept.
-      const drawn = getCoordsForStackSeg(imageIds);
+      // currently drawn rather than reusing coords from an earlier accept:
+      // the box around the drawn pixels (Cornerstone), or the box itself
+      // (the Native renderer). See lib/maskDrafts.
+      const drawn = readMaskSelection(segmentationId);
       if (!drawn) {
         notify.info(messages.maskValidation.emptySelection);
         return false;
       }
       setCoords(drawn);
       finalCoords = toSeriesSlices(drawn, sourceIndicesRef.current);
-      const image = cornerstone.cache.getImage(imageIds[0]);
-      spacing = stackMaskSpacing(image);
+      spacing = stackMaskSpacing(firstStackImage());
     }
 
     console.log(finalCoords, spacing, iec);
@@ -1780,7 +1819,32 @@ export default function MaskIEC({
         action={{ label: "Reload Image", onClick: handleReload }}
       />
     );
-  } else if (isInitialized) {
+  } else if (unreadReason) {
+    viewer = (
+      <ViewportPlaceholder
+        message={messages.engine.cantRead(unreadReason)}
+        action={{
+          label: messages.engine.openWithCornerstone,
+          onClick: handleOpenWithCornerstone,
+        }}
+      />
+    );
+  } else if (isInitialized && volumetric && isNativeExam) {
+    viewer = (
+      <NativeVolumeView
+        volumeId={volumeId}
+        segmentationId={segmentationId}
+        preset3d={preset3d}
+        modality={details?.modality}
+      />
+    );
+  } else if (isInitialized && isNativeExam) {
+    viewer = (
+      <NativeStackView frames={imageIds} segmentationId={segmentationId} />
+    );
+    // Cornerstone's viewers work through its tool groups, which exist once it
+    // has been made ready for this exam.
+  } else if (isInitialized && toolGroup) {
     if (volumetric) {
       console.log(">>>>> about to pass volumeId=", volumeId);
       viewer = (
@@ -1829,10 +1893,12 @@ export default function MaskIEC({
           />
         ),
         explorer: vr && <IecExplorer />,
-        // Until the tool groups exist, an empty card holds Tools' place, so
-        // its column doesn't shut for a moment.
+        // With Cornerstone as the viewer, an empty card holds Tools' place
+        // until its tool groups exist, so its column doesn't shut for a
+        // moment. With the Native renderer the panel needs none, and takes
+        // them if an exam brings Cornerstone in.
         tools:
-          toolGroup && toolGroup3d ? (
+          (toolGroup && toolGroup3d) || usesNativeEngine() ? (
             // Key on iec so the panel remounts per exam. Its
             // "AllowSegmentationDrawing" listener captures the tool manager at
             // mount; IEC navigation destroys and recreates the tool groups, so
@@ -1847,7 +1913,6 @@ export default function MaskIEC({
               onPresetChange={
                 (value) => dispatch(setOption({ key: "preset", value })) // ← dispatch changes
               }
-              renderingEngine={renderingEngine}
               // onApplyDecimate={handleApplyDecimate}
             />
           ) : (

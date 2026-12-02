@@ -12,8 +12,7 @@
  */
 
 import { useSyncExternalStore } from "react";
-import * as cornerstone from "@cornerstonejs/core";
-import * as cornerstoneTools from "@cornerstonejs/tools";
+import { cornerstone, cornerstoneTools } from "@/engine/cornerstoneLink";
 
 import { describeError } from "@/lib/describeError";
 

@@ -12,11 +12,16 @@
  */
 
 import * as dicomParser from "dicom-parser";
-import { cache, Enums, utilities } from "@cornerstonejs/core";
-import { wadouri } from "@cornerstonejs/dicom-image-loader";
+import { cornerstone, dicomImageLoader } from "@/engine/cornerstoneLink";
+import { Enums } from "@/engine/enums";
 
 import { describeError } from "@/lib/describeError";
 import { watchDicomFile } from "@/lib/dicomFileStreams";
+
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded.
+const { cache, utilities } = cornerstone;
+const { wadouri } = dicomImageLoader;
 
 const PREVIEW_CLASS = "stack-frame-preview";
 const PIXEL_DATA_TAG = "x7fe00010";

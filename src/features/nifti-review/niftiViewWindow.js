@@ -12,7 +12,8 @@
  *   middle slice's range, so it gets a window from the values it shows instead.
  */
 
-import { cache } from "@cornerstonejs/core";
+// The slices, from whichever engine loaded them (src/engine).
+import { cache } from "@/engine";
 import { windowInMetadata } from "./niftiLoadingWindow";
 
 // Projected values below and above these shares clip to black and white, so a

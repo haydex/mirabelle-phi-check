@@ -27,20 +27,18 @@ import { pauseExamDownloads } from "@/lib/examDownloads";
 import { messages } from "@/lib/messages";
 import { useHotkeys } from "react-hotkeys-hook";
 import { ONE_PRESS, useExamAction } from "@/hooks/useExamAction";
-import { wadouri } from "@cornerstonejs/dicom-image-loader";
+import {
+  cornerstoneTools,
+  isCornerstoneStarted,
+  needCornerstone,
+} from "@/engine/cornerstoneLink";
 
 import createImageIdsAndCacheMetaData from "@/lib/createImageIdsAndCacheMetaData";
-import { volumeLoader } from "@cornerstonejs/core";
-import * as cornerstone from "@cornerstonejs/core";
-import * as cornerstoneTools from "@cornerstonejs/tools";
 import {
   loadVolumeAndSegmentation,
   getOtherIECsForFOR,
   getImageIdsFromIEC,
   loadStackSegmentation,
-  makeRoomForStackExam,
-  streamStackImages,
-  loadVolume,
   loadVolumeAsync,
   loadVolumeSegmentation,
   loadSEGSegmentation,
@@ -50,6 +48,8 @@ import {
   decacheVolume,
   removeCachedImages,
 } from "@/utilities";
+import { ExamNotReadError } from "@/engine/dicom/volumeLoader";
+import { loadPlainStack, loadPlainVolume } from "@/lib/examVolume";
 import {
   getDicomDetails,
   setDicomStatus,
@@ -62,6 +62,8 @@ import Header from "@/components/Header";
 
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { VolumeView } from "@/features/volume-view";
+import { NativeStackView, NativeVolumeView } from "@/features/native-view";
+import { usesNativeEngine } from "@/features/settings/settingsStore";
 import { StackView } from "@/features/stack-view";
 import { TomoControls, TomoView, isTomoStack } from "@/features/tomo-view";
 import { ToolsPanel } from "@/features/tools";
@@ -82,12 +84,9 @@ import ViewportGridPlaceholder from "@/components/ViewportGridPlaceholder";
 
 import "./DicomReviewIEC.css";
 
-const {
-  ToolGroupManager,
-  TrackballRotateTool,
-  Enums: csToolsEnums,
-  segmentation,
-} = cornerstoneTools;
+// Cornerstone's own, reached through engine/cornerstoneLink: a stand-in until
+// it is loaded.
+const { ToolGroupManager } = cornerstoneTools;
 
 function transformDetails(details, maskingDetails, imageId) {
   let ret = {
@@ -179,10 +178,6 @@ export default function DicomReviewIEC({
   const optionsView = useSelector((state) => state.options.view);
   const tomoPreferred = useSelector((state) => state.options.tomoPreferred);
   const currentImageId = useSelector((state) => state.options.currentImageId);
-  const [renderingEngine, setRenderingEngine] = useState(
-    cornerstone.getRenderingEngine("re1"),
-  );
-
   const [volumeId, setVolumeId] = useState();
   const [segmentationId, setSegmentationId] = useState();
   const [imageIds, setImageIds] = useState();
@@ -197,6 +192,14 @@ export default function DicomReviewIEC({
   const [isErrored, setIsErrored] = useState(false);
 
   const [volumetric, setVolumetric] = useState(true);
+  // Whether Mirabelle's own engine loaded the exam on screen, and so draws it
+  // (Settings > Viewing > Viewer). Cornerstone does otherwise.
+  const [isNativeExam, setIsNativeExam] = useState(false);
+  // Why Mirabelle's own loader couldn't read the exam on screen (one of its
+  // fixed phrases), while the curator hasn't asked for Cornerstone to open it.
+  const [unreadReason, setUnreadReason] = useState(null);
+  // The exam the curator asked to open with Cornerstone, from that notice.
+  const cornerstoneExamRef = useRef(null);
   // null until fetched — the layout shell renders before the details arrive,
   // so the details panel gates on them instead of assuming they exist.
   const [details, setDetails] = useState(null);
@@ -227,13 +230,12 @@ export default function DicomReviewIEC({
     window.dispatchEvent(new Event("resize"));
   }, [showLeftPanel, showRightPanel]);
 
-  useLayoutEffect(() => {
-    // Only create a new rendering engine if one doesn't already exist
-    if (renderingEngine === undefined) {
-      console.log("Creating new rendering engine");
-      setRenderingEngine(new cornerstone.RenderingEngine("re1"));
-    }
-
+  // Cornerstone's tool groups, which its panes and the Tools panel work
+  // through. Only made once Cornerstone is there: with the Mirabelle engine
+  // it isn't, until an exam needs it (cornerstoneFor, in the load below).
+  // (Its rendering engine "re1" is made by its own start-up.)
+  const makeToolGroups = () => {
+    if (ToolGroupManager.getToolGroup("toolGroup2d")) return;
     let toolGroup = ToolGroupManager.createToolGroup("toolGroup2d");
     let toolGroup3d = ToolGroupManager.createToolGroup("toolGroup3d");
 
@@ -242,11 +244,15 @@ export default function DicomReviewIEC({
 
     // TODO: this is for debug use only
     window.ToolGroupManager = ToolGroupManager;
-    window.renderingEngine = renderingEngine;
     window.toolGroup2d = toolGroup;
+  };
+
+  useLayoutEffect(() => {
+    if (isCornerstoneStarted()) makeToolGroups();
 
     // Teardown function
     return () => {
+      if (!isCornerstoneStarted()) return;
       ToolGroupManager.destroyToolGroup("toolGroup2d");
       ToolGroupManager.destroyToolGroup("toolGroup3d");
       // Do not delete the RenderingEngine here, it needs
@@ -280,11 +286,20 @@ export default function DicomReviewIEC({
       );
     };
 
+    // Gets Cornerstone ready for this exam: loaded and started if it isn't
+    // (with the Mirabelle engine it isn't until something needs it), and its
+    // tool groups made. `reason` goes on the version line.
+    const cornerstoneFor = async (reason) => {
+      await needCornerstone(reason);
+      if (!isStale()) makeToolGroups();
+    };
+
     const initialize = async () => {
       // Don't show the previous exam's details (or SEG panel, or its context
       // beside the title) while the new ones are fetched — the layout shell
       // stays mounted across navigation.
       setIsErrored(false);
+      setUnreadReason(null);
       setDetails(null);
       setMaskingDetails(null);
       setIsSeg(false);
@@ -478,12 +493,24 @@ export default function DicomReviewIEC({
             // Resolves once the volume shell exists — the viewer mounts and
             // the pixel data streams into it. The completion callback (the
             // images have actually arrived) takes the spinner down.
-            await loadVolume(imageIds, volumeId, segmentationId, () => {
-              if (isCancelled || requestId !== loadRequestRef.current) return;
-              dispatch(setLoading(false));
+            const shownNatively = await loadPlainVolume({
+              imageIds,
+              volumeId,
+              segmentationId,
+              onLoaded: () => {
+                if (isCancelled || requestId !== loadRequestRef.current) return;
+                dispatch(setLoading(false));
+              },
+              withCornerstone: cornerstoneExamRef.current === iec,
+              cornerstoneFor,
             });
             if (isCancelled || requestId !== loadRequestRef.current) return;
+            setIsNativeExam(shownNatively);
           } else {
+            setIsNativeExam(false);
+            // A SEG and its overlays are still Cornerstone's.
+            await cornerstoneFor(messages.engine.neededFor.seg);
+            if (isStale()) return;
             segLoadingId = notify.loading(messages.loading.segVolume);
             // this version of loadVolume only resolves when the volume
             // has been fully loaded.
@@ -523,16 +550,20 @@ export default function DicomReviewIEC({
             dismissSegLoading();
           }
         } else {
-          // Register the frames (pinned wadouri images) so the exam-LRU
-          // eviction can free them, then stream them all in the background:
-          // the first frame shows as soon as it lands, scrolling doesn't wait
-          // on each frame, and the indicator counts them in. It comes down
-          // once every frame is in.
-          makeRoomForStackExam(imageIds);
-          streamStackImages(imageIds).then(() => {
-            if (isCancelled || requestId !== loadRequestRef.current) return;
-            dispatch(setLoading(false));
+          // Every frame streams in the background: the first shows as soon
+          // as it lands, scrolling doesn't wait on each one, and the
+          // indicator counts them in. It comes down once every frame is in.
+          const shownNatively = await loadPlainStack({
+            imageIds,
+            onLoaded: () => {
+              if (isCancelled || requestId !== loadRequestRef.current) return;
+              dispatch(setLoading(false));
+            },
+            withCornerstone: cornerstoneExamRef.current === iec,
+            cornerstoneFor,
           });
+          if (isStale()) return;
+          setIsNativeExam(shownNatively);
         }
       } catch (error) {
         console.error(describeError(error));
@@ -541,6 +572,13 @@ export default function DicomReviewIEC({
         // lose a cache reservation the live exam has since taken — that's
         // expected, and must not flag the exam now on screen as errored.
         if (isCancelled || requestId !== loadRequestRef.current) return;
+        // Not a failure: Mirabelle's own loader doesn't read this exam yet.
+        // The page says so, and offers to open it with Cornerstone.
+        if (error instanceof ExamNotReadError) {
+          setUnreadReason(error.reason);
+          dispatch(setLoading(false));
+          return;
+        }
         // Surface load failures as a toast and keep the viewport clean
         // (a neutral placeholder is rendered instead of an error card).
         notify.error(error, messages.errors.loadImage);
@@ -584,8 +622,10 @@ export default function DicomReviewIEC({
       // will never clear the spinner — don't leave it up. A follow-up load
       // turns it straight back on.
       dispatch(setLoading(false));
-      cornerstoneTools.segmentation.removeAllSegmentations();
-      cornerstoneTools.segmentation.removeAllSegmentationRepresentations();
+      if (isCornerstoneStarted()) {
+        cornerstoneTools.segmentation.removeAllSegmentations();
+        cornerstoneTools.segmentation.removeAllSegmentationRepresentations();
+      }
       closeSegments();
     };
   }, [iec, optionsDecimate, reloadToken]);
@@ -601,10 +641,21 @@ export default function DicomReviewIEC({
     setReloadToken((token) => token + 1);
   }
 
+  // Opens the exam on screen with Cornerstone, after the notice that
+  // Mirabelle's own loader can't read it.
+  function handleOpenWithCornerstone() {
+    cornerstoneExamRef.current = iec;
+    setReloadToken((token) => token + 1);
+  }
+
+  // The images aren't on screen, and so can't be judged, after a failed load
+  // or while an exam Mirabelle can't read waits for the curator's choice.
+  const imagesNotShown = isErrored || Boolean(unreadReason);
+
   usePhiCheck(
     iec ? `iec:${iec}` : null,
     details ? transformDetails(details, maskingDetails) : null,
-    isErrored,
+    imagesNotShown,
   );
 
   // The auto-mask mode's boxes, as a preview: this page doesn't save masks. Its
@@ -652,7 +703,7 @@ export default function DicomReviewIEC({
       console.warn("Unknown action:", action);
       return;
     }
-    if (isErrored && action === "good") {
+    if (imagesNotShown && action === "good") {
       notify.info(messages.errors.imagesNotSeen);
       return;
     }
@@ -692,7 +743,7 @@ export default function DicomReviewIEC({
             />
           ),
           explorer: vr && <IecExplorer />,
-          tools: toolGroup && (
+          tools: (toolGroup || usesNativeEngine()) && (
             <ToolsPanel
               toolGroup={toolGroup}
               toolGroup3d={toolGroup3d}
@@ -756,7 +807,38 @@ export default function DicomReviewIEC({
         action={{ label: "Reload Image", onClick: handleReload }}
       />
     );
-  } else if (isInitialized) {
+  } else if (unreadReason) {
+    viewer = (
+      <ViewportPlaceholder
+        message={messages.engine.cantRead(unreadReason)}
+        action={{
+          label: messages.engine.openWithCornerstone,
+          onClick: handleOpenWithCornerstone,
+        }}
+      />
+    );
+  } else if (isInitialized && volumetric && isNativeExam) {
+    viewer = (
+      <NativeVolumeView
+        volumeId={volumeId}
+        preset3d={preset3d}
+        modality={details?.segBaseModality || details?.modality}
+      />
+    );
+  } else if (isInitialized && isNativeExam) {
+    viewer =
+      optionsView === Enums.ViewOptions.TOMO ? (
+        <TomoView frames={imageIds} initialImageId={currentImageId} isNative />
+      ) : (
+        <NativeStackView
+          frames={imageIds}
+          initialImageId={currentImageId}
+          showAutoMaskToggle
+        />
+      );
+    // Cornerstone's viewers work through its tool groups, which exist once it
+    // has been made ready for this exam.
+  } else if (isInitialized && toolGroup) {
     if (volumetric) {
       viewer = (
         <VolumeView
@@ -822,29 +904,30 @@ export default function DicomReviewIEC({
         explorer: vr && <IecExplorer />,
         // Until the tool groups exist, an empty card holds Tools' place, so
         // its column doesn't shut for a moment.
-        tools: toolGroup ? (
-          <ToolsPanel
-            toolGroup={toolGroup}
-            toolGroup3d={toolGroup3d}
-            preset3d={preset3d}
-            frameCounts={frameCounts}
-            onPresetChange={
-              (value) => dispatch(setOption({ key: "preset", value })) // ← dispatch changes
-            }
-          >
-            {optionsView === Enums.ViewOptions.TOMO && imageIds && (
-              <TomoControls
-                iec={iec}
-                details={details}
-                sliceCount={imageIds.length}
-              />
-            )}
-          </ToolsPanel>
-        ) : (
-          <div className="side-panel">
-            <div className="wrapper" />
-          </div>
-        ),
+        tools:
+          toolGroup || usesNativeEngine() ? (
+            <ToolsPanel
+              toolGroup={toolGroup}
+              toolGroup3d={toolGroup3d}
+              preset3d={preset3d}
+              frameCounts={frameCounts}
+              onPresetChange={
+                (value) => dispatch(setOption({ key: "preset", value })) // ← dispatch changes
+              }
+            >
+              {optionsView === Enums.ViewOptions.TOMO && imageIds && (
+                <TomoControls
+                  iec={iec}
+                  details={details}
+                  sliceCount={imageIds.length}
+                />
+              )}
+            </ToolsPanel>
+          ) : (
+            <div className="side-panel">
+              <div className="wrapper" />
+            </div>
+          ),
         seg: details && isSeg && (
           <SegPanel loading={!isInitialized && !isErrored} />
         ),

@@ -7,8 +7,12 @@
  * are quick and are read here. The pixels and everything found stay in this tab.
  */
 
-import { cache, Enums, eventTarget, metaData } from "@cornerstonejs/core";
-import { wadors, wadouri } from "@cornerstonejs/dicom-image-loader";
+import { dicomImageLoader } from "@/engine/cornerstoneLink";
+
+// The exam's images, headers and announcements, from whichever engine loaded
+// it: Cornerstone or Mirabelle's own (src/engine).
+import { EVENTS, cache, dataSets, eventTarget, metaData } from "@/engine";
+import { parseImageId } from "@/engine/dicom/imageId";
 
 import { describeError } from "@/lib/describeError";
 import { messages } from "@/lib/messages";
@@ -65,6 +69,10 @@ import {
   viewRayAt,
   withTallLettering,
 } from "./volumeProjections";
+
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded.
+const { wadors } = dicomImageLoader;
 
 // Slices with the worker at once: one in hand and one ready, so it's never idle.
 const MAX_IN_FLIGHT = 2;
@@ -336,15 +344,12 @@ function sendSliceToWorker(
 function dicomDataSetOf(imageId, image) {
   if (image.data?.elements) return image.data;
   if (!imageId.startsWith("wadouri:")) return null;
-  const { url } = wadouri.parseImageId(imageId);
-  return wadouri.dataSetCacheManager.isLoaded(url)
-    ? wadouri.dataSetCacheManager.get(url)
-    : null;
+  return dataSets.get(parseImageId(imageId).url) ?? null;
 }
 
 function fileUrlOf(imageId) {
   return imageId.startsWith("wadouri:")
-    ? wadouri.parseImageId(imageId).url
+    ? parseImageId(imageId).url
     : imageId.split("?")[0];
 }
 
@@ -366,7 +371,7 @@ function scanHeaderOf(examKey, imageId, image) {
 function scanDataSetHeader(examKey, url) {
   if (isFileScanned(examKey, url)) return;
   try {
-    const dataSet = wadouri.dataSetCacheManager.get(url);
+    const dataSet = dataSets.get(url);
     addHeaderFindings(examKey, url, scanDicomHeader(dataSet));
   } catch (error) {
     console.warn(
@@ -1289,14 +1294,8 @@ function startScan({ examKey, imageIds, hidden, examFacts }) {
     }
   };
   eventTarget.addEventListener(DATASET_CACHE_CHANGED, onDataSetCacheChanged);
-  eventTarget.addEventListener(
-    Enums.Events.IMAGE_CACHE_IMAGE_ADDED,
-    onImageCached,
-  );
-  eventTarget.addEventListener(
-    Enums.Events.IMAGE_LOAD_FAILED,
-    onImageLoadFailed,
-  );
+  eventTarget.addEventListener(EVENTS.IMAGE_CACHE_IMAGE_ADDED, onImageCached);
+  eventTarget.addEventListener(EVENTS.IMAGE_LOAD_FAILED, onImageLoadFailed);
 
   // The route reports details that fail: the exam didn't load. Only the error's
   // kind is logged: the server's reply it carries can hold PHI.
@@ -1319,11 +1318,11 @@ function startScan({ examKey, imageIds, hidden, examFacts }) {
       onDataSetCacheChanged,
     );
     eventTarget.removeEventListener(
-      Enums.Events.IMAGE_CACHE_IMAGE_ADDED,
+      EVENTS.IMAGE_CACHE_IMAGE_ADDED,
       onImageCached,
     );
     eventTarget.removeEventListener(
-      Enums.Events.IMAGE_LOAD_FAILED,
+      EVENTS.IMAGE_LOAD_FAILED,
       onImageLoadFailed,
     );
   };

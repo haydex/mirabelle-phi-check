@@ -36,6 +36,14 @@ export const LAST_USED = "last";
 
 export const SCOPES = Object.freeze({ EXAM: "exam", REVIEW: "review" });
 
+// The Viewer setting: what loads and draws exams, the 3D pane included.
+// MIRABELLE is the "Native renderer" (src/engine), which hands an exam or
+// page it can't show yet to Cornerstone; CORNERSTONE draws everything.
+export const ENGINES = Object.freeze({
+  CORNERSTONE: "cornerstone",
+  MIRABELLE: "mirabelle",
+});
+
 export const SCOPE_CHOICES = Object.freeze([
   Object.freeze({
     value: SCOPES.EXAM,
@@ -284,6 +292,18 @@ export const SETTINGS = Object.freeze([
   },
 
   // ————— Viewing —————
+  {
+    id: "imagingEngine",
+    section: "viewing",
+    label: "Viewer",
+    hint: "Native renderer is Mirabelle's own: it loads and draws exams, 3D included, with no Cornerstone. What it can't show yet (compressed images, stacks, SEGs, the Mask pages, NIfTI) is loaded and drawn in 2D by Cornerstone, and its 3D view stays native. The card under Tools shows what each page uses. Applies from the next exam you open.",
+    type: "choice",
+    options: [
+      { value: ENGINES.MIRABELLE, label: "Native renderer", icon: "bolt" },
+      { value: ENGINES.CORNERSTONE, label: "Cornerstone", icon: "extension" },
+    ],
+    builtIn: ENGINES.MIRABELLE,
+  },
   {
     id: "shownPanes",
     section: "viewing",

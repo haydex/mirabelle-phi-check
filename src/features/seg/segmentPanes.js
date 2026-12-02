@@ -8,14 +8,14 @@
  * panel's choices when it finishes setting up (see syncPane).
  */
 
-import * as cornerstone from "@cornerstonejs/core";
-import * as cornerstoneTools from "@cornerstonejs/tools";
+import { cornerstone, cornerstoneTools } from "@/engine/cornerstoneLink";
+import { Enums, ToolsEnums as csToolsEnums } from "@/engine/enums";
 
 import { describeError } from "@/lib/describeError";
 
-const { segmentation, Enums: csToolsEnums } = cornerstoneTools;
+const { segmentation } = cornerstoneTools;
 const LABELMAP = csToolsEnums.SegmentationRepresentations.Labelmap;
-const { ViewportType } = cornerstone.Enums;
+const { ViewportType } = Enums;
 
 function slicePanes() {
   const viewports = cornerstone.getRenderingEngines()?.[0]?.getViewports();

@@ -9,11 +9,12 @@
  */
 import React, { useCallback, useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { getRenderingEngine, RenderingEngine } from "@cornerstonejs/core";
+import { cornerstone } from "@/engine/cornerstoneLink";
 
 import StackViewport from "@/components/StackViewport";
 import ViewerResizer from "@/components/ViewerResizer";
 import ViewportPlaceholder from "@/components/ViewportPlaceholder";
+import NativeStackViewport from "@/features/native-view/NativeStackViewport";
 import { setOption } from "@/features/optionSlice";
 import SliceBrowser from "@/features/stack-view/SliceBrowser";
 import useRendererResize from "@/hooks/useRendererResize";
@@ -33,6 +34,15 @@ import { SLAB_MODE_LABELS, SlabMode, TomoLayout } from "./tomoOptions";
 
 import "./TomoView.css";
 
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded. Only used for an exam Cornerstone shows.
+const { getRenderingEngine, RenderingEngine } = cornerstone;
+
+// Cornerstone's rendering engine, for its panes. The Native renderer's panes
+// need none.
+const cornerstoneEngine = () =>
+  getRenderingEngine("re1") ?? new RenderingEngine("re1");
+
 const NO_SLAB_LABEL = "Tomo";
 
 function mainPaneLabel(slabMode, { first, last }) {
@@ -40,14 +50,28 @@ function mainPaneLabel(slabMode, { first, last }) {
   return `${SLAB_MODE_LABELS[slabMode]} · slices ${first + 1}–${last + 1}`;
 }
 
-export default function TomoView({ frames, toolGroup, initialImageId }) {
+/**
+ * @param {object} props
+ * @param {string[]} props.frames The stack's images.
+ * @param {object} [props.toolGroup] Cornerstone's tool group, for an exam it
+ *   shows.
+ * @param {string} [props.initialImageId] The slice to open on.
+ * @param {boolean} [props.isNative] Whether the Native renderer loaded the
+ *   exam, and so draws its panes.
+ */
+export default function TomoView({
+  frames,
+  toolGroup,
+  initialImageId,
+  isNative = false,
+}) {
   const dispatch = useDispatch();
   const { layout, slabMode, slabSlices, overview, montageTiles, linkedScroll } =
     useSelector((state) => state.options.tomo);
   const linkedIec = useSelector((state) => state.options.tomoLinkedIec);
 
-  const [renderingEngine] = useState(
-    () => getRenderingEngine("re1") ?? new RenderingEngine("re1"),
+  const [renderingEngine] = useState(() =>
+    isNative ? null : cornerstoneEngine(),
   );
   // Carries on from the slice the stack view was on. Only read at mount.
   const [initialIndex] = useState(() =>
@@ -107,16 +131,27 @@ export default function TomoView({ frames, toolGroup, initialImageId }) {
         />
       )}
 
-      <StackViewport
-        onImageChange={handleImageChange}
-        frames={frames}
-        toolGroup={toolGroup}
-        renderingEngine={renderingEngine}
-        viewportId="tomo-main"
-        label={mainPaneLabel(slabMode, slab)}
-        initialImageIdIndex={initialIndex}
-        onViewportReady={setViewport}
-      />
+      {isNative ? (
+        <NativeStackViewport
+          onImageChange={handleImageChange}
+          frames={frames}
+          viewportId="tomo-main"
+          label={mainPaneLabel(slabMode, slab)}
+          initialImageIdIndex={initialIndex}
+          onViewportReady={setViewport}
+        />
+      ) : (
+        <StackViewport
+          onImageChange={handleImageChange}
+          frames={frames}
+          toolGroup={toolGroup}
+          renderingEngine={renderingEngine}
+          viewportId="tomo-main"
+          label={mainPaneLabel(slabMode, slab)}
+          initialImageIdIndex={initialIndex}
+          onViewportReady={setViewport}
+        />
+      )}
 
       {isLinkedLayout &&
         (linkedIec ? (
@@ -129,6 +164,7 @@ export default function TomoView({ frames, toolGroup, initialImageId }) {
             slabMode={slabMode}
             slabSlices={slabSlices}
             onViewportReady={setLinkedViewport}
+            isNative={isNative}
           />
         ) : (
           <div className="tomo-linked-placeholder">

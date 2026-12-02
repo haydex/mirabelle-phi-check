@@ -9,9 +9,16 @@
  * wherever the segment sits.
  */
 
-import { cache, getWebWorkerManager } from "@cornerstonejs/core";
-import * as cornerstoneTools from "@cornerstonejs/tools";
-import { init as registerSurfaceWorker } from "@cornerstonejs/polymorphic-segmentation";
+import {
+  cornerstone,
+  cornerstoneTools,
+  polySeg,
+} from "@/engine/cornerstoneLink";
+
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded.
+const { cache, getWebWorkerManager } = cornerstone;
+const { init: registerSurfaceWorker } = polySeg;
 
 // Empty voxels left around a segment's block, so its surface closes.
 const BORDER = 1;

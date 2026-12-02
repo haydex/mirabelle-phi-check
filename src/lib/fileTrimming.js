@@ -20,12 +20,17 @@
  * loader then downloads it again, from the browser's cache when it can.
  */
 import * as dicomParser from "dicom-parser";
-import { cache, Enums, eventTarget, imageLoader } from "@cornerstonejs/core";
-import { wadouri } from "@cornerstonejs/dicom-image-loader";
+import { cornerstone, dicomImageLoader } from "@/engine/cornerstoneLink";
+import { Enums } from "@/engine/enums";
 
 import { describeError } from "@/lib/describeError";
 import { releaseFiles } from "@/lib/examMemory";
 import { getSavingOptions, subscribeSavingOptions } from "@/lib/savingOptions";
+
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded.
+const { cache, eventTarget, imageLoader } = cornerstone;
+const { wadouri } = dicomImageLoader;
 
 const PIXEL_DATA = "x7fe00010";
 const NUMBER_OF_FRAMES = "x00280008";

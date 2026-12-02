@@ -22,14 +22,16 @@ import { useHotkeys } from "react-hotkeys-hook";
 import { ONE_PRESS, useExamAction } from "@/hooks/useExamAction";
 
 import {
-  Enums as NiftiEnums,
-  createNiftiImageIdsAndCacheMetadata,
-  pauseNiftiFileLoad,
-  resumeNiftiFileLoad,
-} from "@cornerstonejs/nifti-volume-loader";
-import { volumeLoader } from "@cornerstonejs/core";
-import * as cornerstone from "@cornerstonejs/core";
-import * as cornerstoneTools from "@cornerstonejs/tools";
+  niftiVolumeLoader,
+  cornerstone,
+  cornerstoneTools,
+  isCornerstoneStarted,
+} from "@/engine/cornerstoneLink";
+import {
+  loadNativeNifti,
+  pauseNativeNifti,
+} from "@/engine/nifti/niftiVolumeLoader";
+import { pixelCeilingBytes } from "@/lib/cacheSizing";
 import {
   toAbsoluteURL,
   startVolumeLoad,
@@ -51,7 +53,10 @@ import Header from "@/components/Header";
 
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { VolumeView } from "@/features/volume-view";
+import { NativeVolumeView } from "@/features/native-view";
+import { usesNativeEngine } from "@/features/settings/settingsStore";
 import { ToolsPanel } from "@/features/tools";
+import useCornerstoneToolGroups from "@/features/tools/useCornerstoneToolGroups";
 import { examStartVolumeView } from "@/features/settings/toolDefaults";
 import OperationsPanel from "@/components/OperationsPanel";
 import NavigationPanel from "@/components/NavigationPanel";
@@ -67,12 +72,14 @@ import ViewportGridPlaceholder from "@/components/ViewportGridPlaceholder";
 
 import "./NiftiReviewFile.css";
 
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded.
 const {
-  ToolGroupManager,
-  TrackballRotateTool,
-  Enums: csToolsEnums,
-  segmentation,
-} = cornerstoneTools;
+  createNiftiImageIdsAndCacheMetadata,
+  pauseNiftiFileLoad,
+  resumeNiftiFileLoad,
+} = niftiVolumeLoader;
+const { volumeLoader } = cornerstone;
 
 // Saved under the file's id, like mask review's mask_review_<iec>.zip: the
 // import name can hold PHI. Only its ending is kept, to say if it's gzipped.
@@ -131,16 +138,18 @@ export default function NiftiReviewFile({
 
   const optionsView = useSelector((state) => state.options.view);
   const currentImageId = useSelector((state) => state.options.currentImageId);
-  const [renderingEngine, setRenderingEngine] = useState(
-    cornerstone.getRenderingEngine("re1"),
-  );
 
   const [volumeId, setVolumeId] = useState();
   const [segmentationId, setSegmentationId] = useState();
   const [imageIds, setImageIds] = useState();
+  // Whether the Native renderer loaded the file on screen, and so draws it
+  // (Settings > Viewing > Viewer). Cornerstone does otherwise.
+  const [isNativeExam, setIsNativeExam] = useState(false);
 
-  const [toolGroup, setToolGroup] = useState(null);
-  const [toolGroup3d, setToolGroup3d] = useState();
+  // Cornerstone's tool groups: null with the Native renderer, which has no
+  // need of them (or of Cornerstone) for a NIfTI file.
+  const { toolGroup, toolGroup3d, cornerstoneFor } =
+    useCornerstoneToolGroups(file);
   const preset3d = useSelector((state) => state.options.preset);
 
   const [isInitialized, setIsInitialized] = useState(false);
@@ -164,33 +173,6 @@ export default function NiftiReviewFile({
   useEffect(() => {
     window.dispatchEvent(new Event("resize"));
   }, [showLeftPanel, showRightPanel]);
-
-  useLayoutEffect(() => {
-    // Only create a new rendering engine if one doesn't already exist
-    if (renderingEngine === undefined) {
-      console.log("Creating new rendering engine");
-      setRenderingEngine(new cornerstone.RenderingEngine("re1"));
-    }
-
-    let toolGroup = ToolGroupManager.createToolGroup("toolGroup2d");
-    let toolGroup3d = ToolGroupManager.createToolGroup("toolGroup3d");
-
-    setToolGroup(toolGroup);
-    setToolGroup3d(toolGroup3d);
-
-    // TODO: this is for debug use only
-    window.ToolGroupManager = ToolGroupManager;
-    window.renderingEngine = renderingEngine;
-    window.toolGroup2d = toolGroup;
-
-    // Teardown function
-    return () => {
-      ToolGroupManager.destroyToolGroup("toolGroup2d");
-      ToolGroupManager.destroyToolGroup("toolGroup3d");
-      // Do not delete the RenderingEngine here, it needs
-      // to stay, for now
-    };
-  }, [file]);
 
   useEffect(() => {
     console.log("NiftiReviewFile useEffect[file]:", file);
@@ -269,19 +251,33 @@ export default function NiftiReviewFile({
           rel_url += ".gz";
         }
         const url = toAbsoluteURL(rel_url);
+        // The Native renderer reads the file itself. Cornerstone, when it is
+        // the Viewer chosen, is made ready first.
+        const isNative = usesNativeEngine();
+        if (!isNative) {
+          await cornerstoneFor(messages.engine.neededFor.chosenEngine);
+          if (isStale()) return;
+        }
+        setIsNativeExam(isNative);
         // Carry on with this file's download if it was paused when the
         // curator last left it; leaving pauses it again (cleanup below).
-        resumeNiftiFileLoad(url);
-        pauseDownload = () => pauseNiftiFileLoad(url);
+        if (isNative) {
+          pauseDownload = () => pauseNativeNifti(url);
+        } else {
+          resumeNiftiFileLoad(url);
+          pauseDownload = () => pauseNiftiFileLoad(url);
+        }
         if (isReloadingRef.current) {
           isReloadingRef.current = false;
           forgetNiftiFileRead(url);
         }
         // Revisiting a file that failed: drop its empty cached volume so it
         // downloads again instead of showing blank. Before watching the read
-        // below, which would otherwise replay the old failure.
+        // below, which would otherwise replay the old failure. (The Native
+        // renderer lets a failed volume go by itself.)
         if (
           takeNiftiLoadFailure(url) &&
+          !isNative &&
           cornerstone.cache.getVolume(volumeId)
         ) {
           cornerstone.cache.removeVolumeLoadObject(volumeId);
@@ -313,6 +309,30 @@ export default function NiftiReviewFile({
           if (isStale()) return;
           reportProgress(percent);
         });
+        if (isNative) {
+          // The same steps as below, by the Native renderer's own loader:
+          // it reads the header, and gives the image ids before any slice.
+          await loadNativeNifti(volumeId, url, {
+            maxBytes: pixelCeilingBytes(),
+            onImageIds: (imageIds) => {
+              if (isStale()) return;
+              setImageIds(imageIds);
+              scanExamForPhi(`nifti:${file}`, { imageIds, volumeId });
+              stopLoadingWindow = windowNiftiWhileLoading(imageIds, volumeId);
+              makeRoomForExam(imageIds, [volumeId]);
+            },
+            onLoaded: () => {
+              if (isStale()) return;
+              volumeLoaded = true;
+              finishLoadingWhenDone();
+            },
+          });
+          if (isStale()) return;
+          setIsInitialized(true);
+          setVolumeId(volumeId);
+          setSegmentationId(segmentationId);
+          return;
+        }
         // A file visited before still has its volume, and its image ids still
         // have their metadata: reuse them rather than downloading the start
         // of the file again only to read its header, which waited on the
@@ -389,8 +409,10 @@ export default function NiftiReviewFile({
       // will never clear the spinner — don't leave it up. A follow-up load
       // turns it straight back on.
       dispatch(setLoading(false));
-      cornerstoneTools.segmentation.removeAllSegmentations();
-      cornerstoneTools.segmentation.removeAllSegmentationRepresentations();
+      if (isCornerstoneStarted()) {
+        cornerstoneTools.segmentation.removeAllSegmentations();
+        cornerstoneTools.segmentation.removeAllSegmentationRepresentations();
+      }
     };
   }, [file, reloadToken]);
 
@@ -462,7 +484,16 @@ export default function NiftiReviewFile({
         action={{ label: "Reload Image", onClick: handleReload }}
       />
     );
-  } else if (isInitialized) {
+  } else if (isInitialized && isNativeExam) {
+    viewer = (
+      <NativeVolumeView
+        volumeId={volumeId}
+        preset3d={preset3d}
+        modality={null}
+      />
+    );
+    // Cornerstone's viewer works through its tool groups.
+  } else if (isInitialized && toolGroup) {
     viewer = (
       <VolumeView
         volumeId={volumeId}
@@ -501,7 +532,7 @@ export default function NiftiReviewFile({
         // not mount until they exist. Until then an empty card holds its
         // place, so its column doesn't shut for a moment.
         tools:
-          toolGroup && toolGroup3d ? (
+          (toolGroup && toolGroup3d) || usesNativeEngine() ? (
             <ToolsPanel
               toolGroup={toolGroup}
               toolGroup3d={toolGroup3d}

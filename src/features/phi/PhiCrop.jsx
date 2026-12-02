@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { cache } from "@cornerstonejs/core";
+// From whichever engine loaded the image (src/engine).
+import { cache } from "@/engine";
 
 // A little of the surroundings, so a crop reads as part of the image.
 const PAD_SHARE = 0.15;

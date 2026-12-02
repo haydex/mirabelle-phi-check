@@ -9,11 +9,7 @@
  * behind it (lib/maskBox has the long version).
  */
 
-import vtkActor from "@kitware/vtk.js/Rendering/Core/Actor";
-import vtkMapper from "@kitware/vtk.js/Rendering/Core/Mapper";
-import vtkPolyData from "@kitware/vtk.js/Common/DataModel/PolyData";
-import vtkCellArray from "@kitware/vtk.js/Common/Core/CellArray";
-import vtkDataArray from "@kitware/vtk.js/Common/Core/DataArray";
+import { vtk } from "@/engine/cornerstoneLink";
 
 import { describeError } from "@/lib/describeError";
 
@@ -23,6 +19,14 @@ import {
   subscribe,
   watchShapes,
 } from "./segmentStore";
+
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded.
+const { vtkActor } = vtk;
+const { vtkMapper } = vtk;
+const { vtkPolyData } = vtk;
+const { vtkCellArray } = vtk;
+const { vtkDataArray } = vtk;
 
 const ACTOR_UID_PREFIX = "segment-shape:";
 
@@ -58,47 +62,114 @@ function actorOfMesh(mesh) {
 const isLive = (viewport) =>
   viewport.getRenderingEngine()?.getViewport(viewport.id) === viewport;
 
+// How Cornerstone's 3D viewport holds the shapes: as vtk actors.
+function vtkShapes(viewport) {
+  const actors = new Map();
+  return {
+    isLive: () => isLive(viewport),
+    add(key, mesh) {
+      const entry = {
+        uid: `${ACTOR_UID_PREFIX}${key}`,
+        actor: actorOfMesh(mesh),
+      };
+      viewport.addActor(entry);
+      actors.set(key, entry);
+    },
+    setVisible: (key, visible) => actors.get(key).actor.setVisibility(visible),
+    setColour(key, [red, green, blue]) {
+      const property = actors.get(key).actor.getProperty();
+      property.setColor(red / 255, green / 255, blue / 255);
+    },
+    remove(keys) {
+      viewport.removeActors(keys.map((key) => actors.get(key).uid));
+      keys.forEach((key) => actors.delete(key));
+    },
+  };
+}
+
+// A surface's triangles as three corner numbers each, from vtk's cells (a
+// count, then that many corner numbers).
+function trianglesOf(polys) {
+  const triangles = [];
+  for (let cell = 0; cell < polys.length; cell += polys[cell] + 1) {
+    for (let corner = 2; corner < polys[cell]; corner += 1) {
+      triangles.push(
+        polys[cell + 1],
+        polys[cell + corner],
+        polys[cell + corner + 1],
+      );
+    }
+  }
+  return Uint32Array.from(triangles);
+}
+
+const isNativePane = (viewport) => typeof viewport.setSurface === "function";
+
+// How the native 3D pane (features/native-3d) holds them: as its own
+// surfaces, drawn inside its volume the same way.
+function nativeShapes(pane) {
+  return {
+    isLive: () => !pane.isDisposed(),
+    add(key, mesh) {
+      pane.setSurface(key, {
+        points: mesh.points,
+        normals: mesh.normals,
+        triangles: trianglesOf(mesh.polys),
+        colour: [1, 1, 1],
+        shading: {
+          ambient: SHADING.ambient,
+          diffuse: SHADING.diffuse,
+          specular: SHADING.specular,
+          specularPower: SHADING.power,
+        },
+      });
+    },
+    setVisible: (key, visible) => pane.styleSurface(key, { visible }),
+    setColour: (key, [red, green, blue]) =>
+      pane.styleSurface(key, { colour: [red / 255, green / 255, blue / 255] }),
+    remove: (keys) => keys.forEach((key) => pane.removeSurface(key)),
+  };
+}
+
 /**
- * Keeps a 3D viewport's segment shapes in step with the Segments panel: adds
+ * Keeps a 3D pane's segment shapes in step with the Segments panel: adds
  * each shape as it is built, and follows show, hide, remove and colour.
+ * @param {object} viewport Cornerstone's 3D viewport, or the native 3D pane.
  * @returns {() => void} detach
  */
 export function attachSegmentSurfaces(viewport) {
-  // What this viewport has, by the shape's key in the store.
+  const shapes = isNativePane(viewport)
+    ? nativeShapes(viewport)
+    : vtkShapes(viewport);
+  // What this pane has, by the shape's key in the store.
   const drawn = new Map();
 
   const removeGone = (meshes) => {
     const gone = [...drawn.keys()].filter((key) => !meshes.has(key));
     if (gone.length === 0) return false;
-    viewport.removeActors(gone.map((key) => drawn.get(key).uid));
+    shapes.remove(gone);
     gone.forEach((key) => drawn.delete(key));
     return true;
   };
 
-  // A shape is only given to the viewport once it has to be seen.
+  // A shape is only given to the pane once it has to be seen.
   const drawMesh = (key, mesh, segment, visible) => {
     let entry = drawn.get(key);
     let changed = false;
     if (!entry) {
       if (!visible) return false;
-      entry = {
-        uid: `${ACTOR_UID_PREFIX}${key}`,
-        actor: actorOfMesh(mesh),
-        visible: true,
-        color: null,
-      };
-      viewport.addActor({ uid: entry.uid, actor: entry.actor });
+      shapes.add(key, mesh);
+      entry = { visible: true, color: null };
       drawn.set(key, entry);
       changed = true;
     }
     if (entry.visible !== visible) {
-      entry.actor.setVisibility(visible);
+      shapes.setVisible(key, visible);
       entry.visible = visible;
       changed = true;
     }
     if (segment && entry.color !== segment.color) {
-      const [red, green, blue] = segment.color;
-      entry.actor.getProperty().setColor(red / 255, green / 255, blue / 255);
+      shapes.setColour(key, segment.color);
       entry.color = segment.color;
       changed = true;
     }
@@ -106,7 +177,7 @@ export function attachSegmentSurfaces(viewport) {
   };
 
   const sync = () => {
-    if (!isLive(viewport)) return;
+    if (!shapes.isLive()) return;
     const { segments, look } = getSegmentState();
     const meshes = getSegmentMeshes();
     const segmentOf = new Map(
@@ -143,9 +214,9 @@ export function attachSegmentSurfaces(viewport) {
   return () => {
     unsubscribe();
     stopWatching();
-    if (!isLive(viewport)) return;
+    if (!shapes.isLive()) return;
     try {
-      viewport.removeActors([...drawn.values()].map((entry) => entry.uid));
+      shapes.remove([...drawn.keys()]);
     } catch (error) {
       console.warn(
         "[segmentSurfaces] couldn't clear the 3D segments:",

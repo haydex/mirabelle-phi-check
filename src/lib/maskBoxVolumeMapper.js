@@ -46,18 +46,20 @@
  * the expected anchors the patch backs off and only the fill is lost.
  */
 
-import macro from "@kitware/vtk.js/macros";
-import vtkVolumeMapper from "@kitware/vtk.js/Rendering/Core/VolumeMapper";
-
-// These two are not in @cornerstonejs/core's exports map, so they are
-// reached as files. Webpack resolves relative paths without consulting the
-// exports map and dedupes them against cornerstone's own imports by absolute
-// path — so registerOverride() below writes into the very CLASS_MAPPING the
-// engine's live view-node factories read from.
-import vtkStreamingOpenGLVolumeMapper from "../../node_modules/@cornerstonejs/core/dist/esm/RenderingEngine/vtkClasses/vtkStreamingOpenGLVolumeMapper";
-import { registerOverride } from "../../node_modules/@cornerstonejs/core/dist/esm/RenderingEngine/vtkClasses/vtkStreamingOpenGLViewNodeFactory";
+import { vtk } from "@/engine/cornerstoneLink";
 
 import { describeError } from "@/lib/describeError";
+
+// vtk.js's and Cornerstone's own, reached through engine/cornerstoneLink:
+// stand-ins until Cornerstone is loaded. The last two are files inside
+// @cornerstonejs/core that its exports map leaves out
+// (cornerstone/startCornerstone.js reaches them by path).
+const {
+  macro,
+  vtkVolumeMapper,
+  vtkStreamingOpenGLVolumeMapper,
+  registerStreamingOverride,
+} = vtk;
 
 const RENDERABLE_CLASS = "vtkMaskBoxVolumeMapper";
 
@@ -273,11 +275,6 @@ function extendRenderable(publicAPI, model, initialValues = {}) {
   vtkMaskBoxVolumeMapperClass(publicAPI, model);
 }
 
-export const vtkMaskBoxVolumeMapper = {
-  newInstance: macro.newInstance(extendRenderable, RENDERABLE_CLASS),
-  extend: extendRenderable,
-};
-
 // ---------------------------------------------------------------------------
 // OpenGL view node
 // ---------------------------------------------------------------------------
@@ -408,19 +405,35 @@ function extendOpenGLNode(publicAPI, model, initialValues = {}) {
   vtkMaskBoxOpenGLVolumeMapperClass(publicAPI, model);
 }
 
-export const vtkMaskBoxOpenGLVolumeMapper = {
-  newInstance: macro.newInstance(
-    extendOpenGLNode,
-    "vtkMaskBoxOpenGLVolumeMapper",
-  ),
-  extend: extendOpenGLNode,
-};
+// The two classes, made the first time a box needs them: they are built from
+// vtk.js's and Cornerstone's own, which aren't there until Cornerstone is
+// loaded.
+let mapperClasses = null;
 
-// Module-load registration, mirroring how cornerstone maps
-// 'vtkSharedVolumeMapper' to its streaming node. CLASS_MAPPING is shared by
-// reference with every factory instance the engine has already created, so
-// this also covers viewports enabled before this module loaded.
-registerOverride(RENDERABLE_CLASS, vtkMaskBoxOpenGLVolumeMapper.newInstance);
+function maskBoxMapperClasses() {
+  if (mapperClasses) return mapperClasses;
+  const vtkMaskBoxVolumeMapper = {
+    newInstance: macro.newInstance(extendRenderable, RENDERABLE_CLASS),
+    extend: extendRenderable,
+  };
+  const vtkMaskBoxOpenGLVolumeMapper = {
+    newInstance: macro.newInstance(
+      extendOpenGLNode,
+      "vtkMaskBoxOpenGLVolumeMapper",
+    ),
+    extend: extendOpenGLNode,
+  };
+  // Registered as cornerstone maps 'vtkSharedVolumeMapper' to its streaming
+  // node. CLASS_MAPPING is shared by reference with every factory instance
+  // the engine has already created, so this also covers viewports enabled
+  // before the first box was drawn.
+  registerStreamingOverride(
+    RENDERABLE_CLASS,
+    vtkMaskBoxOpenGLVolumeMapper.newInstance,
+  );
+  mapperClasses = { vtkMaskBoxVolumeMapper, vtkMaskBoxOpenGLVolumeMapper };
+  return mapperClasses;
+}
 
 // ---------------------------------------------------------------------------
 // Actor integration
@@ -453,7 +466,7 @@ export function ensureMaskBoxMapper(volumeActor) {
     return null;
   }
 
-  const mapper = vtkMaskBoxVolumeMapper.newInstance();
+  const mapper = maskBoxMapperClasses().vtkMaskBoxVolumeMapper.newInstance();
   mapper.setInputData(current.getInputData());
   mapper.setScalarTexture(current.getScalarTexture());
   mapper.setBlendMode(current.getBlendMode());

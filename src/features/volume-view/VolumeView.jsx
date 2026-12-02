@@ -1,10 +1,7 @@
-import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
-import { useSelector } from "react-redux";
-import { useParams } from "react-router-dom";
+import React, { useState, useEffect } from "react";
 
-import { RenderingEngine } from "@cornerstonejs/core";
-import * as cornerstone from "@cornerstonejs/core";
-import * as cornerstoneTools from "@cornerstonejs/tools";
+import { cornerstone, cornerstoneTools } from "@/engine/cornerstoneLink";
+import { Enums, ToolsEnums as csToolsEnums } from "@/engine/enums";
 
 import VolumeViewport from "@/components/VolumeViewport";
 import VolumeViewport3d from "@/components/VolumeViewport3d";
@@ -16,42 +13,23 @@ import { get3dViewports } from "@/utilities";
 import OperationsPanel from "@/components/OperationsPanel";
 
 import "./VolumeView.css";
-import { examStartArrangement } from "@/features/settings/settingsStore";
-import PaneDividers from "./PaneDividers";
-import { sameArrangement } from "./paneArrangement";
-import usePaneArrangement from "./usePaneArrangement";
-import usePanePlacement from "./usePanePlacement";
+import { NativeVolumeViewport3d } from "@/features/native-3d";
 import {
-  closeExamLayout,
-  examKeyFrom,
-  hiddenPaneIds,
-  openExamLayout,
-} from "./viewportPanes";
-import ViewerResizer from "@/components/ViewerResizer";
-import { SteadyTrackballRotateTool } from "@/lib/steadyTrackballRotate";
-import { ClampedRectangleScissorsTool } from "@/lib/clampedRectangleScissors";
+  useSettings,
+  usesNativeEngine,
+} from "@/features/settings/settingsStore";
+import PaneGrid, { usePaneGrid } from "./PaneGrid";
+import { steadyTrackballRotateTool } from "@/lib/steadyTrackballRotate";
+import { clampedRectangleScissorsTool } from "@/lib/clampedRectangleScissors";
 import { resizeKeepingZoom } from "@/lib/viewportView";
 
-const {
-  ToolGroupManager,
-  BrushTool,
-  StackScrollTool,
-  Enums: csToolsEnums,
-} = cornerstoneTools;
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded.
+const { RenderingEngine } = cornerstone;
+
+const { ToolGroupManager, BrushTool, StackScrollTool } = cornerstoneTools;
 
 const { MouseBindings } = csToolsEnums;
-
-/** An arrangement's grid as the custom properties VolumeView.css reads. */
-function gridProperties({ columns, rows, areas }) {
-  const properties = {
-    "--pane-column-tracks": columns,
-    "--pane-row-tracks": rows,
-  };
-  Object.entries(areas).forEach(([pane, area]) => {
-    properties[`--pane-area-${pane}`] = area;
-  });
-  return properties;
-}
 
 export default function VolumeView({
   volumeId,
@@ -69,35 +47,24 @@ export default function VolumeView({
 
   const [mip, setMip] = useState(false);
 
-  // Panes that are off stay mounted, tiny: the mask boxes, tools and PHI marks
-  // all go through every pane, and a pane added later would miss what they drew.
-  const shownPanes = useSelector((state) => state.options.shownPanes);
-  // Where the curator put them (paneArrangement.js). The panes stay in this
-  // order in the page whatever the arrangement: it only moves them in the grid.
-  const [arrangement, setArrangement] = usePaneArrangement();
-  const placement = usePanePlacement();
-  const gridRef = useRef(null);
-  const examKey = examKeyFrom(useParams());
+  // Which renderer draws the 3D pane (Settings > Viewing > Viewer). Reading
+  // the settings here redraws this view when the choice changes, so it
+  // switches at once.
+  useSettings();
+  const Viewport3d = usesNativeEngine()
+    ? NativeVolumeViewport3d
+    : VolumeViewport3d;
 
-  // Each exam opens with the arrangement it was left with, and one not opened
-  // yet with the Settings default. A layout effect, so the switch lands before
-  // the panes set up and they open at their real size.
-  useLayoutEffect(() => {
-    const remembered = openExamLayout(examKey, () =>
-      examStartArrangement(arrangement),
-    );
-    if (remembered && !sameArrangement(remembered, arrangement)) {
-      setArrangement(remembered, { keep: false });
-    }
-    return () => closeExamLayout(examKey);
-  }, [examKey]);
+  // The panes' grid, wherever the curator has put them (PaneGrid.jsx).
+  const grid = usePaneGrid();
 
   useRendererResize(renderingEngine);
 
   useEffect(() => {
+    const SteadyTrackballRotateTool = steadyTrackballRotateTool();
     cornerstoneTools.addTool(SteadyTrackballRotateTool);
     cornerstoneTools.addTool(BrushTool);
-    cornerstoneTools.addTool(ClampedRectangleScissorsTool);
+    cornerstoneTools.addTool(clampedRectangleScissorsTool());
     cornerstoneTools.addTool(StackScrollTool);
 
     if (!voiSynchronizer) {
@@ -149,7 +116,7 @@ export default function VolumeView({
     // return the viewport that has a 3D volume type
     // const viewports = renderingEngine.getViewports();
     // const viewport3d = viewports.find(viewport => {
-    //   return viewport.type === cornerstone.Enums.ViewportType.VOLUME_3D;
+    //   return viewport.type === Enums.ViewportType.VOLUME_3D;
     // });
     const viewport3d = get3dViewports(renderingEngine);
     if (viewport3d) {
@@ -162,48 +129,17 @@ export default function VolumeView({
   // line being dragged changes it at every step, so the pictures follow.
   useEffect(() => {
     if (!renderingEngine || renderingEngine.hasBeenDestroyed) return;
-    // Through the pane's own button, which keeps that button's state in step.
-    gridRef.current
-      ?.querySelector(".viewport.expanded .viewport-expand-button")
-      ?.click();
+    grid.collapseExpandedPane();
     // Each pane keeps its zoom relative to its new size.
     resizeKeepingZoom(renderingEngine);
-  }, [arrangement]);
+  }, [grid.arrangement]);
 
   if (renderingEngine == null) {
     return <div>Loading...</div>;
   }
 
   return (
-    <div
-      id="volume-view"
-      className="viewer"
-      ref={gridRef}
-      data-pane-count={shownPanes.length}
-      data-hidden-panes={hiddenPaneIds(shownPanes).join(" ")}
-      data-arranged={placement ? "" : undefined}
-      style={placement ? gridProperties(placement) : undefined}
-    >
-      <ViewerResizer />
-      {/* <div id="viewer-resizer">
-        <button
-          id="left-resize-button"
-          className="material-symbols-rounded "
-          onClick={e => {
-            e.currentTarget.classList.toggle("flipped");
-            onToggleLeftPanel(e);
-          }}
-        >chevron_left</button>
-        <button
-          id="right-resize-button"
-          className="material-symbols-rounded"
-          onClick={e => {
-            e.currentTarget.classList.toggle("flipped");
-            onToggleRightPanel(e);
-          }}
-        >chevron_right</button>
-      </div> */}
-
+    <PaneGrid grid={grid}>
       <VolumeViewport
         key="axial2d"
         viewportId="axial2d"
@@ -214,7 +150,7 @@ export default function VolumeView({
         segmentationId={segmentationId}
         orientation="AXIAL"
       />
-      <VolumeViewport3d
+      <Viewport3d
         key="coronal3d"
         viewportId="coronal3d"
         volumeId={volumeId}
@@ -245,7 +181,6 @@ export default function VolumeView({
         segmentationId={segmentationId}
         orientation="SAGITTAL"
       />
-      {placement && <PaneDividers dividers={placement.dividers} />}
-    </div>
+    </PaneGrid>
   );
 }

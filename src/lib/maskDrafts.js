@@ -1,5 +1,14 @@
-import * as cornerstone from "@cornerstonejs/core";
-import * as cornerstoneTools from "@cornerstonejs/tools";
+import {
+  cornerstone,
+  cornerstoneIfStarted,
+  cornerstoneTools,
+} from "@/engine/cornerstoneLink";
+import {
+  hasSelection as isNativeSelection,
+  selectionBounds as nativeSelectionBounds,
+  selectionDimensions as nativeSelectionDimensions,
+  setSelectionBounds as setNativeSelectionBounds,
+} from "@/engine/selection/selectionStore";
 
 import { describeError } from "@/lib/describeError";
 import { getCoordsForStackSeg, getLabelmapBounds } from "@/utilities";
@@ -14,6 +23,10 @@ import { getCoordsForStackSeg, getLabelmapBounds } from "@/utilities";
  * rememberMaskSelection() from that teardown and restoreMaskSelection() once
  * the next visit's segmentation exists, so drawn work survives navigation for
  * the lifetime of the tab.
+ *
+ * A selection is kept by whichever engine shows the exam: Cornerstone's is a
+ * labelmap, the Native renderer's a plain box (engine/selection). Both are
+ * read and written through here.
  */
 
 // Bounds per IEC, with k in full-series slice numbers (see toSeriesSlices).
@@ -51,13 +64,36 @@ export function getMaskDraftIds() {
 const { segmentation: csToolsSegmentation } = cornerstoneTools;
 
 function segmentationExists(segmentationId) {
-  return Boolean(csToolsSegmentation.state.getSegmentation(segmentationId));
+  if (isNativeSelection(segmentationId)) return true;
+  // Cornerstone's, which there are none of while it isn't started.
+  return Boolean(
+    cornerstoneIfStarted()?.tools.segmentation.state.getSegmentation(
+      segmentationId,
+    ),
+  );
+}
+
+/** Whether the exam's selection has been made yet, in either engine. */
+export const maskSelectionExists = segmentationExists;
+
+/**
+ * The voxels along each axis of the volume a selection is on. Undefined for
+ * a stack's selection, or one that doesn't exist.
+ */
+export function maskSelectionDimensions(segmentationId) {
+  return (
+    nativeSelectionDimensions(segmentationId) ??
+    cornerstoneIfStarted()?.core.cache.getVolume(segmentationId)?.dimensions
+  );
 }
 
 // The selection is defined solely by its IJK bounding box (see MaskIEC):
 // volumes track it on the labelmap's voxel manager, stacks derive it from the
 // painted labelmap pixels.
 function readSelectionBounds(segmentationId) {
+  if (isNativeSelection(segmentationId)) {
+    return nativeSelectionBounds(segmentationId);
+  }
   if (cornerstone.cache.getVolume(segmentationId)) {
     return getLabelmapBounds(segmentationId);
   }
@@ -260,6 +296,10 @@ export function applyMaskSelection(segmentationId, bounds) {
   if (!bounds || !segmentationId || !segmentationExists(segmentationId)) {
     return false;
   }
+  // The Native renderer's selection announces the change itself.
+  if (isNativeSelection(segmentationId)) {
+    return setNativeSelectionBounds(segmentationId, bounds);
+  }
   const applied = cornerstone.cache.getVolume(segmentationId)
     ? applyBoundsToVolumeLabelmap(segmentationId, bounds)
     : applyBoundsToStackLabelmap(segmentationId, bounds);
@@ -278,6 +318,10 @@ export function applyMaskSelection(segmentationId, bounds) {
  */
 export function replaceMaskSelection(segmentationId, bounds) {
   if (!segmentationId || !segmentationExists(segmentationId)) return false;
+  // The Native renderer's selection announces the change itself.
+  if (isNativeSelection(segmentationId)) {
+    return setNativeSelectionBounds(segmentationId, bounds);
+  }
   const replaced = cornerstone.cache.getVolume(segmentationId)
     ? replaceVolumeSelection(segmentationId, bounds)
     : replaceStackSelection(segmentationId, bounds);

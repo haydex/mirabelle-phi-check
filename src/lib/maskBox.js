@@ -43,12 +43,16 @@
  * moving it costs one re-render.
  */
 
-import vtkActor from "@kitware/vtk.js/Rendering/Core/Actor";
-import vtkMapper from "@kitware/vtk.js/Rendering/Core/Mapper";
-import vtkPolyData from "@kitware/vtk.js/Common/DataModel/PolyData";
-import { Representation } from "@kitware/vtk.js/Rendering/Core/Property/Constants";
+import { vtk } from "@/engine/cornerstoneLink";
 
 import { ensureMaskBoxMapper } from "@/lib/maskBoxVolumeMapper";
+
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded.
+const { vtkActor } = vtk;
+const { vtkMapper } = vtk;
+const { vtkPolyData } = vtk;
+const { Representation } = vtk;
 
 // Stable ids so each box can be found, replaced, and removed on a viewport.
 const MASK_BOX_ACTOR_UID = "mask-selection-box";
@@ -411,10 +415,75 @@ function exitPreviewQuality(viewport) {
   saved.mapper.setSampleDistance(saved.sampleDistance);
 }
 
+// ---------------------------------------------------------------------------
+// The native 3D pane
+// ---------------------------------------------------------------------------
+
+// The native 3D pane (features/native-3d) draws the same box itself: it is
+// handed the glass's numbers, built here exactly as for the shader plugin,
+// and the ends of the twelve edges. Its ray march is its own, so there is no
+// mapper to convert and no drag quality to lower.
+const isNativePane = (viewport) => typeof viewport?.setMaskBox === "function";
+
+// What each native pane is showing, per slot, so a restyle needs no coords.
+const NATIVE_BOXES = new WeakMap();
+
+// The 12 edges, each as two indices into CUBE_CORNERS.
+const CUBE_EDGES = [
+  [0, 1],
+  [1, 2],
+  [2, 3],
+  [3, 0],
+  [4, 5],
+  [5, 6],
+  [6, 7],
+  [7, 4],
+  [0, 4],
+  [1, 5],
+  [2, 6],
+  [3, 7],
+];
+
+// World positions of the edges' ends, two points an edge, as [x,y,z,...].
+function boxEdgePoints(imageData, coords) {
+  const corners = boxCornerPoints(imageData, coords);
+  const points = new Float32Array(CUBE_EDGES.length * 6);
+  CUBE_EDGES.forEach(([from, to], edge) => {
+    points.set(corners.subarray(from * 3, from * 3 + 3), edge * 6);
+    points.set(corners.subarray(to * 3, to * 3 + 3), edge * 6 + 3);
+  });
+  return points;
+}
+
+// `slot` is "selection" or "previous" (the pane's MASK_BOX_SLOTS).
+function showNativeBox(pane, slot, shown) {
+  const { volume, coords, style } = shown;
+  pane.setMaskBox(slot, {
+    fill: buildFillParams(volume.dimensions, coords, style, 1),
+    edges: boxEdgePoints(volume.imageData, coords),
+    edgeColour: style.color,
+  });
+  NATIVE_BOXES.set(pane, { ...NATIVE_BOXES.get(pane), [slot]: shown });
+}
+
+// No-op for a box that isn't shown, so a restyle can't bring one back.
+function restyleNativeBox(pane, slot, style) {
+  const shown = NATIVE_BOXES.get(pane)?.[slot];
+  if (shown) showNativeBox(pane, slot, { ...shown, style });
+}
+
+function hideNativeBox(pane, slot) {
+  const shown = NATIVE_BOXES.get(pane);
+  if (!shown?.[slot]) return;
+  NATIVE_BOXES.set(pane, { ...shown, [slot]: undefined });
+  pane.setMaskBox(slot, null);
+}
+
 /**
  * Add (or replace) the selection box on a 3D viewport.
  *
- * @param {object} viewport A cornerstone VOLUME_3D viewport.
+ * @param {object} viewport A cornerstone VOLUME_3D viewport, or the native
+ *   3D pane.
  * @param {object} volume The cornerstone volume the box is measured against
  *   (its imageData defines the IJK→world transform).
  * @param {{i,j,k}} coords IJK min/max bounds (from getLabelmapBounds).
@@ -440,6 +509,15 @@ export function addMaskBox(viewport, volume, coords, options = {}) {
     fillAlpha = DEFAULT_STYLE.fillAlpha,
     previewOnly = false,
   } = options;
+
+  if (isNativePane(viewport)) {
+    showNativeBox(viewport, "selection", {
+      volume,
+      coords,
+      style: { color, fillColor, fillAlpha, opacity },
+    });
+    return;
+  }
 
   // The wireframe is rebuilt (removed + re-added) on every call, previews
   // included. Mutating the existing actor's polydata points in place does not
@@ -485,6 +563,15 @@ export function addPreviousMaskBox(viewport, volume, coords, options = {}) {
     fillAlpha = DEFAULT_STYLE.fillAlpha,
   } = options;
 
+  if (isNativePane(viewport)) {
+    showNativeBox(viewport, "previous", {
+      volume,
+      coords,
+      style: { color, fillColor, fillAlpha, opacity },
+    });
+    return;
+  }
+
   removeWireframeActor(viewport, PREV_BOX_ACTOR_UID);
   addWireframeActor(viewport, PREV_BOX_ACTOR_UID, volume, coords, {
     color,
@@ -521,6 +608,12 @@ export function setMaskBoxStyle(viewport, options = {}) {
     fillAlpha = DEFAULT_STYLE.fillAlpha,
   } = options;
 
+  if (isNativePane(viewport)) {
+    const style = { color, fillColor, fillAlpha, opacity };
+    restyleNativeBox(viewport, "selection", style);
+    return;
+  }
+
   const wireframe = viewport.getActor(MASK_BOX_ACTOR_UID)?.actor;
   if (!wireframe) {
     return;
@@ -554,6 +647,12 @@ export function setPreviousMaskBoxStyle(viewport, options = {}) {
     fillAlpha = DEFAULT_STYLE.fillAlpha,
   } = options;
 
+  if (isNativePane(viewport)) {
+    const style = { color, fillColor, fillAlpha, opacity };
+    restyleNativeBox(viewport, "previous", style);
+    return;
+  }
+
   const wireframe = viewport.getActor(PREV_BOX_ACTOR_UID)?.actor;
   const stored = PREV_FILL_BOXES.get(viewport);
   if (!wireframe || !stored) {
@@ -580,6 +679,10 @@ export function setPreviousMaskBoxStyle(viewport, options = {}) {
 
 /** Remove the selection box from a 3D viewport, if present. */
 export function removeMaskBox(viewport) {
+  if (isNativePane(viewport)) {
+    hideNativeBox(viewport, "selection");
+    return;
+  }
   let changed = removeWireframeActor(viewport);
   exitPreviewQuality(viewport);
   FILL_BOXES.delete(viewport);
@@ -599,6 +702,10 @@ export function removeMaskBox(viewport) {
 
 /** Remove the previous mask's box from a 3D viewport, if present. */
 export function removePreviousMaskBox(viewport) {
+  if (isNativePane(viewport)) {
+    hideNativeBox(viewport, "previous");
+    return;
+  }
   let changed = removeWireframeActor(viewport, PREV_BOX_ACTOR_UID);
   PREV_FILL_BOXES.delete(viewport);
 

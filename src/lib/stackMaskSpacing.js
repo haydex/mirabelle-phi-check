@@ -17,7 +17,7 @@
  * Imager Pixel Spacing keeps sending pixels (spacing 1), as it always has:
  * what the masker does with those hasn't been measured.
  */
-import * as cornerstone from "@cornerstonejs/core";
+import { cornerstone } from "@/engine/cornerstoneLink";
 
 const IMAGER_PIXEL_SPACING = "x00181164";
 

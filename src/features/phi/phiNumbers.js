@@ -17,12 +17,13 @@
  * Development builds only: see index.js.
  */
 
-import {
-  cache,
-  Enums,
-  getRenderingEngines,
-  metaData,
-} from "@cornerstonejs/core";
+import { cornerstone, isCornerstoneStarted } from "@/engine/cornerstoneLink";
+
+const NEEDS_CORNERSTONE =
+  "The readout reads Cornerstone's panes, and Cornerstone isn't loaded. Set Settings > Viewing > Viewer to Cornerstone, open the exam again, then copy it again.";
+import { Enums } from "@/engine/enums";
+
+import { nativePanes } from "@/engine/panes";
 
 import { detectTextInWorker, stitchingFactsOf } from "./phiScanner";
 import { getPhiSnapshot } from "./phiStore";
@@ -34,6 +35,10 @@ import {
 import { readTextFacts } from "./textReading";
 import { blobsOf, isRowOfDiscs } from "./viewHits";
 import { LETTERING_LEVELS_HU } from "./volumeProjections";
+
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded.
+const { cache, getRenderingEngines, metaData } = cornerstone;
 
 const READOUT_VERSION = 8;
 const AIR_HU = -1000;
@@ -713,11 +718,16 @@ function stitchingFacts(viewport, imageData) {
  * @returns {Promise<string>} JSON, or a line saying why there's nothing to read
  */
 export async function readPhiNumbers() {
+  // The readout takes its numbers from Cornerstone's panes and cache.
+  if (!isCornerstoneStarted()) return NEEDS_CORNERSTONE;
   const viewport = find3dPane();
   const image = viewport?.getImageData();
   const volume = cache.getVolume(viewport?.getAllVolumeIds?.()[0]);
   if (!image?.imageData || !volume?.imageIds) {
-    return "No 3D pane with a loaded volume is on screen.";
+    // The readout takes its numbers from Cornerstone's pane and volume.
+    return nativePanes().length > 0
+      ? "The readout reads Cornerstone's 3D pane. Set Settings > Viewing > Viewer to Cornerstone, open the exam again, then copy it again."
+      : "No 3D pane with a loaded volume is on screen.";
   }
   const minSpacing = Math.min(...image.spacing);
   const reader = voxelReader(volume.imageIds, image.dimensions);

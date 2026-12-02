@@ -3,6 +3,11 @@
  * volume's own voxel grid, so tilted / oblique acquisitions render square-on.
  */
 
+// Zoom the 2D viewports out slightly so the image doesn't touch the panel edge.
+// This keeps the mask outline, the data-boundary frame, and any selection drawn
+// to the edge of the image visible inside the panel.
+export const MARGIN_ZOOM = 0.92;
+
 // The anatomical (world-space) camera for each 2D pane — Cornerstone's
 // MPR_CAMERA_VALUES in patient LPS coordinates: e.g. the AXIAL camera looks
 // up from the feet with the patient's anterior at the top of the screen.
@@ -158,7 +163,7 @@ export function resizeKeepingZoom(renderingEngine) {
  * button state stays in sync with the DOM it just mutated.
  */
 export function toggleViewportExpanded(wrapper, renderingEngine) {
-  if (!wrapper || !renderingEngine) {
+  if (!wrapper) {
     return false;
   }
   Array.from(wrapper.parentNode.children)
@@ -167,7 +172,9 @@ export function toggleViewportExpanded(wrapper, renderingEngine) {
   const expanded = wrapper.classList.toggle("expanded");
   wrapper.parentElement.classList.toggle("expanded");
 
-  resizeKeepingZoom(renderingEngine);
+  // Mirabelle's own panes fit themselves to their box. Cornerstone's are
+  // resized through their rendering engine, when there is one.
+  if (renderingEngine) resizeKeepingZoom(renderingEngine);
 
   return expanded;
 }

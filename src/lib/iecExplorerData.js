@@ -13,8 +13,19 @@
  * it loads (setExplorerExamLoading), DICOM thumbnail downloads queue behind
  * its frames in lib/examDownloads, and NIfTI ones wait until it has loaded.
  */
-import * as cornerstone from "@cornerstonejs/core";
-import { wadouri } from "@cornerstonejs/dicom-image-loader";
+import {
+  cornerstone,
+  dicomImageLoader,
+  needCornerstone,
+} from "@/engine/cornerstoneLink";
+import { UnreadableDicomError } from "@/engine/dicom/dicomFile";
+import { metadataOf } from "@/engine/dicom/dicomMetadata";
+import { parseImageId } from "@/engine/dicom/imageId";
+import { readNativeImage } from "@/engine/dicom/imageLoader";
+import { paintImageToCanvas } from "@/engine/image/paintImage";
+import { getImage as getNativeImage } from "@/engine/nativeStore";
+import { usesNativeEngine } from "@/features/settings/settingsStore";
+import { messages } from "@/lib/messages";
 
 import { getDicomDetails, getNiftiDetails } from "@/visualreview";
 import { getMaskingDetails } from "@/masking";
@@ -31,6 +42,10 @@ import {
   checkTileDicomHeader,
   checkTileNiftiHeader,
 } from "@/lib/tilePhi";
+
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded.
+const { wadouri } = dicomImageLoader;
 
 // ————— Details —————
 
@@ -380,10 +395,11 @@ export function getCachedSizeEstimate(id) {
   return rememberedData().sizes.get(String(id)) ?? null;
 }
 
-function recordSizeEstimate(id, totalFrames, imageId) {
+// `pixelModule` is the middle frame's "imagePixelModule", from whichever
+// engine read it.
+function recordSizeEstimate(id, totalFrames, pixelModule) {
   const { sizes } = rememberedData();
   if (sizes.has(String(id))) return;
-  const pixelModule = cornerstone.metaData.get("imagePixelModule", imageId);
   const { rows, columns, bitsAllocated, samplesPerPixel } = pixelModule ?? {};
   if (!rows || !columns || !totalFrames) return;
   const bytesPerPixel = ((bitsAllocated ?? 16) / 8) * (samplesPerPixel ?? 1);
@@ -510,12 +526,15 @@ async function runThumbnailJob(key, job) {
   if (drawn?.picture) await checkThumbnailForText(key, drawn.picture);
 }
 
-// A NIfTI reader's reasons name only the format or the request; anything
-// else could carry a path or a server's words, so it's put generally.
+// A NIfTI reader's reasons name only the format or the request, and
+// Mirabelle's own DICOM reader's are fixed phrases; anything else could carry
+// a path or a server's words, so it's put generally.
 function failureReason(error) {
-  return error instanceof NiftiThumbnailError
-    ? error.message
-    : "it couldn't be drawn";
+  if (error instanceof NiftiThumbnailError) return error.message;
+  if (error instanceof UnreadableDicomError) {
+    return `Mirabelle can't read it yet: ${error.reason}`;
+  }
+  return "it couldn't be drawn";
 }
 
 function keepThumbnail(key, dataUrl) {
@@ -548,6 +567,13 @@ function drawThumbnail(kind, id) {
 async function drawDicomThumbnail(kind, id) {
   const { files, totalFrames } = await getFrameList(kind, id);
   if (files.length === 0) return null;
+  // With the Mirabelle engine, its own reader and painter draw it, and
+  // Cornerstone isn't touched.
+  if (usesNativeEngine()) {
+    return drawOwnDicomThumbnail(kind, id, files, totalFrames);
+  }
+  // Cornerstone loads and draws the frame, so it has to be there.
+  await needCornerstone(messages.engine.neededFor.thumbnails);
   const imageId = middleFrameImageId(files);
   const { url } = wadouri.parseImageId(imageId);
   // A file of an exam opened this session downloads in that exam's turn: the
@@ -559,8 +585,12 @@ async function drawDicomThumbnail(kind, id) {
   const canvas = thumbnailCanvas();
   await renderImageToCanvas(canvas, imageId);
   const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
-  recordSizeEstimate(id, totalFrames, imageId);
-  const picture = pictureOfCachedImage(imageId);
+  recordSizeEstimate(
+    id,
+    totalFrames,
+    cornerstone.metaData.get("imagePixelModule", imageId),
+  );
+  const picture = pictureOfImage(cornerstone.cache.getImage(imageId));
   const dataSet = dataSetOf(imageId, url);
   if (dataSet) checkTileDicomHeader(kind, id, dataSet);
   // Keep only the data URL: a decoded frame of every listed exam would fill
@@ -602,10 +632,31 @@ function dataSetOf(imageId, url) {
     : null;
 }
 
-// The frame's pixels as the PHI check reads them (phiScanner's
+// The same thumbnail by Mirabelle's own engine (src/engine). The frame is
+// read for this look and not kept, unless the exam on screen already has it.
+async function drawOwnDicomThumbnail(kind, id, files, totalFrames) {
+  const imageId = middleFrameImageId(files);
+  const { url } = parseImageId(imageId);
+  // As above: a file of an exam opened this session waits for that exam.
+  if (isExamFile(url) && !getNativeImage(imageId)) return null;
+  const { image, dataSet } = await readNativeImage(imageId);
+  const canvas = thumbnailCanvas();
+  paintImageToCanvas(canvas, image);
+  const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+  if (dataSet) {
+    recordSizeEstimate(
+      id,
+      totalFrames,
+      metadataOf("imagePixelModule", dataSet),
+    );
+    checkTileDicomHeader(kind, id, dataSet);
+  }
+  return { dataUrl, picture: pictureOfImage(image) };
+}
+
+// An image's pixels as the PHI check reads them (phiScanner's
 // sendSliceToWorker), or null if there are none to read.
-function pictureOfCachedImage(imageId) {
-  const image = cornerstone.cache.getImage(imageId);
+function pictureOfImage(image) {
   const pixels = image?.getPixelData?.();
   const count = (image?.rows ?? 0) * (image?.columns ?? 0);
   if (!pixels || count === 0) return null;

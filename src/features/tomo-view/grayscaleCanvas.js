@@ -7,7 +7,8 @@
  * small copy is repainted, which takes about a millisecond a tile.
  */
 
-import { Enums, utilities } from "@cornerstonejs/core";
+import { Enums } from "@/engine/enums";
+import { rangeAsWindow } from "@/engine/window";
 
 // Enough steps for a window across 16-bit values to look smooth on an 8-bit
 // display.
@@ -20,10 +21,8 @@ function linearCurve({ lower, upper }) {
 
 // The curve Cornerstone's createSigmoidRGBTransferFunction draws.
 function sigmoidCurve({ lower, upper }) {
-  const { windowCenter, windowWidth } = utilities.windowLevel.toWindowLevel(
-    lower,
-    upper,
-  );
+  // As Cornerstone's own conversion gives them.
+  const { windowCenter, windowWidth } = rangeAsWindow(lower, upper);
   return (value) =>
     1 / (1 + Math.exp((-4 * (value - windowCenter)) / windowWidth));
 }

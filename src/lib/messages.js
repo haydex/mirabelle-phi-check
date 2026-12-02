@@ -16,6 +16,50 @@ export const messages = {
     flaggedForMasking: "Flagged for masking",
   },
 
+  // The version card under the Tools panel: the Viewer setting, what loads
+  // and draws the exam on this page, and whether Cornerstone is loaded.
+  appVersion: {
+    paneName: "3D · Native",
+    native: "Native renderer",
+    cornerstone: "Cornerstone",
+    viewerSetting: "Viewer setting",
+    onThisPage: "On this page",
+    view3d: "3D view",
+    views2d: "2D views",
+    loading: "Exam loading",
+    cornerstoneNotLoaded: "Cornerstone not loaded",
+    nothingUsesCornerstone: "Nothing on this page uses it.",
+    cornerstoneLoaded: (version) => `Cornerstone v${version} loaded`,
+    // Followed by the reasons (engine.neededFor below), one a line.
+    neededBy: "Needed by",
+    // Counted on the page, not assumed: what Cornerstone holds of an exam
+    // the Native renderer loaded.
+    examImagesInCornerstone: ({ images, inCornerstone }) =>
+      `It holds ${count(inCornerstone)} of this exam's ${count(images)} images.`,
+  },
+
+  // The Native renderer, Mirabelle's own engine (Settings > Viewing > Viewer).
+  engine: {
+    paneFailed:
+      "The Native renderer couldn't start in this pane. Settings > Viewing > Viewer switches back to Cornerstone.",
+    // Why Cornerstone was loaded on this page: listed on the version card
+    // after "Needed by".
+    neededFor: {
+      chosenEngine: "the Viewer setting (Cornerstone)",
+      askedForExam: "an exam you opened with Cornerstone",
+      seg: "SEG exams",
+      thumbnails: "exam thumbnails",
+      explorer: "the Explorer",
+      tests: "the test page",
+      phiReadout: "the PHI numbers readout",
+    },
+    // An exam Mirabelle's own loader can't read yet. `reason` is one of the
+    // loader's fixed phrases, never from the files.
+    cantRead: (reason) =>
+      `The Native renderer can't read this exam yet: ${reason}. Cornerstone can open it.`,
+    openWithCornerstone: "Open with Cornerstone",
+  },
+
   // The choice of viewports in the tools panel.
   viewportPanes: {
     label: "Viewports",

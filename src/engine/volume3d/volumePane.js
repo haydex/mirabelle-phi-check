@@ -1,0 +1,843 @@
+/**
+ * The native 3D pane: one volume, drawn by Mirabelle's own renderer in place
+ * of Cornerstone's 3D viewport.
+ *
+ * It answers to the names the rest of the app already calls on a Cornerstone
+ * viewport (getCamera, setCamera, resetCamera, render, worldToCanvas, ...)
+ * and fires the same events on its element. View memory, the fit and reset
+ * buttons, the turning and Safe Screenshot work with either renderer for
+ * that reason.
+ *
+ * Every frame is drawn in full, whether the view moves or not: the same
+ * size and the same sampling. A view left still is then refined over the
+ * next frames into a picture without a single frame's grain.
+ */
+import {
+  cameraAxes,
+  canvasToWorld,
+  changedCamera,
+  fittedCamera,
+  shiftedCamera,
+  worldToCanvas,
+} from "../camera/orthoCamera";
+import {
+  colourTable,
+  opacityTable,
+  shadingOf,
+  shownRangeTest,
+} from "./transferTables";
+import { SHAPE_MODES } from "./shapePass";
+import {
+  BRICK_VOXELS,
+  addSliceToBricks,
+  createBricks,
+  markOccupiedBricks,
+  occupyBox,
+} from "./volumeBricks";
+import {
+  createGrid,
+  fitTarget,
+  indexToWorld,
+  textureTransform,
+  thinnedGrid,
+  toTexturePoint,
+  toTextureVector,
+} from "../volume/volumeGrid";
+import {
+  HALF_FLOAT_LIMIT,
+  NOT_LOADED,
+  NativeRendererError,
+  createVolumeRenderer,
+} from "./volumeRenderer";
+import { dot, scale, subtract } from "../math/vec3";
+
+// Cornerstone's names for this kind of viewport and for these events. The
+// app's checks and listeners already use them.
+export const PANE_TYPE = "volume3d";
+const EVENTS = Object.freeze({
+  rendered: "CORNERSTONE_IMAGE_RENDERED",
+  cameraModified: "CORNERSTONE_CAMERA_MODIFIED",
+});
+
+// From the front, head up: how Cornerstone's 3D pane opens too.
+const FRONT_VIEW = Object.freeze({
+  viewPlaneNormal: [0, -1, 0],
+  viewUp: [0, 0, 1],
+});
+// The side of the patient the light is on: the front, and it stays there as
+// the view turns. That is how Cornerstone's 3D pane is lit. vtk.js puts its
+// light where the camera is at the first frame and moves it only from its
+// own interaction code, which Cornerstone doesn't use. Matching it keeps a
+// preset looking the same in either renderer.
+const LIGHT_SIDE = FRONT_VIEW.viewPlaneNormal;
+
+// With the view still for this long, the picture starts to be refined. Long
+// enough that a view turning by itself is never refined between its turns.
+const STILL_BEFORE_REFINING_MS = 150;
+// How many frames a still view is refined over, one a screen frame.
+const REFINING_FRAMES = 32;
+
+// An off pane is 1 px across. Drawing it would only cost frames.
+const MIN_DRAWN_PANE_PX = 8;
+const MAX_CANVAS_SIDE = 4096;
+// The most graphics memory one volume may take. Past it voxels are skipped,
+// which costs detail, so it is set high: a 512 x 512 CT of 2,000 slices fits.
+// A graphics card with less room says so, and the volume is thinned then.
+const VOLUME_BUDGET_BYTES = 1024 * 1024 * 1024;
+const MAX_STRIDE = 8;
+// The shader's loop stops here, so longer rays take longer steps.
+const MAX_RAY_STEPS = 4000;
+// A ray direction of exactly zero along an axis would divide by zero.
+const SMALLEST_RAY_SHARE = 1e-9;
+// The largest value a full float texture holds.
+const FLOAT_LIMIT = 3.4e38;
+const NO_BOX = Object.freeze({ low: [1, 1, 1], high: [0, 0, 0] });
+// The mask boxes a pane can show, in the order their glass is laid: the
+// selection goes over the previous mask where the two overlap.
+export const MASK_BOX_SLOTS = Object.freeze(["previous", "selection"]);
+// How far past the volume's corners the shapes' depths reach.
+const SHAPE_DEPTH_MARGIN = 1.05;
+const edgesKey = (slot) => `mask-box:${slot}`;
+const surfaceKey = (key) => `surface:${key}`;
+const BLACK = Object.freeze([0, 0, 0]);
+
+const rangeOf = ({ low, high }) => [low, 1 / (high - low || 1)];
+const awayFromZero = (share) =>
+  Math.abs(share) < SMALLEST_RAY_SHARE ? SMALLEST_RAY_SHARE : share;
+
+// The fewest voxels to skip so the volume fits the graphics card.
+function strideFor(dimensions, bytesPerVoxel, maxSide) {
+  for (let stride = 1; stride < MAX_STRIDE; stride += 1) {
+    const kept = dimensions.map((count) => Math.ceil(count / stride));
+    const bytes = kept[0] * kept[1] * kept[2] * bytesPerVoxel;
+    if (Math.max(...kept) <= maxSide && bytes <= VOLUME_BUDGET_BYTES) {
+      return stride;
+    }
+  }
+  return MAX_STRIDE;
+}
+
+// Two samples a voxel, as Cornerstone takes them, unless that would be more
+// samples than the shader's loop allows along the volume's longest line.
+function stepFor(grid) {
+  const twoPerVoxel = (grid.spacing[0] + grid.spacing[1] + grid.spacing[2]) / 6;
+  const diagonal = Math.hypot(
+    ...grid.dimensions.map((count, axis) => count * grid.spacing[axis]),
+  );
+  return Math.max(twoPerVoxel, diagonal / MAX_RAY_STEPS);
+}
+
+// Values a half float can't hold, or that aren't numbers, would draw as
+// garbage: bring them to the nearest it can, and "not a number" to nothing.
+function tidyValues(values, limit) {
+  for (let index = 0; index < values.length; index += 1) {
+    const value = values[index];
+    if (value >= -limit && value <= limit) continue;
+    values[index] = Number.isNaN(value) ? NOT_LOADED : Math.sign(value) * limit;
+  }
+}
+
+const isSmallInteger = (values) =>
+  values instanceof Int16Array ||
+  values instanceof Int8Array ||
+  values instanceof Uint8Array ||
+  values instanceof Uint8ClampedArray;
+
+/**
+ * @param {object} options
+ * @param {HTMLElement} options.element The pane, which the events fire on.
+ * @param {HTMLCanvasElement} options.canvas Fills the pane; drawn into.
+ * @param {string} options.id The pane's viewport id.
+ * @param {() => void} [options.onContextRestored] The browser took the
+ *   graphics context away and gave it back: send the volume again.
+ * @throws {NativeRendererError} when the browser has no WebGL 2.
+ */
+export function createVolumePane({ element, canvas, id, onContextRestored }) {
+  const renderer = createVolumeRenderer(canvas, {
+    onRestored: () => {
+      volume = null;
+      MASK_BOX_SLOTS.forEach(sendMaskBoxEdges);
+      surfaces.forEach((_, key) => sendSurface(key));
+      onContextRestored?.();
+    },
+  });
+
+  let volume = null;
+  let appearance = null;
+  let opacities = null;
+  let uploadedOpacities = null;
+  let occupiedBox = null;
+  let occupancyStale = true;
+  let background = BLACK;
+  const maskBoxes = { previous: null, selection: null };
+  const surfaces = new Map();
+
+  let camera = null;
+  // The view the last reset fitted, which zoom and pan are measured from.
+  let fitted = null;
+  let size = { width: 0, height: 0 };
+
+  let frame = 0;
+  // A still view being refined: the wait before it starts, the frame the
+  // next step is due on, and how many frames its picture holds so far.
+  let refineTimer = null;
+  let refineFrame = 0;
+  let refinedFrames = 0;
+  let disposed = false;
+
+  const aspect = () => (size.height > 0 ? size.width / size.height : 1);
+
+  function emit(type, detail = {}) {
+    element.dispatchEvent(
+      new CustomEvent(type, {
+        detail: { element, viewportId: id, ...detail },
+        cancelable: true,
+      }),
+    );
+  }
+
+  // ————— The volume —————
+
+  function allocate(full, wide) {
+    const bytesPerVoxel = wide ? 4 : 2;
+    const first = strideFor(
+      full.dimensions,
+      bytesPerVoxel,
+      renderer.maxVolumeSide,
+    );
+    for (let stride = first; ; stride += 1) {
+      const grid = thinnedGrid(full, stride);
+      const bricks = createBricks(grid.dimensions);
+      try {
+        renderer.allocateVolume(grid.dimensions, bricks.counts, wide);
+        return { grid, stride, bricks };
+      } catch (error) {
+        const canRetry =
+          error instanceof NativeRendererError && stride < MAX_STRIDE;
+        if (!canRetry) throw error;
+        console.warn(
+          `[native-3d] no room at 1 voxel in ${stride}: trying coarser`,
+        );
+      }
+    }
+  }
+
+  /**
+   * Show a new volume, empty until its slices are added. The view goes to
+   * the front, fitted to the pane.
+   *
+   * @param {object} geometry
+   * @param {number[]} geometry.dimensions
+   * @param {number[]} geometry.spacing
+   * @param {number[]} geometry.origin
+   * @param {ArrayLike<number>} geometry.direction
+   * @param {boolean} [geometry.wideValues] The values need more than a half
+   *   float holds (floats, or integers past 16 bits).
+   * @throws {NativeRendererError} when the graphics card has no room for it.
+   */
+  function setVolume({ wideValues = false, ...geometry }) {
+    const full = createGrid(geometry);
+    const wide = wideValues && renderer.canBlendFloats;
+    const { grid, stride, bricks } = allocate(full, wide);
+    volume = {
+      grid,
+      stride,
+      bricks,
+      wide,
+      full,
+      fullColumns: full.dimensions[0],
+      fullRows: full.dimensions[1],
+      // From the volume's middle to past its corners, in millimetres.
+      reach:
+        (Math.hypot(
+          ...full.dimensions.map((count, axis) => count * full.spacing[axis]),
+        ) /
+          2) *
+        SHAPE_DEPTH_MARGIN,
+      transform: textureTransform(grid),
+      target: fitTarget(full),
+      stepMm: stepFor(grid),
+      floats: new Float32Array(grid.dimensions[0] * grid.dimensions[1]),
+    };
+    opacities = null;
+    uploadedOpacities = null;
+    occupiedBox = null;
+    occupancyStale = true;
+    camera = fittedCamera(volume.target, FRONT_VIEW, aspect());
+    fitted = camera;
+    requestDraw();
+  }
+
+  // One slice's voxels in the texture's own layout: floats, thinned to the
+  // voxels the texture keeps, in the units the presets are written in.
+  function sliceAsFloats(values, slope, intercept) {
+    const { floats, stride, fullColumns, wide, grid } = volume;
+    const [columns, rows] = grid.dimensions;
+    const asStored = stride === 1 && slope === 1 && intercept === 0;
+    if (asStored) {
+      floats.set(values);
+    } else {
+      let target = 0;
+      for (let row = 0; row < rows; row += 1) {
+        const rowStart = row * stride * fullColumns;
+        for (let column = 0; column < columns; column += 1) {
+          const stored = values[rowStart + column * stride];
+          floats[target] = stored * slope + intercept;
+          target += 1;
+        }
+      }
+    }
+    if (!(asStored && isSmallInteger(values))) {
+      tidyValues(floats, wide ? FLOAT_LIMIT : HALF_FLOAT_LIMIT);
+    }
+    return floats;
+  }
+
+  /**
+   * Add one slice of the volume, in any order.
+   *
+   * @param {number} slice Its place in the volume, from 0.
+   * @param {ArrayLike<number>} values Its voxels, row by row.
+   * @param {object} [scaling] Turns stored values into the volume's units.
+   * @param {number} [scaling.slope]
+   * @param {number} [scaling.intercept]
+   */
+  function addSlice(slice, values, { slope = 1, intercept = 0 } = {}) {
+    if (!volume || slice % volume.stride !== 0) return;
+    if (values.length !== volume.fullColumns * volume.fullRows) {
+      console.warn(
+        `[native-3d] slice ${slice} isn't the volume's size: left out`,
+      );
+      return;
+    }
+    const place = slice / volume.stride;
+    if (place >= volume.grid.dimensions[2]) return;
+    const floats = sliceAsFloats(values, slope, intercept);
+    renderer.uploadSlice(place, floats);
+    addSliceToBricks(volume.bricks, volume.grid.dimensions, place, floats);
+    occupancyStale = true;
+    requestDraw();
+  }
+
+  // ————— How it looks —————
+
+  /**
+   * @param {object} look
+   * @param {object} look.preset A Cornerstone 3D preset.
+   * @param {number[][]} look.opacityCurve [value, opacity] points: the
+   *   preset's own curve, or that curve with a threshold applied.
+   * @param {number} [look.opacityScale] Fades the whole curve, 0 to 1.
+   */
+  function setAppearance({ preset, opacityCurve, opacityScale = 1 }) {
+    const colours = colourTable(preset);
+    appearance = {
+      colours,
+      shading: shadingOf(preset),
+      curve: opacityCurve.map(([value, opacity]) => [
+        value,
+        opacity * opacityScale,
+      ]),
+    };
+    renderer.setColours(colours.bytes);
+    opacities = null;
+    uploadedOpacities = null;
+    occupancyStale = true;
+    requestDraw();
+  }
+
+  // ————— Shapes in the volume: mask boxes and a SEG's segments —————
+
+  function sendMaskBoxEdges(slot) {
+    const box = maskBoxes[slot];
+    if (!box) {
+      renderer.removeShape(edgesKey(slot));
+      return;
+    }
+    renderer.setShape(edgesKey(slot), {
+      mode: SHAPE_MODES.lines,
+      positions: box.edges,
+    });
+    renderer.styleShape(edgesKey(slot), { colour: box.edgeColour });
+  }
+
+  /**
+   * Show a mask box, or take it away (null). Its glass is drawn inside the
+   * volume and its edges as lines the volume can cover (see lib/maskBox.js).
+   *
+   * @param {string} slot One of MASK_BOX_SLOTS.
+   * @param {object | null} box
+   * @param {object} box.fill The glass, as lib/maskBox builds it: corners
+   *   and thicknesses as shares of the volume, colour and opacities.
+   * @param {Float32Array} box.edges The twelve edges' ends, as patient
+   *   positions.
+   * @param {number[]} box.edgeColour Red, green and blue, each 0 to 1.
+   */
+  function setMaskBox(slot, box) {
+    maskBoxes[slot] = box;
+    sendMaskBoxEdges(slot);
+    occupancyStale = true;
+    requestDraw();
+  }
+
+  function sendSurface(key) {
+    const { points, normals, triangles, colour, visible, shading } =
+      surfaces.get(key);
+    renderer.setShape(surfaceKey(key), {
+      mode: SHAPE_MODES.surface,
+      positions: points,
+      normals,
+      triangles,
+    });
+    renderer.styleShape(surfaceKey(key), { colour, visible, shading });
+  }
+
+  /**
+   * Add a solid shape inside the volume (a SEG's segment), or replace the one
+   * with this key.
+   *
+   * @param {string} key
+   * @param {object} surface
+   * @param {Float32Array} surface.points Patient positions of its corners.
+   * @param {Float32Array} surface.normals Its direction at each corner.
+   * @param {Uint32Array} surface.triangles Three corner numbers each.
+   * @param {number[]} surface.colour Red, green and blue, each 0 to 1.
+   * @param {boolean} [surface.visible]
+   * @param {object} surface.shading Ambient, diffuse, specular and
+   *   specularPower.
+   */
+  function setSurface(key, surface) {
+    surfaces.set(key, { visible: true, ...surface });
+    sendSurface(key);
+    requestDraw();
+  }
+
+  /** Change a surface's colour or whether it shows. */
+  function styleSurface(key, { colour, visible }) {
+    const surface = surfaces.get(key);
+    if (!surface) return;
+    if (colour) surface.colour = colour;
+    if (visible !== undefined) surface.visible = visible;
+    renderer.styleShape(surfaceKey(key), { colour, visible });
+    requestDraw();
+  }
+
+  function removeSurface(key) {
+    if (!surfaces.delete(key)) return;
+    renderer.removeShape(surfaceKey(key));
+    requestDraw();
+  }
+
+  /** The colour behind the volume: [red, green, blue], each 0 to 1. */
+  function setBackground(colour) {
+    background = [...colour];
+    requestDraw();
+  }
+
+  // What one sample covers, for the curve as it is now and the ray's step.
+  function currentOpacities() {
+    opacities ??= opacityTable(appearance.curve, volume.stepMm);
+    return opacities;
+  }
+
+  function refreshOccupancy() {
+    const { bricks, grid } = volume;
+    const showsBetween = shownRangeTest(currentOpacities());
+    occupiedBox = markOccupiedBricks(bricks, showsBetween);
+    for (const slot of MASK_BOX_SLOTS) {
+      const fill = maskBoxes[slot]?.fill;
+      if (!fill) continue;
+      occupiedBox = occupyBox(
+        bricks,
+        grid.dimensions,
+        fill.boxMin,
+        fill.boxMax,
+        occupiedBox,
+      );
+    }
+    renderer.setOccupied(bricks.occupied);
+    occupancyStale = false;
+  }
+
+  // The part of the texture worth marching through: around the bricks that
+  // show something, and never past the outermost voxels' centres.
+  function marchedBox() {
+    if (!occupiedBox) return NO_BOX;
+    const low = [];
+    const high = [];
+    volume.grid.dimensions.forEach((count, axis) => {
+      const edge = 0.5 / count;
+      const firstBrick = (occupiedBox.low[axis] * BRICK_VOXELS) / count;
+      const lastBrick = ((occupiedBox.high[axis] + 1) * BRICK_VOXELS) / count;
+      low.push(Math.max(edge, firstBrick));
+      high.push(Math.min(1 - edge, lastBrick));
+    });
+    return { low, high };
+  }
+
+  // A box's glass as the shader takes it. In a volume kept at one voxel in
+  // several, the rays' steps are longer and would step over a thin pane, so
+  // it thickens to suit.
+  function maskBoxFrame(slot, stretch) {
+    const fill = maskBoxes[slot]?.fill;
+    if (!fill) return null;
+    return {
+      low: fill.boxMin,
+      high: fill.boxMax,
+      shell: fill.thickness.map((share) => share * stretch),
+      edge: fill.edgeThickness.map((share) => share * stretch),
+      colour: fill.color,
+      faceShade: fill.faceShade,
+      alpha: fill.alpha,
+      coreAlpha: fill.coreAlpha,
+      edgeBoost: fill.edgeBoost,
+    };
+  }
+
+  // Where the shapes are drawn: the same picture as the rays', with a depth
+  // that is how far along a ray a place lies. `span` is the nearest depth and
+  // how far the depths reach, both in millimetres from the focal point.
+  function shapeViewOf({ right, up, normal }) {
+    const focal = camera.focalPoint;
+    const halfHeight = camera.parallelScale;
+    const middle = -dot(subtract(volume.target.center, focal), normal);
+    const nearest = middle - volume.reach;
+    const deep = 2 * volume.reach;
+    const across = (direction, half) => [
+      ...scale(direction, 1 / half),
+      -dot(focal, direction) / half,
+    ];
+    const depth = [
+      ...scale(normal, -2 / deep),
+      (2 * (dot(focal, normal) - nearest)) / deep - 1,
+    ];
+    return {
+      view: {
+        toPicture: [
+          across(right, halfHeight * aspect()),
+          across(up, halfHeight),
+          depth,
+        ],
+        viewer: normal,
+      },
+      span: [nearest, deep],
+    };
+  }
+
+  function frameOf() {
+    const { grid, transform } = volume;
+    const axes = cameraAxes(camera);
+    const { right, up, normal } = axes;
+    const halfHeight = camera.parallelScale;
+    const box = marchedBox();
+    const shapes = shapeViewOf(axes);
+    return {
+      shapeView: shapes.view,
+      shapeSpan: shapes.span,
+      maskBoxes: MASK_BOX_SLOTS.map((slot) =>
+        maskBoxFrame(slot, volume.stride),
+      ),
+      rayStart: toTexturePoint(transform, camera.focalPoint),
+      rayRight: toTextureVector(transform, scale(right, halfHeight * aspect())),
+      rayUp: toTextureVector(transform, scale(up, halfHeight)),
+      rayPerMm: toTextureVector(transform, scale(normal, -1)).map(awayFromZero),
+      boxLow: box.low,
+      boxHigh: box.high,
+      stepMm: volume.stepMm,
+      brick: grid.dimensions.map((count) => BRICK_VOXELS / count),
+      voxel: grid.dimensions.map((count) => 1 / count),
+      voxelMm: grid.spacing,
+      colourRange: rangeOf(appearance.colours),
+      opacityRange: rangeOf(currentOpacities()),
+      light: grid.axes.map((axis) => dot(axis, LIGHT_SIDE)),
+      viewer: grid.axes.map((axis) => dot(axis, normal)),
+      shading: appearance.shading,
+      background,
+    };
+  }
+
+  // ————— Drawing —————
+
+  const isShown = () =>
+    size.width >= MIN_DRAWN_PANE_PX && size.height >= MIN_DRAWN_PANE_PX;
+
+  // What to draw now, with the bricks and the opacity table brought up to
+  // date for it. Null while there is no volume, or no look for it yet.
+  function currentFrame() {
+    if (!volume || !appearance) return null;
+    if (occupancyStale) refreshOccupancy();
+    const table = currentOpacities();
+    if (uploadedOpacities !== table) {
+      renderer.setOpacities(table.values);
+      uploadedOpacities = table;
+    }
+    return frameOf();
+  }
+
+  function drawFrame() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    if (disposed || !isShown()) return;
+    const now = currentFrame();
+    if (now) renderer.draw(now);
+    else renderer.clear(background);
+    // If nothing changes from here, this view is refined.
+    stopRefining();
+    refineTimer = setTimeout(refineStep, STILL_BEFORE_REFINING_MS);
+    emit(EVENTS.rendered);
+  }
+
+  function stopRefining() {
+    clearTimeout(refineTimer);
+    cancelAnimationFrame(refineFrame);
+    refineTimer = null;
+    refineFrame = 0;
+    refinedFrames = 0;
+  }
+
+  // One more frame into the still view's refined picture, and the next one
+  // on the next screen frame, until it holds them all. The view is the same
+  // throughout, so nothing is told of it: the picture only gets cleaner.
+  function refineStep() {
+    refineTimer = null;
+    refineFrame = 0;
+    if (disposed || !isShown() || !renderer.canRefine()) return;
+    const now = currentFrame();
+    if (!now) return;
+    renderer.refine(now, refinedFrames);
+    refinedFrames += 1;
+    if (refinedFrames < REFINING_FRAMES) {
+      refineFrame = requestAnimationFrame(refineStep);
+    }
+  }
+
+  // Something changed: draw it on the next frame, in full. A picture being
+  // refined is of the view as it was, so that stops at once.
+  function requestDraw() {
+    if (disposed) return;
+    stopRefining();
+    if (!frame) frame = requestAnimationFrame(drawFrame);
+  }
+
+  // ————— The camera —————
+
+  const fitScale = () =>
+    fittedCamera(volume.target, fitted, aspect()).parallelScale;
+
+  function getCamera() {
+    if (!camera) return null;
+    return {
+      position: [...camera.position],
+      focalPoint: [...camera.focalPoint],
+      viewUp: [...camera.viewUp],
+      viewPlaneNormal: [...camera.viewPlaneNormal],
+      parallelScale: camera.parallelScale,
+      parallelProjection: true,
+      rotation: 0,
+      flipHorizontal: false,
+      flipVertical: false,
+    };
+  }
+
+  function replaceCamera(next) {
+    const previousCamera = getCamera();
+    camera = next;
+    emit(EVENTS.cameraModified, { previousCamera, camera: getCamera() });
+    requestDraw();
+  }
+
+  /** Replace some of the camera's parts (see changedCamera). */
+  function setCamera(changes) {
+    if (!camera) return;
+    replaceCamera(changedCamera(camera, changes));
+  }
+
+  /**
+   * Fit the whole volume to the pane from the direction it is seen from now.
+   * Zoom and pan are measured from this view afterwards.
+   */
+  function resetCamera({ resetPan = true, resetZoom = true } = {}) {
+    if (!volume) return false;
+    const fit = fittedCamera(volume.target, camera, aspect());
+    fitted = fit;
+    const kept = shiftedCamera(fit, [
+      camera.focalPoint[0] - fit.focalPoint[0],
+      camera.focalPoint[1] - fit.focalPoint[1],
+      camera.focalPoint[2] - fit.focalPoint[2],
+    ]);
+    replaceCamera({
+      ...(resetPan ? fit : kept),
+      parallelScale: resetZoom ? fit.parallelScale : camera.parallelScale,
+    });
+    return true;
+  }
+
+  const getZoom = () => (volume ? fitScale() / camera.parallelScale : 1);
+
+  function setZoom(zoom) {
+    if (!volume || !(zoom > 0)) return;
+    const parallelScale = fitScale() / zoom;
+    if (parallelScale === camera.parallelScale) return;
+    replaceCamera({ ...camera, parallelScale });
+  }
+
+  /** How far the fitted view's centre is from the pane's, in CSS pixels. */
+  function getPan() {
+    if (!volume) return [0, 0];
+    const [x, y] = worldToCanvas(camera, size, fitted.focalPoint);
+    return [x - size.width / 2, y - size.height / 2];
+  }
+
+  function setPan([x, y]) {
+    if (!volume) return;
+    const [nowX, nowY] = getPan();
+    const { right, up } = cameraAxes(camera);
+    const perPixel = (2 * camera.parallelScale) / size.height;
+    const offset = [0, 1, 2].map(
+      (axis) => (-(x - nowX) * right[axis] + (y - nowY) * up[axis]) * perPixel,
+    );
+    replaceCamera(shiftedCamera(camera, offset));
+  }
+
+  /** Zoom and pan relative to the fitted view, as Cornerstone reports them. */
+  function getViewPresentation() {
+    const zoom = getZoom();
+    return { zoom, pan: getPan().map((distance) => distance / zoom) };
+  }
+
+  function setViewPresentation(presentation) {
+    if (!presentation) return;
+    const { zoom = getZoom(), pan } = presentation;
+    setZoom(zoom);
+    if (pan) setPan(pan.map((distance) => distance * zoom));
+  }
+
+  // ————— The pane's size —————
+
+  // Each pane keeps its zoom relative to its own fit, as the Cornerstone
+  // panes do: a pane made larger shows the volume larger.
+  function fitToElement() {
+    const width = element.clientWidth;
+    const height = element.clientHeight;
+    const ratio = window.devicePixelRatio || 1;
+    const pixelsAcross = Math.min(MAX_CANVAS_SIDE, Math.round(width * ratio));
+    const pixelsDown = Math.min(MAX_CANVAS_SIDE, Math.round(height * ratio));
+    const sameSize = width === size.width && height === size.height;
+    const samePixels =
+      canvas.width === Math.max(1, pixelsAcross) &&
+      canvas.height === Math.max(1, pixelsDown);
+    if (sameSize && samePixels) return;
+
+    // Measured against the old size's fit, then put back against the new.
+    const zoom = volume ? getZoom() : null;
+    size = { width, height };
+    canvas.width = Math.max(1, pixelsAcross);
+    canvas.height = Math.max(1, pixelsDown);
+    if (zoom) camera = { ...camera, parallelScale: fitScale() / zoom };
+    // Sizing a canvas clears it, so draw before the browser paints: a frame
+    // later would show as a flash of black while a pane is dragged wider.
+    requestDraw();
+    drawFrame();
+  }
+
+  const sizeObserver = new ResizeObserver(fitToElement);
+  sizeObserver.observe(element);
+  // A change of screen or of browser zoom changes the pixels per CSS pixel.
+  window.addEventListener("resize", fitToElement);
+  fitToElement();
+
+  return {
+    id,
+    type: PANE_TYPE,
+    element,
+    canvas,
+
+    setVolume,
+    addSlice,
+    setAppearance,
+    setBackground,
+    hasVolume: () => Boolean(volume),
+    /** Bytes the volume takes on the graphics card, for the Memory panel. */
+    getGraphicsBytes() {
+      if (!volume) return 0;
+      const [columns, rows, slices] = volume.grid.dimensions;
+      return columns * rows * slices * (volume.wide ? 4 : 2);
+    },
+    isDisposed: () => disposed,
+    /** The volume's voxel counts, or null before it has one. */
+    getVolumeDimensions: () => (volume ? [...volume.full.dimensions] : null),
+    /**
+     * The volume's place in the patient, under the two names the PHI marks
+     * call on a Cornerstone viewport's image data.
+     */
+    getImageData() {
+      if (!volume) return undefined;
+      return {
+        imageData: {
+          indexToWorld: (index) => indexToWorld(volume.full, index),
+          getDimensions: () => [...volume.full.dimensions],
+        },
+      };
+    },
+
+    setMaskBox,
+    setSurface,
+    styleSurface,
+    removeSurface,
+
+    getCamera,
+    setCamera,
+    resetCamera,
+    getZoom,
+    setZoom,
+    getPan,
+    setPan,
+    getViewPresentation,
+    setViewPresentation,
+    worldToCanvas: (world) => worldToCanvas(camera, size, world),
+    canvasToWorld: (point) => canvasToWorld(camera, size, point),
+
+    /** Draw on the next frame. Many calls in one frame draw once. */
+    render: requestDraw,
+    /** Whether the picture on screen is the still view's refined one. */
+    isRefined: () => refinedFrames >= REFINING_FRAMES,
+    /** Draw right now, and wait for the graphics card to finish. */
+    renderNow() {
+      drawFrame();
+      renderer.finish();
+    },
+    /**
+     * Refine the still view's picture right now, all its frames at once,
+     * and wait for the graphics card to finish.
+     */
+    refineNow() {
+      stopRefining();
+      const now = renderer.canRefine() && isShown() ? currentFrame() : null;
+      if (!now) return;
+      while (refinedFrames < REFINING_FRAMES) {
+        renderer.refine(now, refinedFrames);
+        refinedFrames += 1;
+      }
+      renderer.finish();
+    },
+    /**
+     * The view as one plain frame, read back as rows of pixels from the top:
+     * what the PHI check of the 3D picture looks at. It is drawn out of
+     * sight, so the refined picture on screen stays, and the check goes on
+     * reading the kind of picture it always has.
+     *
+     * @returns {{ data: Uint8ClampedArray, width: number, height: number }}
+     */
+    readPicture() {
+      return renderer.readPicture(currentFrame());
+    },
+
+    dispose() {
+      disposed = true;
+      cancelAnimationFrame(frame);
+      stopRefining();
+      sizeObserver.disconnect();
+      window.removeEventListener("resize", fitToElement);
+      renderer.dispose();
+    },
+  };
+}

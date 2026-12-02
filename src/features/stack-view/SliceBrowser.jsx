@@ -17,8 +17,8 @@ import React, {
   useState,
 } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Enums, imageLoader, metaData } from "@cornerstonejs/core";
-import { utilities as toolsUtilities } from "@cornerstonejs/tools";
+import { imageLoader, metaData } from "@/engine";
+import { Enums } from "@/engine/enums";
 
 import MaterialIcon from "@/components/MaterialIcon";
 import AutoMaskToggle from "@/features/auto-mask/AutoMaskToggle";
@@ -31,10 +31,9 @@ import { checkStage, isCheckRunning } from "@/features/phi/phiStatus";
 import { describeError } from "@/lib/describeError";
 import { messages } from "@/lib/messages";
 import { renderImageToCanvas } from "@/lib/renderImageToCanvas";
+import { playStackClip } from "@/lib/stackClip";
 
 import "./SliceBrowser.css";
-
-const { cine } = toolsUtilities;
 
 // Cine speeds offered, in frames per second. Slow by default: the point is to
 // look at each slice.
@@ -202,12 +201,10 @@ export default function SliceBrowser({
   }, [viewport]);
 
   // Play while isPlaying, restarting at a new speed. Stopped on pause and on
-  // unmount; the viewport id finds the clip even if the viewport was disabled
-  // first.
+  // unmount.
   useEffect(() => {
     if (!viewport || !isPlaying) return;
-    cine.playClip(viewport.element, { framesPerSecond, loop: true });
-    return () => cine.stopClip(viewport.element, { viewportId: viewport.id });
+    return playStackClip(viewport, framesPerSecond);
   }, [viewport, isPlaying, framesPerSecond]);
 
   // Same path as the wheel and the scrollbar.

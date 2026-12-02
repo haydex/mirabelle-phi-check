@@ -1,6 +1,10 @@
-import { getRenderingEngines } from "@cornerstonejs/core";
+import { cornerstone } from "@/engine/cornerstoneLink";
 
 import { subscribeAppearance } from "@/lib/appearance";
+
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded.
+const { getRenderingEngines } = cornerstone;
 
 /**
  * Gives each Cornerstone viewport the background its element has in CSS.

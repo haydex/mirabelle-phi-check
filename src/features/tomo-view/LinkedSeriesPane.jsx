@@ -11,10 +11,15 @@ import { useDispatch, useSelector } from "react-redux";
 
 import StackViewport from "@/components/StackViewport";
 import ViewportPlaceholder from "@/components/ViewportPlaceholder";
+import NativeStackViewport from "@/features/native-view/NativeStackViewport";
 import { setOption } from "@/features/optionSlice";
 import { messages } from "@/lib/messages";
 import { notify } from "@/lib/notify";
-import { getIECInfo, loadStackAlongside } from "@/utilities";
+import {
+  getIECInfo,
+  loadStackAlongside,
+  loadStackAlongsideNatively,
+} from "@/utilities";
 import { getDicomDetails } from "@/visualreview";
 
 import { SLAB_MODE_LABELS, SlabMode } from "./tomoOptions";
@@ -42,6 +47,14 @@ function paneLabel(iec, description, slabMode) {
     : `${series} · ${SLAB_MODE_LABELS[slabMode]}`;
 }
 
+// Starts the second stack loading, with the engine that shows the exam.
+// Resolves once it can be shown.
+async function startLoading(frames, mainFrames, isNative) {
+  if (isNative) await loadStackAlongsideNatively(frames, mainFrames);
+  // Cornerstone's pane fetches what it shows as it mounts: not waited for.
+  else loadStackAlongside(frames, mainFrames);
+}
+
 export default function LinkedSeriesPane({
   iec,
   mainFrames,
@@ -50,6 +63,8 @@ export default function LinkedSeriesPane({
   slabMode,
   slabSlices,
   onViewportReady,
+  // Whether the Native renderer shows the exam, and so this series too.
+  isNative = false,
 }) {
   const dispatch = useDispatch();
   const decimate = useSelector((state) => state.options.decimate);
@@ -61,9 +76,10 @@ export default function LinkedSeriesPane({
   useEffect(() => {
     let cancelled = false;
     loadLinkedSeries(iec, decimate)
-      .then((loaded) => {
+      .then(async (loaded) => {
         if (cancelled) return;
-        loadStackAlongside(loaded.frames, mainFrames);
+        await startLoading(loaded.frames, mainFrames, isNative);
+        if (cancelled) return;
         setSeries(loaded);
       })
       .catch((error) => {
@@ -74,7 +90,7 @@ export default function LinkedSeriesPane({
     return () => {
       cancelled = true;
     };
-  }, [iec, decimate, mainFrames, dispatch]);
+  }, [iec, decimate, mainFrames, isNative, dispatch]);
 
   useEffect(() => {
     onViewportReady(viewport);
@@ -89,13 +105,25 @@ export default function LinkedSeriesPane({
     );
   }
 
+  const label = paneLabel(iec, series.description, slabMode);
+  if (isNative) {
+    return (
+      <NativeStackViewport
+        frames={series.frames}
+        viewportId="tomo-linked"
+        label={label}
+        companion
+        onViewportReady={setViewport}
+      />
+    );
+  }
   return (
     <StackViewport
       frames={series.frames}
       toolGroup={toolGroup}
       renderingEngine={renderingEngine}
       viewportId="tomo-linked"
-      label={paneLabel(iec, series.description, slabMode)}
+      label={label}
       companion
       onViewportReady={setViewport}
     />

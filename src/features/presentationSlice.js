@@ -1,7 +1,5 @@
 import { createSlice } from "@reduxjs/toolkit";
-import * as cornerstone from "@cornerstonejs/core";
-// Adds our presets to Cornerstone's list, which `presets` below is built from.
-import "@/lib/volumePresets";
+import { VOLUME_PRESETS } from "@/lib/volumePresets";
 
 export const Enums = {
   ViewOptions: Object.freeze({
@@ -206,9 +204,7 @@ const presentationSlice = createSlice({
 
     maximumIntensityProjection: false,
 
-    presets: cornerstone.CONSTANTS.VIEWPORT_PRESETS.map(
-      (preset) => preset.name,
-    ),
+    presets: VOLUME_PRESETS.map((preset) => preset.name),
   },
   reducers: {
     reset: (state, action) => {

@@ -13,16 +13,11 @@
  * meantime is left alone.
  */
 
-import {
-  Enums,
-  cache,
-  eventTarget,
-  getRenderingEngine,
-  utilities,
-} from "@cornerstonejs/core";
-
-// The app's one rendering engine (EnableCornerstone).
-const RENDERING_ENGINE_ID = "re1";
+// The volume's images, panes and announcements, from whichever engine has
+// them: Cornerstone or the Native renderer (src/engine).
+import { cache, eventTarget, getViewports, imageMetadata } from "@/engine";
+import { Enums } from "@/engine/enums";
+import { rangeAsWindow, windowAsRange } from "@/engine/window";
 
 // Until a slice is in; nothing but black is drawn with it.
 const PLACEHOLDER_RANGE = { lower: 0, upper: 1 };
@@ -124,25 +119,16 @@ function widenRange(range, other) {
 }
 
 export function windowInMetadata(imageId) {
-  const stored = utilities.genericMetadataProvider.get("voiLutModule", imageId);
+  const stored = imageMetadata.get("voiLutModule", imageId);
   if (!stored) return null;
-  return utilities.windowLevel.toLowHighRange(
-    stored.windowWidth,
-    stored.windowCenter,
-  );
+  return windowAsRange(stored.windowWidth, stored.windowCenter);
 }
 
 // Where Cornerstone looks for the window first, and where resetting the
 // window goes back to.
 function setWindowMetadata(imageId, { lower, upper }) {
-  const { windowCenter, windowWidth } = utilities.windowLevel.toWindowLevel(
-    lower,
-    upper,
-  );
-  utilities.genericMetadataProvider.add(imageId, {
-    type: "voiLutModule",
-    metadata: { windowCenter, windowWidth },
-  });
+  const { windowCenter, windowWidth } = rangeAsWindow(lower, upper);
+  imageMetadata.set(imageId, "voiLutModule", { windowCenter, windowWidth });
 }
 
 /**
@@ -151,9 +137,7 @@ function setWindowMetadata(imageId, { lower, upper }) {
  * in `shownRanges`. Returns false if so.
  */
 function showOnViewports(volumeId, range, shownRanges) {
-  const viewports = (
-    getRenderingEngine(RENDERING_ENGINE_ID)?.getViewports() ?? []
-  ).filter(
+  const viewports = getViewports().filter(
     (viewport) =>
       viewport.type === Enums.ViewportType.ORTHOGRAPHIC &&
       viewport.hasVolumeId(volumeId) &&

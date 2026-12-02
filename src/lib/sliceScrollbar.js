@@ -15,7 +15,7 @@
  * (attachSliceCounter); the scrollbar's own label only shows on hover.
  */
 
-import { Enums } from "@cornerstonejs/core";
+import { Enums } from "@/engine/enums";
 
 import { attachSliceHoverStrip } from "@/lib/sliceHoverStrip";
 

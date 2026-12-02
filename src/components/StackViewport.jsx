@@ -5,9 +5,8 @@ import React, { useState, useEffect, useRef } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { useHotkeys } from "react-hotkeys-hook";
 
-import * as cornerstone from "@cornerstonejs/core";
-import * as cornerstoneTools from "@cornerstonejs/tools";
-import { RenderingEngine, Enums, volumeLoader } from "@cornerstonejs/core";
+import { cornerstone, cornerstoneTools } from "@/engine/cornerstoneLink";
+import { Enums, ToolsEnums as csToolsEnums } from "@/engine/enums";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { describeError } from "@/lib/describeError";
 import { attachDataFrame } from "@/lib/viewportFrame";
@@ -21,6 +20,10 @@ import ViewportLabel from "@/components/ViewportLabel";
 import ViewportResetButton from "@/components/ViewportResetButton";
 
 import "./StackViewport.css";
+
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded.
+const { RenderingEngine, volumeLoader } = cornerstone;
 
 // Zoom out a touch so the image doesn't touch the panel edge — keeps the
 // selection box and the data-boundary frame visible. Matches VolumeViewport.
@@ -39,7 +42,6 @@ const {
   ZoomTool,
   PlanarRotateTool,
   ToolGroupManager,
-  Enums: csToolsEnums,
   segmentation,
   utilities: cstUtils,
 } = cornerstoneTools;
@@ -115,7 +117,7 @@ function StackViewport({
 
       // Listen to some events from the viewport
       elementRef.current.addEventListener(
-        cornerstone.Enums.Events.STACK_NEW_IMAGE,
+        Enums.Events.STACK_NEW_IMAGE,
         (evt) => {
           if (onImageChange) {
             onImageChange(evt.detail.image.imageId);

@@ -5,7 +5,7 @@
  */
 import { useDispatch, useSelector, useStore } from "react-redux";
 import { useLocation } from "react-router-dom";
-import * as cornerstone from "@cornerstonejs/core";
+import { getViewport } from "@/engine";
 
 import { RAIL_STYLES, getFocusStyle } from "@/features/focus-mode/focusStore";
 import { setOption } from "@/features/optionSlice";
@@ -18,7 +18,6 @@ import { getPageHeader } from "@/lib/pageHeader";
 import useShortcut from "./useShortcut";
 
 const PAGE_OF_SLICES = 10;
-const RENDERING_ENGINE = "re1";
 
 /**
  * The 2D pane a slice key works on: the one under the pointer, else the one
@@ -108,9 +107,8 @@ function usePaneShortcuts(onViewer) {
 
   const step = (slicesFor) => () => {
     const pane = paneForSlices(store.getState().options.viewport);
-    const viewport = cornerstone
-      .getRenderingEngine(RENDERING_ENGINE)
-      ?.getViewport(pane?.id);
+    // Cornerstone's pane or Mirabelle's own, whichever is showing the exam.
+    const viewport = getViewport(pane?.id);
     const total = viewport?.getNumberOfSlices?.();
     const index = viewport?.getSliceIndex?.();
     if (!Number.isFinite(total) || !Number.isFinite(index)) return false;

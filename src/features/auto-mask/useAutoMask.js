@@ -2,14 +2,15 @@ import { useEffect, useRef } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { useSelector } from "react-redux";
 
-import * as cornerstone from "@cornerstonejs/core";
-import { Enums as csToolsEnums } from "@cornerstonejs/tools";
+import { eventTarget } from "@/engine";
+import { ToolsEnums as csToolsEnums } from "@/engine/enums";
 
 import { selectFindingInPlace, setFlagMarksOff } from "@/features/phi/phiStore";
 import { Enums } from "@/features/presentationSlice";
 import { ONE_PRESS } from "@/hooks/useExamAction";
 import { MASK_DRAW_START_EVENT } from "@/lib/clampedRectangleScissors";
 import {
+  maskSelectionDimensions,
   readMaskSelection,
   rememberMaskSelection,
   replaceMaskSelection,
@@ -71,8 +72,7 @@ function useDrawnRectanglesAsBoxes({
     const moveSelectionToBox = () => {
       const bounds = readMaskSelection(segmentationId);
       if (!bounds) return;
-      const volume = cornerstone.cache.getVolume(segmentationId);
-      addDrawnBox(bounds, volume?.dimensions);
+      addDrawnBox(bounds, maskSelectionDimensions(segmentationId));
       replaceMaskSelection(segmentationId, null);
     };
     const onEdit = (evt) => {
@@ -85,18 +85,13 @@ function useDrawnRectanglesAsBoxes({
       }
     };
     const modified = csToolsEnums.Events.SEGMENTATION_DATA_MODIFIED;
-    cornerstone.eventTarget.addEventListener(modified, onEdit);
-    cornerstone.eventTarget.addEventListener(
-      MASK_DRAW_START_EVENT,
-      onDrawStart,
-    );
+    // Through the engine's front: either engine's selection is heard.
+    eventTarget.addEventListener(modified, onEdit);
+    eventTarget.addEventListener(MASK_DRAW_START_EVENT, onDrawStart);
     setSingleSelectionAside(iec, segmentationId, sourceIndices);
     return () => {
-      cornerstone.eventTarget.removeEventListener(modified, onEdit);
-      cornerstone.eventTarget.removeEventListener(
-        MASK_DRAW_START_EVENT,
-        onDrawStart,
-      );
+      eventTarget.removeEventListener(modified, onEdit);
+      eventTarget.removeEventListener(MASK_DRAW_START_EVENT, onDrawStart);
     };
     // iec and sourceIndices change only with a new load, which also resets
     // isInitialized.

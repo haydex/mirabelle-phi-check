@@ -72,6 +72,7 @@ Reusable React components with associated styles:
 components/
 ├── AppLayout.css
 ├── AppLayout.jsx                    # Main application layout
+├── AppVersion.jsx                   # The version line under Tools, and which engine shows the exam (counted on the page)
 ├── AppearanceControl.css
 ├── AppearanceControl.jsx            # Saved presets, custom colors, fonts, corners, and motion
 ├── AppearanceControl.test.jsx       # Appearance controls and focus behavior
@@ -80,12 +81,13 @@ components/
 ├── CachePanel.jsx                   # Memory panel: usage, the limit, cached exams with Free
 ├── CacheStatus.jsx                  # Header memory readout; opens the Memory panel
 ├── Context.js                       # React context definitions
+├── CornerstoneGate.jsx              # Shows a page that still runs on Cornerstone, loading it first if need be
 ├── Counter.css
 ├── Counter.jsx                      # Counter component
 ├── DicomDump.css
 ├── DicomDump.jsx                    # DICOM data dump display
 ├── EnableCornerstone.css
-├── EnableCornerstone.jsx            # Cornerstone.js initialization
+├── EnableCornerstone.jsx            # Starts Cornerstone with the app, when it is the chosen engine
 ├── ErrorBoundary.css
 ├── ErrorBoundary.jsx                # Error boundary wrapper
 ├── ErrorPanel.css
@@ -147,6 +149,96 @@ Configuration files:
 ```
 config/
 └── config.js                        # Current configuration
+```
+
+## cornerstone/
+
+The only place that imports Cornerstone's packages. webpack keeps it, and
+them, in a file of their own, which the browser fetches when something asks
+for Cornerstone through `engine/cornerstoneLink.js`: at start-up with the
+Cornerstone engine chosen (Settings > Viewing > Viewer), or when a
+page Mirabelle's own engine can't show yet opens. Every other file reaches
+Cornerstone through that link, never by importing a package.
+
+```
+cornerstone/
+└── startCornerstone.js              # Cornerstone's packages and its start-up (loaders, tools, cache size)
+```
+
+## engine/
+
+Mirabelle's own imaging engine (the "Native renderer" in the app): it loads
+DICOM volumes and NIfTI files, draws them, and keeps the Mask page's
+selection, with no Cornerstone. Nothing in here imports Cornerstone. `index.js` is the front the
+app asks, answered by this engine first and by Cornerstone after it, so code
+moves over by changing where it imports from. What it reads and what it
+refuses is set out in the loader (`dicom/volumeLoader.js`).
+
+```
+engine/
+├── index.js                         # The front: cache, metaData, dataSets, eventTarget, Enums, pane lookups
+├── cornerstoneLink.js               # The one door to Cornerstone: stand-ins, and needCornerstone() to fetch it
+├── enums.js                         # Cornerstone's enums as plain values, usable when it isn't loaded
+├── events.js                        # The engine's announcements, under Cornerstone's names
+├── madeImages.js                    # Images the app makes out of others (the Tomo view's slabs)
+├── metadataStore.js                 # Facts the app sets for an image itself (a NIfTI volume's window)
+├── nativeStore.js                   # What it holds: decoded images, files' headers, volumes
+├── panes.js                         # Its panes on the page, for code that works on every pane
+├── window.js                        # A window as width and centre, or as lowest and highest value
+├── camera/
+│   ├── orthoCamera.js               # The parallel camera, described as Cornerstone describes its own
+│   └── planeView.js                 # A flat pane's view: the camera's fit, zoom and pan, shared by the 2D panes
+├── controls/
+│   └── dragControls.js              # Pointer handling shared by the panes: drags, pinch, wheel, pan and zoom
+├── dicom/
+│   ├── colour.js                    # A colour frame as red, green and blue: RGB, YBR, colour tables
+│   ├── dicomFile.js                 # Reads a DICOM file: header, and uncompressed or RLE pixels
+│   ├── dicomMetadata.js             # Header facts by Cornerstone's module names
+│   ├── imageId.js                   # Takes "wadouri:<url>?frame=N" apart
+│   ├── imageLoader.js               # Reads one image for a look at it (a thumbnail), without keeping it
+│   ├── nativeImage.js               # One decoded image, shaped as Cornerstone shapes its own
+│   └── volumeLoader.js              # Downloads and builds a volume; refuses what it can't read
+├── gl/
+│   └── glHelpers.js                 # Shader programs, uniforms and textures
+├── image/
+│   └── paintImage.js                # Paints one image into a plain canvas, fitted to it
+├── math/
+│   └── vec3.js                      # Three-number vectors
+├── nifti/
+│   ├── niftiGeometry.js             # Where a file's voxels lie, and the images Cornerstone would cut it into
+│   ├── niftiHeader.js               # Reads a NIfTI-1 or NIfTI-2 header, in either byte order
+│   ├── niftiStream.js               # Downloads a file as it arrives, unzipping it; pause and resume
+│   ├── niftiValues.js               # A file's values as the kind of array Cornerstone keeps them in
+│   └── niftiVolumeLoader.js         # Builds the volume while the file arrives; damaged and oversized files
+├── selection/
+│   ├── rectangleStroke.js           # The voxels a drawn rectangle takes in, by Cornerstone's rule
+│   ├── selectionEvents.js           # What is announced about a mask selection, in either engine
+│   └── selectionStore.js            # The Mask page's selection: one box of voxels, no labelmap
+├── slice/
+│   ├── selectionDrag.js             # Drawing a mask rectangle on a 2D pane
+│   ├── sliceControls.js             # A 2D pane's drags: window, crosshairs, selection, pan, zoom, scroll
+│   ├── sliceCut.js                  # A plane's picture out of the slices, and MIP / MinIP
+│   ├── sliceGroup.js                # Keeps the three planes in step: one window, the crosshairs
+│   ├── slicePane.js                 # The 2D pane object, answering as a Cornerstone viewport does
+│   └── sliceRenderer.js             # WebGL 2: exact values, greys worked out in the shader
+├── stack/
+│   ├── stackLoader.js               # Downloads a stack exam's images: greys or colour, files of one frame or many
+│   └── stackPane.js                 # The stack pane object, answering as a Cornerstone stack viewport does
+├── volume/
+│   ├── imageScaling.js              # An image's pixels in the volume's units
+│   ├── nativeVolume.js              # A volume, shaped as Cornerstone shapes its own
+│   ├── volumeGeometry.js            # Where a series' slices lie, by Cornerstone's rule
+│   └── volumeGrid.js                # Where the voxels sit in the patient, and what a camera fits
+└── volume3d/
+    ├── builtInPresets.js            # The 3D presets Cornerstone ships, as data
+    ├── paneControls.js              # The 3D pane's drags: turn, pan, zoom
+    ├── rayMarchShader.js            # The shaders: one ray per pixel through the volume, and the shapes'
+    ├── shapePass.js                 # Shapes drawn before the volume: mask box edges, a SEG's segments
+    ├── transferTables.js            # A preset as colour and opacity tables, sampled as vtk.js does
+    ├── volumeBricks.js              # Which small blocks of the volume show nothing, for rays to skip
+    ├── volumeFeed.js                # Hands a loaded volume to the 3D pane, slice by slice
+    ├── volumePane.js                # The 3D pane object: volume, look, camera, refining a still view
+    └── volumeRenderer.js            # WebGL 2: textures and drawing
 ```
 
 ## features/
@@ -261,6 +353,19 @@ features/
 │   ├── MaskReviewVR.css
 │   └── MaskReviewVR.jsx             # Mask review (Volume Rendering)
 │
+├── native-3d/                       # The 3D pane drawn by Mirabelle's own renderer (engine/volume3d)
+│   ├── NativeVolumeViewport3d.css
+│   ├── NativeVolumeViewport3d.jsx   # The pane, in place of components/VolumeViewport3d
+│   └── index.js                     # Module exports
+│
+├── native-view/                     # An exam shown by Mirabelle's own engine (Settings > Viewing > Viewer)
+│   ├── NativeStackView.jsx          # A stack's pane and slice browser, in place of stack-view/StackView
+│   ├── NativeStackViewport.jsx      # The stack pane, in place of components/StackViewport
+│   ├── NativeVolumeView.jsx         # The three planes and the 3D pane, in place of volume-view/VolumeView
+│   ├── NativeVolumeViewport.jsx     # One plane, in place of components/VolumeViewport
+│   ├── index.js                     # Module exports
+│   └── nativeView.css
+│
 ├── nifti-review/
 │   ├── NiftiReviewFile.css
 │   ├── NiftiReviewFile.jsx          # NIfTI file review
@@ -352,9 +457,11 @@ features/
 │   ├── index.js                     # Module exports
 │   ├── toolsConfig.js               # Tools configuration
 │   ├── toolsManager.js              # Tools management logic
-│   └── toolsManager.test.jsx        # Mouse and touch tool bindings
+│   ├── toolsManager.test.jsx        # Mouse and touch tool bindings
+│   └── useCornerstoneToolGroups.js  # Cornerstone's tool groups for an exam page, made only when it is needed
 │
 └── volume-view/
+    ├── PaneGrid.jsx                 # The grid the four panes sit in, for either engine's view
     ├── VolumeView.css
     ├── VolumeView.jsx               # Volume viewing functionality
     ├── ViewportPanesControl.css
@@ -400,6 +507,7 @@ lib/
 ├── dicomFileStreams.js               # Streams stack files, bytes readable as they arrive
 ├── examDownloads.js                  # Queues, pauses and resumes exam downloads
 ├── examMemory.js                     # What cached exams hold: pixels, files, 3D textures
+├── examVolume.js                     # Loads a plain volume exam with the viewer chosen in Settings
 ├── fileTrimming.js                   # DICOM files cut to their headers once decoded
 ├── homePalette.js                    # The homepage palette, shared with the header on that page
 ├── iecExplorerData.js                # IEC Explorer tiles' details, thumbnails, text on them, size estimates
@@ -414,12 +522,14 @@ lib/
 ├── savingOptions.js                  # Memory panel switches: free files, rest animations, 30 fps turn, whole app
 ├── sliceScrollbar.js                 # Pointer and keyboard slice-position controls
 ├── sliceScrollbar.test.js            # Scrubbing, keyboard and pointer cleanup
+├── stackClip.js                      # Plays a stack pane through its slices, for either engine
 ├── stackFramePreview.js              # Draws a stack frame while its file arrives
 ├── thumbnailText.js                  # Whether IEC Explorer thumbnails show text that could be PHI
 ├── tilePhi.js                        # An IEC Explorer tile's PHI flag, from every source
 ├── viewportFrame.js                  # Data frames and editable mask-box overlays
 ├── viewportFrame.test.js             # Pointer movement, cancellation and gesture handoff
 ├── viewportMemory.js                 # Each exam's saved pane views, and the view resets
+├── volumeModality.js                 # Tells CT, MR or PET from a volume's values, for both 3D panes
 └── volumePresets.js                  # Extra 3D presets and the threshold slider's curve
 ```
 

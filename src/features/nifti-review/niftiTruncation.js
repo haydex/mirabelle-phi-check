@@ -8,8 +8,9 @@
  * curator, not just the first.
  */
 
-import { eventTarget } from "@cornerstonejs/core";
-import { Enums as NiftiEnums } from "@cornerstonejs/nifti-volume-loader";
+// Heard from whichever engine reads the file (see niftiFileRead.js).
+import { eventTarget } from "@/engine";
+import { NiftiEnums } from "@/engine/enums";
 
 const truncatedByUrl = new Map();
 const watchers = new Set();

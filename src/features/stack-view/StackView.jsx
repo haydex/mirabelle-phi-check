@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from "react";
 
-import { RenderingEngine } from "@cornerstonejs/core";
-import * as cornerstone from "@cornerstonejs/core";
-import * as cornerstoneTools from "@cornerstonejs/tools";
+import { cornerstone, cornerstoneTools } from "@/engine/cornerstoneLink";
+import { ToolsEnums as csToolsEnums } from "@/engine/enums";
 import useRendererResize from "@/hooks/useRendererResize";
 import { setOption } from "@/features/optionSlice";
 import { useDispatch } from "react-redux";
@@ -12,17 +11,16 @@ import { ToolsPanel } from "@/features/tools";
 import SliceBrowser from "./SliceBrowser";
 
 import ViewerResizer from "@/components/ViewerResizer";
-import { SteadyTrackballRotateTool } from "@/lib/steadyTrackballRotate";
+import { steadyTrackballRotateTool } from "@/lib/steadyTrackballRotate";
 
 import "./StackView.css";
 
-const {
-  ToolGroupManager,
-  BrushTool,
-  RectangleScissorsTool,
-  StackScrollTool,
-  Enums: csToolsEnums,
-} = cornerstoneTools;
+// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
+// it is loaded.
+const { RenderingEngine } = cornerstone;
+
+const { ToolGroupManager, BrushTool, RectangleScissorsTool, StackScrollTool } =
+  cornerstoneTools;
 
 const { MouseBindings } = csToolsEnums;
 
@@ -50,7 +48,7 @@ export default function StackView({
   useRendererResize(renderingEngine);
 
   useEffect(() => {
-    cornerstoneTools.addTool(SteadyTrackballRotateTool);
+    cornerstoneTools.addTool(steadyTrackballRotateTool());
     cornerstoneTools.addTool(StackScrollTool);
 
     // Only create a new rendering engine if one doesn't already exist

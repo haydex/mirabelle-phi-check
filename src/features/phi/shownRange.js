@@ -7,7 +7,8 @@
  * (burnedInText).
  */
 
-import { metaData } from "@cornerstonejs/core";
+// From whichever engine loaded the image (src/engine).
+import { metaData } from "@/engine";
 
 // The slices of a CT, MR or PET series keep the one look their text rules were
 // measured with on the public benchmarks: a soft-tissue window would double the

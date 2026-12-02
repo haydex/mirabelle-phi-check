@@ -190,11 +190,14 @@ engine/
 │   ├── orthoCamera.js               # The parallel camera, described as Cornerstone describes its own
 │   └── planeView.js                 # A flat pane's view: the camera's fit, zoom and pan, shared by the 2D panes
 ├── controls/
-│   └── dragControls.js              # Pointer handling shared by the panes: drags, pinch, wheel, pan and zoom
+│   ├── dragControls.js              # Pointer handling shared by the panes: drags, pinch, wheel, pan and zoom
+│   └── toolCursors.js               # The cursor a 2D pane shows for each left-drag tool, as Cornerstone's tools show theirs
 ├── dicom/
 │   ├── colour.js                    # A colour frame as red, green and blue: RGB, YBR, colour tables
-│   ├── dicomFile.js                 # Reads a DICOM file: header, and uncompressed or RLE pixels
+│   ├── dicomFile.js                 # Reads a DICOM file: header, and each frame's pixels, stored plainly, RLE, deflated or compressed
 │   ├── dicomMetadata.js             # Header facts by Cornerstone's module names
+│   ├── frameDecoder.js              # Hands compressed frames to a few workers that decode them
+│   ├── frameDecoder.worker.js       # Decodes JPEG, JPEG-LS, JPEG 2000, HTJ2K and JPEG XL frames (dcmjs-codecs)
 │   ├── imageId.js                   # Takes "wadouri:<url>?frame=N" apart
 │   ├── imageLoader.js               # Reads one image for a look at it (a thumbnail), without keeping it
 │   ├── nativeImage.js               # One decoded image, shaped as Cornerstone shapes its own
@@ -489,6 +492,7 @@ hooks/
 ├── useExamAction.js                 # Decisions on the exam on screen; one key press each
 ├── useMediaQuery.js                 # Reactive screen-size queries for compact drawers
 ├── useRendererResize.js             # Renderer resize handling hook
+├── useReopenOnViewerChange.js       # Reopens the exam on screen when the Viewer setting changes
 └── useRendererResize.test.jsx       # Layout resize, zoom preservation and cleanup
 ```
 

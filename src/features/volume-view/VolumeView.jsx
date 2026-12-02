@@ -14,10 +14,7 @@ import OperationsPanel from "@/components/OperationsPanel";
 
 import "./VolumeView.css";
 import { NativeVolumeViewport3d } from "@/features/native-3d";
-import {
-  useSettings,
-  usesNativeEngine,
-} from "@/features/settings/settingsStore";
+import { usesNativeEngine } from "@/features/settings/settingsStore";
 import PaneGrid, { usePaneGrid } from "./PaneGrid";
 import { steadyTrackballRotateTool } from "@/lib/steadyTrackballRotate";
 import { clampedRectangleScissorsTool } from "@/lib/clampedRectangleScissors";
@@ -47,13 +44,13 @@ export default function VolumeView({
 
   const [mip, setMip] = useState(false);
 
-  // Which renderer draws the 3D pane (Settings > Viewing > Viewer). Reading
-  // the settings here redraws this view when the choice changes, so it
-  // switches at once.
-  useSettings();
-  const Viewport3d = usesNativeEngine()
-    ? NativeVolumeViewport3d
-    : VolumeViewport3d;
+  // Which renderer draws the 3D pane: the Native renderer's when it is the
+  // chosen viewer and this exam was opened with Cornerstone because it
+  // couldn't read it. Decided once, as the exam opens: a change of viewer
+  // reopens the exam (hooks/useReopenOnViewerChange), so no pane is swapped
+  // under an exam that is on screen.
+  const [hasNative3d] = useState(usesNativeEngine);
+  const Viewport3d = hasNative3d ? NativeVolumeViewport3d : VolumeViewport3d;
 
   // The panes' grid, wherever the curator has put them (PaneGrid.jsx).
   const grid = usePaneGrid();

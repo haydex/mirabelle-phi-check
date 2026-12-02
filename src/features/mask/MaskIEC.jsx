@@ -112,6 +112,7 @@ import {
   usesNativeEngine,
 } from "@/features/settings/settingsStore";
 import { examStartVolumeView } from "@/features/settings/toolDefaults";
+import useReopenOnViewerChange from "@/hooks/useReopenOnViewerChange";
 
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { VolumeView } from "@/features/volume-view";
@@ -857,6 +858,14 @@ export default function MaskIEC({
     cornerstoneExamRef.current = iec;
     setReloadToken((token) => token + 1);
   }
+
+  // Picking the other viewer in Settings opens this exam again with it,
+  // whichever one the curator had asked for before. A selection drawn on it
+  // is kept as its draft by the load's own tidy-up, and put back.
+  const nativeIsChosen = useReopenOnViewerChange(() => {
+    cornerstoneExamRef.current = null;
+    handleReload();
+  });
 
   // The images aren't on screen, and so can't be masked or checked, after a
   // failed load or while an exam the Native renderer can't read waits for
@@ -1898,7 +1907,7 @@ export default function MaskIEC({
         // moment. With the Native renderer the panel needs none, and takes
         // them if an exam brings Cornerstone in.
         tools:
-          (toolGroup && toolGroup3d) || usesNativeEngine() ? (
+          (toolGroup && toolGroup3d) || nativeIsChosen ? (
             // Key on iec so the panel remounts per exam. Its
             // "AllowSegmentationDrawing" listener captures the tool manager at
             // mount; IEC navigation destroys and recreates the tool groups, so

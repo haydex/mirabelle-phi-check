@@ -35,11 +35,9 @@ import { getDicomDetails } from "@/visualreview";
 import { getMaskingDetails, setMaskingStatus } from "@/masking.js";
 import { describeMaskingParameters } from "@/lib/maskingParameters";
 import { usePreviousMaskOverlay } from "@/features/mask/usePreviousMaskOverlay";
-import {
-  examStartValue,
-  usesNativeEngine,
-} from "@/features/settings/settingsStore";
+import { examStartValue } from "@/features/settings/settingsStore";
 import { examStartVolumeView } from "@/features/settings/toolDefaults";
+import useReopenOnViewerChange from "@/hooks/useReopenOnViewerChange";
 
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { VolumeView } from "@/features/volume-view";
@@ -455,6 +453,13 @@ export default function MaskReviewIEC({
     setReloadToken((token) => token + 1);
   }
 
+  // Picking the other viewer in Settings opens this exam again with it,
+  // whichever one the curator had asked for before.
+  const nativeIsChosen = useReopenOnViewerChange(() => {
+    cornerstoneExamRef.current = null;
+    handleReload();
+  });
+
   // The images aren't on screen, and so can't be judged, after a failed load
   // or while an exam the Native renderer can't read waits for the curator.
   const imagesNotShown = isErrored || Boolean(unreadReason);
@@ -646,7 +651,7 @@ export default function MaskReviewIEC({
         // doesn't shut for a moment. With the Native renderer the panel
         // needs none, and takes them if an exam brings Cornerstone in.
         tools:
-          (toolGroup && toolGroup3d) || usesNativeEngine() ? (
+          (toolGroup && toolGroup3d) || nativeIsChosen ? (
             <ToolsPanel
               toolGroup={toolGroup}
               toolGroup3d={toolGroup3d}

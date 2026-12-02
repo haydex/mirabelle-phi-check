@@ -280,6 +280,14 @@ export function usesNativeEngine() {
   return settingValue("imagingEngine") === ENGINES.MIRABELLE;
 }
 
+/**
+ * The same answer, kept up to date: the component that calls it redraws
+ * when the choice of viewer changes, and only then.
+ */
+export function useNativeEngineChoice() {
+  return useSyncExternalStore(subscribeSettings, usesNativeEngine);
+}
+
 /** Whether the 3D pane turns on an exam opening, or null for the Motion setting. */
 export function defaultTurning() {
   const choice = settingValue("autoTurn3d");

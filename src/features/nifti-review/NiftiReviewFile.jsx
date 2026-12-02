@@ -55,6 +55,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import { VolumeView } from "@/features/volume-view";
 import { NativeVolumeView } from "@/features/native-view";
 import { usesNativeEngine } from "@/features/settings/settingsStore";
+import useReopenOnViewerChange from "@/hooks/useReopenOnViewerChange";
 import { ToolsPanel } from "@/features/tools";
 import useCornerstoneToolGroups from "@/features/tools/useCornerstoneToolGroups";
 import { examStartVolumeView } from "@/features/settings/toolDefaults";
@@ -425,6 +426,9 @@ export default function NiftiReviewFile({
     setReloadToken((token) => token + 1);
   }
 
+  // Picking the other viewer in Settings opens this file again with it.
+  const nativeIsChosen = useReopenOnViewerChange(handleReload);
+
   usePhiCheck(
     file ? `nifti:${file}` : null,
     details ? transformDetails(details) : null,
@@ -532,7 +536,7 @@ export default function NiftiReviewFile({
         // not mount until they exist. Until then an empty card holds its
         // place, so its column doesn't shut for a moment.
         tools:
-          (toolGroup && toolGroup3d) || usesNativeEngine() ? (
+          (toolGroup && toolGroup3d) || nativeIsChosen ? (
             <ToolsPanel
               toolGroup={toolGroup}
               toolGroup3d={toolGroup3d}

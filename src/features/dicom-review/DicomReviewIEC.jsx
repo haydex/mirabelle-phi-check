@@ -68,6 +68,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import { VolumeView } from "@/features/volume-view";
 import { NativeStackView, NativeVolumeView } from "@/features/native-view";
 import { usesNativeEngine } from "@/features/settings/settingsStore";
+import useReopenOnViewerChange from "@/hooks/useReopenOnViewerChange";
 import { StackView } from "@/features/stack-view";
 import { TomoControls, TomoView, isTomoStack } from "@/features/tomo-view";
 import { ToolsPanel } from "@/features/tools";
@@ -667,6 +668,13 @@ export default function DicomReviewIEC({
     setReloadToken((token) => token + 1);
   }
 
+  // Picking the other viewer in Settings opens this exam again with it,
+  // whichever one the curator had asked for before.
+  const nativeIsChosen = useReopenOnViewerChange(() => {
+    cornerstoneExamRef.current = null;
+    handleReload();
+  });
+
   // The images aren't on screen, and so can't be judged, after a failed load
   // or while an exam Mirabelle can't read waits for the curator's choice.
   const imagesNotShown = isErrored || Boolean(unreadReason);
@@ -762,7 +770,7 @@ export default function DicomReviewIEC({
             />
           ),
           explorer: vr && <IecExplorer />,
-          tools: (toolGroup || usesNativeEngine()) && (
+          tools: (toolGroup || nativeIsChosen) && (
             <ToolsPanel
               toolGroup={toolGroup}
               toolGroup3d={toolGroup3d}
@@ -924,7 +932,7 @@ export default function DicomReviewIEC({
         // Until the tool groups exist, an empty card holds Tools' place, so
         // its column doesn't shut for a moment.
         tools:
-          toolGroup || usesNativeEngine() ? (
+          toolGroup || nativeIsChosen ? (
             <ToolsPanel
               toolGroup={toolGroup}
               toolGroup3d={toolGroup3d}

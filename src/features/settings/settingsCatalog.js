@@ -296,7 +296,7 @@ export const SETTINGS = Object.freeze([
     id: "imagingEngine",
     section: "viewing",
     label: "Viewer",
-    hint: "Native renderer is Mirabelle's own: it loads and draws exams, 3D included, with no Cornerstone. What it can't show yet (compressed images, stacks, SEGs, the Mask pages, NIfTI) is loaded and drawn in 2D by Cornerstone, and its 3D view stays native. The card under Tools shows what each page uses. Applies from the next exam you open.",
+    hint: "Native renderer is Mirabelle's own: it loads, decodes and draws exams with no Cornerstone, compressed ones included. The few kinds it can't read yet say so, and can be opened with Cornerstone, the earlier viewer. Changing this reopens the exam on screen with the other one. The card under Tools shows what each page uses.",
     type: "choice",
     options: [
       { value: ENGINES.MIRABELLE, label: "Native renderer", icon: "bolt" },

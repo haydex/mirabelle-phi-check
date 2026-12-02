@@ -10,16 +10,28 @@
  *
  * Nothing here is kept after the preview closes, and none of it is stored:
  * the voxels and pictures live in memory only, like the viewer's.
+ *
+ * A DICOM slice is read by the viewer chosen in Settings > Viewing: the
+ * Native renderer's own reader, which keeps nothing, or Cornerstone's loader.
  */
-import { cornerstone, dicomImageLoader } from "@/engine/cornerstoneLink";
+import {
+  cornerstone,
+  dicomImageLoader,
+  needCornerstone,
+} from "@/engine/cornerstoneLink";
+import { UnreadableDicomError } from "@/engine/dicom/dicomFile";
+import { metadataOf } from "@/engine/dicom/dicomMetadata";
+import { readNativeImage } from "@/engine/dicom/imageLoader";
+import { usesNativeEngine } from "@/features/settings/settingsStore";
 
 import { describeError } from "@/lib/describeError";
 import { allowPreviewDownloads, isExamFile } from "@/lib/examDownloads";
 import { fileImageIds, getFrameList, getRowInfo } from "@/lib/iecExplorerData";
+import { messages } from "@/lib/messages";
 import { NiftiThumbnailError, streamNiftiSlices } from "@/lib/niftiThumbnail";
 
 // Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
-// it is loaded.
+// it is loaded. Only used with Cornerstone as the viewer.
 const { wadouri } = dicomImageLoader;
 
 export const PREVIEW_SLICES = 72;
@@ -343,9 +355,9 @@ function drawDicomPicture(image, reader) {
 }
 
 // Where a slice lies and how its rows and columns run, or null if the file
-// doesn't say (a photograph, a screen capture).
-function planeOf(imageId) {
-  const plane = cornerstone.metaData.get("imagePlaneModule", imageId);
+// doesn't say (a photograph, a screen capture). `plane` is the slice's
+// "imagePlaneModule".
+function planeOf(plane) {
   const position = plane?.imagePositionPatient;
   const { rowCosines, columnCosines } = plane ?? {};
   const known = [position, rowCosines, columnCosines].every(
@@ -389,7 +401,19 @@ function setDicomGeometry(volume, planes, sources) {
   volume.isSolid = known.length > 1 && sliceGap > 0;
 }
 
-async function loadDicomSlice(imageId) {
+// A slice by the Native renderer's own reader: read for this look and not
+// kept, so there is nothing to let go afterwards.
+async function loadSliceNatively(imageId, signal) {
+  const { image, dataSet } = await readNativeImage(imageId, { signal });
+  return {
+    image,
+    factsOf: (type) => metadataOf(type, dataSet),
+    release: () => {},
+  };
+}
+
+async function loadSliceWithCornerstone(imageId) {
+  await needCornerstone(messages.engine.neededFor.chosenEngine);
   const { url } = wadouri.parseImageId(imageId);
   const wasCached = Boolean(cornerstone.cache.getImageLoadObject(imageId));
   const image = await cornerstone.imageLoader.loadAndCacheImage(imageId);
@@ -401,7 +425,24 @@ async function loadDicomSlice(imageId) {
       cornerstone.cache.removeImageLoadObject(imageId, { force: true });
     }
   };
-  return { image, release };
+  const factsOf = (type) => cornerstone.metaData.get(type, imageId);
+  return { image, factsOf, release };
+}
+
+// One decoded slice, what its file says of it (`factsOf(module name)`), and
+// `release()` for when the shrunk copy has been taken.
+const loadDicomSlice = (imageId, signal) =>
+  usesNativeEngine()
+    ? loadSliceNatively(imageId, signal)
+    : loadSliceWithCornerstone(imageId);
+
+// Why no slice could be shown. A reason of the Native renderer's reader is
+// one of its fixed phrases, never from the files.
+function noSlicesReason(failures, unreadableReason) {
+  if (unreadableReason) {
+    return `The Native renderer can't read it yet: ${unreadableReason}`;
+  }
+  return failures > 0 ? "Its images didn't load" : "It has no images to show";
 }
 
 /**
@@ -432,6 +473,7 @@ async function loadDicomPreview(kind, id, { signal, onProgress }) {
   let volume = null;
   let sources = null;
   let failures = 0;
+  let unreadableReason = null;
   const planes = new Array(kept.length).fill(null);
 
   await runInTurn(
@@ -441,13 +483,15 @@ async function loadDicomPreview(kind, id, { signal, onProgress }) {
     async (slice) => {
       const imageId = keptIds[slice];
       try {
-        const { image, release } = await loadDicomSlice(imageId);
+        const { image, factsOf, release } = await loadDicomSlice(
+          imageId,
+          signal,
+        );
         try {
           if (signal?.aborted) return;
           const reader = imageReader(image);
           if (!volume) {
-            const { modality } =
-              cornerstone.metaData.get("generalSeriesModule", imageId) ?? {};
+            const { modality } = factsOf("generalSeriesModule") ?? {};
             sources = { columns: reader.columns, rows: reader.rows };
             volume = emptyVolume({
               size: [...shrunkSize(reader.columns, reader.rows), kept.length],
@@ -471,7 +515,7 @@ async function loadDicomPreview(kind, id, { signal, onProgress }) {
           volume.frameNumbers[slice] = kept[slice] + 1;
           volume.filled[slice] = 1;
           volume.arrived += 1;
-          planes[slice] = planeOf(imageId);
+          planes[slice] = planeOf(factsOf("imagePlaneModule"));
           setDicomGeometry(volume, planes, sources);
           updateRange(volume);
           onProgress(volume);
@@ -479,7 +523,11 @@ async function loadDicomPreview(kind, id, { signal, onProgress }) {
           release();
         }
       } catch (error) {
+        if (signal?.aborted) return;
         failures += 1;
+        if (error instanceof UnreadableDicomError) {
+          unreadableReason = error.reason;
+        }
         console.warn(
           `[previewVolume] a slice of ${id} didn't load:`,
           describeError(error),
@@ -490,9 +538,7 @@ async function loadDicomPreview(kind, id, { signal, onProgress }) {
 
   if (signal?.aborted) return null;
   if (!volume || volume.arrived === 0) {
-    throw new PreviewError(
-      failures > 0 ? "Its images didn't load" : "It has no images to show",
-    );
+    throw new PreviewError(noSlicesReason(failures, unreadableReason));
   }
   updateRange(volume, { final: true });
   volume.done = true;

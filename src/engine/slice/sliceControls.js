@@ -12,6 +12,7 @@ import {
   pan,
   secondaryDrag,
 } from "../controls/dragControls";
+import { NO_CURSOR, toolCursor } from "../controls/toolCursors";
 import { rangeAsWindow, windowAsRange } from "../window";
 import { createSelectionDrag } from "./selectionDrag";
 
@@ -114,6 +115,32 @@ export function attachSliceControls(
     return secondaryDrag(getSecondaryDrag());
   }
 
+  // The cursor says which tool a left drag uses, as Cornerstone's panes do
+  // (controls/toolCursors). Nothing announces a change of that choice, so it
+  // is read as the pointer comes onto the pane or moves over it.
+  let cursorShownFor = null;
+  let isCursorHidden = false;
+  function showToolCursor() {
+    if (isCursorHidden) return;
+    const choice = getPrimaryDrag();
+    if (choice === cursorShownFor) return;
+    cursorShownFor = choice;
+    pane.element.style.cursor = toolCursor(choice);
+  }
+
+  // As Cornerstone does, no pointer while a rectangle is drawn or the
+  // crosshairs are dragged: what is being moved shows where it is.
+  function hideCursor() {
+    isCursorHidden = true;
+    pane.element.style.cursor = NO_CURSOR;
+  }
+  function showCursorAgain() {
+    if (!isCursorHidden) return;
+    isCursorHidden = false;
+    cursorShownFor = null;
+    showToolCursor();
+  }
+
   // A second finger down turns a touch into a pan and pinch: the rectangle
   // the first one was drawing is given up.
   function pressForSelection(place) {
@@ -124,11 +151,13 @@ export function attachSliceControls(
   // A click alone puts the crosshairs there, before any drag.
   function onPress(event, place) {
     const drag = dragFor(event);
+    if (drag === moveCrosshairs || drag === drawSelection) hideCursor();
     if (drag === moveCrosshairs) moveCrosshairs(pane, place, place);
     if (drag === drawSelection) pressForSelection(place);
   }
 
   function onDragEnd(drag, wasCancelled) {
+    showCursorAgain();
     if (drag !== drawSelection) return;
     if (wasCancelled) selection.cancel();
     else selection.finish();
@@ -146,8 +175,13 @@ export function attachSliceControls(
     onDragEnd,
     onWheel,
   });
+  pane.element.addEventListener("pointerenter", showToolCursor);
+  pane.element.addEventListener("pointermove", showToolCursor);
   return () => {
     selection.cancel();
     detach();
+    pane.element.removeEventListener("pointerenter", showToolCursor);
+    pane.element.removeEventListener("pointermove", showToolCursor);
+    pane.element.style.cursor = "";
   };
 }

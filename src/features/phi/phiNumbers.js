@@ -17,13 +17,9 @@
  * Development builds only: see index.js.
  */
 
-import { cornerstone, isCornerstoneStarted } from "@/engine/cornerstoneLink";
-
-const NEEDS_CORNERSTONE =
-  "The readout reads Cornerstone's panes, and Cornerstone isn't loaded. Set Settings > Viewing > Viewer to Cornerstone, open the exam again, then copy it again.";
-import { Enums } from "@/engine/enums";
-
-import { nativePanes } from "@/engine/panes";
+// The engine's front: the panes, volumes and images of whichever renderer
+// is showing the exam, the Native renderer's or Cornerstone's.
+import { Enums, cache, getViewports, metaData } from "@/engine";
 
 import { detectTextInWorker, stitchingFactsOf } from "./phiScanner";
 import { getPhiSnapshot } from "./phiStore";
@@ -35,10 +31,6 @@ import {
 import { readTextFacts } from "./textReading";
 import { blobsOf, isRowOfDiscs } from "./viewHits";
 import { LETTERING_LEVELS_HU } from "./volumeProjections";
-
-// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
-// it is loaded.
-const { cache, getRenderingEngines, metaData } = cornerstone;
 
 const READOUT_VERSION = 8;
 const AIR_HU = -1000;
@@ -82,13 +74,23 @@ function percentilesOf(values, digits = 2) {
 }
 
 function find3dPane() {
-  for (const engine of getRenderingEngines() ?? []) {
-    for (const viewport of engine.getViewports()) {
-      const is3d = viewport.type === Enums.ViewportType.VOLUME_3D;
-      if (is3d && viewport.canvas?.clientWidth > 2) return viewport;
-    }
-  }
-  return null;
+  const isOnScreen = (viewport) =>
+    viewport.type === Enums.ViewportType.VOLUME_3D &&
+    viewport.canvas?.clientWidth > 2;
+  return getViewports().find(isOnScreen) ?? null;
+}
+
+// Where the pane's volume lies in the patient. Cornerstone's pane hands the
+// numbers over with its image data. The Native renderer's volume holds them.
+function placeOfVolume(viewport, volume) {
+  const fromPane = viewport.getImageData();
+  if (fromPane?.dimensions) return fromPane;
+  return {
+    imageData: volume.imageData,
+    dimensions: volume.dimensions,
+    spacing: volume.spacing,
+    direction: volume.direction,
+  };
 }
 
 // Reads voxels straight from the slices' own pixels. A slice that isn't in the
@@ -500,11 +502,15 @@ async function describePicture(
   };
 }
 
+// The pane's own drawing, as rows of pixels from the top. Cornerstone draws
+// into a 2D canvas that can be read as it is. The Native renderer's pane
+// draws with the graphics card, and hands its own over.
 function panePicture(viewport) {
   const { canvas } = viewport;
-  const { data, width, height } = canvas
-    .getContext("2d")
-    .getImageData(0, 0, canvas.width, canvas.height);
+  const { data, width, height } =
+    typeof viewport.readPicture === "function"
+      ? viewport.readPicture()
+      : canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
   return { pixels: data, width, height, samplesPerPixel: 4 };
 }
 
@@ -718,17 +724,11 @@ function stitchingFacts(viewport, imageData) {
  * @returns {Promise<string>} JSON, or a line saying why there's nothing to read
  */
 export async function readPhiNumbers() {
-  // The readout takes its numbers from Cornerstone's panes and cache.
-  if (!isCornerstoneStarted()) return NEEDS_CORNERSTONE;
   const viewport = find3dPane();
-  const image = viewport?.getImageData();
-  const volume = cache.getVolume(viewport?.getAllVolumeIds?.()[0]);
-  if (!image?.imageData || !volume?.imageIds) {
-    // The readout takes its numbers from Cornerstone's pane and volume.
-    return nativePanes().length > 0
-      ? "The readout reads Cornerstone's 3D pane. Set Settings > Viewing > Viewer to Cornerstone, open the exam again, then copy it again."
-      : "No 3D pane with a loaded volume is on screen.";
-  }
+  const volumeId = viewport?.getAllVolumeIds?.()[0];
+  const volume = volumeId ? cache.getVolume(volumeId) : null;
+  const image = volume?.imageIds ? placeOfVolume(viewport, volume) : null;
+  if (!image?.imageData) return "No 3D pane with a loaded volume is on screen.";
   const minSpacing = Math.min(...image.spacing);
   const reader = voxelReader(volume.imageIds, image.dimensions);
   const grid = paneGrid(viewport, image.imageData, minSpacing);

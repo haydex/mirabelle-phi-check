@@ -31,6 +31,7 @@ export function feedVolume(volumeId, pane) {
   if (!volume?.imageIds?.length) return () => {};
 
   pane.setVolume({
+    volumeId,
     dimensions: volume.dimensions,
     spacing: volume.spacing,
     origin: volume.origin,

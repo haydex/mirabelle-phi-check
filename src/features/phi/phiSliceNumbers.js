@@ -17,19 +17,13 @@
  * Development builds only: see index.js.
  */
 
-import { cornerstone, isCornerstoneStarted } from "@/engine/cornerstoneLink";
-
-const NEEDS_CORNERSTONE =
-  "The readout reads Cornerstone's panes, and Cornerstone isn't loaded. Set Settings > Viewing > Viewer to Cornerstone, open the exam again, then copy it again.";
-import { Enums } from "@/engine/enums";
+// The engine's front: the panes and images of whichever renderer is showing
+// the exam, the Native renderer's or Cornerstone's.
+import { Enums, cache, getViewports, metaData } from "@/engine";
 
 import { detectBurnedInText, weighedLineFacts } from "./burnedInText";
 import { getPhiSnapshot } from "./phiStore";
 import { shownRangeOf, takesSoftLooks } from "./shownRange";
-
-// Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
-// it is loaded.
-const { cache, getRenderingEngines, metaData } = cornerstone;
 
 const READOUT_VERSION = 1;
 const PERCENTILES = [0, 1, 5, 25, 50, 75, 95, 99, 100];
@@ -58,14 +52,12 @@ function percentilesOf(values, digits = 1) {
 }
 
 function findStackPane() {
-  const panes = (getRenderingEngines() ?? [])
-    .flatMap((engine) => engine.getViewports())
-    .filter(
-      (viewport) =>
-        viewport.type === Enums.ViewportType.STACK &&
-        viewport.canvas?.clientWidth > 2 &&
-        viewport.getCurrentImageId?.(),
-    );
+  const panes = getViewports().filter(
+    (viewport) =>
+      viewport.type === Enums.ViewportType.STACK &&
+      viewport.canvas?.clientWidth > 2 &&
+      viewport.getCurrentImageId?.(),
+  );
   const area = ({ canvas }) => canvas.clientWidth * canvas.clientHeight;
   return panes.sort((a, b) => area(b) - area(a))[0] ?? null;
 }
@@ -213,17 +205,22 @@ function edgeFacts({ pixels, width, height }) {
   };
 }
 
-function panePicture(viewport) {
-  const { canvas } = viewport;
+// Cornerstone draws into a 2D canvas that can be read as it is.
+function canvasPicture(canvas) {
   const context = canvas.getContext("2d");
-  if (!context) return null;
-  const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-  return {
-    pixels: data,
-    width: canvas.width,
-    height: canvas.height,
-    samplesPerPixel: 4,
-  };
+  return context?.getImageData(0, 0, canvas.width, canvas.height) ?? null;
+}
+
+// The pane's own drawing, as rows of pixels from the top. The Native
+// renderer's pane draws with the graphics card, and hands its own over.
+function panePicture(viewport) {
+  const drawn =
+    typeof viewport.readPicture === "function"
+      ? viewport.readPicture()
+      : canvasPicture(viewport.canvas);
+  if (!drawn) return null;
+  const { data, width, height } = drawn;
+  return { pixels: data, width, height, samplesPerPixel: 4 };
 }
 
 const overlaps = (a, b) =>
@@ -349,8 +346,6 @@ function storedFacts(imageId, region) {
 }
 
 export async function readSliceNumbers() {
-  // The readout takes its numbers from Cornerstone's panes and cache.
-  if (!isCornerstoneStarted()) return NEEDS_CORNERSTONE;
   const viewport = findStackPane();
   const imageId = viewport?.getCurrentImageId();
   const image = imageId ? cache.getImage(imageId) : null;

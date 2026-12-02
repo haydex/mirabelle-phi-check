@@ -233,13 +233,16 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
    * @param {ArrayLike<number>} geometry.direction
    * @param {boolean} [geometry.wideValues] The values need more than a half
    *   float holds (floats, or integers past 16 bits).
+   * @param {string} [geometry.volumeId] The volume it is, for what asks the
+   *   pane which one it shows.
    * @throws {NativeRendererError} when the graphics card has no room for it.
    */
-  function setVolume({ wideValues = false, ...geometry }) {
+  function setVolume({ wideValues = false, volumeId, ...geometry }) {
     const full = createGrid(geometry);
     const wide = wideValues && renderer.canBlendFloats;
     const { grid, stride, bricks } = allocate(full, wide);
     volume = {
+      volumeId,
       grid,
       stride,
       bricks,
@@ -331,6 +334,7 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
   function setAppearance({ preset, opacityCurve, opacityScale = 1 }) {
     const colours = colourTable(preset);
     appearance = {
+      presetName: preset.name,
       colours,
       shading: shadingOf(preset),
       curve: opacityCurve.map(([value, opacity]) => [
@@ -765,6 +769,13 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
     isDisposed: () => disposed,
     /** The volume's voxel counts, or null before it has one. */
     getVolumeDimensions: () => (volume ? [...volume.full.dimensions] : null),
+    /** The volume it shows, as a Cornerstone 3D viewport lists its own. */
+    getAllVolumeIds: () => (volume?.volumeId ? [volume.volumeId] : []),
+    /**
+     * The name of the look it draws with, where a Cornerstone 3D viewport
+     * keeps its own (getProperties().preset).
+     */
+    getProperties: () => ({ preset: appearance?.presetName }),
     /**
      * The volume's place in the patient, under the two names the PHI marks
      * call on a Cornerstone viewport's image data.

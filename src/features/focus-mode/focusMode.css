@@ -23,6 +23,16 @@
   opacity: 0.45;
 }
 
+/* Full screen, every style: the logo is just the plums. The link keeps its
+   "Mirabelle home" name for screen readers. */
+html[data-focus-mode] #header .mirabelle-logo-text {
+  display: none;
+}
+
+html[data-focus-mode] #header #logo {
+  width: auto;
+}
+
 .focus-mode-controls button[aria-pressed="true"] {
   border-color: var(--ui-accent);
   background: var(--ui-accent-selected);
@@ -102,7 +112,7 @@ html[data-focus-mode] {
   }
 
   html[data-focus-mode="clear"] #header #logo {
-    width: calc(104px * var(--ui-scale, 1));
+    width: auto;
     min-height: 0;
   }
 

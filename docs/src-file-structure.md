@@ -194,13 +194,15 @@ engine/
 │   └── toolCursors.js               # The cursor a 2D pane shows for each left-drag tool, as Cornerstone's tools show theirs
 ├── dicom/
 │   ├── colour.js                    # A colour frame as red, green and blue: RGB, YBR, colour tables
-│   ├── dicomFile.js                 # Reads a DICOM file: header, and each frame's pixels, stored plainly, RLE, deflated or compressed
+│   ├── dicomFile.js                 # Reads a DICOM file: header, and each frame's pixels, stored plainly, RLE, deflated, compressed or as video
 │   ├── dicomMetadata.js             # Header facts by Cornerstone's module names
+│   ├── frameDataSet.js              # A file's header as one of its frames sees it (a file of many frames keeps some facts for each)
 │   ├── frameDecoder.js              # Hands compressed frames to a few workers that decode them
 │   ├── frameDecoder.worker.js       # Decodes JPEG, JPEG-LS, JPEG 2000, HTJ2K and JPEG XL frames (dcmjs-codecs)
 │   ├── imageId.js                   # Takes "wadouri:<url>?frame=N" apart
 │   ├── imageLoader.js               # Reads one image for a look at it (a thumbnail), without keeping it
 │   ├── nativeImage.js               # One decoded image, shaped as Cornerstone shapes its own
+│   ├── videoFrames.js               # A video file's frames: which kinds are read, and each picture out of engine/video
 │   └── volumeLoader.js              # Downloads and builds a volume; refuses what it can't read
 ├── gl/
 │   └── glHelpers.js                 # Shader programs, uniforms and textures
@@ -231,8 +233,15 @@ engine/
 │   ├── slicePane.js                 # The 2D pane object, answering as a Cornerstone viewport does
 │   └── sliceRenderer.js             # WebGL 2: exact values, greys worked out in the shader
 ├── stack/
-│   ├── stackLoader.js               # Downloads a stack exam's images: greys or colour, files of one frame or many
+│   ├── stackLoader.js               # Downloads a stack exam's images: greys or colour, files of one frame or many, video (refused past the memory it is given)
 │   └── stackPane.js                 # The stack pane object, answering as a Cornerstone stack viewport does
+├── video/
+│   ├── elementaryStream.js          # A bare H.264 or HEVC stream cut into its pictures, with where decoding can start
+│   ├── h264Colours.js               # Whether an H.264 stream names its own colours (read from its parameter set)
+│   ├── mp4Track.js                  # An MP4's video track: its pictures, their order and the decoder's set-up
+│   ├── setBits.js                   # Reads a parameter set bit by bit
+│   ├── videoReader.js               # Decodes pictures as they are asked for, with the browser's own decoder (WebCodecs)
+│   └── videoStream.js               # Tells how a video is wrapped (MP4 or bare stream) and lists its pictures
 ├── volume/
 │   ├── imageScaling.js              # An image's pixels in the volume's units
 │   ├── nativeVolume.js              # A volume, shaped as Cornerstone shapes its own

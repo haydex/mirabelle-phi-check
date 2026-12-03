@@ -1588,7 +1588,10 @@ export async function loadSEGSegmentation(
 // The SEG's segments as the Segments panel takes them, from what the SEG
 // says of each (the reader's segMetadata.data, in either engine).
 function listSegments(segMetadataData) {
-  return segMetadataData.map((seg, i) => {
+  // Array.from, not map: Cornerstone 5 leaves a number no segment has (0, or
+  // a gap in the numbering) out of its list altogether, and map passes over
+  // what isn't there.
+  return Array.from(segMetadataData, (seg, i) => {
     if (!seg) {
       // NOTE: This might not always be the case, but in testing
       // so far, DICOM SEG objects seem to have an empty segment

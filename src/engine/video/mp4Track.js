@@ -11,6 +11,7 @@
  */
 
 import { h264ColoursSaid } from "./h264Colours";
+import { h264SetIsInterlaced } from "./h264Order";
 
 const SAMPLE_ENTRY_HEADER = 8;
 // A video sample entry's own fields, before the boxes inside it.
@@ -304,6 +305,7 @@ function sampleEntry(view, bytes, tables, kind) {
   if (!box || box.end - box.start < 13) return null;
   const record = bytes.subarray(box.start, box.end);
   const isH264 = kind === "h264";
+  const set = isH264 ? firstSequenceSet(record) : null;
   return {
     config: {
       codec: isH264 ? h264Codec(record) : hevcCodec(record, entry.name),
@@ -312,6 +314,7 @@ function sampleEntry(view, bytes, tables, kind) {
       codedHeight: view.getUint16(fieldsStart + 18),
     },
     colours: isH264 ? h264Colours(view, record, named(inside, "colr")) : null,
+    isInterlaced: set !== null && h264SetIsInterlaced(set),
   };
 }
 
@@ -358,7 +361,7 @@ export function readMp4Track(bytes, kind) {
   return {
     config: entry.config,
     colours: entry.colours,
-    hasShownOrder: true,
+    isInterlaced: entry.isInterlaced,
     samples: sizes.map((size, sample) => ({
       offset: offsets[sample],
       size,

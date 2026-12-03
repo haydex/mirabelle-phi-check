@@ -12,7 +12,7 @@
 import { readerOfBits, withoutPadding } from "./setBits";
 
 // The profiles whose sets say how their colour samples are laid out.
-const PROFILES_WITH_SAMPLE_LAYOUT = new Set([
+export const PROFILES_WITH_SAMPLE_LAYOUT = new Set([
   100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135,
 ]);
 const ANY_SHAPE_OF_PIXEL = 255;
@@ -29,18 +29,25 @@ function skipScalingList(read, length) {
   }
 }
 
-function skipSampleLayout(read) {
+// Gives what a slice's start then goes by (h264Order.js): how the colour
+// samples are laid out, and whether the three colour planes are coded as
+// pictures of their own.
+export function skipSampleLayout(read) {
   const chromaFormat = read.unsigned();
-  if (chromaFormat === 3) read.bit();
+  const layout = {
+    chromaFormat,
+    hasSeparatePlanes: chromaFormat === 3 && read.bit() === 1,
+  };
   read.unsigned();
   read.unsigned();
   read.bit();
   const hasScalingLists = read.bit() === 1;
-  if (!hasScalingLists) return;
+  if (!hasScalingLists) return layout;
   const lists = chromaFormat === 3 ? 12 : 8;
   for (let list = 0; list < lists; list += 1) {
     if (read.bit()) skipScalingList(read, list < 6 ? 16 : 64);
   }
+  return layout;
 }
 
 // How the order pictures are shown in is counted: one of three ways.

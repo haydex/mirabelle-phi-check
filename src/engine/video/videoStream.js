@@ -13,13 +13,17 @@
  *   aren't the ones the video came as: a transport stream's video, taken
  *   out of its packets.
  * @property {Array<{ offset: number, size: number, isKey: boolean,
- *   isRestartPoint: boolean, shownAt?: number }>} samples The compressed
+ *   isRestartPoint: boolean, shownAt: number }>} samples The compressed
  *   pictures in the order they are decoded. `shownAt` is a picture's place
- *   in the order they are shown, where the wrapping says (see
- *   hasShownOrder). Decoding can start afresh at a restart point.
- * @property {boolean} hasShownOrder Whether every sample has `shownAt`.
- *   Without it the decoder's own order is gone by: it hands pictures out in
- *   the order they are shown.
+ *   in the order they are shown, from 0: what an MP4's tables say, or what
+ *   a bare stream's pictures say themselves. Decoding can start afresh at a
+ *   restart point.
+ * @property {boolean} [hasOrderFromPictures] For a bare stream: the places
+ *   were worked out from what its pictures say (pictureOrder.js). A decoder
+ *   that hands one out of that order shows the working out was wrong.
+ * @property {boolean} [isInterlaced] For H.264: whether its frames may be
+ *   stored as fields, or with their blocks split into fields, which a
+ *   browser's hardware decoder may refuse.
  * @property {Uint8Array} [parameterSets] For a bare stream: what the
  *   decoder needs before the first picture, handed over again at each
  *   restart point.

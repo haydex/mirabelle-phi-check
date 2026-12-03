@@ -94,6 +94,14 @@ function decoderSetUp(stream, { width, height }) {
   return colours ? { ...setUp, colorSpace: colours } : setUp;
 }
 
+// The set-ups to try, in turn. An interlaced video asks for the browser's
+// software decoder first: the hardware one Chrome uses refuses fields.
+function decoderSetUps(stream, size) {
+  const setUp = decoderSetUp(stream, size);
+  if (!stream.isInterlaced) return [setUp];
+  return [{ ...setUp, hardwareAcceleration: "prefer-software" }, setUp];
+}
+
 /**
  * @param {import("./videoStream").VideoStream} stream
  * @param {Uint8Array} bytes The whole video, which `stream` points into.
@@ -105,23 +113,20 @@ function decoderSetUp(stream, { width, height }) {
  */
 export function createVideoReader(stream, bytes, { width, height }) {
   const { samples } = stream;
-  // Each picture's sample, by its place in the order they are shown. A
-  // stream that doesn't say is taken in the order it is decoded, which is
-  // right for where a run may start.
-  const sampleShownAt = samples.map((_, sample) => sample);
-  if (stream.hasShownOrder) {
-    samples.forEach((sample, index) => {
-      sampleShownAt[sample.shownAt] = index;
-    });
-  }
+  // Each picture's sample, by its place in the order they are shown.
+  const sampleShownAt = new Array(samples.length);
+  samples.forEach((sample, index) => {
+    sampleShownAt[sample.shownAt] = index;
+  });
 
   const canvas = new OffscreenCanvas(width, height);
   const context = canvas.getContext("2d", { willReadFrequently: true });
-  const setUp = decoderSetUp(stream, { width, height });
+  const setUps = decoderSetUps(stream, { width, height });
 
   let decoder = null;
-  // Checked once: whether the browser decodes this kind of video at all.
+  // Checked once: the first of the set-ups the browser decodes, if any.
   let supported = null;
+  let setUp = null;
   // The run under way: its number (a picture from a decoder let go is
   // passed over), where it started, the next sample to hand over, and how
   // many it has handed over and been given back.
@@ -134,6 +139,12 @@ export function createVideoReader(stream, bytes, { width, height }) {
   // The last picture that came out: one asked for at or before it, and not
   // kept, takes a new run.
   let lastOut = -1;
+  // The place of the last picture this run gave. A decoder hands pictures
+  // out in the order they are shown: one that comes out of the order worked
+  // out for a bare stream shows the working out was wrong, and nothing more
+  // of the video is given.
+  let lastOfRun = -1;
+  let isOrderWrong = false;
   let isAtEnd = false;
   let isRunning = false;
   let letGoTimer = 0;
@@ -217,14 +228,24 @@ export function createVideoReader(stream, bytes, { width, height }) {
 
   const highestWaiting = () => Math.max(-1, ...waiting.keys());
 
-  // A picture out of the decoder: given to who waits for it, kept if it is
-  // past everything asked for so far, dropped otherwise.
+  // Whether a picture came out of the order worked out for its stream.
+  function isOutOfOrder(index) {
+    const isKnown = Number.isInteger(index) && index >= 0;
+    return !isKnown || index >= samples.length || index <= lastOfRun;
+  }
+
+  // A picture out of the decoder, which says its place by the stamp its
+  // sample went in with: given to who waits for it, kept if it is past
+  // everything asked for so far, dropped otherwise.
   function onPicture(frame, ofRun) {
     try {
       if (ofRun !== run) return;
-      const index = stream.hasShownOrder
-        ? frame.timestamp
-        : runStart + givenBack;
+      const index = frame.timestamp;
+      if (stream.hasOrderFromPictures && isOutOfOrder(index)) {
+        isOrderWrong = true;
+        throw new VideoNotDecodedError();
+      }
+      lastOfRun = index;
       givenBack += 1;
       lastOut = Math.max(lastOut, index);
       const isAwaited = waiting.has(index);
@@ -252,7 +273,7 @@ export function createVideoReader(stream, bytes, { width, height }) {
   // last restart point at or before its sample, and not shown after it.
   function startingSampleFor(index) {
     for (let sample = sampleShownAt[index]; sample > 0; sample -= 1) {
-      const { isRestartPoint, shownAt = sample } = samples[sample];
+      const { isRestartPoint, shownAt } = samples[sample];
       if (isRestartPoint && shownAt <= index) return sample;
     }
     return 0;
@@ -272,7 +293,11 @@ export function createVideoReader(stream, bytes, { width, height }) {
     nextSample = sample;
     handedOver = 0;
     givenBack = 0;
-    lastOut = (samples[sample].shownAt ?? sample) - 1;
+    // Nothing comes out before the picture a run starts at, save from the
+    // video's very start: pictures stored after its first may be shown
+    // before it.
+    lastOut = sample === 0 ? -1 : samples[sample].shownAt - 1;
+    lastOfRun = -1;
     isAtEnd = false;
   }
 
@@ -289,7 +314,7 @@ export function createVideoReader(stream, bytes, { width, height }) {
     }
     return new EncodedVideoChunk({
       type: isKey || sample === runStart ? "key" : "delta",
-      timestamp: shownAt ?? sample,
+      timestamp: shownAt,
       data,
     });
   }
@@ -319,10 +344,15 @@ export function createVideoReader(stream, bytes, { width, height }) {
   }
 
   async function isSupported() {
-    if (supported === null) {
-      const answer = await VideoDecoder.isConfigSupported(setUp);
-      supported = answer.supported === true;
+    if (supported !== null) return supported;
+    for (const candidate of setUps) {
+      const answer = await VideoDecoder.isConfigSupported(candidate);
+      if (answer.supported === true) {
+        setUp = candidate;
+        break;
+      }
     }
+    supported = setUp !== null;
     return supported;
   }
 
@@ -404,7 +434,7 @@ export function createVideoReader(stream, bytes, { width, height }) {
    */
   function readFrame(index, signal) {
     const isInVideo = Number.isInteger(index) && index >= 0;
-    if (!isInVideo || index >= samples.length) {
+    if (!isInVideo || index >= samples.length || isOrderWrong) {
       return Promise.reject(new VideoNotDecodedError());
     }
     if (signal?.aborted) return Promise.reject(signal.reason);

@@ -5,16 +5,31 @@
  * A piece is a parameter set (how to decode what follows), a slice of a
  * picture, or something beside the picture. The pieces of one picture and
  * what goes before it make an access unit, which is what the decoder is
- * handed at a time. Such a stream doesn't say in what order its pictures
- * are shown: the decoder works that out.
+ * handed at a time.
+ *
+ * Nothing around such a stream says in what order its pictures are shown.
+ * Each picture says it itself, with a count, which is read here
+ * (pictureOrder.js): the decoder hands pictures out in that order, and
+ * each is told from the others by its place in it. An interlaced H.264
+ * stream may store a frame as two pictures, one for each of its fields:
+ * the two go to the decoder together, as the one picture they show.
  */
 import { h264ColoursSaid } from "./h264Colours";
+import { createH264Order } from "./h264Order";
+import { createHevcOrder } from "./hevcOrder";
 import { withoutPadding } from "./setBits";
+
+// A piece of an HEVC stream's layer above the first (another view, say) is
+// no part of the video read here: it goes with the pieces around it.
+const OF_ANOTHER_LAYER = 63;
+const isOfFirstLayer = (bytes, at) =>
+  (bytes[at] & 1) === 0 && bytes[at + 1] >> 3 === 0;
 
 // What a piece is, from its first byte (H.264) or first two (HEVC).
 const KINDS = {
   h264: {
     headerBytes: 1,
+    createOrder: createH264Order,
     typeOf: (bytes, at) => bytes[at] & 0x1f,
     // A whole slice of a picture. (A slice split into partitions, which
     // hardly any stream has, counts with the pieces around it.)
@@ -30,7 +45,9 @@ const KINDS = {
   },
   hevc: {
     headerBytes: 2,
-    typeOf: (bytes, at) => (bytes[at] >> 1) & 0x3f,
+    createOrder: createHevcOrder,
+    typeOf: (bytes, at) =>
+      isOfFirstLayer(bytes, at) ? (bytes[at] >> 1) & 0x3f : OF_ANOTHER_LAYER,
     isSlice: (type) => type <= 31,
     // Any picture decoding can start at.
     isKey: (type) => type >= 16 && type <= 21,
@@ -74,8 +91,10 @@ const isFirstSliceOfPicture = (bytes, piece, kind) =>
 
 // The pieces gathered into access units: a new one starts at what goes
 // before a picture once the last one has its slices, or at the first slice
-// of the next picture.
-function accessUnits(bytes, pieces, kind) {
+// of the next picture. `order` is shown every piece as it comes, and gives
+// what each unit's picture says of its place, from the picture's first
+// slice.
+function accessUnits(bytes, pieces, kind, order) {
   const units = [];
   let unit = null;
   for (const piece of pieces) {
@@ -83,27 +102,72 @@ function accessUnits(bytes, pieces, kind) {
     const isSlice = kind.isSlice(type);
     const opensNext =
       !unit ||
-      (unit.hasSlice &&
+      (unit.picture &&
         (kind.startsUnit(type) ||
           (isSlice && isFirstSliceOfPicture(bytes, piece, kind))));
     if (opensNext) {
       unit = {
         offset: piece.codeStart,
         end: piece.end,
-        hasSlice: false,
+        picture: null,
         isKey: false,
         isRestartPoint: false,
       };
       units.push(unit);
     }
     unit.end = piece.end;
+    const own = bytes.subarray(piece.start, piece.end);
     if (isSlice) {
-      unit.hasSlice = true;
+      unit.picture ??= order.pictureOf(own);
       unit.isKey ||= kind.isKey(type);
       unit.isRestartPoint ||= kind.isRestartPoint(type);
+    } else if (type !== OF_ANOTHER_LAYER) {
+      order.takePiece(own);
     }
   }
-  return units.filter((made) => made.hasSlice);
+  return units.filter((made) => made.picture);
+}
+
+// The units as the decoder is handed them, each with its picture's place in
+// the order they are shown. A unit that belongs to the picture before it (a
+// frame's other field) goes to the decoder with that one, which is the one
+// that says whether decoding can start there.
+function samplesOf(units, places) {
+  const samples = [];
+  units.forEach((unit, index) => {
+    const { joinsBefore, shownAt } = places[index];
+    if (joinsBefore) {
+      const before = samples[samples.length - 1];
+      before.size = unit.end - before.offset;
+      return;
+    }
+    samples.push({
+      offset: unit.offset,
+      size: unit.end - unit.offset,
+      isKey: unit.isKey,
+      isRestartPoint: unit.isRestartPoint,
+      shownAt,
+    });
+  });
+  return samples;
+}
+
+// The stream's pictures in the order stored, each with its place in the
+// order shown. Null for a stream whose order can't be read: what the
+// console is left says why in this code's own words, nothing of the video.
+function samplesWithPlaces(bytes, pieces, kind, order) {
+  try {
+    const units = accessUnits(bytes, pieces, kind, order);
+    const pictures = units.map((unit) => unit.picture);
+    return samplesOf(units, order.shownOrder(pictures));
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    console.warn(
+      "[engine] a video's picture order wasn't read:",
+      error.message,
+    );
+    return null;
+  }
 }
 
 const hex = (byte) => byte.toString(16).padStart(2, "0");
@@ -166,7 +230,8 @@ function firstParameterSets(bytes, pieces, kind) {
  * @param {Uint8Array} bytes The whole stream.
  * @param {"h264" | "hevc"} kindName What its pictures are compressed as.
  * @returns {import("./videoStream").VideoStream | null} Null for a stream
- *   with no parameter set to go by.
+ *   with no parameter set to go by, and for one whose pictures' order can't
+ *   be read.
  */
 export function readElementaryStream(bytes, kindName) {
   const kind = KINDS[kindName];
@@ -176,19 +241,17 @@ export function readElementaryStream(bytes, kindName) {
   );
   if (!sequenceSet) return null;
   const set = bytes.subarray(sequenceSet.start, sequenceSet.end);
-  const units = accessUnits(bytes, pieces, kind);
+  const order = kind.createOrder();
+  const samples = samplesWithPlaces(bytes, pieces, kind, order);
+  if (!samples) return null;
   return {
     // No description: the decoder then takes the stream with its start
     // codes, parameter sets among the pictures.
     config: { codec: codecOf(set, kindName) },
     colours: kindName === "h264" ? h264ColoursSaid(set) : null,
-    hasShownOrder: false,
+    isInterlaced: order.isInterlaced(),
+    hasOrderFromPictures: true,
     parameterSets: firstParameterSets(bytes, pieces, kind),
-    samples: units.map((unit) => ({
-      offset: unit.offset,
-      size: unit.end - unit.offset,
-      isKey: unit.isKey,
-      isRestartPoint: unit.isRestartPoint,
-    })),
+    samples,
   };
 }

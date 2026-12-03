@@ -64,6 +64,20 @@ export const VIEWPORT_BACKGROUNDS = [
 ];
 // Where "Custom" starts: a dark gray, so picking it shows a change at once.
 export const DEFAULT_VIEWPORT_COLOR = "#333333";
+// The outline drawn around each pane (hover and the active pane still take the
+// accent). "faint" is the theme's outline colour at low strength.
+export const VIEWPORT_BORDERS = [
+  { id: "faint", label: "Faint" },
+  { id: "theme", label: "Theme" },
+  { id: "custom", label: "Custom" },
+];
+export const DEFAULT_VIEWPORT_BORDER_COLOR = "#3a3a3a";
+// What shows in the frame behind the panes: between them and around them.
+export const VIEWPORT_FRAMES = [
+  { id: "theme", label: "Theme" },
+  { id: "black", label: "Black" },
+  { id: "custom", label: "Custom" },
+];
 // How much of the interface is in view. "simple" keeps the controls used on
 // every exam and puts the rest one click away (see simpleLayout.css). Nothing
 // is removed: a hidden control's shortcut still works.
@@ -462,12 +476,21 @@ const DEFAULT_PREFERENCES = {
   viewportBackgroundColor: DEFAULT_VIEWPORT_COLOR,
   viewport3dBackground: "black",
   viewport3dBackgroundColor: DEFAULT_VIEWPORT_COLOR,
+  viewportBorder: "faint",
+  viewportBorderColor: DEFAULT_VIEWPORT_BORDER_COLOR,
+  viewportFrame: "theme",
+  viewportFrameColor: DEFAULT_VIEWPORT_COLOR,
   imageFrameRadius: 6,
   layout: "standard",
 };
 
 function isViewportBackground(value) {
   return VIEWPORT_BACKGROUNDS.some(({ id }) => id === value);
+}
+
+/** The stored choice when it is one of `options`, else `fallback`. */
+function readChoice(options, value, fallback) {
+  return options.some(({ id }) => id === value) ? value : fallback;
 }
 
 /**
@@ -595,6 +618,22 @@ function readPreferences(value) {
       viewport3dBackgroundColor:
         normalizeHexColor(parsed?.viewport3dBackgroundColor) ??
         DEFAULT_PREFERENCES.viewport3dBackgroundColor,
+      viewportBorder: readChoice(
+        VIEWPORT_BORDERS,
+        parsed?.viewportBorder,
+        DEFAULT_PREFERENCES.viewportBorder,
+      ),
+      viewportBorderColor:
+        normalizeHexColor(parsed?.viewportBorderColor) ??
+        DEFAULT_PREFERENCES.viewportBorderColor,
+      viewportFrame: readChoice(
+        VIEWPORT_FRAMES,
+        parsed?.viewportFrame,
+        DEFAULT_PREFERENCES.viewportFrame,
+      ),
+      viewportFrameColor:
+        normalizeHexColor(parsed?.viewportFrameColor) ??
+        DEFAULT_PREFERENCES.viewportFrameColor,
       imageFrameRadius: readImageFrameRadius(parsed?.imageFrameRadius),
       layout: INTERFACE_LAYOUTS.some(({ id }) => id === parsed?.layout)
         ? parsed.layout
@@ -647,6 +686,10 @@ export function createAppearanceStore({
       preferences.viewport3dBackground !== snapshot.viewport3dBackground ||
       preferences.viewport3dBackgroundColor !==
         snapshot.viewport3dBackgroundColor ||
+      preferences.viewportBorder !== snapshot.viewportBorder ||
+      preferences.viewportBorderColor !== snapshot.viewportBorderColor ||
+      preferences.viewportFrame !== snapshot.viewportFrame ||
+      preferences.viewportFrameColor !== snapshot.viewportFrameColor ||
       preferences.imageFrameRadius !== snapshot.imageFrameRadius ||
       preferences.layout !== snapshot.layout ||
       JSON.stringify(preferences.customColors) !==
@@ -683,6 +726,16 @@ export function createAppearanceStore({
       root.style.setProperty(
         "--ui-viewport-3d-custom-bg",
         preferences.viewport3dBackgroundColor,
+      );
+      root.dataset.viewportBorder = preferences.viewportBorder;
+      root.dataset.viewportFrame = preferences.viewportFrame;
+      root.style.setProperty(
+        "--ui-viewport-border-custom",
+        preferences.viewportBorderColor,
+      );
+      root.style.setProperty(
+        "--ui-viewport-frame-custom",
+        preferences.viewportFrameColor,
       );
       // The frame around the image in 2D panes (VolumeViewport.css).
       root.style.setProperty(

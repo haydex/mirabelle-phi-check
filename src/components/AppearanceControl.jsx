@@ -14,6 +14,8 @@ import {
   APPEARANCE_SHADOWS,
   SELECTED_BUTTON_STYLES,
   VIEWPORT_BACKGROUNDS,
+  VIEWPORT_BORDERS,
+  VIEWPORT_FRAMES,
   IMAGE_FRAME_RADIUS_MAX,
   ACCENT_SATURATIONS,
   ACCENT_COLORS,
@@ -50,6 +52,16 @@ const VIEWPORT_2D_NOTES = {
   blend: "2D panes match the page around the image. The image is unchanged.",
   custom: "2D panes show this color around the image. The image is unchanged.",
 };
+const VIEWPORT_BORDER_NOTES = {
+  faint: "A barely-there outline around each pane.",
+  theme: "Pane outlines in the theme's border color.",
+  custom: "Pane outlines in this color.",
+};
+const VIEWPORT_FRAME_NOTES = {
+  theme: "The page color shows between and around the panes.",
+  black: "Black between and around the panes.",
+  custom: "This color shows between and around the panes.",
+};
 // The 3D PHI check reads its own frame drawn on black (volumePane
 // readPicture); Cornerstone's 3D pane can't, so it stays black (RouteLayout.css).
 const VIEWPORT_3D_PHI_NOTE =
@@ -63,8 +75,9 @@ const VIEWPORT_3D_NOTES = {
 };
 
 /**
- * Black, Blend or Custom for one kind of pane, with a color picker while
- * Custom is chosen. `choiceKey` and `colorKey` name the two preferences.
+ * A row of choices for one viewport color (Black, Blend or Custom by default),
+ * with a color picker while Custom is chosen. `choiceKey` and `colorKey` name
+ * the two preferences.
  */
 function ViewportBackgroundField({
   legend,
@@ -73,6 +86,7 @@ function ViewportBackgroundField({
   colorKey,
   appearance,
   notes,
+  options = VIEWPORT_BACKGROUNDS,
 }) {
   const choice = appearance[choiceKey];
   const color = appearance[colorKey];
@@ -80,7 +94,7 @@ function ViewportBackgroundField({
     <fieldset className="appearance-viewport-background">
       <legend>{legend}</legend>
       <div className="appearance-mode-options">
-        {VIEWPORT_BACKGROUNDS.map((option) => (
+        {options.map((option) => (
           <label key={option.id} className="appearance-mode">
             <input
               type="radio"
@@ -410,6 +424,24 @@ export default function AppearanceControl({ inline = false }) {
                 colorKey="viewport3dBackgroundColor"
                 appearance={appearance}
                 notes={VIEWPORT_3D_NOTES}
+              />
+              <ViewportBackgroundField
+                legend="Viewport borders"
+                panelId={panelId}
+                choiceKey="viewportBorder"
+                colorKey="viewportBorderColor"
+                appearance={appearance}
+                notes={VIEWPORT_BORDER_NOTES}
+                options={VIEWPORT_BORDERS}
+              />
+              <ViewportBackgroundField
+                legend="Behind viewports"
+                panelId={panelId}
+                choiceKey="viewportFrame"
+                colorKey="viewportFrameColor"
+                appearance={appearance}
+                notes={VIEWPORT_FRAME_NOTES}
+                options={VIEWPORT_FRAMES}
               />
               <fieldset className="appearance-image-frame-radius">
                 <legend>Image frame corners</legend>

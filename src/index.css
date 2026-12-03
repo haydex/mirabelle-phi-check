@@ -214,6 +214,26 @@
   --ui-viewport-3d-bg: var(--ui-viewport-3d-custom-bg, #000);
 }
 
+/* Pane outlines and the frame behind the panes (Appearance > Presets,
+   RouteLayout.css). Faint by default: the theme's outline colour at low
+   strength, so the panes read as one picture area. */
+:root {
+  --ui-viewport-border: color-mix(in srgb, var(--ui-border) 35%, transparent);
+  --ui-viewport-frame: var(--ui-bg);
+}
+:root[data-viewport-border="theme"] {
+  --ui-viewport-border: var(--ui-border);
+}
+:root[data-viewport-border="custom"] {
+  --ui-viewport-border: var(--ui-viewport-border-custom, var(--ui-border));
+}
+:root[data-viewport-frame="black"] {
+  --ui-viewport-frame: #000;
+}
+:root[data-viewport-frame="custom"] {
+  --ui-viewport-frame: var(--ui-viewport-frame-custom, var(--ui-bg));
+}
+
 :root[data-ui-size="large"] {
   --ui-scale: 1.15;
 }

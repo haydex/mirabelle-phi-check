@@ -140,9 +140,9 @@
   min-width: 0;
   min-height: 0;
   padding: calc(4px * var(--ui-scale, 1));
-  border: 1px solid var(--ui-border);
+  border: 1px solid var(--ui-viewport-border);
   border-radius: var(--ui-radius-panel);
-  background: var(--ui-bg);
+  background: var(--ui-viewport-frame);
 }
 
 .viewport {
@@ -179,7 +179,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  border: 1px solid var(--ui-border);
+  border: 1px solid var(--ui-viewport-border);
   border-radius: inherit;
   pointer-events: none;
   transition: border-color 0.15s ease;

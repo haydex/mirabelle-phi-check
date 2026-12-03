@@ -82,12 +82,13 @@ const DISABLED_PARAMS = Object.freeze({
 // ---------------------------------------------------------------------------
 
 // The exact signature of the per-sample color function in vtk.js's
-// vtkVolumeFS.glsl (pinned by the lockfile). It appears once, as the
-// definition; every blend mode calls it with posIS in NORMALIZED texture
-// coordinates (it is passed straight to texture()), which is what makes the
-// box test a plain bounds comparison.
-const COLOR_FN_SIGNATURE =
-  "vec4 getColorForValue(vec4 tValue, vec3 posIS, vec3 tstep)";
+// vtkVolumeFS.glsl (pinned by the lockfile: this is vtk.js 36's, which
+// Cornerstone 5 builds on; vtk.js 32's took `vec3 posIS, vec3 tstep`). It
+// appears once, as the definition; every blend mode calls it with posIS in
+// NORMALIZED texture coordinates (it is what the texture was sampled at),
+// which is what makes the box test a plain bounds comparison.
+const COLOR_FN_PARAMETERS = "(vec4 tValue, vec3 posVC, vec3 posIS)";
+const COLOR_FN_SIGNATURE = `vec4 getColorForValue${COLOR_FN_PARAMETERS}`;
 
 const COLOR_FN_IMPL = "maskBoxColorForValueImpl";
 
@@ -192,9 +193,9 @@ vec4 maskBoxBlendShell(vec4 color, vec3 posIS, vec3 boxMin, vec3 boxMax,
   return color;
 }
 
-vec4 getColorForValue(vec4 tValue, vec3 posIS, vec3 tstep)
+${COLOR_FN_SIGNATURE}
 {
-  vec4 color = ${COLOR_FN_IMPL}(tValue, posIS, tstep);
+  vec4 color = ${COLOR_FN_IMPL}(tValue, posVC, posIS);
 
   // Previous mask first, so where the two boxes overlap the live selection —
   // the thing being edited — is the one on top.
@@ -229,10 +230,7 @@ function patchVolumeFragmentSource(source) {
     return null;
   }
   return source
-    .replace(
-      COLOR_FN_SIGNATURE,
-      `vec4 ${COLOR_FN_IMPL}(vec4 tValue, vec3 posIS, vec3 tstep)`,
-    )
+    .replace(COLOR_FN_SIGNATURE, `vec4 ${COLOR_FN_IMPL}${COLOR_FN_PARAMETERS}`)
     .replace(INSERT_ANCHOR, `${WRAPPER_SOURCE}\n${INSERT_ANCHOR}`);
 }
 
@@ -303,36 +301,47 @@ function vtkMaskBoxOpenGLVolumeMapperClass(publicAPI, model) {
   };
 
   // Self-healing around shader builds. If the patched shader fails to
-  // compile, vtk's shader cache returns null, the cell's program stays null,
-  // and every render after that crashes on the null program (seen in the
-  // wild as "Cannot read properties of null (reading 'isAttributeUsed')").
-  // Two nets, either of which drops the patch and rebuilds stock:
+  // compile, vtk's shader cache returns null and the cell's program stays
+  // null: vtk.js 36 then answers false and draws no volume (vtk.js 32 went on
+  // and crashed, seen in the wild as "Cannot read properties of null (reading
+  // 'isAttributeUsed')"). Two nets, either of which drops the patch and
+  // rebuilds stock:
   //
-  //  1. Catch the throw the first failing frame produces, flag the failure,
-  //     and rebuild immediately within the same call — the frame renders
-  //     (without the fill) instead of aborting.
-  //  2. If a build ever leaves a null program without throwing, force a
+  //  1. On a false answer or a throw from the first failing frame, flag the
+  //     failure and rebuild immediately within the same call — the frame
+  //     renders (without the fill) instead of coming out empty.
+  //  2. If a build ever leaves a null program without saying so, force a
   //     rebuild instead of letting vtk march into the null.
   const superUpdateShaders = publicAPI.updateShaders;
+  const canDropThePatch = () =>
+    model.maskBoxShaderPatched && !model.maskBoxCompileFailed;
+  const updateShadersUnpatched = (cellBO, ren, actor, detail) => {
+    model.maskBoxCompileFailed = true;
+    console.warn(
+      "[maskBoxVolumeMapper] patched volume shader failed to build — " +
+        "rendering without the 3D box fill. The vtk compile error above " +
+        "has the shader line that failed.",
+      detail,
+    );
+    // Outdate the cell's shader source time so the retry actually rebuilds
+    // (now unpatched, via the maskBoxCompileFailed gate above).
+    publicAPI.modified();
+    return superUpdateShaders(cellBO, ren, actor);
+  };
+  // The answer is passed on: vtk.js 36 draws the volume only when this says
+  // there is a program to draw it with.
   publicAPI.updateShaders = (cellBO, ren, actor) => {
+    let hasProgram;
     try {
-      superUpdateShaders(cellBO, ren, actor);
+      hasProgram = superUpdateShaders(cellBO, ren, actor);
     } catch (error) {
-      if (!model.maskBoxShaderPatched || model.maskBoxCompileFailed) {
-        throw error;
-      }
-      model.maskBoxCompileFailed = true;
-      console.warn(
-        "[maskBoxVolumeMapper] patched volume shader failed to build — " +
-          "rendering without the 3D box fill. The vtk compile error above " +
-          "has the shader line that failed.",
-        describeError(error),
-      );
-      // Outdate the cell's shader source time so the retry actually rebuilds
-      // (now unpatched, via the maskBoxCompileFailed gate above).
-      publicAPI.modified();
-      superUpdateShaders(cellBO, ren, actor);
+      if (!canDropThePatch()) throw error;
+      return updateShadersUnpatched(cellBO, ren, actor, describeError(error));
     }
+    if (hasProgram === false && canDropThePatch()) {
+      return updateShadersUnpatched(cellBO, ren, actor, "no program built");
+    }
+    return hasProgram;
   };
 
   const superGetNeedToRebuildShaders = publicAPI.getNeedToRebuildShaders;
@@ -352,16 +361,9 @@ function vtkMaskBoxOpenGLVolumeMapperClass(publicAPI, model) {
     return needed;
   };
 
-  const superBuildBufferObjects = publicAPI.buildBufferObjects;
-  publicAPI.buildBufferObjects = (ren, actor) => {
-    // The streaming factory only injects the shared scalar texture for the
-    // exact 'vtkSharedVolumeMapper' class name; for this class it arrives on
-    // the renderable instead (ensureMaskBoxMapper copies it there).
-    if (!model.scalarTexture) {
-      model.scalarTexture = model.renderable?.getScalarTexture?.() ?? null;
-    }
-    superBuildBufferObjects(ren, actor);
-  };
+  // The shared scalar texture needs no help here: Cornerstone 5's streaming
+  // node takes it from the renderable each time it builds its buffers
+  // (ensureMaskBoxMapper copies it there), whatever the renderable's class.
 
   // Push one box's params into its uniform group. `prefix` selects the group:
   // "maskBox" for the live selection, "maskBoxPrev" for the previous mask.
@@ -472,9 +474,8 @@ export function ensureMaskBoxMapper(volumeActor) {
   mapper.setBlendMode(current.getBlendMode());
   mapper.setSampleDistance(current.getSampleDistance());
   mapper.setMaximumSamplesPerRay(current.getMaximumSamplesPerRay());
-  if (current.getPreferSizeOverAccuracy?.()) {
-    mapper.setPreferSizeOverAccuracy?.(true);
-  }
+  // "Prefer size over accuracy" needs no carrying over: since vtk.js 34 it
+  // is kept by the actor's property, which stays with the actor.
   volumeActor.setMapper(mapper);
   return mapper;
 }

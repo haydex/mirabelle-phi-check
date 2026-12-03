@@ -18,7 +18,7 @@ import { getViewportBackground } from "@/lib/viewportBackground";
 import { attachViewMemory } from "@/lib/viewportMemory";
 import { currentExamKey } from "@/features/volume-view/viewportPanes";
 import { toggleViewportExpanded } from "@/lib/viewportView";
-import { thresholdedOpacityCurve } from "@/lib/volumePresets";
+import { presetNamed, thresholdedOpacityCurve } from "@/lib/volumePresets";
 import PaneHandle from "@/features/volume-view/PaneHandle";
 import ViewportExpandButton from "@/components/ViewportExpandButton";
 import ViewportFitButton from "@/components/ViewportFitButton";
@@ -67,7 +67,10 @@ const { ViewportType } = Enums;
 // 1 the view is the preset as is.
 function applyVolumeOpacity(viewport, opacity, threshold) {
   const volumeActor = viewport?.getActors()[0]?.actor;
-  const preset = volumeActor && viewport.getProperties()?.preset;
+  // Cornerstone 5 hands back the chosen preset's name (3 handed back the
+  // preset itself).
+  const presetName = volumeActor && viewport.getProperties()?.preset;
+  const preset = presetName && presetNamed(presetName);
   if (!preset) return;
 
   const property = volumeActor.getProperty();

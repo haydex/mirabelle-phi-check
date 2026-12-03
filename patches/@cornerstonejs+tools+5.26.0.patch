@@ -1,8 +1,8 @@
 diff --git a/node_modules/@cornerstonejs/tools/dist/esm/eventListeners/touch/touchStartListener.js b/node_modules/@cornerstonejs/tools/dist/esm/eventListeners/touch/touchStartListener.js
-index 74c793d..7791299 100644
+index e0ca5d9..1840526 100644
 --- a/node_modules/@cornerstonejs/tools/dist/esm/eventListeners/touch/touchStartListener.js
 +++ b/node_modules/@cornerstonejs/tools/dist/esm/eventListeners/touch/touchStartListener.js
-@@ -78,6 +78,7 @@ function touchStartListener(evt) {
+@@ -79,6 +79,7 @@ function touchStartListener(evt) {
      _onTouchStart(evt);
      document.addEventListener('touchmove', _onTouchDrag);
      document.addEventListener('touchend', _onTouchEnd);
@@ -10,8 +10,8 @@ index 74c793d..7791299 100644
  }
  function _onTouchPress(evt) {
      const totalDistance = state.accumulatedDistance.canvas;
-@@ -197,6 +198,42 @@ function _onTouchEnd(evt) {
-     state = JSON.parse(JSON.stringify(defaultState));
+@@ -198,6 +199,42 @@ function _onTouchEnd(evt) {
+     state = utilities.deepClone(defaultState);
      document.removeEventListener('touchmove', _onTouchDrag);
      document.removeEventListener('touchend', _onTouchEnd);
 +    document.removeEventListener('touchcancel', _onTouchCancel);
@@ -44,8 +44,8 @@ index 74c793d..7791299 100644
 +        });
 +    }
 +    finally {
-+        state = JSON.parse(JSON.stringify(defaultState));
-+        tapState = JSON.parse(JSON.stringify(defaultTapState));
++        state = utilities.deepClone(defaultState);
++        tapState = utilities.deepClone(defaultTapState);
 +        document.removeEventListener('touchmove', _onTouchDrag);
 +        document.removeEventListener('touchend', _onTouchEnd);
 +        document.removeEventListener('touchcancel', _onTouchCancel);

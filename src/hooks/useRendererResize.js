@@ -1,5 +1,7 @@
 import { useEffect } from "react";
 
+import { Enums } from "@/engine/enums";
+
 // Cornerstone gives each canvas clientWidth x devicePixelRatio pixels. Setting
 // a canvas's size clears it, even to the same size, so skip resizes that
 // would change nothing.
@@ -19,8 +21,10 @@ export default function useRendererResize(renderingEngine) {
     const onResize = () => {
       if (renderingEngine.hasBeenDestroyed) return;
       if (!renderingEngine.getViewports().some(canvasNeedsResize)) return;
+      // Cornerstone 4 dropped getStackViewports: the kinds are told apart here.
       const stacks = renderingEngine
-        .getStackViewports()
+        .getViewports()
+        .filter((viewport) => viewport.type === Enums.ViewportType.STACK)
         .filter((viewport) => viewport.getCornerstoneImage());
       const zooms = stacks.map((viewport) => viewport.getZoom());
 

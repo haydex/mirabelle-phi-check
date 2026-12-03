@@ -71,6 +71,10 @@ module.exports = (env, argv) => {
         https: false,
         stream: false,
         crypto: false,
+        // vtk.js's XML reader (reached from Cornerstone's mesh cache) builds on
+        // xmlbuilder2, which since 4.x ships only its Node sources: they ask
+        // for Node's url module to spell host names, which nothing here does.
+        url: false,
       },
       // Allow "absolute" imports beginning with @
       alias: {

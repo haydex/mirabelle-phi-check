@@ -162,12 +162,21 @@ export function examMemoryInUse() {
   return { pixels, files, graphics, total: pixels + files + graphics };
 }
 
+// Every Cornerstone pane. Since Cornerstone 4 an engine lists them together
+// only, so the two kinds are told apart here.
+const cornerstoneViewports = () =>
+  cornerstoneEngines().flatMap((engine) => engine.getViewports());
+
 function volumeViewports() {
-  return cornerstoneEngines().flatMap((engine) => engine.getVolumeViewports());
+  return cornerstoneViewports().filter(
+    (viewport) => typeof viewport.hasVolumeId === "function",
+  );
 }
 
 function stackViewports() {
-  return cornerstoneEngines().flatMap((engine) => engine.getStackViewports());
+  return cornerstoneViewports().filter(
+    (viewport) => viewport.type === STACK_PANE,
+  );
 }
 
 // Mirabelle's own 2D panes say which volume they show. They are on the page

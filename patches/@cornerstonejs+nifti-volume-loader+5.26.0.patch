@@ -1,23 +1,24 @@
 diff --git a/node_modules/@cornerstonejs/nifti-volume-loader/dist/esm/cornerstoneNiftiImageLoader.js b/node_modules/@cornerstonejs/nifti-volume-loader/dist/esm/cornerstoneNiftiImageLoader.js
-index a56de79..f6e59bb 100644
+index d07deb5..6021602 100644
 --- a/node_modules/@cornerstonejs/nifti-volume-loader/dist/esm/cornerstoneNiftiImageLoader.js
 +++ b/node_modules/@cornerstonejs/nifti-volume-loader/dist/esm/cornerstoneNiftiImageLoader.js
-@@ -1,119 +1,568 @@
+@@ -1,124 +1,568 @@
 -import { Enums, eventTarget, metaData, triggerEvent, utilities, } from '@cornerstonejs/core';
 +import { Enums, cache, eventTarget, metaData, triggerEvent, utilities, } from '@cornerstonejs/core';
  import * as NiftiReader from 'nifti-reader-js';
 +import { Gunzip } from 'fflate';
- import { Events } from './enums';
- import { modalityScaleNifti } from './helpers';
- import { getOptions } from './internal';
+ import { Events } from './enums/index.js';
+ import { modalityScaleNifti } from './helpers/index.js';
+ import { getOptions } from './internal/index.js';
+-const cs3dLogger = utilities.logger.niftiVolumeLoaderLog.getLogger('cornerstoneNiftiImageLoader');
 -const dataFetchStateMap = new Map();
 -function fetchArrayBuffer({ url, signal, onload, }) {
--    return new Promise((resolve, reject) => {
+-    return new Promise(async (resolve, reject) => {
 -        const xhr = new XMLHttpRequest();
 -        xhr.open('GET', url, true);
 -        const defaultHeaders = {};
 -        const options = getOptions();
--        const beforeSendHeaders = options.beforeSend(xhr, defaultHeaders, url);
+-        const beforeSendHeaders = await options.beforeSend(xhr, defaultHeaders, url);
 -        const headers = Object.assign({}, defaultHeaders, beforeSendHeaders);
 -        xhr.responseType = 'arraybuffer';
 -        Object.keys(headers).forEach(function (key) {
@@ -151,7 +152,7 @@ index a56de79..f6e59bb 100644
      }
 -    else {
 -        const errorMessage = 'The provided buffer is not a valid NIFTI file.';
--        console.warn(errorMessage);
+-        cs3dLogger.warn(errorMessage);
 -        throw new Error(errorMessage);
 -    }
 -    const { scalarData } = modalityScaleNifti(niftiHeader, niftiImage);
@@ -159,12 +160,12 @@ index a56de79..f6e59bb 100644
 -    return createImage(imageId, sliceIndex, imagePixelModule, imagePlaneModule, scalarData);
 -}
 -function waitForNiftiData(imageId, url, sliceIndex, imagePixelModule, imagePlaneModule) {
--    return new Promise((resolve) => {
+-    return new Promise((resolve, reject) => {
 -        const intervalId = setInterval(() => {
 -            const dataFetchState = dataFetchStateMap.get(url);
--            if (dataFetchState.status === 'fetched') {
+-            if (!dataFetchState) {
 -                clearInterval(intervalId);
--                resolve(createImage(imageId, sliceIndex, imagePixelModule, imagePlaneModule, dataFetchState.scalarData));
+-                reject(`dataFetchState for ${url} is not found. The cache was purged before it completed loading.`);
 +    start() {
 +        this.running = this.run();
 +    }
@@ -191,9 +192,7 @@ index a56de79..f6e59bb 100644
 +            const reason = await this.download.read();
 +            if (reason === PAUSED) {
 +                return;
-             }
--        }, 10);
--    });
++            }
 +            this.download.finish(reason);
 +            this.finish(null);
 +        }
@@ -325,12 +324,17 @@ index a56de79..f6e59bb 100644
 +            const { done, value } = await reader.read();
 +            if (done) {
 +                return this.decoder.end();
-+            }
+             }
+-            if (dataFetchState?.status === 'fetched') {
+-                clearInterval(intervalId);
+-                resolve(createImage(imageId, sliceIndex, imagePixelModule, imagePlaneModule, dataFetchState.scalarData));
 +            const skipped = Math.min(toSkip, value.length);
 +            toSkip -= skipped;
 +            if (skipped === value.length) {
 +                continue;
-+            }
+             }
+-        }, 10);
+-    });
 +            const bytes = value.subarray(skipped);
 +            this.bytesRead += bytes.length;
 +            const reason = this.decoder.push(bytes);
@@ -664,18 +668,18 @@ index a56de79..f6e59bb 100644
          width: columns,
          height: rows,
 diff --git a/node_modules/@cornerstonejs/nifti-volume-loader/dist/esm/createNiftiImageIdsAndCacheMetadata.js b/node_modules/@cornerstonejs/nifti-volume-loader/dist/esm/createNiftiImageIdsAndCacheMetadata.js
-index cb78a63..de9e032 100644
+index de7ab73..11cca70 100644
 --- a/node_modules/@cornerstonejs/nifti-volume-loader/dist/esm/createNiftiImageIdsAndCacheMetadata.js
 +++ b/node_modules/@cornerstonejs/nifti-volume-loader/dist/esm/createNiftiImageIdsAndCacheMetadata.js
 @@ -2,7 +2,6 @@ import * as NiftiReader from 'nifti-reader-js';
  import { eventTarget, triggerEvent, utilities } from '@cornerstonejs/core';
- import { rasToLps } from './helpers/convert';
- import Events from './enums/Events';
--import { NIFTI_LOADER_SCHEME } from './constants';
- import makeVolumeMetadata from './helpers/makeVolumeMetadata';
- import { getArrayConstructor } from './helpers/dataTypeCodeHelper';
- import { getOptions } from './internal';
-@@ -123,6 +122,13 @@ function handleNiftiHeader(data) {
+ import { rasToLps } from './helpers/convert.js';
+ import Events from './enums/Events.js';
+-import { NIFTI_LOADER_SCHEME } from './constants/index.js';
+ import makeVolumeMetadata from './helpers/makeVolumeMetadata.js';
+ import { getArrayConstructor } from './helpers/dataTypeCodeHelper.js';
+ import { getOptions } from './internal/index.js';
+@@ -124,6 +123,13 @@ function handleNiftiHeader(data) {
          const version = header.sizeof_hdr === NIFTI2_HEADER_SIZE ? 2 : 1;
          const { orientation, origin, spacing } = rasToLps(header);
          const { dimensions, direction } = makeVolumeMetadata(header, orientation, 1);
@@ -689,7 +693,7 @@ index cb78a63..de9e032 100644
          const arrayConstructor = getArrayConstructor(header.datatypeCode);
          return {
              dimensions,
-@@ -135,6 +141,7 @@ function handleNiftiHeader(data) {
+@@ -136,6 +142,7 @@ function handleNiftiHeader(data) {
              spacing,
              header,
              arrayConstructor,
@@ -697,7 +701,7 @@ index cb78a63..de9e032 100644
          };
      }
      catch (error) {
-@@ -154,59 +161,81 @@ async function fetchAndAllocateNiftiVolume(url) {
+@@ -155,59 +162,81 @@ async function fetchAndAllocateNiftiVolume(url) {
      };
      const controller = new AbortController();
      urlsMap.set(niftiURL, { controller, loading: true });
@@ -720,7 +724,7 @@ index cb78a63..de9e032 100644
 -    const numImages = dimensions[2];
 +    const { dimensions, direction, isValid, message, origin, version, header, spacing, arrayConstructor, sliceDimIndex, } = niftiHeader;
      if (!isValid) {
--        console.error(message);
+-        cs3dLogger.error(message);
 -        return;
 +        throw new Error(message);
 +    }
@@ -807,7 +811,7 @@ index cb78a63..de9e032 100644
              bitsAllocated: arrayConstructor.BYTES_PER_ELEMENT * 8,
              bitsStored: arrayConstructor.BYTES_PER_ELEMENT * 8,
              highBit: arrayConstructor.BYTES_PER_ELEMENT * 8 - 1,
-@@ -248,6 +277,7 @@ async function fetchAndAllocateNiftiVolume(url) {
+@@ -249,6 +278,7 @@ async function fetchAndAllocateNiftiVolume(url) {
              type: 'niftiHeader',
              metadata: {
                  header,
@@ -827,56 +831,16 @@ index 9f5835a..a46308d 100644
 +    Events["NIFTI_FILE_READ"] = "CORNERSTONE_NIFTI_FILE_READ";
  })(Events || (Events = {}));
  export default Events;
-diff --git a/node_modules/@cornerstonejs/nifti-volume-loader/dist/esm/helpers/dataTypeCodeHelper.js b/node_modules/@cornerstonejs/nifti-volume-loader/dist/esm/helpers/dataTypeCodeHelper.js
-index 5ab1158..23a1174 100644
---- a/node_modules/@cornerstonejs/nifti-volume-loader/dist/esm/helpers/dataTypeCodeHelper.js
-+++ b/node_modules/@cornerstonejs/nifti-volume-loader/dist/esm/helpers/dataTypeCodeHelper.js
-@@ -16,6 +16,8 @@ export function getArrayConstructor(datatypeCode) {
-             return Uint16Array;
-         case NIFTICONSTANTS.NIFTI_TYPE_UINT32:
-             return Uint32Array;
-+        case NIFTICONSTANTS.NIFTI_TYPE_FLOAT64:
-+            return Float64Array;
-         default:
-             throw new Error(`NIFTI datatypeCode ${datatypeCode} is not yet supported`);
-     }
-diff --git a/node_modules/@cornerstonejs/nifti-volume-loader/dist/esm/helpers/modalityScaleNifti.js b/node_modules/@cornerstonejs/nifti-volume-loader/dist/esm/helpers/modalityScaleNifti.js
-index e91e6c6..a91c0a6 100644
---- a/node_modules/@cornerstonejs/nifti-volume-loader/dist/esm/helpers/modalityScaleNifti.js
-+++ b/node_modules/@cornerstonejs/nifti-volume-loader/dist/esm/helpers/modalityScaleNifti.js
-@@ -70,6 +70,10 @@ export default function modalityScaleNifti(niftiHeader, niftiImageBuffer) {
-             niiBuffer = new Uint32Array(niftiImageBuffer);
-             scalarData = allocateScalarData('Float32Array', niiBuffer);
-             break;
-+        case NIFTICONSTANTS.NIFTI_TYPE_FLOAT64:
-+            niiBuffer = new Float64Array(niftiImageBuffer);
-+            scalarData = allocateScalarData('Float64Array', niiBuffer);
-+            break;
-         default:
-             throw new Error(`NIFTI datatypeCode ${datatypeCode} is not yet supported`);
-     }
-@@ -127,6 +131,11 @@ function allocateScalarData(types, niiBuffer) {
-             checkCacheAvailable(bitsAllocated, nVox);
-             scalarData = new Uint8Array(nVox);
-             break;
-+        case 'Float64Array':
-+            bitsAllocated = 64;
-+            checkCacheAvailable(bitsAllocated, nVox);
-+            scalarData = new Float64Array(nVox);
-+            break;
-         default:
-             throw new Error(`TypedArray ${types} is not yet supported`);
-     }
 diff --git a/node_modules/@cornerstonejs/nifti-volume-loader/dist/esm/index.js b/node_modules/@cornerstonejs/nifti-volume-loader/dist/esm/index.js
-index dc65b6c..5e7ded6 100644
+index a5270a9..c5d2202 100644
 --- a/node_modules/@cornerstonejs/nifti-volume-loader/dist/esm/index.js
 +++ b/node_modules/@cornerstonejs/nifti-volume-loader/dist/esm/index.js
 @@ -1,6 +1,6 @@
--import cornerstoneNiftiImageLoader from './cornerstoneNiftiImageLoader';
-+import cornerstoneNiftiImageLoader, { pauseNiftiFileLoad, resumeNiftiFileLoad, } from './cornerstoneNiftiImageLoader';
- import * as helpers from './helpers';
- import * as Enums from './enums';
- import { createNiftiImageIdsAndCacheMetadata } from './createNiftiImageIdsAndCacheMetadata';
- import init from './init';
+-import cornerstoneNiftiImageLoader from './cornerstoneNiftiImageLoader.js';
++import cornerstoneNiftiImageLoader, { pauseNiftiFileLoad, resumeNiftiFileLoad, } from './cornerstoneNiftiImageLoader.js';
+ import * as helpers from './helpers/index.js';
+ import * as Enums from './enums/index.js';
+ import { createNiftiImageIdsAndCacheMetadata } from './createNiftiImageIdsAndCacheMetadata.js';
+ import init from './init.js';
 -export { cornerstoneNiftiImageLoader, helpers, Enums, createNiftiImageIdsAndCacheMetadata, init, };
 +export { cornerstoneNiftiImageLoader, helpers, Enums, createNiftiImageIdsAndCacheMetadata, init, pauseNiftiFileLoad, resumeNiftiFileLoad, };

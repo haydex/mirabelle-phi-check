@@ -84,7 +84,20 @@ export async function startCornerstone() {
   core.volumeLoader.registerUnknownVolumeLoader(
     core.cornerstoneStreamingImageVolumeLoader,
   );
-  await core.init();
+  await core.init({
+    // Cornerstone 5 draws a quality badge of its own at the top right of
+    // every pane ("42% loaded", "LOD" while the 3D pane is dragged), where
+    // Mirabelle's pane buttons are. Left out by the user's choice
+    // (2026-12-02): a picture at rest is at full quality either way.
+    dangerouslyDisableFidelityIndicator: true,
+    rendering: {
+      // Fit a picture with the margin Cornerstone 3 left around it; since 4.0
+      // it fits edge to edge unless told. The app's zoom sums
+      // (lib/viewportView, lib/stackFramePreview) and Mirabelle's own panes
+      // (engine/camera) all count on that margin.
+      useLegacyCameraFOV: true,
+    },
+  });
   await tools.init({
     addons: {
       polySeg,
@@ -96,6 +109,11 @@ export async function startCornerstone() {
     // Sends DICOM file requests from a queue, so an exam the curator
     // leaves mid-load can pause its download (lib/examDownloads).
     open: openDicomRequest,
+    // Read each image's facts from its downloaded file's header, as
+    // Cornerstone 3 did. Cornerstone 5 otherwise keeps its own converted copy
+    // of every header and never fills the loader's store of files, which
+    // file trimming, the memory counts and the PHI check's header rules read.
+    useLegacyMetadataProvider: true,
   });
   // Paused exams' waiting frames must not use up Cornerstone's pool of
   // image loads, or the exam on screen can't start (lib/examDownloads).

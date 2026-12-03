@@ -20,6 +20,7 @@ import {
   getHeader,
   getImage,
   getVolume,
+  headerReader,
   heldVolumes,
   putHeader,
   putImage,
@@ -227,7 +228,7 @@ async function addSlice(volume, imageId, dataSet, signal) {
       dataSet,
       stored,
       dataType: volume.dataType,
-      header: () => getHeader(url),
+      header: headerReader(url),
     }),
   );
   volume.framesProcessed += 1;

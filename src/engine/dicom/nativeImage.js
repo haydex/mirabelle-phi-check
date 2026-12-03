@@ -103,7 +103,14 @@ function openingWindow(window, isColour, getMinMax) {
   return rangeAsWindow(min, max);
 }
 
+// Gives back the one thing it was made with.
+const always = (value) => () => value;
+
 /**
+ * None of the functions the image keeps may name `dataSet` or `stored`: a
+ * function keeps what the functions written beside it name, and those two
+ * are the whole file and a second copy of the pixels.
+ *
  * @param {object} source
  * @param {string} source.imageId
  * @param {object} source.dataSet The file's dicom-parser data set.
@@ -112,6 +119,7 @@ function openingWindow(window, isColour, getMinMax) {
  * @param {string} source.dataType The kind of array the values are kept in.
  * @param {() => object} [source.header] Gives the file's header as it is
  *   held now, for `image.data` (Cornerstone's images carry theirs there).
+ *   Without one the image keeps `dataSet` itself.
  * @returns {object} The image.
  */
 export function createNativeImage({
@@ -119,8 +127,9 @@ export function createNativeImage({
   dataSet,
   stored,
   dataType,
-  header = () => dataSet,
+  header,
 }) {
+  const readHeader = header ?? always(dataSet);
   const facts = pixelFactsOf(dataSet);
   // Where the image lies, its window and its scaling are its own frame's.
   const { frame } = parseImageId(imageId);
@@ -153,7 +162,7 @@ export function createNativeImage({
     // The file's header, read where it is kept: the whole file is let go
     // once its pixels are read, and this must not hold on to it.
     get data() {
-      return header();
+      return readHeader();
     },
     rows: facts.rows,
     columns: facts.columns,

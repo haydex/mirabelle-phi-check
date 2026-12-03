@@ -9,8 +9,8 @@
  */
 import { EVENTS, announce, nativeEventTarget } from "../events";
 import {
-  getHeader,
   getImage,
+  headerReader,
   heldVolumes,
   putHeader,
   putImage,
@@ -96,7 +96,7 @@ async function keepImages(url, imageIds, dataSet, signal, onKept) {
           dataSet,
           stored,
           dataType,
-          header: () => getHeader(url),
+          header: headerReader(url),
         }),
       );
       onKept?.(imageId);

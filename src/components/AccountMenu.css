@@ -15,6 +15,25 @@
   color: var(--ui-text);
 }
 
+/* The menu chevron, sized like the Memory button's. The name gives up room
+   first; when the bar cuts the pill down to its icon, the chevron goes too. */
+#header #username .material-symbols-rounded.account-chevron {
+  flex: none;
+  margin-left: auto;
+  color: var(--ui-muted);
+  font-size: calc(18px * var(--ui-scale, 1));
+}
+
+#header[data-fit~="1"] #username .account-chevron {
+  display: none;
+}
+
+@media (max-width: 1100px) {
+  #header #username .account-chevron {
+    display: none;
+  }
+}
+
 /* Under the pill, where the Memory panel opens too. */
 .account-panel {
   position: fixed;

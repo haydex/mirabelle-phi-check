@@ -79,6 +79,11 @@ function SignedInPill({ account }) {
       >
         <MaterialIcon icon="account_circle" />
         <span>{account.username}</span>
+        {/* Marks it as a menu, like the Memory button. */}
+        <MaterialIcon
+          icon={open ? "expand_less" : "expand_more"}
+          className="account-chevron"
+        />
       </button>
       {open && (
         <AccountPanel id={panelId} panelRef={panelRef} account={account} />

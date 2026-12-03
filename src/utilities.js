@@ -35,6 +35,7 @@ import {
   releaseFiles,
 } from "@/lib/examMemory";
 import { appPath, getPageHeader } from "@/lib/pageHeader";
+import { fileViewsNow } from "@/lib/viewportMemory";
 import { queueDownload } from "@/lib/examDownloads";
 import {
   ExamNotReadError,
@@ -513,6 +514,9 @@ function forgetExam(examKey) {
  * then force-remove each backing image.
  */
 export function decacheVolume(volumeId) {
+  // First, while its panes can still tell where they are: a Reload or a
+  // change of viewer drops the exam before its panes go.
+  fileViewsNow();
   forgetExam(volumeId);
   // One loaded by Mirabelle's own engine is held there, not in Cornerstone.
   releaseNativeVolume(volumeId);

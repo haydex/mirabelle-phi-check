@@ -144,8 +144,17 @@ function changesSinceOpening(pane) {
   return view;
 }
 
+// A slice pane whose volume has left memory: Cornerstone then answers
+// nothing for its slice, which would be filed as the first one.
+function cannotTellItsSlice(viewport) {
+  const slice = readSlice(viewport);
+  return Boolean(slice) && !Number.isInteger(slice.index);
+}
+
 function saveChanges(pane) {
   if (!pane.viewKey) return;
+  // What it filed while it could still tell (fileViewsNow) stays.
+  if (cannotTellItsSlice(pane.viewport)) return;
   const view = changesSinceOpening(pane);
   if (Object.keys(view).length > 0) {
     savedViews.set(pane.viewKey, view);
@@ -358,6 +367,15 @@ export function attachViewMemory(viewport, options) {
     runForPane(pane, saveChanges);
     runForPane(pane, saveExpanded);
   };
+}
+
+/**
+ * Files what every pane on screen shows, now. For whatever is about to drop
+ * an exam from memory with its panes still up (Reload, a change of viewer):
+ * the panes go only after that, when they can no longer tell their slice.
+ */
+export function fileViewsNow() {
+  attachedPanes.forEach((pane) => runForPane(pane, saveChanges));
 }
 
 /** The slice a stack opens on: where the curator left it. */

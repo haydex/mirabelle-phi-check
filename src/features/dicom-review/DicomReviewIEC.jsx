@@ -49,6 +49,7 @@ import {
   getIECInfo,
   decacheVolume,
   removeCachedImages,
+  showHeldVolumeProgress,
 } from "@/utilities";
 import { cache } from "@/engine";
 import { ExamNotReadError, isNotOneVolume } from "@/engine/dicom/volumeLoader";
@@ -328,6 +329,9 @@ export default function DicomReviewIEC({
 
       let volumeId = `dicom-review-${iec}-decimate-${decimate_count}`;
       let segmentationId = `dicom-review-${iec}-seg`;
+      // An exam still in memory from an earlier visit says at once how much
+      // of it is here, so the indicator doesn't start again from nothing.
+      showHeldVolumeProgress(volumeId);
 
       // These go out together, so the load below starts one round trip after
       // navigation rather than three.

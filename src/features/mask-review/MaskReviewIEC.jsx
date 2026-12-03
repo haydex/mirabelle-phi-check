@@ -34,7 +34,12 @@ import {
   loadPlainVolume,
   unreadExamNotice,
 } from "@/lib/examVolume";
-import { getIECInfo, decacheVolume, removeCachedImages } from "@/utilities";
+import {
+  getIECInfo,
+  decacheVolume,
+  removeCachedImages,
+  showHeldVolumeProgress,
+} from "@/utilities";
 import { getDicomDetails } from "@/visualreview";
 import { getMaskingDetails, setMaskingStatus } from "@/masking.js";
 import { describeMaskingParameters } from "@/lib/maskingParameters";
@@ -213,6 +218,9 @@ export default function MaskReviewIEC({
           : decimate_count;
 
       let volumeId = `mask-review-${iec}-decimate-${decimate_count}`;
+      // An exam still in memory from an earlier visit says at once how much
+      // of it is here, so the indicator doesn't start again from nothing.
+      showHeldVolumeProgress(volumeId);
       //let segmentationId = `mask-review-${iec}-seg`;
 
       // These go out together, so the load below starts one round trip after

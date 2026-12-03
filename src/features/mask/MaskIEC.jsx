@@ -52,6 +52,7 @@ import {
   loadStackSegmentation,
   decacheVolume,
   removeCachedImages,
+  showHeldVolumeProgress,
 } from "@/utilities";
 import { getDicomDetails } from "@/visualreview";
 import { getMaskingDetails, setMaskingStatus } from "@/masking.js";
@@ -556,6 +557,9 @@ export default function MaskIEC({
 
       let volumeId = `mask-${iec}-decimate-${decimate_count}`;
       loadingVolumeIdRef.current = volumeId;
+      // An exam still in memory from an earlier visit says at once how much
+      // of it is here, so the indicator doesn't start again from nothing.
+      showHeldVolumeProgress(volumeId);
 
       // Independent lookups — fetch them together instead of serially. The
       // details are shown as soon as they're in: the Details panel, and the PHI

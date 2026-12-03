@@ -1199,6 +1199,29 @@ function watchVolumeLoadProgress(volume, announcer = eventTarget) {
 }
 
 /**
+ * Show in the loading indicator how much of a volume kept from an earlier
+ * visit is in memory, at once: before the page has heard back from the
+ * server, which is when the volume's own load starts reporting. Coming back
+ * to an exam left half loaded, the indicator then starts where the load had
+ * got to, not from nothing. Does nothing for a volume that isn't held.
+ *
+ * Call it after the load's `setLoading(true)`, which clears the percentage.
+ *
+ * @param {string} volumeId
+ */
+export function showHeldVolumeProgress(volumeId) {
+  const volume =
+    getNativeVolume(volumeId) ?? cornerstoneCache()?.getVolume(volumeId);
+  const totalFrames = volume?.imageIds?.length;
+  if (!totalFrames) return;
+  const framesHere = volume.loadStatus?.loaded
+    ? totalFrames
+    : volume.framesProcessed;
+  if (framesHere === undefined) return;
+  startLoadingProgress()(toPercent(framesHere, totalFrames));
+}
+
+/**
  * Load a volume via WADO-URI
  *
  * @param {Array<string>} imageIds

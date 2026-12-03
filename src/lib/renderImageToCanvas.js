@@ -21,13 +21,19 @@
  * "Something went wrong" toast.
  */
 
-import { cornerstone, needCornerstone } from "@/engine/cornerstoneLink";
+import {
+  cornerstone,
+  isCornerstoneStarted,
+  needCornerstone,
+} from "@/engine/cornerstoneLink";
 import { paintImageToCanvas } from "@/engine/image/paintImage";
 import {
+  ImageNotLoadedError,
   isNativeStackImage,
   nativeStackImage,
 } from "@/engine/stack/stackLoader";
 
+import { usesNativeEngine } from "@/features/settings/settingsStore";
 import { markErrorHandled } from "@/lib/installGlobalErrorHandlers";
 import { messages } from "@/lib/messages";
 
@@ -46,6 +52,13 @@ export async function renderImageToCanvas(canvas, imageId) {
   if (isNativeStackImage(imageId)) {
     paintImageToCanvas(canvas, await nativeStackImage(imageId));
     return;
+  }
+  // With the Native renderer chosen a thumbnail never brings Cornerstone in:
+  // an image its stack no longer holds (the exam was just let go) isn't
+  // drawn. Cornerstone draws one only where it is already running, for an
+  // exam the curator opened with it.
+  if (usesNativeEngine() && !isCornerstoneStarted()) {
+    throw new ImageNotLoadedError();
   }
   // Otherwise Cornerstone loads and draws the image, so it has to be there.
   await needCornerstone(messages.engine.neededFor.thumbnails);

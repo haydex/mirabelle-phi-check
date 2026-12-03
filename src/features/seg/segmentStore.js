@@ -102,7 +102,10 @@ export function subscribe(listener) {
 
 export const getSegmentState = () => state;
 
-/** The shapes built so far, each `{ index, points, polys, normals }`. */
+/**
+ * The shapes built so far, each `{ index, points, normals }` with its
+ * triangles as shapeOfSegment gives them (`triangles` or `polys`).
+ */
 export const getSegmentMeshes = () => meshes;
 
 export function useSegments() {

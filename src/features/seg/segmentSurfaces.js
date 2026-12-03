@@ -87,26 +87,11 @@ function vtkShapes(viewport) {
   };
 }
 
-// A surface's triangles as three corner numbers each, from vtk's cells (a
-// count, then that many corner numbers).
-function trianglesOf(polys) {
-  const triangles = [];
-  for (let cell = 0; cell < polys.length; cell += polys[cell] + 1) {
-    for (let corner = 2; corner < polys[cell]; corner += 1) {
-      triangles.push(
-        polys[cell + 1],
-        polys[cell + corner],
-        polys[cell + corner + 1],
-      );
-    }
-  }
-  return Uint32Array.from(triangles);
-}
-
 const isNativePane = (viewport) => typeof viewport.setSurface === "function";
 
 // How the native 3D pane (features/native-3d) holds them: as its own
-// surfaces, drawn inside its volume the same way.
+// surfaces, drawn inside its volume the same way. Its exams' shapes come
+// from the engine's builder, with their triangles as the pane takes them.
 function nativeShapes(pane) {
   return {
     isLive: () => !pane.isDisposed(),
@@ -114,7 +99,7 @@ function nativeShapes(pane) {
       pane.setSurface(key, {
         points: mesh.points,
         normals: mesh.normals,
-        triangles: trianglesOf(mesh.polys),
+        triangles: mesh.triangles,
         colour: [1, 1, 1],
         shading: {
           ambient: SHADING.ambient,

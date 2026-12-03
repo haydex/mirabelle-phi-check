@@ -10,7 +10,7 @@
  *
  * For an exam the Native renderer shows, the labels come from its label
  * layer and the block goes to the engine's own surface builder
- * (engine/labels/surfaceNets), with no Cornerstone.
+ * (engine/labels/surfaceBuilder, in a worker), with no Cornerstone.
  */
 
 import {
@@ -19,7 +19,7 @@ import {
   polySeg,
 } from "@/engine/cornerstoneLink";
 import { getLabelLayer } from "@/engine/labels/labelLayers";
-import { surfaceOfBlock } from "@/engine/labels/surfaceNets";
+import { buildSurface } from "@/engine/labels/surfaceBuilder";
 
 // Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
 // it is loaded.
@@ -193,11 +193,6 @@ function pointNormals(points, polys) {
   return normals;
 }
 
-/**
- * The surface of one segment, as points and triangles in the patient.
- * @returns {Promise<{points: Float32Array, polys: Uint32Array,
- *   normals: Float32Array}|null>} null when the segment has no surface.
- */
 // The block's surface from Cornerstone's converter, in its worker.
 function surfaceFromCornerstone(block, place) {
   // Cornerstone registers the converter's worker on first use; so does this.
@@ -216,6 +211,15 @@ function surfaceFromCornerstone(block, place) {
   );
 }
 
+/**
+ * The surface of one segment, as points and triangles in the patient, with
+ * a normal for each point. The triangles are three point numbers each
+ * (`triangles`) from the Native renderer's builder, and listed the way
+ * vtk.js lists cells (`polys`) from Cornerstone's.
+ * @returns {Promise<{points: Float32Array, normals: Float32Array,
+ *   triangles?: Uint32Array, polys?: Uint32Array}|null>} null when the
+ *   segment has no surface.
+ */
 export async function shapeOfSegment(volume, slices, segmentIndex, box) {
   const block = blockOfSegment(slices, volume.dimensions[0], segmentIndex, box);
   const place = {
@@ -227,9 +231,11 @@ export async function shapeOfSegment(volume, slices, segmentIndex, box) {
     direction: Array.from(volume.direction),
   };
   // A volume the Native renderer loaded gets its shapes from that engine.
-  const surface = volume.isNative
-    ? await surfaceOfBlock(block.voxels, block.size, place)
-    : await surfaceFromCornerstone(block, place);
+  if (volume.isNative) {
+    const built = await buildSurface(block.voxels, block.size, place);
+    return built.triangles.length > 0 ? built : null;
+  }
+  const surface = await surfaceFromCornerstone(block, place);
   if (!surface?.points?.length || !surface?.polys?.length) return null;
 
   const points = Float32Array.from(surface.points);

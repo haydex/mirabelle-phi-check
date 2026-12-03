@@ -13,6 +13,9 @@
  *
  * The block has to have a layer of outside voxels all round, so that every
  * crossing has its four cubes.
+ *
+ * A large block takes a moment, and nothing here pauses for the page: the
+ * page hands its blocks to a worker (surfaceBuilder.js).
  */
 
 // A cube's eight corners, as steps from its lowest one.
@@ -43,25 +46,13 @@ const EDGES = Object.freeze([
   [3, 7],
 ]);
 
+// Which of a cube's corners are inside, as one bit each.
 const ALL_OUTSIDE = 0;
 const ALL_INSIDE = 255;
 const NO_POINT = -1;
-// Layers of cubes worked through between two chances for the page to respond.
-const LAYERS_PER_TURN = 16;
-
-const letThePageRespond = () =>
-  new Promise((resolve) => setTimeout(resolve, 0));
-
-// Which of a cube's corners are inside, as one bit each.
-function cornersInside(voxels, [sizeX, sizeY], x, y, z) {
-  let inside = 0;
-  for (let corner = 0; corner < 8; corner += 1) {
-    const [dx, dy, dz] = CORNERS[corner];
-    const at = (z + dz) * sizeY * sizeX + (y + dy) * sizeX + (x + dx);
-    if (voxels[at]) inside |= 1 << corner;
-  }
-  return inside;
-}
+// Room for this many points and triangles to start with. It doubles as it
+// fills.
+const FIRST_ROOM = 4096;
 
 // Where a cube's point goes: the middle of the crossings on its edges, as
 // steps from its lowest corner.
@@ -80,10 +71,74 @@ function pointInCube(inside) {
   return sum.map((total) => total / crossings);
 }
 
-// A square as two triangles, turned to face the outside.
-function addSquare(polys, [a, b, c, d], facesForward) {
-  if (facesForward) polys.push(3, a, b, c, 3, a, c, d);
-  else polys.push(3, a, c, b, 3, a, d, c);
+// The same for each of the ways a cube's corners can be inside, three steps
+// each, worked out once.
+const POINT_IN_CUBE = new Float64Array(256 * 3);
+for (let inside = ALL_OUTSIDE + 1; inside < ALL_INSIDE; inside += 1) {
+  POINT_IN_CUBE.set(pointInCube(inside), inside * 3);
+}
+
+// The array itself if it has room for that many numbers, or a larger one
+// holding what it held.
+function withRoomFor(array, needed) {
+  if (needed <= array.length) return array;
+  const larger = new array.constructor(Math.max(needed, array.length * 2));
+  larger.set(array);
+  return larger;
+}
+
+// Which voxels of one column are inside, of the four rows of voxels a row of
+// cubes lies between: the bits of a cube's four corners on its low side.
+function insideAcross(voxels, row00, row10, row01, row11, x) {
+  return (
+    (voxels[row00 + x] ? 1 : 0) |
+    (voxels[row10 + x] ? 4 : 0) |
+    (voxels[row01 + x] ? 16 : 0) |
+    (voxels[row11 + x] ? 64 : 0)
+  );
+}
+
+/**
+ * One normal per point, averaged over the triangles that meet there, so the
+ * shape is shaded as a smooth surface instead of as its separate triangles.
+ */
+function pointNormals(points, triangles) {
+  const normals = new Float32Array(points.length);
+  for (let corner = 0; corner < triangles.length; corner += 3) {
+    const a = triangles[corner] * 3;
+    const b = triangles[corner + 1] * 3;
+    const c = triangles[corner + 2] * 3;
+    const abX = points[b] - points[a];
+    const abY = points[b + 1] - points[a + 1];
+    const abZ = points[b + 2] - points[a + 2];
+    const acX = points[c] - points[a];
+    const acY = points[c + 1] - points[a + 1];
+    const acZ = points[c + 2] - points[a + 2];
+    const normalX = abY * acZ - abZ * acY;
+    const normalY = abZ * acX - abX * acZ;
+    const normalZ = abX * acY - abY * acX;
+    normals[a] += normalX;
+    normals[a + 1] += normalY;
+    normals[a + 2] += normalZ;
+    normals[b] += normalX;
+    normals[b + 1] += normalY;
+    normals[b + 2] += normalZ;
+    normals[c] += normalX;
+    normals[c + 1] += normalY;
+    normals[c + 2] += normalZ;
+  }
+  for (let point = 0; point < normals.length; point += 3) {
+    const length = Math.hypot(
+      normals[point],
+      normals[point + 1],
+      normals[point + 2],
+    );
+    if (length === 0) continue;
+    normals[point] /= length;
+    normals[point + 1] /= length;
+    normals[point + 2] /= length;
+  }
+  return normals;
 }
 
 /**
@@ -95,44 +150,81 @@ function addSquare(polys, [a, b, c, d], facesForward) {
  * @param {number[]} place.spacing A voxel's size, in millimetres.
  * @param {ArrayLike<number>} place.direction Nine numbers: the direction
  *   the columns, the rows and the slices run in.
- * @returns {Promise<{ points: Float32Array, polys: Uint32Array }>} The
- *   points in the patient, and the triangles as vtk.js lists cells: 3 and
- *   then a triangle's three points, over and over. Empty for a block with
- *   nothing inside.
+ * @returns {{ points: Float32Array, triangles: Uint32Array,
+ *   normals: Float32Array }} The points in the patient, the triangles as
+ *   three point numbers each, and a normal for each point. Each is an array
+ *   of its own, the size of what it holds. Empty for a block with nothing
+ *   inside.
  */
-export async function surfaceOfBlock(voxels, size, place) {
+export function surfaceOfBlock(voxels, size, place) {
   const [sizeX, sizeY, sizeZ] = size;
   const cubesX = sizeX - 1;
   const cubesY = sizeY - 1;
-  const points = [];
-  const polys = [];
+  const layer = sizeX * sizeY;
+  let points = new Float32Array(FIRST_ROOM * 3);
+  let pointCount = 0;
+  let triangles = new Uint32Array(FIRST_ROOM * 3);
+  let cornerCount = 0;
   // The number of each cube's point, for this layer of cubes and the last.
   let below = new Int32Array(cubesX * cubesY).fill(NO_POINT);
   let here = new Int32Array(cubesX * cubesY).fill(NO_POINT);
 
   const { origin, spacing, direction } = place;
   const addPoint = (x, y, z) => {
-    const steps = [x * spacing[0], y * spacing[1], z * spacing[2]];
+    points = withRoomFor(points, (pointCount + 1) * 3);
+    const alongColumns = x * spacing[0];
+    const alongRows = y * spacing[1];
+    const alongSlices = z * spacing[2];
     for (let axis = 0; axis < 3; axis += 1) {
-      points.push(
+      points[pointCount * 3 + axis] =
         origin[axis] +
-          steps[0] * direction[axis] +
-          steps[1] * direction[3 + axis] +
-          steps[2] * direction[6 + axis],
-      );
+        alongColumns * direction[axis] +
+        alongRows * direction[3 + axis] +
+        alongSlices * direction[6 + axis];
     }
-    return points.length / 3 - 1;
+    pointCount += 1;
+    return pointCount - 1;
+  };
+
+  // A square as two triangles, turned to face the outside.
+  const addSquare = (a, b, c, d, facesForward) => {
+    triangles = withRoomFor(triangles, cornerCount + 6);
+    triangles[cornerCount] = a;
+    triangles[cornerCount + 1] = facesForward ? b : c;
+    triangles[cornerCount + 2] = facesForward ? c : b;
+    triangles[cornerCount + 3] = a;
+    triangles[cornerCount + 4] = facesForward ? c : d;
+    triangles[cornerCount + 5] = facesForward ? d : c;
+    cornerCount += 6;
   };
 
   for (let z = 0; z < sizeZ - 1; z += 1) {
     here.fill(NO_POINT);
     for (let y = 0; y < cubesY; y += 1) {
+      // The four rows of voxels this row of cubes lies between.
+      const row00 = z * layer + y * sizeX;
+      const row10 = row00 + sizeX;
+      const row01 = row00 + layer;
+      const row11 = row01 + sizeX;
+      let lowSide = insideAcross(voxels, row00, row10, row01, row11, 0);
       for (let x = 0; x < cubesX; x += 1) {
-        const inside = cornersInside(voxels, size, x, y, z);
+        const highSide = insideAcross(
+          voxels,
+          row00,
+          row10,
+          row01,
+          row11,
+          x + 1,
+        );
+        const inside = lowSide | (highSide << 1);
+        lowSide = highSide;
         if (inside === ALL_OUTSIDE || inside === ALL_INSIDE) continue;
-        const [stepX, stepY, stepZ] = pointInCube(inside);
         const cube = y * cubesX + x;
-        here[cube] = addPoint(x + stepX, y + stepY, z + stepZ);
+        here[cube] = addPoint(
+          x + POINT_IN_CUBE[inside * 3],
+          y + POINT_IN_CUBE[inside * 3 + 1],
+          z + POINT_IN_CUBE[inside * 3 + 2],
+        );
 
         // The three edges that leave this cube's lowest corner: each one
         // crossed is a square between the four cubes around it.
@@ -142,39 +234,37 @@ export async function surfaceOfBlock(voxels, size, place) {
         const alongSlices = ((inside >> 4) & 1) === 1;
         if (lowestInside !== alongColumns && y > 0 && z > 0) {
           addSquare(
-            polys,
-            [
-              below[cube - cubesX],
-              below[cube],
-              here[cube],
-              here[cube - cubesX],
-            ],
+            below[cube - cubesX],
+            below[cube],
+            here[cube],
+            here[cube - cubesX],
             lowestInside,
           );
         }
         if (lowestInside !== alongRows && x > 0 && z > 0) {
           addSquare(
-            polys,
-            [below[cube - 1], here[cube - 1], here[cube], below[cube]],
+            below[cube - 1],
+            here[cube - 1],
+            here[cube],
+            below[cube],
             lowestInside,
           );
         }
         if (lowestInside !== alongSlices && x > 0 && y > 0) {
           addSquare(
-            polys,
-            [
-              here[cube - cubesX - 1],
-              here[cube - cubesX],
-              here[cube],
-              here[cube - 1],
-            ],
+            here[cube - cubesX - 1],
+            here[cube - cubesX],
+            here[cube],
+            here[cube - 1],
             lowestInside,
           );
         }
       }
     }
     [below, here] = [here, below];
-    if (z % LAYERS_PER_TURN === LAYERS_PER_TURN - 1) await letThePageRespond();
   }
-  return { points: Float32Array.from(points), polys: Uint32Array.from(polys) };
+
+  points = points.slice(0, pointCount * 3);
+  triangles = triangles.slice(0, cornerCount);
+  return { points, triangles, normals: pointNormals(points, triangles) };
 }

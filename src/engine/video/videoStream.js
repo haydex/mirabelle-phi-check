@@ -13,11 +13,14 @@
  *   aren't the ones the video came as: a transport stream's video, taken
  *   out of its packets.
  * @property {Array<{ offset: number, size: number, isKey: boolean,
- *   isRestartPoint: boolean, shownAt: number }>} samples The compressed
+ *   isRestartPoint: boolean, shownAt: number,
+ *   rest?: { offset: number, size: number } }>} samples The compressed
  *   pictures in the order they are decoded. `shownAt` is a picture's place
  *   in the order they are shown, from 0: what an MP4's tables say, or what
  *   a bare stream's pictures say themselves. Decoding can start afresh at a
- *   restart point.
+ *   restart point. `rest`: the second of a frame's two fields, where an MP4
+ *   holds it apart from the first (mp4Fields.js); the decoder is handed it
+ *   straight after the sample's own bytes.
  * @property {boolean} [hasOrderFromPictures] For a bare stream: the places
  *   were worked out from what its pictures say (pictureOrder.js). A decoder
  *   that hands one out of that order shows the working out was wrong.

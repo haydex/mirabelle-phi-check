@@ -12,6 +12,7 @@
 
 import { h264ColoursSaid } from "./h264Colours";
 import { h264SetIsInterlaced } from "./h264Order";
+import { withFieldsJoined } from "./mp4Fields";
 
 const SAMPLE_ENTRY_HEADER = 8;
 // A video sample entry's own fields, before the boxes inside it.
@@ -318,6 +319,19 @@ function sampleEntry(view, bytes, tables, kind) {
   };
 }
 
+// An interlaced video's samples with each frame's two fields as one sample
+// (see mp4Fields.js). Null, with a warning, for samples that can't be read
+// as far as that needs: which of them make one frame isn't known then.
+function withWholeFrames(samples, bytes, record) {
+  try {
+    return withFieldsJoined(samples, bytes, record);
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    console.warn("[engine] a video's fields weren't read:", error.message);
+    return null;
+  }
+}
+
 /**
  * @param {Uint8Array} bytes The whole file.
  * @param {"h264" | "hevc"} kind What its pictures are compressed as.
@@ -358,16 +372,21 @@ export function readMp4Track(bytes, kind) {
 
   const shownAt = shownOrder(view, tables, sizes.length);
   const keys = keySamples(view, tables, sizes.length);
+  const stored = sizes.map((size, sample) => ({
+    offset: offsets[sample],
+    size,
+    isKey: keys.has(sample),
+    isRestartPoint: keys.has(sample),
+    shownAt: shownAt[sample],
+  }));
+  const samples = entry.isInterlaced
+    ? withWholeFrames(stored, bytes, entry.config.description)
+    : stored;
+  if (!samples) return null;
   return {
     config: entry.config,
     colours: entry.colours,
     isInterlaced: entry.isInterlaced,
-    samples: sizes.map((size, sample) => ({
-      offset: offsets[sample],
-      size,
-      isKey: keys.has(sample),
-      isRestartPoint: keys.has(sample),
-      shownAt: shownAt[sample],
-    })),
+    samples,
   };
 }

@@ -73,6 +73,14 @@ function withoutOpacity(rgba, pixels) {
   return rgb;
 }
 
+// Two runs of bytes as one.
+function joined(first, second) {
+  const both = new Uint8Array(first.length + second.length);
+  both.set(first, 0);
+  both.set(second, first.length);
+  return both;
+}
+
 // The colours the decoder is told a stream has, or null to leave it to
 // read them from the stream.
 function coloursToTell(colours, height) {
@@ -301,21 +309,27 @@ export function createVideoReader(stream, bytes, { width, height }) {
     isAtEnd = false;
   }
 
+  // The bytes of one compressed picture: a frame's two fields one after the
+  // other, where they don't lie together in the file (see mp4Fields.js).
+  function bytesOf({ offset, size, rest }) {
+    const first = bytes.subarray(offset, offset + size);
+    if (!rest) return first;
+    return joined(first, bytes.subarray(rest.offset, rest.offset + rest.size));
+  }
+
   // One compressed picture, as the decoder takes it. A bare stream's
   // parameter sets go before each picture a run can start at.
   function chunkOf(sample) {
-    const { offset, size, isKey, isRestartPoint, shownAt } = samples[sample];
-    let data = bytes.subarray(offset, offset + size);
-    if (stream.parameterSets && (isRestartPoint || sample === 0)) {
-      const withSets = new Uint8Array(stream.parameterSets.length + size);
-      withSets.set(stream.parameterSets, 0);
-      withSets.set(data, stream.parameterSets.length);
-      data = withSets;
-    }
+    const { isKey, isRestartPoint, shownAt } = samples[sample];
+    const picture = bytesOf(samples[sample]);
+    const startsRun = isRestartPoint || sample === 0;
     return new EncodedVideoChunk({
       type: isKey || sample === runStart ? "key" : "delta",
       timestamp: shownAt,
-      data,
+      data:
+        stream.parameterSets && startsRun
+          ? joined(stream.parameterSets, picture)
+          : picture,
     });
   }
 

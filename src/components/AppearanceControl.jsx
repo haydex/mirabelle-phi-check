@@ -20,6 +20,7 @@ import {
   VIEWPORT_HIGHLIGHTS,
   IMAGE_FRAME_OUTLINES,
   NAVIGATION_COLORS,
+  PANE_RENDERER_TAGS,
   IMAGE_FRAME_RADIUS_MAX,
   ACCENT_SATURATIONS,
   ACCENT_COLORS,
@@ -83,6 +84,13 @@ const NAVIGATION_COLOR_NOTES = {
   plain: "The Navigation panel looks like the other side panels.",
   accent: "The Navigation panel is filled with the accent color.",
   custom: "The Navigation panel is filled with this color.",
+};
+const PANE_RENDERER_TAG_NOTES = {
+  renderer:
+    "After each pane's name: green for the Native renderer, amber for Cornerstone with its version.",
+  accent: "The tag after each pane's name is filled with the accent color.",
+  custom: "The tag after each pane's name is filled with this color.",
+  hidden: "Pane names show without what draws them.",
 };
 const VIEWPORT_FRAME_NOTES = {
   theme: "The page color shows between and around the panes.",
@@ -549,6 +557,15 @@ export default function AppearanceControl({ inline = false }) {
                 appearance={appearance}
                 notes={NAVIGATION_COLOR_NOTES}
                 options={NAVIGATION_COLORS}
+              />
+              <ViewportBackgroundField
+                legend="Pane renderer tag"
+                panelId={panelId}
+                choiceKey="paneRendererTag"
+                colorKey="paneRendererTagColor"
+                appearance={appearance}
+                notes={PANE_RENDERER_TAG_NOTES}
+                options={PANE_RENDERER_TAGS}
               />
               <fieldset className="appearance-palettes">
                 <legend>Color theme</legend>

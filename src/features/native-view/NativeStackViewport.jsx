@@ -254,7 +254,7 @@ function NativeStackViewport({
         activeViewport === viewportId ? " active" : ""
       }`}
     >
-      <ViewportLabel text={label} />
+      <ViewportLabel text={label} renderer="native" />
       {failed && (
         <p className="native-pane-note" role="alert">
           {messages.engine.paneFailed}

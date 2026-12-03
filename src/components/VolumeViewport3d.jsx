@@ -408,7 +408,7 @@ function VolumeViewport3d({
         activeViewport === viewportId ? " active" : ""
       }`}
     >
-      <PaneHandle viewportId={viewportId} name="3D" />
+      <PaneHandle viewportId={viewportId} name="3D" renderer="cornerstone" />
       <PhiPaneNote />
       <ViewportExpandButton expanded={expanded} onToggle={handleToggleExpand} />
       <ViewportFitButton viewportId={viewportId} />

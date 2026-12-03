@@ -1,11 +1,13 @@
 /**
  * The version card under the Tools panel. It answers, in rows with icons:
- * - which version of Mirabelle this is;
+ * - which version of Mirabelle this is, and of Cornerstone (from its
+ *   package file, so shown even when Cornerstone isn't loaded);
  * - what Settings > Viewing > Viewer is set to (Native renderer or
  *   Cornerstone);
  * - on this page, what draws the 3D view, what draws the 2D views, and what
  *   loaded the exam;
- * - whether Cornerstone is loaded, and if so, what needed it.
+ * - whether Cornerstone is loaded, and if so, what needed it, or that it
+ *   was shut down when the curator picked the Native renderer.
  *
  * Everything it says about the page is read from the page (the panes that
  * are on it, the volume store, Cornerstone's own cache), so it can't claim
@@ -14,11 +16,13 @@
 import React, { useEffect, useReducer } from "react";
 
 import MaterialIcon from "@/components/MaterialIcon";
+import { CORNERSTONE_VERSION } from "@/components/RendererTag";
 import { EVENTS, eventTarget, getViewports } from "@/engine";
 import {
   cornerstoneIfStarted,
   cornerstonePackagesIfLoaded,
   cornerstoneReasons,
+  isCornerstoneShutDown,
   watchCornerstone,
 } from "@/engine/cornerstoneLink";
 import { Enums } from "@/engine/enums";
@@ -164,15 +168,15 @@ function PageRows({ facts }) {
   );
 }
 
-function CornerstoneNotLoaded() {
+// Cornerstone isn't running: it was never loaded on this page, or it has
+// been shut down since.
+function CornerstoneAway({ title, detail }) {
   return (
     <div className="engine-status engine-status--clear">
       <MaterialIcon icon="check_circle" className="engine-status-icon" />
       <div>
-        <div className="engine-status-title">{text.cornerstoneNotLoaded}</div>
-        <div className="engine-status-detail">
-          {text.nothingUsesCornerstone}
-        </div>
+        <div className="engine-status-title">{title}</div>
+        <div className="engine-status-detail">{detail}</div>
       </div>
     </div>
   );
@@ -206,29 +210,54 @@ function CornerstoneLoaded({ version, reasons, exam }) {
   );
 }
 
+function CornerstoneStatus({ cornerstone, exam }) {
+  if (!cornerstone) {
+    return (
+      <CornerstoneAway
+        title={text.cornerstoneNotLoaded}
+        detail={text.nothingUsesCornerstone}
+      />
+    );
+  }
+  if (isCornerstoneShutDown()) {
+    return (
+      <CornerstoneAway
+        title={text.cornerstoneShutDown}
+        detail={text.shutDownDetail}
+      />
+    );
+  }
+  return (
+    <CornerstoneLoaded
+      version={cornerstone.version}
+      reasons={cornerstoneReasons()}
+      exam={exam}
+    />
+  );
+}
+
 export default function AppVersion() {
   // Read so the card follows the settings as soon as they change.
   useSettings();
   useEngineChanges();
   const cornerstone = cornerstonePackagesIfLoaded()?.core;
-  const facts = pageFacts(Boolean(cornerstone));
+  // Shut down, it loads no exam: its code is all that is left of it.
+  const cornerstoneInUse = Boolean(cornerstone) && !isCornerstoneShutDown();
+  const facts = pageFacts(cornerstoneInUse);
   const chosen = usesNativeEngine() ? NATIVE : CORNERSTONE;
 
   return (
     <div className="engine-card">
       <div className="engine-title">Mirabelle v{packageInfo.version}</div>
+      <div className="engine-row">
+        <MaterialIcon icon="extension" className="engine-row-icon" />
+        <span className="engine-row-label">{text.cornerstoneVersion}</span>
+        <span className="engine-row-value">v{CORNERSTONE_VERSION}</span>
+      </div>
       <EngineRow icon="tune" label={text.viewerSetting} renderers={[chosen]} />
       <PageRows facts={facts} />
       <div className="engine-divider" />
-      {cornerstone ? (
-        <CornerstoneLoaded
-          version={cornerstone.version}
-          reasons={cornerstoneReasons()}
-          exam={facts.exam}
-        />
-      ) : (
-        <CornerstoneNotLoaded />
-      )}
+      <CornerstoneStatus cornerstone={cornerstone} exam={facts.exam} />
     </div>
   );
 }

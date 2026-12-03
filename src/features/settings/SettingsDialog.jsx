@@ -126,6 +126,11 @@ const SECTIONS = Object.freeze([
         label: "Navigation panel color",
         words: "colour tint highlight important next previous accent custom",
       },
+      {
+        label: "Pane renderer tag",
+        words:
+          "viewport title name native cornerstone version colour accent custom hide",
+      },
       { label: "Color theme", words: "colour palette" },
       { label: "Contrast" },
       { label: "Borders", words: "border opacity outline" },

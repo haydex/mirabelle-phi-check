@@ -10,6 +10,7 @@
  */
 import React from "react";
 
+import RendererTag from "@/components/RendererTag";
 import { messages } from "@/lib/messages";
 
 import { neighbourOf, swappedPanes } from "./paneArrangement";
@@ -38,7 +39,7 @@ function keepPressFromTools(event) {
   event.preventDefault();
 }
 
-export default function PaneHandle({ viewportId, name }) {
+export default function PaneHandle({ viewportId, name, renderer }) {
   const [arrangement, setArrangement] = usePaneArrangement();
   const [shownPanes, setShownPanes] = useShownPanes();
 
@@ -74,6 +75,7 @@ export default function PaneHandle({ viewportId, name }) {
         onKeyDown={swapByKey}
       >
         {name}
+        <RendererTag renderer={renderer} />
       </button>
       <button
         type="button"

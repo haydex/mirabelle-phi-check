@@ -280,7 +280,7 @@ function NativeVolumeViewport3d({
         activeViewport === viewportId ? " active" : ""
       }`}
     >
-      <PaneHandle viewportId={viewportId} name={messages.appVersion.paneName} />
+      <PaneHandle viewportId={viewportId} name="3D" renderer="native" />
       <PhiPaneNote />
       {failed && (
         <p className="native-3d-note" role="alert">

@@ -115,6 +115,16 @@ export const NAVIGATION_COLORS = [
 // Where "Custom" starts: an amber, unlike any theme's accent, so picking it
 // shows a change at once.
 export const DEFAULT_NAVIGATION_COLOR = "#e0a43a";
+// The tag after each pane's name saying what draws it, Native or Cornerstone
+// with its version (RendererTag.jsx, ViewportLabel.css). "renderer" colours
+// each renderer its own way, as the Tools card does.
+export const PANE_RENDERER_TAGS = [
+  { id: "renderer", label: "By renderer" },
+  { id: "accent", label: "Accent" },
+  { id: "custom", label: "Custom" },
+  { id: "hidden", label: "Hidden" },
+];
+export const DEFAULT_PANE_RENDERER_TAG_COLOR = "#7c5cff";
 // How much of the interface is in view. "simple" keeps the controls used on
 // every exam and puts the rest one click away (see simpleLayout.css). Nothing
 // is removed: a hidden control's shortcut still works.
@@ -529,6 +539,8 @@ const DEFAULT_PREFERENCES = {
   viewportFrameColor: DEFAULT_VIEWPORT_COLOR,
   navigationColor: "plain",
   navigationColorCustom: DEFAULT_NAVIGATION_COLOR,
+  paneRendererTag: "renderer",
+  paneRendererTagColor: DEFAULT_PANE_RENDERER_TAG_COLOR,
   imageFrameRadius: 6,
   layout: "standard",
 };
@@ -748,6 +760,14 @@ function readPreferences(value) {
       navigationColorCustom:
         normalizeHexColor(parsed?.navigationColorCustom) ??
         DEFAULT_PREFERENCES.navigationColorCustom,
+      paneRendererTag: readChoice(
+        PANE_RENDERER_TAGS,
+        parsed?.paneRendererTag,
+        DEFAULT_PREFERENCES.paneRendererTag,
+      ),
+      paneRendererTagColor:
+        normalizeHexColor(parsed?.paneRendererTagColor) ??
+        DEFAULT_PREFERENCES.paneRendererTagColor,
       imageFrameRadius: readImageFrameRadius(parsed?.imageFrameRadius),
       layout: INTERFACE_LAYOUTS.some(({ id }) => id === parsed?.layout)
         ? parsed.layout
@@ -816,6 +836,8 @@ export function createAppearanceStore({
       preferences.viewportFrameColor !== snapshot.viewportFrameColor ||
       preferences.navigationColor !== snapshot.navigationColor ||
       preferences.navigationColorCustom !== snapshot.navigationColorCustom ||
+      preferences.paneRendererTag !== snapshot.paneRendererTag ||
+      preferences.paneRendererTagColor !== snapshot.paneRendererTagColor ||
       preferences.imageFrameRadius !== snapshot.imageFrameRadius ||
       preferences.layout !== snapshot.layout ||
       JSON.stringify(preferences.customColors) !==
@@ -907,6 +929,15 @@ export function createAppearanceStore({
       root.style.setProperty(
         "--ui-navigation-custom-ink",
         readableInkOn(preferences.navigationColorCustom),
+      );
+      root.dataset.paneRendererTag = preferences.paneRendererTag;
+      root.style.setProperty(
+        "--ui-pane-renderer-tag-custom",
+        preferences.paneRendererTagColor,
+      );
+      root.style.setProperty(
+        "--ui-pane-renderer-tag-custom-ink",
+        readableInkOn(preferences.paneRendererTagColor),
       );
       // The frame around the image in 2D panes (VolumeViewport.css).
       root.style.setProperty(

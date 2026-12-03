@@ -360,7 +360,7 @@ function StackViewport({
           activeViewport === viewportId ? " active" : ""
         }`}
       >
-        <ViewportLabel text={label} />
+        <ViewportLabel text={label} renderer="cornerstone" />
         <ViewportResetButton viewportId={viewportId} />
       </div>
     </>

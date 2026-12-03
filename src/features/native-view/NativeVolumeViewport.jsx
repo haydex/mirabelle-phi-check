@@ -274,6 +274,7 @@ function NativeVolumeViewport({
       <PaneHandle
         viewportId={viewportId}
         name={PANE_LABELS[orientation] ?? orientation}
+        renderer="native"
       />
       {failed && (
         <p className="native-pane-note" role="alert">

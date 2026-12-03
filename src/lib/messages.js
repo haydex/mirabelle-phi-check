@@ -19,7 +19,16 @@ export const messages = {
   // The version card under the Tools panel: the Viewer setting, what loads
   // and draws the exam on this page, and whether Cornerstone is loaded.
   appVersion: {
-    paneName: "3D · Native",
+    // The coloured tag after a pane's name (RendererTag).
+    tagNative: "Native",
+    tagCornerstone: (version) => `Cornerstone ${version}`,
+    // The app's tooltip on hovering the tag.
+    tagNativeHint:
+      "Native renderer: Mirabelle's own engine draws this pane, no Cornerstone. Change it in Settings > Viewing > Viewer.",
+    tagCornerstoneHint: (version) =>
+      `Cornerstone ${version}: the earlier viewer draws this pane. Change it in Settings > Viewing > Viewer.`,
+    // Shown on the card whichever viewer is chosen.
+    cornerstoneVersion: "Cornerstone version",
     native: "Native renderer",
     cornerstone: "Cornerstone",
     viewerSetting: "Viewer setting",
@@ -32,6 +41,12 @@ export const messages = {
     cornerstoneLoaded: (version) => `Cornerstone v${version} loaded`,
     // Followed by the reasons (engine.neededFor below), one a line.
     neededBy: "Needed by",
+    // After the curator picked the Native renderer: Cornerstone was shut down
+    // and what it held was let go. A browser can't take code out of an open
+    // page, so this says "shut down", not "not loaded".
+    cornerstoneShutDown: "Cornerstone shut down",
+    shutDownDetail:
+      "Nothing on this page uses it. The exams it cached, its graphics memory and its workers are freed. Only its code stays until the page is reloaded.",
     // Counted on the page, not assumed: what Cornerstone holds of an exam
     // the Native renderer loaded.
     examImagesInCornerstone: ({ images, inCornerstone }) =>
@@ -140,12 +155,12 @@ export const messages = {
     labels: { text: "Text box", face: "Face box", added: "Added box" },
     summaryLabel: "Mask boxes",
     count: (n) => `${count(n)} mask ${n === 1 ? "box" : "boxes"}`,
-    hint: "Not PHI on a flag removes its box. Draw on the image to add one. On a volume it starts as a line in the other panes: draw across the line to give the box depth. Click a box's label to move or resize it.",
+    hint: "Not PHI on a flag removes its box. Draw on the image to add one. On a volume it starts as a line in the other panes: draw across the line to give the box depth. Point at a box to move or resize it.",
     hintDrawn:
-      "Draw on the image to add a box. On a volume it starts as a line in the other panes: draw across the line to give the box depth. Click a box's label to move or resize it.",
+      "Draw on the image to add a box. On a volume it starts as a line in the other panes: draw across the line to give the box depth. Point at a box to move or resize it.",
     previewHint:
       "Not PHI on a flag, or × on its box, removes the box. Boxes are drawn, moved and saved on the Mask page.",
-    chooseBox: "Click to move or resize this box",
+    chooseBox: "Drag to move this box, or click to resize it",
     scanning: "Still scanning, so more boxes can appear.",
     scanStillRunning:
       "The PHI check is still scanning this exam, so more boxes can appear. Wait for it before accepting.",
@@ -157,6 +172,7 @@ export const messages = {
     addedListLabel: "Boxes you added",
     addedCount: (n) => `${count(n)} added`,
     goToBox: "Go to this box",
+    reorderBox: "Drag to move this box up or down the list",
     renameBox: "Name of this box. Click to rename it",
     hideBox: "Hide this box on the image",
     showBox: "Show this box on the image",

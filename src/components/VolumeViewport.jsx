@@ -501,6 +501,7 @@ function VolumeViewport({
         <PaneHandle
           viewportId={viewportId}
           name={PANE_LABELS[orientation] ?? orientation}
+          renderer="cornerstone"
         />
         <ViewportExpandButton
           expanded={expanded}

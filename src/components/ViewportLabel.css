@@ -19,3 +19,54 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+
+/* ————— Renderer tag —————
+   What draws the pane (RendererTag.jsx), after its name: green for the
+   Native renderer, amber for Cornerstone, as on the Tools card. Appearance >
+   Pane renderer tag sets the accent or a custom colour, or hides it. */
+.renderer-tag {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--renderer-tag-fill);
+  color: var(--renderer-tag-ink);
+  letter-spacing: 0.04em;
+  /* The label lets the mouse through; the tag takes it for its hint. */
+  pointer-events: auto;
+  cursor: help;
+  transition:
+    filter 120ms ease,
+    box-shadow 120ms ease;
+}
+
+/* Hovered: a touch brighter, with a thin ring of its own ink, so it reads as
+   something that answers the pointer. */
+.renderer-tag:hover {
+  filter: brightness(1.25);
+  box-shadow: 0 0 0 1px
+    color-mix(in srgb, var(--renderer-tag-ink) 55%, transparent);
+}
+
+.renderer-tag--native {
+  --renderer-tag-fill: color-mix(in srgb, var(--ui-success) 30%, transparent);
+  --renderer-tag-ink: color-mix(in srgb, var(--ui-success) 55%, #fff);
+}
+
+.renderer-tag--cornerstone {
+  --renderer-tag-fill: color-mix(in srgb, var(--ui-warning) 30%, transparent);
+  --renderer-tag-ink: color-mix(in srgb, var(--ui-warning) 55%, #fff);
+}
+
+:root[data-pane-renderer-tag="accent"] .renderer-tag {
+  --renderer-tag-fill: var(--ui-accent);
+  --renderer-tag-ink: var(--ui-on-accent);
+}
+
+:root[data-pane-renderer-tag="custom"] .renderer-tag {
+  --renderer-tag-fill: var(--ui-pane-renderer-tag-custom, var(--ui-accent));
+  --renderer-tag-ink: var(--ui-pane-renderer-tag-custom-ink, #fff);
+}
+
+:root[data-pane-renderer-tag="hidden"] .renderer-tag {
+  display: none;
+}

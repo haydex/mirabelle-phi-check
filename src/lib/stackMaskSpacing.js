@@ -17,9 +17,23 @@
  * Imager Pixel Spacing keeps sending pixels (spacing 1), as it always has:
  * what the masker does with those hasn't been measured.
  */
-import { cornerstone } from "@/engine/cornerstoneLink";
+import { cornerstone, cornerstoneIfStarted } from "@/engine/cornerstoneLink";
 
 const IMAGER_PIXEL_SPACING = "x00181164";
+
+// Whether the image's header gave a Pixel Spacing. An image keeps none when
+// its header had none, except Cornerstone's since 5: those get a made-up 1,
+// which Cornerstone owns up to in the image's plane facts.
+function hasHeaderPixelSpacing(image) {
+  if (image.columnPixelSpacing == null || image.rowPixelSpacing == null) {
+    return false;
+  }
+  const plane = cornerstoneIfStarted()?.core.metaData.get(
+    "imagePlaneModule",
+    image.referencedImageId ?? image.imageId,
+  );
+  return !plane?.usingDefaultValues;
+}
 
 // The file header of the image, or of the image a labelmap was drawn over.
 function headerOf(image) {
@@ -47,9 +61,9 @@ function imagerPixelSpacingOf(image) {
  * @returns {number[]} Spacing along i (columns), j (rows) and k (slices).
  */
 export function stackMaskSpacing(image) {
-  const hasPixelSpacing =
-    image.columnPixelSpacing != null && image.rowPixelSpacing != null;
-  const imagerSpacing = hasPixelSpacing ? imagerPixelSpacingOf(image) : null;
+  const imagerSpacing = hasHeaderPixelSpacing(image)
+    ? imagerPixelSpacingOf(image)
+    : null;
   const [columnSpacing, rowSpacing] = imagerSpacing ?? [
     image.columnPixelSpacing ?? 1,
     image.rowPixelSpacing ?? 1,

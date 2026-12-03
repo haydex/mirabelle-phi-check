@@ -4,8 +4,11 @@
  *
  * H.264 and HEVC videos are decoded with the browser's own video decoder
  * (engine/video), frame by frame as each is asked for, into red, green and
- * blue. MPEG-2 videos are not: no browser decodes them.
+ * blue. No browser decodes MPEG-2, so those videos go to FFmpeg's decoder,
+ * run in a worker (video/mpeg2Reader.js), which also takes them out of
+ * whichever wrapping they have.
  */
+import { canDecodeMpeg2, createMpeg2Reader } from "../video/mpeg2Reader";
 import {
   VideoNotDecodedError,
   canDecodeVideo,
@@ -33,7 +36,6 @@ const KIND_OF_NUMBER = new Map([
 
 /** Why a video file's frames can't be read here. */
 export const VIDEO_PROBLEMS = Object.freeze({
-  mpeg2: "mpeg2",
   layout: "layout",
   noDecoder: "noDecoder",
 });
@@ -75,9 +77,7 @@ const opened = new WeakMap();
 
 // A file that says one number of frames and holds a video of another shows
 // only the frames both have. Said in the console, in numbers alone.
-function warnOfOtherFrameCount(dataSet, stream) {
-  const said = dataSet.intString(NUMBER_OF_FRAMES);
-  const held = stream.samples.length;
+function warnOfOtherFrameCount(said, held) {
   if (said === undefined || said === held) return;
   console.warn(`[engine] a video file says ${said} frames and holds ${held}`);
 }
@@ -85,10 +85,15 @@ function warnOfOtherFrameCount(dataSet, stream) {
 function openVideo(dataSet, kind) {
   const bytes = videoBytesOf(dataSet);
   if (!bytes) return { problem: VIDEO_PROBLEMS.layout };
+  const framesSaid = dataSet.intString(NUMBER_OF_FRAMES);
+  // What an MPEG-2 video holds is its decoder's to find, once a frame is
+  // asked for.
+  if (kind === "mpeg2") return { kind, bytes, framesSaid, reader: null };
   try {
     const stream = readVideoStream(bytes, kind);
-    warnOfOtherFrameCount(dataSet, stream);
-    return { bytes, stream, reader: null };
+    warnOfOtherFrameCount(framesSaid, stream.samples.length);
+    // A video taken out of a wrapping is read where it now lies.
+    return { kind, bytes: stream.bytes ?? bytes, stream, reader: null };
   } catch (error) {
     if (error instanceof VideoLayoutError) {
       return { problem: VIDEO_PROBLEMS.layout };
@@ -110,39 +115,56 @@ function videoOf(dataSet, kind) {
  *   frames can be asked for.
  */
 export function videoProblemOf(dataSet, kind) {
-  if (kind === "mpeg2") return VIDEO_PROBLEMS.mpeg2;
-  if (!canDecodeVideo()) return VIDEO_PROBLEMS.noDecoder;
+  const canDecode = kind === "mpeg2" ? canDecodeMpeg2() : canDecodeVideo();
+  if (!canDecode) return VIDEO_PROBLEMS.noDecoder;
   return videoOf(dataSet, kind).problem ?? null;
+}
+
+// What gives a video's frames: FFmpeg's decoder for MPEG-2, the browser's
+// own for the rest.
+function readerOf(video, kind, size) {
+  if (kind !== "mpeg2") {
+    return createVideoReader(video.stream, video.bytes, size);
+  }
+  const { framesSaid } = video;
+  return createMpeg2Reader(video.bytes, size, {
+    onCounted: (held) => warnOfOtherFrameCount(framesSaid, held),
+  });
 }
 
 /**
  * One frame of a video file, as red, green and blue for each pixel.
  *
  * @param {object} dataSet The file's dicom-parser data set.
- * @param {"h264" | "hevc"} kind From videoKindOf.
+ * @param {"mpeg2" | "h264" | "hevc"} kind From videoKindOf.
  * @param {number} frame Which frame, from 0, in the order they are shown.
  * @param {{ width: number, height: number }} size The file's columns and
  *   rows, which the video's pictures have to match.
  * @param {AbortSignal} [signal] Stops waiting for it.
  * @returns {Promise<Uint8Array>}
- * @throws {VideoNotDecodedError} when the browser can't give the frame.
+ * @throws {VideoNotDecodedError} when the decoder can't give the frame.
+ * @throws {VideoLayoutError} when an MPEG-2 video's decoder finds no video
+ *   it knows in the file.
  */
 export async function readVideoFrame(dataSet, kind, frame, size, signal) {
   const video = videoOf(dataSet, kind);
   if (video.problem) throw new VideoNotDecodedError();
-  video.reader ??= createVideoReader(video.stream, video.bytes, size);
+  video.reader ??= readerOf(video, kind, size);
   return video.reader.readFrame(frame, signal);
 }
 
 /**
  * Lets a file's video decoder go, once the frames wanted of it are read:
  * a browser has only so many. Asking for another frame starts one again.
+ * An MPEG-2 video's decoder isn't the browser's, and starting it again
+ * means reading the whole video through, so it is left to go by itself
+ * once nothing has been asked of it for a while.
  *
  * @param {object} dataSet The file's dicom-parser data set.
  */
 export function letVideoGo(dataSet) {
   const video = opened.get(dataSet);
-  if (!video?.reader) return;
+  if (!video?.reader || video.kind === "mpeg2") return;
   video.reader.close();
   video.reader = null;
 }

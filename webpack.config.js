@@ -90,7 +90,7 @@ module.exports = (env, argv) => {
         },
         {
           test: /\.(js|jsx)$/,
-          exclude: /node_modules/,
+          exclude: [/node_modules/, /[\\/]vendor[\\/]/],
           use: {
             loader: "babel-loader",
           },
@@ -110,6 +110,15 @@ module.exports = (env, argv) => {
           test: /[\\/]node_modules[\\/](tesseract\.js[\\/]dist[\\/]worker\.min\.js|tesseract\.js-core[\\/]tesseract-core-simd-lstm\.wasm\.js|@tesseract\.js-data[\\/]eng[\\/]4\.0\.0_best_int[\\/]eng\.traineddata\.gz)$/,
           type: "asset/resource",
           generator: { filename: "ocr/[name][ext]" },
+        },
+        {
+          // FFmpeg's MPEG-2 video decoder as WebAssembly (vendor/libav, see
+          // its README): its loader, engine and binary go out as they are,
+          // for the worker in src/engine/video to fetch when an MPEG-2 video
+          // is opened. After the .wasm rule, so its file names win.
+          test: /[\\/]vendor[\\/]libav[\\/]libav-[^\\/]+\.(js|wasm)$/,
+          type: "asset/resource",
+          generator: { filename: "libav/[name][ext]" },
         },
         {
           test: /\.(png|jpe?g|gif|svg)$/i,
@@ -201,6 +210,9 @@ module.exports = (env, argv) => {
       // follow-up; for now nothing at log/info/debug level ships to prod.
       minimizer: [
         new TerserPlugin({
+          // FFmpeg's decoder (vendor/libav) goes out byte for byte as it was
+          // built, with its licence text at its top.
+          exclude: /^libav\//,
           terserOptions: {
             compress: { drop_console: ["log", "info", "debug"] },
           },

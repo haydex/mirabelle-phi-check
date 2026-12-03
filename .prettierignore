@@ -1,6 +1,7 @@
 # Build output / vendor
 node_modules
 dist
+vendor
 
 # Generated / binary / non-source
 bun.lock

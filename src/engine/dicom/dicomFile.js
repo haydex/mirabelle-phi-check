@@ -6,13 +6,14 @@
  * Uncompressed and RLE pixel data are read here, and a deflated file is
  * inflated first. Frames compressed as JPEG (lossy or lossless), JPEG-LS,
  * JPEG 2000, HTJ2K or JPEG XL are decoded by workers (frameDecoder.js). A
- * video's frames (H.264 or HEVC) are decoded by the browser's own video
- * decoder (videoFrames.js). An MPEG-2 video, which no browser decodes, is
- * refused, as is a file compressed any other way.
+ * video's frames are decoded as each is asked for (videoFrames.js): H.264
+ * and HEVC by the browser's own video decoder, MPEG-2 by FFmpeg's in a
+ * worker. A file compressed any other way is refused.
  */
 import * as dicomParser from "dicom-parser";
 
 import { VideoNotDecodedError } from "../video/videoReader";
+import { VideoLayoutError } from "../video/videoStream";
 import { decodeFrame } from "./frameDecoder";
 import {
   VIDEO_PROBLEMS,
@@ -83,13 +84,12 @@ export const UNREADABLE_REASONS = Object.freeze({
   notDecoded: "compressed pixel data its decoder couldn't read",
   pixelFormat: "a pixel format the reader doesn't know",
   noPixels: "no pixel data",
-  mpeg2Video: "an MPEG-2 video, which no browser decodes",
   videoWrapping: "a video wrapped in a way the reader doesn't take",
   videoNotDecoded: "a video this browser couldn't decode",
+  mpeg2NotDecoded: "an MPEG-2 video its decoder couldn't read",
 });
 
 const REASON_OF_VIDEO_PROBLEM = Object.freeze({
-  [VIDEO_PROBLEMS.mpeg2]: UNREADABLE_REASONS.mpeg2Video,
   [VIDEO_PROBLEMS.layout]: UNREADABLE_REASONS.videoWrapping,
   [VIDEO_PROBLEMS.noDecoder]: UNREADABLE_REASONS.videoNotDecoded,
 });
@@ -399,8 +399,19 @@ async function readCompressedFrame(dataSet, frame, fileFacts, signal) {
 
 // ————— Video —————
 
-// One frame of a video, which the browser's decoder gives as red, green and
-// blue, a byte each, whatever the file says of its samples.
+// Why a video's frame wasn't read, from what its decoder threw: one of
+// UNREADABLE_REASONS, or null for an error that isn't the video's.
+function reasonOfVideoError(error, kind) {
+  if (error instanceof VideoLayoutError)
+    return UNREADABLE_REASONS.videoWrapping;
+  if (!(error instanceof VideoNotDecodedError)) return null;
+  return kind === "mpeg2"
+    ? UNREADABLE_REASONS.mpeg2NotDecoded
+    : UNREADABLE_REASONS.videoNotDecoded;
+}
+
+// One frame of a video, which its decoder gives as red, green and blue, a
+// byte each, whatever the file says of its samples.
 async function readFrameOfVideo(dataSet, kind, frame, fileFacts, signal) {
   const size = { width: fileFacts.columns, height: fileFacts.rows };
   let stored;
@@ -409,8 +420,9 @@ async function readFrameOfVideo(dataSet, kind, frame, fileFacts, signal) {
   } catch (error) {
     // Given up, not failed: the exam was left while the frame waited.
     if (signal?.aborted) throw error;
-    if (!(error instanceof VideoNotDecodedError)) throw error;
-    throw new UnreadableDicomError(UNREADABLE_REASONS.videoNotDecoded);
+    const reason = reasonOfVideoError(error, kind);
+    if (!reason) throw error;
+    throw new UnreadableDicomError(reason);
   }
   const facts = {
     ...fileFacts,

@@ -126,11 +126,29 @@ export function attachDragControls(
     pointer.place = place;
   }
 
-  function onPointerEnd(event) {
+  function endDrag(event, wasCancelled) {
     const pointer = pointers.get(event.pointerId);
     if (!pointer) return;
     pointers.delete(event.pointerId);
-    onDragEnd?.(pointer.drag, event.type === "pointercancel");
+    onDragEnd?.(pointer.drag, wasCancelled);
+  }
+
+  // The end of a drag is listened for on the window, not the canvas. Chrome
+  // lets go of a captured pointer at a move with no button held, and on macOS
+  // it reads the buttons as they are when it handles a move, not as they were
+  // when the move was made: the last moves of a drag can say none is held,
+  // before the release itself arrives. The release then goes to whatever is
+  // under the pointer. Over the mask box, which follows a rectangle as it is
+  // drawn, the canvas never heard it, and the rectangle went on following the
+  // pointer with no button held.
+  function onPointerEnd(event) {
+    endDrag(event, event.type === "pointercancel");
+  }
+
+  // No button held means the button is up, whether or not the release has
+  // been heard yet: the drag ends as it was at the move before.
+  function onMoveAnywhere(event) {
+    if (event.buttons === 0) endDrag(event, false);
   }
 
   function onWheelTurned(event) {
@@ -142,15 +160,19 @@ export function attachDragControls(
 
   canvas.addEventListener("pointerdown", onPointerDown);
   canvas.addEventListener("pointermove", onPointerMove);
-  canvas.addEventListener("pointerup", onPointerEnd);
-  canvas.addEventListener("pointercancel", onPointerEnd);
   canvas.addEventListener("wheel", onWheelTurned, { passive: false });
+  // On the way down to their target, so these come before the canvas's own
+  // move, and nothing under the pointer can keep them from being heard.
+  window.addEventListener("pointermove", onMoveAnywhere, true);
+  window.addEventListener("pointerup", onPointerEnd, true);
+  window.addEventListener("pointercancel", onPointerEnd, true);
 
   return () => {
     canvas.removeEventListener("pointerdown", onPointerDown);
     canvas.removeEventListener("pointermove", onPointerMove);
-    canvas.removeEventListener("pointerup", onPointerEnd);
-    canvas.removeEventListener("pointercancel", onPointerEnd);
     canvas.removeEventListener("wheel", onWheelTurned);
+    window.removeEventListener("pointermove", onMoveAnywhere, true);
+    window.removeEventListener("pointerup", onPointerEnd, true);
+    window.removeEventListener("pointercancel", onPointerEnd, true);
   };
 }

@@ -462,7 +462,7 @@ const DEFAULT_PREFERENCES = {
   viewportBackgroundColor: DEFAULT_VIEWPORT_COLOR,
   viewport3dBackground: "black",
   viewport3dBackgroundColor: DEFAULT_VIEWPORT_COLOR,
-  viewportRadius: 10,
+  imageFrameRadius: 6,
   layout: "standard",
 };
 
@@ -488,12 +488,12 @@ function readBorderOpacity(value) {
   return Math.min(100, Math.max(0, Math.round(value)));
 }
 
-export const VIEWPORT_RADIUS_MAX = 24;
+export const IMAGE_FRAME_RADIUS_MAX = 24;
 
-/** Whole pixels from 0 to VIEWPORT_RADIUS_MAX; anything else falls back. */
-function readViewportRadius(value) {
-  if (!Number.isFinite(value)) return DEFAULT_PREFERENCES.viewportRadius;
-  return Math.min(VIEWPORT_RADIUS_MAX, Math.max(0, Math.round(value)));
+/** Whole pixels from 0 to IMAGE_FRAME_RADIUS_MAX; anything else falls back. */
+function readImageFrameRadius(value) {
+  if (!Number.isFinite(value)) return DEFAULT_PREFERENCES.imageFrameRadius;
+  return Math.min(IMAGE_FRAME_RADIUS_MAX, Math.max(0, Math.round(value)));
 }
 
 /** Selecting a calm preset also restores its intended quiet presentation. */
@@ -595,7 +595,7 @@ function readPreferences(value) {
       viewport3dBackgroundColor:
         normalizeHexColor(parsed?.viewport3dBackgroundColor) ??
         DEFAULT_PREFERENCES.viewport3dBackgroundColor,
-      viewportRadius: readViewportRadius(parsed?.viewportRadius),
+      imageFrameRadius: readImageFrameRadius(parsed?.imageFrameRadius),
       layout: INTERFACE_LAYOUTS.some(({ id }) => id === parsed?.layout)
         ? parsed.layout
         : DEFAULT_PREFERENCES.layout,
@@ -647,7 +647,7 @@ export function createAppearanceStore({
       preferences.viewport3dBackground !== snapshot.viewport3dBackground ||
       preferences.viewport3dBackgroundColor !==
         snapshot.viewport3dBackgroundColor ||
-      preferences.viewportRadius !== snapshot.viewportRadius ||
+      preferences.imageFrameRadius !== snapshot.imageFrameRadius ||
       preferences.layout !== snapshot.layout ||
       JSON.stringify(preferences.customColors) !==
         JSON.stringify(snapshot.customColors) ||
@@ -684,10 +684,10 @@ export function createAppearanceStore({
         "--ui-viewport-3d-custom-bg",
         preferences.viewport3dBackgroundColor,
       );
-      // Image panes' corners (RouteLayout.css .viewport).
+      // The frame around the image in 2D panes (VolumeViewport.css).
       root.style.setProperty(
-        "--ui-viewport-radius",
-        `${preferences.viewportRadius}px`,
+        "--ui-image-frame-radius",
+        `${preferences.imageFrameRadius}px`,
       );
       root.dataset.uiLayout = preferences.layout;
       const theme = APPEARANCE_THEMES.find(

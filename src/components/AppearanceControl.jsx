@@ -14,7 +14,7 @@ import {
   APPEARANCE_SHADOWS,
   SELECTED_BUTTON_STYLES,
   VIEWPORT_BACKGROUNDS,
-  VIEWPORT_RADIUS_MAX,
+  IMAGE_FRAME_RADIUS_MAX,
   ACCENT_SATURATIONS,
   ACCENT_COLORS,
   ACCENT_BRIGHTNESSES,
@@ -411,26 +411,27 @@ export default function AppearanceControl({ inline = false }) {
                 appearance={appearance}
                 notes={VIEWPORT_3D_NOTES}
               />
-              <fieldset className="appearance-viewport-radius">
-                <legend>Viewport corners</legend>
+              <fieldset className="appearance-image-frame-radius">
+                <legend>Image frame corners</legend>
                 <label className="appearance-border-opacity">
                   <span>Radius</span>
                   <input
                     type="range"
                     min={0}
-                    max={VIEWPORT_RADIUS_MAX}
+                    max={IMAGE_FRAME_RADIUS_MAX}
                     step={1}
-                    value={appearance.viewportRadius}
+                    value={appearance.imageFrameRadius}
                     onChange={(event) =>
                       setAppearance({
-                        viewportRadius: Number(event.target.value),
+                        imageFrameRadius: Number(event.target.value),
                       })
                     }
                   />
-                  <output>{appearance.viewportRadius} px</output>
+                  <output>{appearance.imageFrameRadius} px</output>
                 </label>
                 <p className="appearance-mode-note">
-                  How round the corners of the image panes are. 0 is square.
+                  How round the frame around the image is in 2D panes. 0 is
+                  square.
                 </p>
               </fieldset>
               <fieldset className="appearance-palettes">

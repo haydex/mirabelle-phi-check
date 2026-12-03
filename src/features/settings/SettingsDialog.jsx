@@ -97,7 +97,7 @@ const SECTIONS = Object.freeze([
       { label: "Display mode", words: "light dark system night" },
       { label: "Viewport background", words: "black blend custom colour" },
       { label: "3D viewport background", words: "black blend custom colour" },
-      { label: "Viewport corners", words: "radius round square corner" },
+      { label: "Image frame corners", words: "radius round square corner" },
       { label: "Color theme", words: "colour palette" },
       { label: "Contrast" },
       { label: "Borders", words: "border opacity outline" },

@@ -23,8 +23,29 @@
   box-sizing: border-box;
   pointer-events: none;
   border: 2px solid rgba(147, 197, 253, 0.2);
-  border-radius: 6px;
+  /* Appearance > Image frame corners (lib/appearance). */
+  border-radius: var(--ui-image-frame-radius, 6px);
   z-index: 10;
+}
+
+/* The image is drawn square, so its corners show past the frame's curve.
+   Paint the pane's background over the four bits outside the curve so the
+   image looks rounded with the frame. */
+.viewport-data-frame::before {
+  --frame-r: var(--ui-image-frame-radius, 6px);
+  --frame-outside:
+    transparent calc(var(--frame-r) - 0.5px),
+    var(--ui-viewport-bg) var(--frame-r);
+  content: "";
+  position: absolute;
+  inset: -2px;
+  background:
+    radial-gradient(circle at 100% 100%, var(--frame-outside)) top left,
+    radial-gradient(circle at 0 100%, var(--frame-outside)) top right,
+    radial-gradient(circle at 100% 0, var(--frame-outside)) bottom left,
+    radial-gradient(circle at 0 0, var(--frame-outside)) bottom right;
+  background-size: var(--frame-r) var(--frame-r);
+  background-repeat: no-repeat;
 }
 
 /* Outline of the expanded mask-selection box in the slice plane (see

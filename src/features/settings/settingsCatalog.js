@@ -25,7 +25,9 @@ import {
   THRESHOLD_STEP,
 } from "@/lib/volumePresets";
 import {
+  PANE_3D,
   VIEWPORT_LAYOUTS,
+  VIEWPORT_PANES,
   layoutShowing,
   readShownPanes,
 } from "@/features/volume-view/viewportPanes";
@@ -322,6 +324,17 @@ export const SETTINGS = Object.freeze([
     ],
     builtIn: LAST_USED,
     scope: SCOPES.REVIEW,
+  },
+  {
+    id: "activePane",
+    section: "viewing",
+    label: "Active viewport",
+    hint: "The pane a volume exam opens with already picked. Clicking another pane still picks that one.",
+    type: "choice",
+    options: VIEWPORT_PANES.map(({ id, name }) => ({ value: id, label: name })),
+    builtIn: PANE_3D,
+    scope: SCOPES.EXAM,
+    option: "viewport",
   },
   {
     id: "volumeView",

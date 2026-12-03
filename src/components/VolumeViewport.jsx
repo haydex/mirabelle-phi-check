@@ -384,8 +384,6 @@ function VolumeViewport({
       // segmentation after navigating away and back.
       applyMaskSegmentation(segmentationId);
 
-      dispatch(setOption({ key: "viewport", value: viewportId }));
-
       shownViewRef.current = "volume";
       setReadyVolumeId(volumeId);
     };

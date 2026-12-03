@@ -226,7 +226,6 @@ function NativeVolumeViewport({
     const detachScrollbar = attachSliceScrollbar(pane, element);
     // After the scrollbar: its ticks go on the scrollbar's track.
     const detachPhiMarks = attachPhiMarks(pane, element);
-    dispatch(setOption({ key: "viewport", value: viewportId }));
     setReadyVolumeId(volumeId);
     // What follows the panes (the version line) hears that this one has an
     // exam now.

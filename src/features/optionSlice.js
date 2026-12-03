@@ -62,7 +62,8 @@ const initialState = {
   // Auto PHI masks: the PHI check's flags become mask boxes for the curator
   // to check. It adds boxes, so it works in the Multi mode.
   autoMask: false,
-  // The active pane: the one last clicked, and the 3D pane until then, so an
+  // The active pane: the one last clicked. Until then it is the Settings
+  // default (Viewing > Active viewport, the 3D pane unless changed), so an
   // exam opens with it already picked.
   viewport: "coronal3d",
   // Null until a preset is picked or the exam's modality decides one.

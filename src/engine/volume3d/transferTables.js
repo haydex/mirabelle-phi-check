@@ -86,12 +86,19 @@ export function colourTable(preset) {
  */
 export function opacityTable(curve, stepMm) {
   const { values, low, high } = sampleCurve(curve, 1);
-  const stepsPerUnit = stepMm / OPACITY_UNIT_MM;
   for (let entry = 0; entry < TABLE_SIZE; entry += 1) {
     const perUnit = Math.min(1, Math.max(0, values[entry]));
-    values[entry] = 1 - (1 - perUnit) ** stepsPerUnit;
+    values[entry] = opacityOfStep(perUnit, stepMm);
   }
   return { values, low, high };
+}
+
+/**
+ * What one sample covers of what is behind it, when it stands for `stepMm`
+ * of something that covers `perUnit` of it per unit of the curve.
+ */
+export function opacityOfStep(perUnit, stepMm) {
+  return 1 - (1 - perUnit) ** (stepMm / OPACITY_UNIT_MM);
 }
 
 /** A preset's light, as numbers. */

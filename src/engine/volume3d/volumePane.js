@@ -22,6 +22,7 @@ import {
 } from "../camera/orthoCamera";
 import {
   colourTable,
+  opacityOfStep,
   opacityTable,
   shadingOf,
   shownRangeTest,
@@ -87,6 +88,10 @@ const VOLUME_BUDGET_BYTES = 1024 * 1024 * 1024;
 const MAX_STRIDE = 8;
 // The shader's loop stops here, so longer rays take longer steps.
 const MAX_RAY_STEPS = 4000;
+// The most one sample may hide of what is behind it when it stands for
+// several, and the most it may stand for (see stretchFor).
+const FAINT_SAMPLE_OPACITY = 0.02;
+const MAX_STRETCH = 8;
 // A ray direction of exactly zero along an axis would divide by zero.
 const SMALLEST_RAY_SHARE = 1e-9;
 // The largest value a full float texture holds.
@@ -125,6 +130,34 @@ function stepFor(grid) {
     ...grid.dimensions.map((count, axis) => count * grid.spacing[axis]),
   );
   return Math.max(twoPerVoxel, diagonal / MAX_RAY_STEPS);
+}
+
+// How many of its usual steps a ray takes at once: as many as keep what one
+// sample hides, of the densest thing the look draws, at or under
+// FAINT_SAMPLE_OPACITY. Each sample then stands for that many and covers
+// what they would have together, so the picture comes out the same on
+// average with a fraction of the samples. What it costs is grain: where a
+// ray crosses an edge, a single frame is off by up to half of what one
+// sample hides (a grey level or so of 255), which the still view's refined
+// picture averages away.
+//
+// A look that draws anything solid gets 1 and is sampled as it always was.
+// Only a see-through one gets more (a SEG's faded body, the Opacity slider
+// near its low end), and that is the costly kind: no ray is ever covered, so
+// every one of them crosses the whole volume.
+function stretchFor(curve, stepMm) {
+  const densest = Math.min(
+    1,
+    Math.max(0, ...curve.map(([, opacity]) => opacity)),
+  );
+  let stretch = 1;
+  while (
+    stretch < MAX_STRETCH &&
+    opacityOfStep(densest, (stretch + 1) * stepMm) <= FAINT_SAMPLE_OPACITY
+  ) {
+    stretch += 1;
+  }
+  return stretch;
 }
 
 // Values a half float can't hold, or that aren't numbers, would draw as
@@ -443,6 +476,13 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
     return opacities;
   }
 
+  // How many samples one stands for now. A mask box's glass is laid over
+  // each sample inside it, so with one on show every sample is taken.
+  function currentStretch() {
+    const hasGlass = MASK_BOX_SLOTS.some((slot) => maskBoxes[slot]?.fill);
+    return hasGlass ? 1 : stretchFor(appearance.curve, volume.stepMm);
+  }
+
   function refreshOccupancy() {
     const { bricks, grid } = volume;
     const showsBetween = shownRangeTest(currentOpacities());
@@ -547,6 +587,7 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
       boxLow: box.low,
       boxHigh: box.high,
       stepMm: volume.stepMm,
+      stretch: currentStretch(),
       brick: grid.dimensions.map((count) => BRICK_VOXELS / count),
       voxel: grid.dimensions.map((count) => 1 / count),
       voxelMm: grid.spacing,
@@ -833,13 +874,15 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
     /**
      * The view as one plain frame, read back as rows of pixels from the top:
      * what the PHI check of the 3D picture looks at. It is drawn out of
-     * sight, so the refined picture on screen stays, and the check goes on
-     * reading the kind of picture it always has.
+     * sight, so the refined picture on screen stays, and with every sample
+     * taken whatever the look, so the check goes on reading the kind of
+     * picture it always has.
      *
      * @returns {{ data: Uint8ClampedArray, width: number, height: number }}
      */
     readPicture() {
-      return renderer.readPicture(currentFrame());
+      const now = currentFrame();
+      return renderer.readPicture(now && { ...now, stretch: 1 });
     },
 
     dispose() {

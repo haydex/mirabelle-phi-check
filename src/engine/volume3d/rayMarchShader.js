@@ -51,6 +51,10 @@ uniform vec3 uMmPerRay;
 uniform vec3 uBoxLow;
 uniform vec3 uBoxHigh;
 uniform float uStepMm;
+// How many of those steps a ray takes at once. It is 1 unless the look is so
+// faint that no ray is ever covered (volumePane.js has when): each sample
+// then stands for that many, and covers what they would have together.
+uniform float uStretch;
 
 // One brick and one voxel, as shares of the volume.
 uniform vec3 uBrick;
@@ -121,6 +125,11 @@ float opacityOf(float value) {
 vec3 colourOf(float value) {
   float entry = (value - uColourRange.x) * uColourRange.y;
   return textureLod(uColours, vec2(entry, 0.5), 0.0).rgb;
+}
+
+// What a sample covers when it stands for uStretch samples in a row.
+float stretched(float opacity) {
+  return uStretch > 1.0 ? 1.0 - pow(1.0 - opacity, uStretch) : opacity;
 }
 
 // Where along the ray it enters and leaves the box.
@@ -217,8 +226,9 @@ void main() {
   }
 
   if (span.x < span.y) {
+    float pace = uStepMm * uStretch;
     float grain = fract(grainOf(gl_FragCoord.xy) + uGrainPhase);
-    float along = span.x + (0.01 + 0.99 * grain) * uStepMm;
+    float along = span.x + (0.01 + 0.99 * grain) * pace;
     // Up to here the ray is inside a brick already known to show something.
     float brickEnd = along;
 
@@ -233,7 +243,7 @@ void main() {
         brickEnd = along + min(min(reach.x, reach.y), reach.z);
         if (texelFetch(uOccupied, ivec3(brick), 0).r == 0.0) {
           // Jump past it, landing on one of this ray's own sample places.
-          along += max(1.0, ceil((brickEnd - along) / uStepMm)) * uStepMm;
+          along += max(1.0, ceil((brickEnd - along) / pace)) * pace;
           brickEnd = along;
           continue;
         }
@@ -242,7 +252,7 @@ void main() {
       float value = valueAt(place);
       float opacity = opacityOf(value);
       vec4 here = opacity >= FAINTEST_SHOWN
-        ? vec4(lit(colourOf(value), place), opacity)
+        ? vec4(lit(colourOf(value), place), stretched(opacity))
         : vec4(0.0);
       if (uAnyMaskBox) {
         for (int box = 0; box < 2; box += 1) {
@@ -258,7 +268,7 @@ void main() {
           break;
         }
       }
-      along += uStepMm;
+      along += pace;
     }
   }
 

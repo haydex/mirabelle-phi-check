@@ -289,6 +289,7 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     set.vector("uBoxLow", frame.boxLow);
     set.vector("uBoxHigh", frame.boxHigh);
     set.number("uStepMm", frame.stepMm);
+    set.number("uStretch", frame.stretch);
     set.vector("uBrick", frame.brick);
     set.vector("uBrickCount", occupied.counts);
     set.vector("uVoxel", frame.voxel);

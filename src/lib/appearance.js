@@ -54,12 +54,16 @@ export const SELECTED_BUTTON_STYLES = [
   { id: "subtle", label: "Subtle" },
   { id: "bright", label: "Bright" },
 ];
-// "blend" paints the empty area around 2D images in the page background. The
-// image itself and the 3D pane stay as they are (lib/viewportBackground).
+// What fills a pane around the picture: black, the page background ("blend"),
+// or a colour of the curator's own. 2D panes and the 3D pane each have their
+// own choice. The image's own pixels never change (lib/viewportBackground).
 export const VIEWPORT_BACKGROUNDS = [
   { id: "black", label: "Black" },
   { id: "blend", label: "Blend" },
+  { id: "custom", label: "Custom" },
 ];
+// Where "Custom" starts: a dark gray, so picking it shows a change at once.
+export const DEFAULT_VIEWPORT_COLOR = "#333333";
 // How much of the interface is in view. "simple" keeps the controls used on
 // every exam and puts the rest one click away (see simpleLayout.css). Nothing
 // is removed: a hidden control's shortcut still works.
@@ -455,13 +459,41 @@ const DEFAULT_PREFERENCES = {
   corners: "soft",
   motion: "system",
   viewportBackground: "black",
+  viewportBackgroundColor: DEFAULT_VIEWPORT_COLOR,
+  viewport3dBackground: "black",
+  viewport3dBackgroundColor: DEFAULT_VIEWPORT_COLOR,
+  viewportRadius: 10,
   layout: "standard",
 };
+
+function isViewportBackground(value) {
+  return VIEWPORT_BACKGROUNDS.some(({ id }) => id === value);
+}
+
+/**
+ * "light" when the area around a 2D image is light, so pane controls drawn
+ * for black (the slice scrollbar) can switch to colours that still show.
+ */
+function viewportTone(choice, customColor, pageBackground) {
+  if (choice === "black") return "dark";
+  const color = choice === "custom" ? customColor : pageBackground;
+  return getContrastRatio(color, "#000000") > getContrastRatio(color, "#ffffff")
+    ? "light"
+    : "dark";
+}
 
 /** A whole percentage from 0 to 100; anything else falls back to full. */
 function readBorderOpacity(value) {
   if (!Number.isFinite(value)) return DEFAULT_PREFERENCES.borderOpacity;
   return Math.min(100, Math.max(0, Math.round(value)));
+}
+
+export const VIEWPORT_RADIUS_MAX = 24;
+
+/** Whole pixels from 0 to VIEWPORT_RADIUS_MAX; anything else falls back. */
+function readViewportRadius(value) {
+  if (!Number.isFinite(value)) return DEFAULT_PREFERENCES.viewportRadius;
+  return Math.min(VIEWPORT_RADIUS_MAX, Math.max(0, Math.round(value)));
 }
 
 /** Selecting a calm preset also restores its intended quiet presentation. */
@@ -551,11 +583,19 @@ function readPreferences(value) {
       motion: APPEARANCE_MOTIONS.some(({ id }) => id === parsed?.motion)
         ? parsed.motion
         : DEFAULT_PREFERENCES.motion,
-      viewportBackground: VIEWPORT_BACKGROUNDS.some(
-        ({ id }) => id === parsed?.viewportBackground,
-      )
+      viewportBackground: isViewportBackground(parsed?.viewportBackground)
         ? parsed.viewportBackground
         : DEFAULT_PREFERENCES.viewportBackground,
+      viewportBackgroundColor:
+        normalizeHexColor(parsed?.viewportBackgroundColor) ??
+        DEFAULT_PREFERENCES.viewportBackgroundColor,
+      viewport3dBackground: isViewportBackground(parsed?.viewport3dBackground)
+        ? parsed.viewport3dBackground
+        : DEFAULT_PREFERENCES.viewport3dBackground,
+      viewport3dBackgroundColor:
+        normalizeHexColor(parsed?.viewport3dBackgroundColor) ??
+        DEFAULT_PREFERENCES.viewport3dBackgroundColor,
+      viewportRadius: readViewportRadius(parsed?.viewportRadius),
       layout: INTERFACE_LAYOUTS.some(({ id }) => id === parsed?.layout)
         ? parsed.layout
         : DEFAULT_PREFERENCES.layout,
@@ -602,6 +642,12 @@ export function createAppearanceStore({
       preferences.corners !== snapshot.corners ||
       preferences.motion !== snapshot.motion ||
       preferences.viewportBackground !== snapshot.viewportBackground ||
+      preferences.viewportBackgroundColor !==
+        snapshot.viewportBackgroundColor ||
+      preferences.viewport3dBackground !== snapshot.viewport3dBackground ||
+      preferences.viewport3dBackgroundColor !==
+        snapshot.viewport3dBackgroundColor ||
+      preferences.viewportRadius !== snapshot.viewportRadius ||
       preferences.layout !== snapshot.layout ||
       JSON.stringify(preferences.customColors) !==
         JSON.stringify(snapshot.customColors) ||
@@ -628,6 +674,21 @@ export function createAppearanceStore({
       root.dataset.corners = preferences.corners;
       root.dataset.motion = preferences.motion;
       root.dataset.viewportBackground = preferences.viewportBackground;
+      root.dataset.viewport3dBackground = preferences.viewport3dBackground;
+      // index.css reads these when the choice is "custom".
+      root.style.setProperty(
+        "--ui-viewport-custom-bg",
+        preferences.viewportBackgroundColor,
+      );
+      root.style.setProperty(
+        "--ui-viewport-3d-custom-bg",
+        preferences.viewport3dBackgroundColor,
+      );
+      // Image panes' corners (RouteLayout.css .viewport).
+      root.style.setProperty(
+        "--ui-viewport-radius",
+        `${preferences.viewportRadius}px`,
+      );
       root.dataset.uiLayout = preferences.layout;
       const theme = APPEARANCE_THEMES.find(
         ({ id }) => id === preferences.palette,
@@ -644,6 +705,11 @@ export function createAppearanceStore({
           root.style.removeProperty(token);
         }
       }
+      root.dataset.viewportTone = viewportTone(
+        preferences.viewportBackground,
+        preferences.viewportBackgroundColor,
+        effective.background,
+      );
       const background = getBackgroundBrightness(
         resolvedTheme,
         preferences.backgroundBrightness,

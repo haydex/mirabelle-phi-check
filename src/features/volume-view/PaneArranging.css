@@ -112,7 +112,7 @@ body[data-pane-drag] {
   z-index: 30;
   box-sizing: border-box;
   border: 2px solid var(--ui-accent);
-  border-radius: max(2px, calc(var(--ui-radius-panel) - 6px));
+  border-radius: var(--ui-viewport-radius, 10px);
   background: color-mix(in srgb, var(--ui-accent) 24%, transparent);
   pointer-events: none;
 }

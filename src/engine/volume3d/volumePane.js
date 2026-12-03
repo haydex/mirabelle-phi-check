@@ -876,13 +876,17 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
      * what the PHI check of the 3D picture looks at. It is drawn out of
      * sight, so the refined picture on screen stays, and with every sample
      * taken whatever the look, so the check goes on reading the kind of
-     * picture it always has.
+     * picture it always has. It is drawn on black whatever background the
+     * pane shows ("3D viewport background"): the check is tuned on black, and
+     * text on a light background could slip past it.
      *
      * @returns {{ data: Uint8ClampedArray, width: number, height: number }}
      */
     readPicture() {
       const now = currentFrame();
-      return renderer.readPicture(now && { ...now, stretch: 1 });
+      return renderer.readPicture(
+        now && { ...now, stretch: 1, background: BLACK },
+      );
     },
 
     dispose() {

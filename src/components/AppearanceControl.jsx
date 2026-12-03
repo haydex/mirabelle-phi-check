@@ -14,6 +14,7 @@ import {
   APPEARANCE_SHADOWS,
   SELECTED_BUTTON_STYLES,
   VIEWPORT_BACKGROUNDS,
+  VIEWPORT_RADIUS_MAX,
   ACCENT_SATURATIONS,
   ACCENT_COLORS,
   ACCENT_BRIGHTNESSES,
@@ -43,6 +44,73 @@ const MODES = [
   { id: "dark", label: "Dark", icon: "dark_mode" },
   { id: "system", label: "System", icon: "desktop_windows" },
 ];
+
+const VIEWPORT_2D_NOTES = {
+  black: "Black around every image, as in a reading room.",
+  blend: "2D panes match the page around the image. The image is unchanged.",
+  custom: "2D panes show this color around the image. The image is unchanged.",
+};
+// The 3D PHI check reads its own frame drawn on black (volumePane
+// readPicture); Cornerstone's 3D pane can't, so it stays black (RouteLayout.css).
+const VIEWPORT_3D_PHI_NOTE =
+  " The PHI check still reads the 3D view on black. Cornerstone's 3D pane stays black.";
+const VIEWPORT_3D_NOTES = {
+  black: "Black behind the volume.",
+  blend:
+    "The 3D pane matches the page behind the volume." + VIEWPORT_3D_PHI_NOTE,
+  custom:
+    "The 3D pane shows this color behind the volume." + VIEWPORT_3D_PHI_NOTE,
+};
+
+/**
+ * Black, Blend or Custom for one kind of pane, with a color picker while
+ * Custom is chosen. `choiceKey` and `colorKey` name the two preferences.
+ */
+function ViewportBackgroundField({
+  legend,
+  panelId,
+  choiceKey,
+  colorKey,
+  appearance,
+  notes,
+}) {
+  const choice = appearance[choiceKey];
+  const color = appearance[colorKey];
+  return (
+    <fieldset className="appearance-viewport-background">
+      <legend>{legend}</legend>
+      <div className="appearance-mode-options">
+        {VIEWPORT_BACKGROUNDS.map((option) => (
+          <label key={option.id} className="appearance-mode">
+            <input
+              type="radio"
+              name={`${panelId}-${choiceKey}`}
+              value={option.id}
+              checked={choice === option.id}
+              onChange={() => setAppearance({ [choiceKey]: option.id })}
+            />
+            <span>{option.label}</span>
+          </label>
+        ))}
+      </div>
+      {choice === "custom" && (
+        <label className="appearance-viewport-color">
+          <input
+            type="color"
+            className="appearance-color-picker"
+            value={color}
+            onChange={(event) =>
+              setAppearance({ [colorKey]: event.target.value })
+            }
+          />
+          <span>Color</span>
+          <output>{color}</output>
+        </label>
+      )}
+      <p className="appearance-mode-note">{notes[choice]}</p>
+    </fieldset>
+  );
+}
 function ThemeOption({ palette, appearance, panelId }) {
   const previewPreferences = {
     ...appearance,
@@ -327,28 +395,42 @@ export default function AppearanceControl({ inline = false }) {
                     : `${appearance.mode === "dark" ? "Dark" : "Light"} appearance`}
                 </p>
               </fieldset>
-              <fieldset className="appearance-viewport-background">
-                <legend>Viewport background</legend>
-                <div className="appearance-mode-options appearance-shadow-options">
-                  {VIEWPORT_BACKGROUNDS.map((choice) => (
-                    <label key={choice.id} className="appearance-mode">
-                      <input
-                        type="radio"
-                        name={`${panelId}-viewport-background`}
-                        value={choice.id}
-                        checked={appearance.viewportBackground === choice.id}
-                        onChange={() =>
-                          setAppearance({ viewportBackground: choice.id })
-                        }
-                      />
-                      <span>{choice.label}</span>
-                    </label>
-                  ))}
-                </div>
+              <ViewportBackgroundField
+                legend="Viewport background"
+                panelId={panelId}
+                choiceKey="viewportBackground"
+                colorKey="viewportBackgroundColor"
+                appearance={appearance}
+                notes={VIEWPORT_2D_NOTES}
+              />
+              <ViewportBackgroundField
+                legend="3D viewport background"
+                panelId={panelId}
+                choiceKey="viewport3dBackground"
+                colorKey="viewport3dBackgroundColor"
+                appearance={appearance}
+                notes={VIEWPORT_3D_NOTES}
+              />
+              <fieldset className="appearance-viewport-radius">
+                <legend>Viewport corners</legend>
+                <label className="appearance-border-opacity">
+                  <span>Radius</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={VIEWPORT_RADIUS_MAX}
+                    step={1}
+                    value={appearance.viewportRadius}
+                    onChange={(event) =>
+                      setAppearance({
+                        viewportRadius: Number(event.target.value),
+                      })
+                    }
+                  />
+                  <output>{appearance.viewportRadius} px</output>
+                </label>
                 <p className="appearance-mode-note">
-                  {appearance.viewportBackground === "blend"
-                    ? "2D panes match the page around the image. The image and the 3D pane are unchanged."
-                    : "Black around every image, as in a reading room."}
+                  How round the corners of the image panes are. 0 is square.
                 </p>
               </fieldset>
               <fieldset className="appearance-palettes">

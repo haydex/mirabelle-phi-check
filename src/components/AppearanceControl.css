@@ -157,6 +157,27 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The color picker under "Viewport background" while Custom is chosen. */
+.appearance-viewport-color {
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale, 1));
+  margin-top: calc(8px * var(--ui-scale, 1));
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+  cursor: pointer;
+}
+
+.appearance-viewport-color .appearance-color-picker {
+  width: calc(34px * var(--ui-scale, 1));
+  height: calc(24px * var(--ui-scale, 1));
+}
+
+.appearance-viewport-color output {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
 .appearance-shadow-options {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }

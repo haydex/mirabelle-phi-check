@@ -193,13 +193,25 @@
   --ui-active-button-border: var(--ui-accent-border);
 }
 
-/* Behind (never inside) the image in a viewport. Cornerstone's canvas copies
-   it from each pane's CSS (lib/viewportBackground). */
+/* Behind (never inside) the image in a viewport. Each pane's canvas copies it
+   from the pane's CSS (lib/viewportBackground). --ui-viewport-bg is for the
+   2D panes, --ui-viewport-3d-bg for the 3D pane (Appearance > Presets). The
+   custom colours are set by lib/appearance. */
 :root {
   --ui-viewport-bg: #000;
+  --ui-viewport-3d-bg: #000;
 }
 :root[data-viewport-background="blend"] {
   --ui-viewport-bg: var(--ui-bg);
+}
+:root[data-viewport-background="custom"] {
+  --ui-viewport-bg: var(--ui-viewport-custom-bg, #000);
+}
+:root[data-viewport3d-background="blend"] {
+  --ui-viewport-3d-bg: var(--ui-bg);
+}
+:root[data-viewport3d-background="custom"] {
+  --ui-viewport-3d-bg: var(--ui-viewport-3d-custom-bg, #000);
 }
 
 :root[data-ui-size="large"] {

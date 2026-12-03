@@ -95,17 +95,16 @@
   background: rgba(147, 197, 253, 1);
 }
 
-/* "Viewport background: Blend" in light mode puts the scrollbar on a light
-   pane, where the white track and pale thumb don't show. Mid gray and the
-   accent show on that pane and on a black image alike. */
-:root[data-viewport-background="blend"][data-theme="light"]
-  .viewport-slice-scrollbar-thumb {
+/* A light "Viewport background" (Blend in light mode, or a light custom
+   colour) puts the scrollbar on a light pane, where the white track and pale
+   thumb don't show. Mid gray and the accent show on that pane and on a black
+   image alike. lib/appearance sets data-viewport-tone. */
+:root[data-viewport-tone="light"] .viewport-slice-scrollbar-thumb {
   background: var(--ui-accent);
 }
 
 @media (pointer: fine) {
-  :root[data-viewport-background="blend"][data-theme="light"]
-    .viewport-slice-scrollbar {
+  :root[data-viewport-tone="light"] .viewport-slice-scrollbar {
     background: rgba(128, 128, 128, 0.25);
   }
 }

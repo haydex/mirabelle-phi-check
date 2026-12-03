@@ -152,18 +152,24 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  /* Follows the frame around it (.viewer, 4px padding + 1px border) so the
-     two edges bend together when Corners is Round or Square; 10px at the
-     default 16px panel radius, as before. */
-  border-radius: max(2px, calc(var(--ui-radius-panel) - 6px));
+  /* Appearance > Viewport corners (lib/appearance, 10px by default). */
+  border-radius: var(--ui-viewport-radius, 10px);
   background: var(--ui-viewport-bg);
 }
 
-/* The 3D pane stays black with "Viewport background: Blend". Burned-in text
-   shows there as bright shapes against the background, and the 3D PHI check
-   (features/phi/phi3dMarks) reads that picture, tuned on black. */
+/* Cornerstone's 3D pane stays black whatever "3D viewport background" says.
+   Burned-in text shows there as bright shapes against the background, and the
+   3D PHI check (features/phi/phi3dMarks) reads that very picture, tuned on
+   black. */
 .viewport.viewport--3d {
   background: #000;
+}
+
+/* The Native renderer's 3D pane takes "3D viewport background". Its PHI check
+   reads a frame drawn out of sight on black (engine/volume3d/volumePane
+   readPicture), so the colour shown here never reaches the detector. */
+.viewport.viewport--native-3d {
+  background: var(--ui-viewport-3d-bg);
 }
 
 /* This edge never intercepts pointer events intended for imaging tools. */

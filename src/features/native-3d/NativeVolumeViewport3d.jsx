@@ -262,7 +262,8 @@ function NativeVolumeViewport3d({
     });
   }, [preset3d, opacity, bodyOpacity, threshold, contextCount]);
 
-  // The pane's own background, which follows the theme (black for 3D).
+  // The pane's own background: Appearance's "3D viewport background", black
+  // unless changed. The PHI check reads its own frame on black (volumePane).
   useEffect(() => {
     const applyBackground = () =>
       paneRef.current?.setBackground(getViewportBackground(elementRef.current));

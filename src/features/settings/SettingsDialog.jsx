@@ -121,6 +121,10 @@ const SECTIONS = Object.freeze([
         words: "frame gap between panes black theme custom colour",
       },
       { label: "Image frame corners", words: "radius round square corner" },
+      {
+        label: "Navigation panel color",
+        words: "colour tint highlight important next previous accent custom",
+      },
       { label: "Color theme", words: "colour palette" },
       { label: "Contrast" },
       { label: "Borders", words: "border opacity outline" },

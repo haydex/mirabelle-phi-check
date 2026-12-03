@@ -19,6 +19,7 @@ import {
   VIEWPORT_FRAMES,
   VIEWPORT_HIGHLIGHTS,
   IMAGE_FRAME_OUTLINES,
+  NAVIGATION_COLORS,
   IMAGE_FRAME_RADIUS_MAX,
   ACCENT_SATURATIONS,
   ACCENT_COLORS,
@@ -75,6 +76,11 @@ const VIEWER_BORDER_NOTES = {
   faint: "A faint white outline around the area that holds the panes.",
   theme: "The theme's border color around the area that holds the panes.",
   custom: "This color outlines the area that holds the panes.",
+};
+const NAVIGATION_COLOR_NOTES = {
+  plain: "The Navigation panel looks like the other side panels.",
+  accent: "The Navigation panel is filled with the accent color.",
+  custom: "The Navigation panel is filled with this color.",
 };
 const VIEWPORT_FRAME_NOTES = {
   theme: "The page color shows between and around the panes.",
@@ -529,6 +535,15 @@ export default function AppearanceControl({ inline = false }) {
                   square.
                 </p>
               </fieldset>
+              <ViewportBackgroundField
+                legend="Navigation panel color"
+                panelId={panelId}
+                choiceKey="navigationColor"
+                colorKey="navigationColorCustom"
+                appearance={appearance}
+                notes={NAVIGATION_COLOR_NOTES}
+                options={NAVIGATION_COLORS}
+              />
               <fieldset className="appearance-palettes">
                 <legend>Color theme</legend>
                 <div className="appearance-palette-summary">

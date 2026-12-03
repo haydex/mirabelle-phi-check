@@ -22,6 +22,90 @@
   border-color: transparent;
 }
 
+/* ————— Colored —————
+   Appearance > Navigation panel color. The panel is filled with the color
+   itself: a tint mixed into the surface read as faint, not as important.
+   Everything on it takes the ink that reads on that color (the theme's
+   on-accent ink, or dark/light picked for a custom color in appearance.js).
+   The side panel only: in Full screen the buttons sit bare in the title
+   bar. */
+:root[data-navigation-color="accent"] {
+  --navigation-fill: var(--ui-accent);
+  --navigation-ink: var(--ui-on-accent);
+}
+
+:root[data-navigation-color="custom"] {
+  --navigation-fill: var(--ui-navigation-custom, var(--ui-accent));
+  --navigation-ink: var(--ui-navigation-custom-ink, #fff);
+}
+
+:root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
+  #navigation-panel.side-panel {
+  border-color: transparent;
+  background: var(--navigation-fill);
+  color: var(--navigation-ink);
+}
+
+:root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
+  #navigation-panel.side-panel
+  :is(h2, h2 .material-symbols-rounded, .navigation-id) {
+  color: var(--navigation-ink);
+}
+
+:root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
+  #navigation-panel.side-panel
+  .navigation-id {
+  opacity: 0.8;
+}
+
+:root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
+  #navigation-panel.side-panel
+  h2::before {
+  background: var(--navigation-ink);
+}
+
+:root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
+  #navigation-panel.side-panel
+  .material-button-set {
+  background: color-mix(in srgb, var(--navigation-ink) 12%, transparent);
+}
+
+:root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
+  #navigation-panel.side-panel
+  .material-button-set
+  button,
+:root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
+  #navigation-panel.side-panel.slideshow-playing
+  .material-button-set
+  li:nth-child(3)
+  .material-symbols-rounded {
+  color: var(--navigation-ink);
+}
+
+:root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
+  #navigation-panel.side-panel
+  .material-button-set
+  button:hover {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--navigation-ink) 16%, transparent);
+}
+
+/* The accent would vanish on the fill: the playing button is marked by a
+   wash, and the countdown line takes the ink. */
+:root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
+  #navigation-panel.side-panel.slideshow-playing
+  .material-button-set
+  li:nth-child(3)
+  button {
+  background: color-mix(in srgb, var(--navigation-ink) 22%, transparent);
+}
+
+:root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
+  #navigation-panel.side-panel
+  .slideshow-countdown {
+  background: var(--navigation-ink);
+}
+
 #navigation-panel .material-button-set.has-labels button {
   flex-direction: row;
   min-height: calc(32px * var(--ui-scale, 1));

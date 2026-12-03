@@ -96,6 +96,17 @@ export const VIEWPORT_FRAMES = [
   { id: "black", label: "Black" },
   { id: "custom", label: "Custom" },
 ];
+// A solid fill on the Navigation panel, so the way to the next exam stands out
+// from the other side panels (NavigationPanel.css). "plain" is the panel as
+// before.
+export const NAVIGATION_COLORS = [
+  { id: "plain", label: "Plain" },
+  { id: "accent", label: "Accent" },
+  { id: "custom", label: "Custom" },
+];
+// Where "Custom" starts: an amber, unlike any theme's accent, so picking it
+// shows a change at once.
+export const DEFAULT_NAVIGATION_COLOR = "#e0a43a";
 // How much of the interface is in view. "simple" keeps the controls used on
 // every exam and puts the rest one click away (see simpleLayout.css). Nothing
 // is removed: a hidden control's shortcut still works.
@@ -504,6 +515,8 @@ const DEFAULT_PREFERENCES = {
   viewerBorderColor: DEFAULT_VIEWPORT_BORDER_COLOR,
   viewportFrame: "theme",
   viewportFrameColor: DEFAULT_VIEWPORT_COLOR,
+  navigationColor: "plain",
+  navigationColorCustom: DEFAULT_NAVIGATION_COLOR,
   imageFrameRadius: 6,
   layout: "standard",
 };
@@ -539,6 +552,16 @@ function readBorderOpacity(value) {
 function readViewportBorderWidth(value) {
   if (!Number.isFinite(value)) return DEFAULT_PREFERENCES.viewportBorderWidth;
   return Math.min(VIEWPORT_BORDER_WIDTH_MAX, Math.max(1, Math.round(value)));
+}
+
+const DARK_INK = "#14161a";
+const LIGHT_INK = "#ffffff";
+
+/** The ink, dark or light, with the stronger contrast on a filled color. */
+function readableInkOn(color) {
+  const dark = getContrastRatio(color, DARK_INK);
+  const light = getContrastRatio(color, LIGHT_INK);
+  return dark >= light ? DARK_INK : LIGHT_INK;
 }
 
 export const IMAGE_FRAME_RADIUS_MAX = 24;
@@ -687,6 +710,14 @@ function readPreferences(value) {
       viewportFrameColor:
         normalizeHexColor(parsed?.viewportFrameColor) ??
         DEFAULT_PREFERENCES.viewportFrameColor,
+      navigationColor: readChoice(
+        NAVIGATION_COLORS,
+        parsed?.navigationColor,
+        DEFAULT_PREFERENCES.navigationColor,
+      ),
+      navigationColorCustom:
+        normalizeHexColor(parsed?.navigationColorCustom) ??
+        DEFAULT_PREFERENCES.navigationColorCustom,
       imageFrameRadius: readImageFrameRadius(parsed?.imageFrameRadius),
       layout: INTERFACE_LAYOUTS.some(({ id }) => id === parsed?.layout)
         ? parsed.layout
@@ -749,6 +780,8 @@ export function createAppearanceStore({
       preferences.viewerBorderColor !== snapshot.viewerBorderColor ||
       preferences.viewportFrame !== snapshot.viewportFrame ||
       preferences.viewportFrameColor !== snapshot.viewportFrameColor ||
+      preferences.navigationColor !== snapshot.navigationColor ||
+      preferences.navigationColorCustom !== snapshot.navigationColorCustom ||
       preferences.imageFrameRadius !== snapshot.imageFrameRadius ||
       preferences.layout !== snapshot.layout ||
       JSON.stringify(preferences.customColors) !==
@@ -810,6 +843,15 @@ export function createAppearanceStore({
       root.style.setProperty(
         "--ui-viewport-frame-custom",
         preferences.viewportFrameColor,
+      );
+      root.dataset.navigationColor = preferences.navigationColor;
+      root.style.setProperty(
+        "--ui-navigation-custom",
+        preferences.navigationColorCustom,
+      );
+      root.style.setProperty(
+        "--ui-navigation-custom-ink",
+        readableInkOn(preferences.navigationColorCustom),
       );
       // The frame around the image in 2D panes (VolumeViewport.css).
       root.style.setProperty(

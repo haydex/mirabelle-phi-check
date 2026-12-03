@@ -247,8 +247,12 @@ counts what Chrome counts for the tab, in three parts:
   which Chrome and Edge allow on a cross-origin isolated page such as this one. It
   counts JavaScript memory with its ArrayBuffers, the DOM, canvases and the workers,
   and a reading takes 5 to 13 seconds. The exam pixels and files in it are taken
-  out (the smaller of their sizes at the reading's start and end, since an exam
-  can load in between), as they're counted with the exams.
+  out, as they're counted with the exams. An exam can load during a reading, so
+  how much of the reading was exams is only known as a range, between their
+  sizes at its start and at its end: the app's part is taken as the one in that
+  range nearest the last reading. (It used to be the largest one. What arrived
+  during a reading was then counted twice until the next, which could put the
+  exams past the limit and free the exam the curator had just left.)
 - **The exams,** as in §2, with their 3D textures.
 - **The browser's own share, estimated.** No page can measure it: WebAssembly
   memory (200 MB of it in a worker raised the tab by 200 MB and the reading by

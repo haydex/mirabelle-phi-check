@@ -73,17 +73,32 @@ function examBytesInPage() {
   return pixels + files;
 }
 
-// A reading is of one moment between its start and its end, and an exam can
-// load or go in between: the smaller of the two keeps the app's part from
-// coming out short.
+// What the app held besides its exams, from a reading of `bytes`. A reading is
+// of one moment between its start and its end, and an exam can load or go in
+// between: the exams' part of it lies somewhere between what they held at the
+// two, so the app's part is only known as a range. Out of that range the one
+// nearest the last reading is taken, as the app's own part moves little from
+// one reading to the next. The first reading has no other to go by and takes
+// the most it can be.
+//
+// It used to be the most it can be every time. While an exam downloaded, what
+// had arrived during the reading could then be counted twice, as the app's
+// and as the exam's, until the next reading: enough to put the exams past the
+// limit and free the exam the curator had just left.
+function appBytesOf(bytes, examBytesBefore, examBytesAfter) {
+  const least = Math.max(bytes - Math.max(examBytesBefore, examBytesAfter), 0);
+  const most = Math.max(bytes - Math.min(examBytesBefore, examBytesAfter), 0);
+  if (!reading) return most;
+  return Math.min(Math.max(reading.appBytes, least), most);
+}
+
 async function measureOnce() {
   isMeasuring = true;
   try {
     const examBytesBefore = examBytesInPage();
     const { bytes } = await performance.measureUserAgentSpecificMemory();
-    const examBytes = Math.min(examBytesBefore, examBytesInPage());
     reading = Object.freeze({
-      appBytes: Math.max(bytes - examBytes, 0),
+      appBytes: appBytesOf(bytes, examBytesBefore, examBytesInPage()),
       at: Date.now(),
     });
     listeners.forEach((listener) => listener());

@@ -8,6 +8,10 @@
  * whether the view moves or not. A view left still can be refined: many
  * frames, each with its rays started a little differently, are averaged into
  * a picture with neither the grain nor the jagged edges of a single one.
+ *
+ * It outlives its pane (paneRenderers.js), and it keeps the volume of every
+ * exam it is asked to keep, each as a texture of its own, for as long as the
+ * exam is in memory. Shown again, such an exam has nothing to send.
  */
 import {
   NativeRendererError,
@@ -34,9 +38,9 @@ const CONTEXT_OPTIONS = Object.freeze({
 export const NOT_LOADED = -32768;
 // The same number as a half float's bits, to fill a new texture quickly.
 const NOT_LOADED_HALF_FLOAT = 0xf800;
-// Half floats end here: a larger value would be stored as infinity.
-export const HALF_FLOAT_LIMIT = 65504;
-// Slices filled per upload when a new texture is cleared.
+// And as the colour a slice of the texture is cleared to.
+const NOT_LOADED_COLOUR = new Float32Array([NOT_LOADED, 0, 0, 0]);
+// Slices filled per upload when a new texture is cleared by sending a fill.
 const FILL_SLICES = 8;
 // The previous mask's box and the selection's.
 const MASK_BOX_COUNT = 2;
@@ -44,6 +48,28 @@ const MASK_BOX_COUNT = 2;
 const PLAIN_SAMPLE = Object.freeze({ phase: 0, shift: [0, 0] });
 // Spreads the refining frames' starting depths evenly, whatever their count.
 const GOLDEN_STEP = 0.6180339887498949;
+const BLACK = Object.freeze([0, 0, 0]);
+// How often whenFinished looks whether the graphics card is done.
+const FINISHED_CHECK_MS = 2;
+
+// The graphics card as the browser names it, where it says.
+function graphicsCardOf(gl) {
+  const names = gl.getExtension("WEBGL_debug_renderer_info");
+  const name = names
+    ? gl.getParameter(names.UNMASKED_RENDERER_WEBGL)
+    : gl.getParameter(gl.RENDERER);
+  return typeof name === "string" && name ? name : null;
+}
+
+// A volume texture: half floats take 2 bytes a voxel, full floats 4.
+const bytesOf = ({ columns, rows, slices, wide }) =>
+  columns * rows * slices * (wide ? 4 : 2);
+
+const hasShape = (texture, [columns, rows, slices], wide) =>
+  texture.columns === columns &&
+  texture.rows === rows &&
+  texture.slices === slices &&
+  texture.wide === wide;
 
 // The `index`th number of the sequence that fills 0 to 1 evenly in `base`.
 function evenlySpread(index, base) {
@@ -84,11 +110,18 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     );
   }
 
+  // What hears that the browser gave the context back: the pane, and panes
+  // come and go while this stays (park, adopt).
+  let afterRestore = onRestored;
   let program = null;
   let set = null;
   let triangle = null;
   let shapes = null;
+  // The volume being drawn: its texture, size, and the slices it was sent.
   let volume = null;
+  // The volumes kept for their exams, by what holds each exam in memory: the
+  // one being drawn, when it is kept, and those of exams drawn before.
+  const kept = new Map();
   let occupied = null;
   let colours = null;
   let opacities = null;
@@ -101,6 +134,8 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
   // texture inputs all need something bound, used or not.
   let blank = null;
   let lost = false;
+  // How many times the browser has taken the context.
+  let losses = 0;
   let disposed = false;
   const onePixel = new Uint8Array(4);
   let pictureBytes = new Uint8Array(0);
@@ -140,8 +175,42 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     set.whole("uShapeDepths", UNITS.shapeDepths);
   }
 
-  function clearNewVolume() {
-    const { columns, rows, slices, wide } = volume;
+  // Clears the new texture where it is, on the graphics card, a slice at a
+  // time. Nothing is sent, so it takes next to no time here (0.2 ms for 300
+  // slices, where sending a fill took 35 ms). Not every graphics card can
+  // draw into this kind of texture: false then, with nothing cleared.
+  function clearOnGraphicsCard(made) {
+    const framebuffer = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    let cleared = true;
+    for (let slice = 0; slice < made.slices; slice += 1) {
+      gl.framebufferTextureLayer(
+        gl.FRAMEBUFFER,
+        gl.COLOR_ATTACHMENT0,
+        made.texture,
+        0,
+        slice,
+      );
+      // The same answer for every slice, so the first one's is enough.
+      const canDraw =
+        slice > 0 ||
+        gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      if (!canDraw) {
+        cleared = false;
+        break;
+      }
+      gl.clearBufferfv(gl.COLOR, 0, NOT_LOADED_COLOUR);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(framebuffer);
+    return cleared;
+  }
+
+  // `made` is the texture bound to the volume's unit, which the fill is sent
+  // to.
+  function clearNewVolume(made) {
+    if (clearOnGraphicsCard(made)) return;
+    const { columns, rows, slices, wide } = made;
     const sliceLength = columns * rows;
     const blank = wide
       ? new Float32Array(sliceLength * FILL_SLICES).fill(NOT_LOADED)
@@ -165,11 +234,83 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     }
   }
 
-  function releaseVolume() {
-    if (volume) gl.deleteTexture(volume.texture);
+  // Lets go of the volume being drawn. Its texture stays when it is kept for
+  // its exam.
+  function letVolumeGo() {
+    const isKept = volume && kept.get(volume.keptFor) === volume;
+    if (volume && !isKept) gl.deleteTexture(volume.texture);
     if (occupied) gl.deleteTexture(occupied.texture);
     volume = null;
     occupied = null;
+  }
+
+  // A new volume texture, cleared to "not loaded".
+  function newVolume([columns, rows, slices], wide) {
+    // Clear old errors, so the checks below are about this allocation.
+    gl.getError();
+    gl.activeTexture(gl.TEXTURE0 + UNITS.volume);
+    const made = {
+      texture: newTexture(gl, gl.TEXTURE_3D, gl.LINEAR),
+      columns,
+      rows,
+      slices,
+      wide,
+      // The slices it has been sent. The others still read "not loaded".
+      sent: new Uint8Array(slices),
+      keptFor: null,
+    };
+    const format = wide ? gl.R32F : gl.R16F;
+    gl.texStorage3D(gl.TEXTURE_3D, 1, format, columns, rows, slices);
+    let hasRoom = gl.getError() === gl.NO_ERROR;
+    if (hasRoom) {
+      clearNewVolume(made);
+      // Some graphics cards only say there was no room once it is written to.
+      hasRoom = gl.getError() === gl.NO_ERROR;
+    }
+    if (hasRoom) return made;
+    gl.deleteTexture(made.texture);
+    throw new NativeRendererError(
+      "The graphics card has no room for this volume",
+    );
+  }
+
+  // Frees the textures kept for exams that aren't being drawn. Whether there
+  // were any.
+  function forgetOthers() {
+    let hadAny = false;
+    for (const [keptFor, other] of kept) {
+      if (other === volume) continue;
+      gl.deleteTexture(other.texture);
+      kept.delete(keptFor);
+      hadAny = true;
+    }
+    return hadAny;
+  }
+
+  // A new volume texture. With no room for it, the textures kept for other
+  // exams go and it is tried once more: they only save a moment, and the
+  // pane would otherwise settle for a coarser volume.
+  function newVolumeMakingRoom(dimensions, wide) {
+    try {
+      return newVolume(dimensions, wide);
+    } catch (error) {
+      const canRetry = error instanceof NativeRendererError && forgetOthers();
+      if (!canRetry) throw error;
+      return newVolume(dimensions, wide);
+    }
+  }
+
+  function releasePicture(picture) {
+    if (!picture) return;
+    gl.deleteTexture(picture.texture);
+    gl.deleteFramebuffer(picture.framebuffer);
+  }
+
+  function fillCanvas([red, green, blue]) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(red, green, blue, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
   }
 
   // A picture of the canvas's size to draw into instead of the canvas, made
@@ -335,16 +476,19 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     // Without this the browser never gives the context back.
     event.preventDefault();
     lost = true;
+    losses += 1;
+    // Every texture went with the context, the kept ones too.
+    kept.clear();
+    volume = null;
+    occupied = null;
   }
 
   function onContextRestored() {
     lost = false;
-    volume = null;
-    occupied = null;
     refined = null;
     offscreen = null;
     build();
-    onRestored?.();
+    afterRestore?.();
   }
 
   canvas.addEventListener("webglcontextlost", onContextLost);
@@ -358,44 +502,35 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     canBlendFloats: Boolean(gl.getExtension("OES_texture_float_linear")),
     /** Whether a still view can be refined here (see refine). */
     canRefine: () => canRefine && !lost,
+    /** The graphics card's name as the browser gives it, or null. */
+    graphicsCard: graphicsCardOf(gl),
 
     /**
-     * Make room for a volume, cleared to "not loaded".
+     * Make room for a volume, cleared to "not loaded", or bring back the one
+     * kept for `keptFor` with the slices it was sent.
      *
      * @param {number[]} dimensions Voxels across, down and deep.
      * @param {number[]} brickCounts Bricks across, down and deep.
      * @param {boolean} wide Full floats (4 bytes a voxel) instead of half.
+     * @param {object} [keptFor] What holds the exam in memory. With it, the
+     *   texture stays after another volume takes its place here, until
+     *   forgetVolume is called for it.
      * @throws {NativeRendererError} when the graphics card has no room.
      */
-    allocateVolume([columns, rows, slices], brickCounts, wide) {
+    allocateVolume(dimensions, brickCounts, wide, keptFor = null) {
       if (lost) return;
-      releaseVolume();
-      // Clear old errors, so the check below is about this allocation.
-      gl.getError();
-      gl.activeTexture(gl.TEXTURE0 + UNITS.volume);
-      volume = {
-        texture: newTexture(gl, gl.TEXTURE_3D, gl.LINEAR),
-        columns,
-        rows,
-        slices,
-        wide,
-      };
-      const format = wide ? gl.R32F : gl.R16F;
-      gl.texStorage3D(gl.TEXTURE_3D, 1, format, columns, rows, slices);
-      if (gl.getError() !== gl.NO_ERROR) {
-        releaseVolume();
-        throw new NativeRendererError(
-          "The graphics card has no room for this volume",
-        );
+      const held = keptFor ? kept.get(keptFor) : null;
+      const again = held && hasShape(held, dimensions, wide) ? held : null;
+      letVolumeGo();
+      // Kept at another size (the graphics card had less room then): it is
+      // made again.
+      if (held && !again) {
+        gl.deleteTexture(held.texture);
+        kept.delete(keptFor);
       }
-      clearNewVolume();
-      // Some graphics cards only say there was no room once it is written to.
-      if (gl.getError() !== gl.NO_ERROR) {
-        releaseVolume();
-        throw new NativeRendererError(
-          "The graphics card has no room for this volume",
-        );
-      }
+      volume = again ?? newVolumeMakingRoom(dimensions, wide);
+      volume.keptFor = keptFor;
+      if (keptFor) kept.set(keptFor, volume);
 
       gl.activeTexture(gl.TEXTURE0 + UNITS.occupied);
       occupied = {
@@ -405,9 +540,14 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
       gl.texStorage3D(gl.TEXTURE_3D, 1, gl.R8, ...brickCounts);
     },
 
-    /** One slice's values, as floats, row by row. */
+    /**
+     * One slice's values, row by row: as floats, or for a volume that isn't
+     * wide as half floats' bits in a Uint16Array, which is far quicker (see
+     * halfFloats.js).
+     */
     uploadSlice(slice, values) {
       if (lost || !volume) return;
+      const isHalfFloats = values instanceof Uint16Array;
       gl.activeTexture(gl.TEXTURE0 + UNITS.volume);
       gl.bindTexture(gl.TEXTURE_3D, volume.texture);
       gl.texSubImage3D(
@@ -420,9 +560,49 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
         volume.rows,
         1,
         gl.RED,
-        gl.FLOAT,
+        isHalfFloats ? gl.HALF_FLOAT : gl.FLOAT,
         values,
       );
+      volume.sent[slice] = 1;
+    },
+
+    /**
+     * Whether the volume being drawn holds this slice: sent now, or when its
+     * exam was drawn before, for a texture that was kept.
+     */
+    hasSlice: (slice) => Boolean(volume?.sent[slice]),
+
+    /** Bytes of every volume texture here: the one drawn and those kept. */
+    volumeBytes() {
+      const textures = new Set(kept.values());
+      if (volume) textures.add(volume);
+      let bytes = 0;
+      textures.forEach((texture) => {
+        bytes += bytesOf(texture);
+      });
+      return bytes;
+    },
+
+    /** Bytes of the texture kept for an exam, or 0 when there is none. */
+    volumeBytesOf(keptFor) {
+      const texture = kept.get(keptFor);
+      return texture ? bytesOf(texture) : 0;
+    },
+
+    /**
+     * Stop keeping an exam's texture. It is freed at once, unless it is the
+     * one being drawn: that one goes when another volume takes its place.
+     *
+     * @param {object} keptFor What allocateVolume was given.
+     * @returns {boolean} Whether memory was freed.
+     */
+    forgetVolume(keptFor) {
+      const texture = kept.get(keptFor);
+      if (!texture) return false;
+      kept.delete(keptFor);
+      if (texture === volume) return false;
+      gl.deleteTexture(texture.texture);
+      return true;
     },
 
     /** A byte per brick: 0 where a ray can jump over it. */
@@ -523,12 +703,8 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     },
 
     /** Fill the picture with one colour: there is no volume to draw. */
-    clear([red, green, blue]) {
-      if (lost) return;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.clearColor(red, green, blue, 1);
-      gl.clear(gl.COLOR_BUFFER_BIT);
+    clear(colour) {
+      if (!lost) fillCanvas(colour);
     },
 
     /**
@@ -539,6 +715,33 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
       if (lost) return;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, onePixel);
+    },
+
+    /**
+     * Call `done` once the graphics card has finished what it was sent so
+     * far, without waiting here for it as finish does: the page stays free
+     * meanwhile. Never called if the browser takes the context first.
+     *
+     * @param {() => void} done
+     */
+    whenFinished(done) {
+      const mark = lost ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (!mark) return;
+      gl.flush();
+      const lossesThen = losses;
+      const look = () => {
+        // A mark doesn't outlive the context it was made in.
+        if (disposed || losses !== lossesThen) return;
+        if (gl.clientWaitSync(mark, 0, 0) === gl.TIMEOUT_EXPIRED) {
+          setTimeout(look, FINISHED_CHECK_MS);
+          return;
+        }
+        gl.deleteSync(mark);
+        done();
+      };
+      // The browser only learns that the mark was reached between two turns
+      // of the page, so the first look is on the next one.
+      setTimeout(look, 0);
     },
 
     /**
@@ -575,11 +778,44 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
       return { data, width, height };
     },
 
+    /** Whether the browser has taken the context away for now. */
+    isLost: () => lost,
+
+    /**
+     * Its pane is gone and another will take it (paneRenderers.js). Nothing
+     * of the old pane's is left but the volumes kept for their exams.
+     */
+    park() {
+      afterRestore = null;
+      if (lost) return;
+      letVolumeGo();
+      shapes.clear();
+      releasePicture(refined);
+      releasePicture(offscreen);
+      refined = null;
+      offscreen = null;
+      // The next pane's exam mustn't open on this one's last picture.
+      fillCanvas(BLACK);
+    },
+
+    /**
+     * A new pane has taken it.
+     *
+     * @param {object} [options]
+     * @param {() => void} [options.onRestored] As for createVolumeRenderer.
+     */
+    adopt({ onRestored: restored } = {}) {
+      afterRestore = restored;
+    },
+
     dispose() {
       if (disposed) return;
       disposed = true;
       canvas.removeEventListener("webglcontextlost", onContextLost);
       canvas.removeEventListener("webglcontextrestored", onContextRestored);
+      kept.clear();
+      volume = null;
+      occupied = null;
       // Browsers allow only so many WebGL contexts, and Cornerstone needs
       // its own: this one is given back at once.
       gl.getExtension("WEBGL_lose_context")?.loseContext();

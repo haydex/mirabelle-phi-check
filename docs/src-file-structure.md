@@ -79,6 +79,7 @@ components/
 ├── AppearanceCustomization.jsx      # Color picker, hex entry, contrast guidance, and style editor
 ├── CachePanel.css
 ├── CachePanel.jsx                   # Memory panel: usage, the limit, cached exams with Free
+├── CacheSpeed.jsx                   # Memory panel's 3D speed readout (Native renderer)
 ├── CacheStatus.jsx                  # Header memory readout; opens the Memory panel
 ├── Context.js                       # React context definitions
 ├── Counter.css
@@ -260,7 +261,10 @@ engine/
 │   └── volumeGrid.js                # Where the voxels sit in the patient, and what a camera fits
 └── volume3d/
     ├── builtInPresets.js            # The 3D presets Cornerstone ships, as data
+    ├── halfFloats.js                # A slice's whole numbers as the half floats the volume texture holds
     ├── paneControls.js              # The 3D pane's drags: turn, pan, zoom
+    ├── paneRenderers.js             # The renderer handed from each 3D pane to the next, with the textures kept for exams in memory
+    ├── paneSpeed.js                 # How long the last 3D pictures took, a frame's time, the graphics card (Memory panel)
     ├── rayMarchShader.js            # The shaders: one ray per pixel through the volume, and the shapes'
     ├── shapePass.js                 # Shapes drawn before the volume: mask box edges, a SEG's segments
     ├── transferTables.js            # A preset as colour and opacity tables, sampled as vtk.js does

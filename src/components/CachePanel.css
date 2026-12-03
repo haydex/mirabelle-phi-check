@@ -497,7 +497,8 @@
 }
 
 .cache-free-all,
-.cache-exam-free {
+.cache-exam-free,
+.cache-speed-measure {
   flex: none;
   min-height: calc(26px * var(--ui-scale, 1));
   padding: 3px calc(9px * var(--ui-scale, 1));
@@ -606,6 +607,83 @@ a.cache-exam-name:hover {
   line-height: 1.45;
 }
 
+/* ---------- 3D speed (CacheSpeed.jsx) ---------- */
+
+.cache-speed {
+  margin-bottom: 16px;
+}
+
+.cache-speed-intro,
+.cache-speed-frame p,
+.cache-speed-card {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: calc(10px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+
+.cache-speed-intro {
+  margin-bottom: 8px;
+}
+
+.cache-speed-list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--ui-separator);
+  border-radius: 11px;
+  list-style: none;
+}
+
+.cache-speed-showing {
+  display: flex;
+  align-items: baseline;
+  gap: calc(9px * var(--ui-scale, 1));
+  padding: 7px calc(10px * var(--ui-scale, 1));
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.cache-speed-showing + .cache-speed-showing {
+  border-top: 1px solid var(--ui-separator);
+}
+
+/* The time leads, in a column of its own so the rows line up. */
+.cache-speed-time {
+  flex: none;
+  width: calc(50px * var(--ui-scale, 1));
+  color: var(--ui-text);
+  font-weight: 600;
+}
+
+.cache-speed-how {
+  flex: 1;
+  min-width: 0;
+  color: var(--ui-text);
+}
+
+.cache-speed-when {
+  flex: none;
+  color: var(--ui-muted);
+  font-size: calc(10px * var(--ui-scale, 1));
+  white-space: nowrap;
+}
+
+.cache-speed-frame {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(10px * var(--ui-scale, 1));
+  margin-top: 9px;
+}
+
+/* A graphics card's name can be one long word. */
+.cache-speed-card {
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+
 /* ---------- Footer ---------- */
 
 .cache-breakdown,
@@ -660,6 +738,7 @@ a.cache-exam-name:hover {
   .cache-limit-option > span,
   .cache-free-all,
   .cache-exam-free,
+  .cache-speed-measure,
   .cache-switch,
   .cache-reset {
     min-height: 44px;

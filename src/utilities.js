@@ -29,10 +29,12 @@ import {
   examBytes,
   examMemoryInUse,
   fileUrlsOf,
+  hasKeptTexture,
   isStackShown,
   isVolumeShown,
   keepsFiles,
   releaseFiles,
+  releaseKeptTexture,
 } from "@/lib/examMemory";
 import { appPath, getPageHeader } from "@/lib/pageHeader";
 import { fileViewsNow } from "@/lib/viewportMemory";
@@ -685,13 +687,27 @@ function bytesAvailable() {
   );
 }
 
-// Evict exams, least recently viewed first, until `hasRoom` says there is
-// enough or only the exams in keepKeys are left.
+// The 3D textures the Native renderer keeps for exams that aren't on screen
+// go before any exam does, least recently viewed first. Without its texture
+// an exam comes back a moment slower (its slices are sent to the graphics
+// card again). Without its slices it has to be downloaded again.
+function releaseTexturesUntil(hasRoom, exams) {
+  for (const { key, kind } of exams) {
+    if (hasRoom()) return;
+    if (kind === "volume") releaseKeptTexture(getNativeVolume(key));
+  }
+}
+
+// Make room, least recently viewed first, until `hasRoom` says there is
+// enough: by the kept 3D textures of the exams not in keepKeys, then by
+// evicting those exams, until only the ones in keepKeys are left.
 function evictUntil(hasRoom, keepKeys) {
   if (hasRoom()) return;
-  for (const exam of listEvictableExams(keepKeys)) {
-    evictExam(exam);
+  const exams = listEvictableExams(keepKeys);
+  releaseTexturesUntil(hasRoom, exams);
+  for (const exam of exams) {
     if (hasRoom()) return;
+    evictExam(exam);
   }
 }
 
@@ -787,15 +803,18 @@ function describeCachedExam(exam) {
     lastVisited: examLastVisited.get(key) ?? null,
     path: examPaths.get(key) ?? null,
     inUse: isExamInUse(exam),
+    has3dReady: hasKeptTexture(volume),
   };
 }
 
 /**
  * The cached exams, most recently viewed first, for the Memory panel.
  *
- * @returns {{ key: string, kind: "volume" | "stack", bytes: number, lastVisited: number | null, path: string | null, inUse: boolean }[]}
+ * @returns {{ key: string, kind: "volume" | "stack", bytes: number, lastVisited: number | null, path: string | null, inUse: boolean, has3dReady: boolean }[]}
  *   `bytes` is the memory the exam holds, `path` the app address it was last
- *   opened at, and `inUse` whether it is on screen (it can't be freed)
+ *   opened at, `inUse` whether it is on screen (it can't be freed), and
+ *   `has3dReady` whether the Native renderer holds its 3D texture, so its 3D
+ *   picture shows at once
  */
 export function listCachedExams() {
   return listEvictableExams([]).map(describeCachedExam).reverse();

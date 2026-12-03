@@ -22,6 +22,8 @@ and §6), and curators choosing a limit (§4). Ported to this branch from
 | [src/lib/cacheSizing.js](../src/lib/cacheSizing.js) | The memory limit: its levels, the Auto choice from device memory, and the curator's saved choice |
 | [src/components/CacheStatus.jsx](../src/components/CacheStatus.jsx) | The header's used / limit readout, a button that opens the panel |
 | [src/components/CachePanel.jsx](../src/components/CachePanel.jsx) | The Memory panel: usage, the limit, and the cached exams with a Free button each |
+| [src/components/CacheSpeed.jsx](../src/components/CacheSpeed.jsx) | The panel's 3D speed readout: how long the Native renderer's 3D picture took, one frame's time, the graphics card |
+| [src/engine/volume3d/paneRenderers.js](../src/engine/volume3d/paneRenderers.js) | The Native renderer's 3D textures, kept for the exams in memory |
 | [src/components/EnableCornerstone.jsx](../src/components/EnableCornerstone.jsx) | Calls `configureCacheSize()` before any load can run |
 | [src/features/mask/MaskIEC.jsx](../src/features/mask/MaskIEC.jsx) | Frees the labelmap on teardown and on Clear; the Reload Image recovery path |
 | [src/components/VolumeViewport.jsx](../src/components/VolumeViewport.jsx) | Survives a volume evicted mid-setup |
@@ -68,6 +70,21 @@ decoded from, which the loader keeps for their metadata, and, for a volume, its
 three times what the cache used to report, and a "4 GB" cache could hold
 12 GB. On a computer with no separate graphics card the texture comes out of
 the same memory as the rest. The limit covers the sum of the three.
+
+**The Native renderer keeps the texture too.** Cornerstone keeps a cached
+volume's texture, which is why its 3D viewport shows a kept exam at once. The
+Native renderer's 3D pane used to make a new renderer at every Next and
+Previous and send the whole volume to the graphics card again, with the pane
+empty meanwhile and the mask boxes, which are drawn over the page, already
+there. Timed on a blank page with invented 512 × 512 volumes: 0.1 s for 300
+slices, a quarter of a second for 600, more as exams get larger. Its renderer
+now goes from each pane to the next
+([paneRenderers.js](../src/engine/volume3d/paneRenderers.js)) and keeps the
+texture of every exam of Mirabelle's own engine that is in memory. Back on
+such an exam nothing is sent: the 3D picture was drawn 20 to 40 ms after the
+pane had the exam, at 300, 600 and 1,000 slices alike. The texture is counted
+as the exam's (`examBytes`) and freed when the exam leaves memory
+(`VOLUME_CACHE_VOLUME_REMOVED`, announced by the engine's store).
 
 **Files cut to their headers.** With the panel's **Free downloaded files**
 switch on, which is the default, the file copy mostly goes
@@ -116,6 +133,18 @@ until it does. If even a full sweep isn't enough, the exam is larger than the
 limit by itself, and it loads anyway as the only exam cached: the limit decides
 what is kept, never whether the exam on screen opens. The one refusal left is
 Cornerstone's own maximum (the pixel ceiling in §3).
+
+**Kept textures go first.** Before any exam is evicted, the 3D textures the
+Native renderer keeps for the exams that aren't on screen are let go, least
+recently visited first (`releaseTexturesUntil`). An exam without its texture
+comes back a moment slower, as it did before textures were kept. An exam
+without its slices has to be downloaded again. So a kept texture never costs
+an exam its place: at the limit the cache holds the exams it held before. The
+3D pane trims as it takes an exam
+([NativeVolumeViewport3d.jsx](../src/features/native-3d/NativeVolumeViewport3d.jsx)),
+which is when the exam just left starts to count for a texture it no longer
+shows. With the default limit that leaves room for few kept textures, so
+which exams come back at once shows in the panel (§4).
 
 **As images arrive.** `trimExamCache` checks the limit as each exam's images
 arrive (at most every 0.5 s), at each reading of the whole app (§4), and when
@@ -351,7 +380,19 @@ changes color when the exam on screen is larger than the limit by itself.
 - **Exams kept ready.** Each cached exam, most recently viewed first, with its
   size and when it was last open. A kept exam's name opens it again, and
   **Free** drops it from memory. **Free all** drops every exam that isn't on
-  screen. A freed exam downloads again when it is next opened.
+  screen. A freed exam downloads again when it is next opened. An exam whose
+  3D texture the Native renderer still holds says **3D ready**.
+- **3D speed.** For the Native renderer's 3D pane
+  ([CacheSpeed.jsx](../src/components/CacheSpeed.jsx), numbers from
+  [paneSpeed.js](../src/engine/volume3d/paneSpeed.js)). The last five exams
+  shown, each with how long its 3D picture took, from the pane getting the
+  exam to the graphics card finishing the frame, and what that took: kept on
+  the graphics card, so many slices sent, or still downloading. **Measure**
+  draws the view on screen up to 15 times, for at most 0.4 s, and gives the
+  middle frame's time. Last, the graphics card's name as the browser gives
+  it. It is there to be read out when the 3D pane feels slow: it tells a slow
+  graphics card from a texture that wasn't kept, and both from a download. No
+  exam is named.
 - **Counted.** The total by what holds it: decoded images, downloaded files,
   3D textures and, with the whole app counted, Mirabelle itself and when it was
   last measured.
@@ -395,8 +436,11 @@ change and are deliberately left uncached.
 - **The viewer's own memory isn't counted.** Decoders, the PHI check's workers
   and the page itself take roughly another 1 GB once an exam is open, on top of
   what the panel shows.
-- **A kept volume keeps its texture.** It could be released until the exam is
-  shown again, which would let the same limit keep more exams. Not done.
+- **A kept Cornerstone volume keeps its texture.** It could be released until
+  the exam is shown again, which would let the same limit keep more exams, as
+  the Native renderer's kept textures are (§2). Not done for Cornerstone.
+- **The 3D speed readout is the Native renderer's only.** Cornerstone's 3D
+  viewport isn't timed.
 - **Multi-frame files stay whole.** Their other frames decode from the file,
   so tomosynthesis and enhanced multi-frame exams still hold it.
 - **A texture is freed late.** Evicting a volume drops its texture when the

@@ -180,6 +180,12 @@ export function createShapePass(gl) {
       shapes.delete(key);
     },
 
+    /** Take every shape away. */
+    clear() {
+      shapes.forEach(release);
+      shapes.clear();
+    },
+
     hasVisible() {
       for (const shape of shapes.values()) if (shape.visible) return true;
       return false;

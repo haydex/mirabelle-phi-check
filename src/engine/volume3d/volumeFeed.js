@@ -15,9 +15,15 @@
  * each few. An exam that was already loaded then took as many frames to
  * come back as it has slices to send, each frame as slow as the graphics
  * card draws the volume, and looked as if it were loading again from zero.
+ *
+ * An exam of Mirabelle's own engine keeps its texture on the graphics card
+ * for as long as it is in memory (paneRenderers.js). Shown again, the pane
+ * already holds its slices: none is handed over, and the picture is there at
+ * once.
  */
 import { EVENTS, cache, eventTarget } from "..";
 import { scalingOfImage } from "../volume/imageScaling";
+import { recordShowing } from "./paneSpeed";
 
 // Arriving slices are handed over this long a frame, which leaves the frame
 // time to draw them.
@@ -49,8 +55,16 @@ export function feedVolume(volumeId, pane) {
   // from one: it is given none of it, and the pane says so.
   if (volume.isColour) return () => {};
 
+  // For the 3D speed readout: how long the picture takes from here.
+  const started = performance.now();
   pane.setVolume({
     volumeId,
+    // What the pane works out from the slices is kept beside the volume, for
+    // the next time it is shown.
+    owner: volume,
+    // So is its texture, for a volume of Mirabelle's own engine: that engine
+    // says when it lets a volume go, which is when the texture is freed.
+    keepTexture: Boolean(volume.isNative),
     dimensions: volume.dimensions,
     spacing: volume.spacing,
     origin: volume.origin,
@@ -64,13 +78,20 @@ export function feedVolume(volumeId, pane) {
     volume.imageIds.map((imageId, slice) => [imageId, slice]),
   );
   const sent = new Uint8Array(volume.imageIds.length);
-  // Slices to look for: all of them at first. The next one is taken off the
+  // Slices to look for: at first, every one the pane doesn't hold already
+  // (it holds those of a texture it kept). The next one is taken off the
   // end, so the first slice sits last.
-  const waiting = volume.imageIds.map((_, slice) => slice).reverse();
+  const waiting = [];
+  for (let slice = volume.imageIds.length - 1; slice >= 0; slice -= 1) {
+    if (pane.needsSlice(slice)) waiting.push(slice);
+    else sent[slice] = 1;
+  }
   let catchingUp = true;
   let turn = 0;
   let frame = 0;
   let stopped = false;
+  // Slices handed to the pane, of those it didn't hold already.
+  let handedOver = 0;
 
   function sendSlice(slice) {
     if (sent[slice]) return;
@@ -80,6 +101,22 @@ export function feedVolume(volumeId, pane) {
     if (!pixels) return;
     pane.addSlice(slice, pixels, scalingOfImage(image));
     sent[slice] = 1;
+    handedOver += 1;
+  }
+
+  // What the picture about to show took: noted once it is on the screen.
+  function noteShowing() {
+    const sentSlices = handedOver;
+    const missingSlices = sent.reduce((count, isIn) => count + 1 - isIn, 0);
+    pane.whenPictureDrawn(() => {
+      if (stopped) return;
+      recordShowing({
+        readyMs: performance.now() - started,
+        slices: sent.length,
+        sentSlices,
+        missingSlices,
+      });
+    });
   }
 
   function sendFor(milliseconds) {
@@ -87,6 +124,13 @@ export function feedVolume(volumeId, pane) {
     while (waiting.length > 0 && performance.now() < deadline) {
       sendSlice(waiting.pop());
     }
+  }
+
+  // The pane holds everything that was in memory: the picture can show.
+  function showWhatIsHere() {
+    catchingUp = false;
+    showPicture();
+    noteShowing();
   }
 
   // The slices already in memory, and any that arrive meanwhile: one turn
@@ -99,8 +143,7 @@ export function feedVolume(volumeId, pane) {
       turn = setTimeout(catchUp, 0);
       return;
     }
-    catchingUp = false;
-    showPicture();
+    showWhatIsHere();
   }
 
   function sendArrived() {
@@ -119,7 +162,9 @@ export function feedVolume(volumeId, pane) {
   }
 
   eventTarget.addEventListener(EVENTS.IMAGE_CACHE_IMAGE_ADDED, onImageCached);
-  turn = setTimeout(catchUp, 0);
+  // With nothing to hand over, the picture is there on the pane's next frame.
+  if (waiting.length === 0) showWhatIsHere();
+  else turn = setTimeout(catchUp, 0);
 
   return () => {
     stopped = true;

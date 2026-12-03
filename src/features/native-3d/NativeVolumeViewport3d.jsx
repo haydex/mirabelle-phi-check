@@ -41,6 +41,7 @@ import {
   whenVolumeLoaded,
 } from "@/lib/volumeModality";
 import { presetNamed, thresholdedOpacityCurve } from "@/lib/volumePresets";
+import { trimExamCache } from "@/utilities";
 
 import { cache } from "@/engine";
 import { announceNativeVolume, registerNativePane } from "@/engine/panes";
@@ -55,15 +56,11 @@ import "./NativeVolumeViewport3d.css";
 const FAILED_NOTE =
   "The Native renderer couldn't start here. Settings > Viewing > Viewer switches back to Cornerstone.";
 
-// The pane draws into a canvas of its own, made here and not by React: a
-// pane that is closed gives its graphics context back for good, so the next
-// one needs a new canvas.
-function addCanvas(element) {
-  const canvas = document.createElement("canvas");
-  canvas.className = "native-3d-canvas";
-  element.append(canvas);
-  return canvas;
-}
+// The pane draws into a canvas of its own, which it puts in the element and
+// takes out again, and not one made by React: the canvas goes from each pane
+// to the next, with the 3D textures of the exams still in memory
+// (engine/volume3d/paneRenderers).
+const CANVAS_CLASS = "native-3d-canvas";
 
 function NativeVolumeViewport3d({
   viewportId,
@@ -141,19 +138,16 @@ function NativeVolumeViewport3d({
 
   // The pane itself, for as long as this component is on the page.
   useEffect(() => {
-    const element = elementRef.current;
-    const canvas = addCanvas(element);
     let pane;
     try {
       pane = createVolumePane({
-        element,
-        canvas,
+        element: elementRef.current,
         id: viewportId,
+        canvasClassName: CANVAS_CLASS,
         onContextRestored: () => setContextCount((count) => count + 1),
       });
     } catch (error) {
       console.error("[native-3d] couldn't start:", describeError(error));
-      canvas.remove();
       setFailed(true);
       return undefined;
     }
@@ -166,7 +160,6 @@ function NativeVolumeViewport3d({
       detachControls();
       unregister();
       pane.dispose();
-      canvas.remove();
       paneRef.current = null;
     };
   }, [viewportId]);
@@ -188,6 +181,10 @@ function NativeVolumeViewport3d({
       return undefined;
     }
     if (!pane.hasVolume()) return stopFeeding;
+    // The exam just left keeps its 3D texture for its return, and this one's
+    // is here now. Past the memory limit, the kept textures are the first
+    // thing to go (utilities.js).
+    trimExamCache();
 
     const stopWaitingForValues = choosePreset();
     const examKey = currentExamKey();

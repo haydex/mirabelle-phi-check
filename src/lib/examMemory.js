@@ -14,7 +14,10 @@
  *
  * An exam loaded by Mirabelle's own engine (src/engine) is counted the same
  * way, from what that engine holds: its decoded pixels, its files' headers
- * (it lets the files themselves go), and the 3D pane's texture.
+ * (it lets the files themselves go), and its 3D texture. The native 3D pane
+ * keeps that texture while the exam is in memory, as Cornerstone keeps its
+ * own, so the exam's 3D picture is there at once when it is shown again
+ * (engine/volume3d/paneRenderers).
  */
 import { cornerstoneIfStarted } from "@/engine/cornerstoneLink";
 import { parseImageId } from "@/engine/dicom/imageId";
@@ -25,6 +28,11 @@ import {
   heldPixelBytes,
 } from "@/engine/nativeStore";
 import { nativePanes } from "@/engine/panes";
+import {
+  forgetVolumeTexture,
+  volumeTextureBytes,
+  volumeTextureBytesOf,
+} from "@/engine/volume3d/paneRenderers";
 
 // Cornerstone's image cache and its store of DICOM files, while Cornerstone
 // is started. With the Mirabelle engine it may never be: then it holds
@@ -61,18 +69,33 @@ function decodedBytesOf(imageIds) {
   );
 }
 
-// The native 3D panes' textures. One pane, so one exam's, at a time.
-function nativeGraphicsBytes() {
-  return nativePanes().reduce(
-    (sum, pane) => sum + (pane.getGraphicsBytes?.() ?? 0),
-    0,
-  );
+// The texture the native 3D pane keeps for an exam of Mirabelle's own
+// engine, on screen or not.
+function nativeTextureBytes(volume) {
+  return volume ? volumeTextureBytesOf(volume) : 0;
 }
 
-// A native 3D pane holds the texture of the volume the panes are showing.
-function nativeTextureBytes(volume) {
-  if (!volume?.isNative || !isNativeVolumeShown(volume.volumeId)) return 0;
-  return nativeGraphicsBytes();
+/**
+ * Whether the native 3D pane holds an exam's texture, so that its 3D picture
+ * is there at once when the exam is shown.
+ *
+ * @param {object | null | undefined} volume the exam's volume
+ */
+export function hasKeptTexture(volume) {
+  return nativeTextureBytes(volume) > 0;
+}
+
+/**
+ * Let go of the 3D texture kept for an exam that isn't on screen. The exam
+ * itself stays: shown again, its slices are sent to the graphics card once
+ * more, which takes a moment (a quarter of a second for a 512 × 512 × 600
+ * CT).
+ *
+ * @param {object | null | undefined} volume the exam's volume
+ * @returns {boolean} whether memory was freed
+ */
+export function releaseKeptTexture(volume) {
+  return Boolean(volume) && forgetVolumeTexture(volume);
 }
 
 /**
@@ -156,9 +179,10 @@ export function examMemoryInUse() {
   const files =
     (cornerstoneFiles()?.getInfo().cacheSizeInBytes ?? 0) + heldHeaderBytes();
   const cornerstoneVolumes = cornerstoneCache()?.getVolumes() ?? [];
+  // The native 3D pane's textures: the exam's on screen, and those it keeps.
   const graphics =
     cornerstoneVolumes.reduce((sum, volume) => sum + textureBytes(volume), 0) +
-    nativeGraphicsBytes();
+    volumeTextureBytes();
   return { pixels, files, graphics, total: pixels + files + graphics };
 }
 

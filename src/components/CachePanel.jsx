@@ -46,6 +46,8 @@ import {
 } from "@/lib/savingOptions";
 import { freeCachedExam, freeUnusedExams, listCachedExams } from "@/utilities";
 
+import CacheSpeed from "./CacheSpeed";
+
 import "./CachePanel.css";
 
 const POLL_MS = 1000;
@@ -320,7 +322,9 @@ function SavingSwitches({ options }) {
 
 function CachedExam({ exam, now, onFree, onOpen }) {
   const { name, workflow, view } = describeExam(exam);
-  const detail = [workflow, view, formatAgo(exam.lastVisited, now)]
+  // Its 3D texture is kept too: back on it, the 3D picture is there at once.
+  const ready3d = exam.has3dReady && !exam.inUse ? "3D ready" : null;
+  const detail = [workflow, view, ready3d, formatAgo(exam.lastVisited, now)]
     .filter(Boolean)
     .join(" · ");
   const canOpen = Boolean(exam.path) && !exam.inUse;
@@ -468,6 +472,7 @@ export default function CachePanel({ id, panelRef, onClose }) {
         onFreeAll={freeAll}
         onOpen={onClose}
       />
+      <CacheSpeed now={now} />
 
       <p className="cache-breakdown">
         Counted: decoded images {formatMemory(usage.pixels)}, downloaded files{" "}

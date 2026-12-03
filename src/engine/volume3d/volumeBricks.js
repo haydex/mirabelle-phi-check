@@ -7,22 +7,62 @@
  * A sample inside a brick is blended from the voxels around it, which reach
  * one voxel past the brick on every side, so a brick's range covers that
  * border too.
+ *
+ * Reading every voxel of a volume for its ranges takes a while (0.7 ms a
+ * 512 x 512 slice), and a volume's slices don't change while it is held. So
+ * the ranges are kept beside the volume, and a pane that shows it again, as
+ * when the curator comes back to an exam, starts with them worked out.
  */
 
 export const BRICK_VOXELS = 8;
 
-/**
- * @param {number[]} dimensions The volume's voxel counts.
- */
-export function createBricks(dimensions) {
-  const counts = dimensions.map((count) => Math.ceil(count / BRICK_VOXELS));
+// Each held volume's ranges, by the object that holds its slices: they go
+// when it does.
+const keptRanges = new WeakMap();
+
+function newRanges(dimensions, counts) {
   const total = counts[0] * counts[1] * counts[2];
   return {
     counts,
     // Until a brick's slices arrive it holds nothing, which reads as empty.
     lowest: new Float32Array(total).fill(Infinity),
     highest: new Float32Array(total).fill(-Infinity),
-    occupied: new Uint8Array(total),
+    // The slices whose values the ranges already take in.
+    slicesIn: new Uint8Array(dimensions[2]),
+  };
+}
+
+const isFor = (ranges, dimensions, counts) =>
+  ranges.slicesIn.length === dimensions[2] &&
+  ranges.counts.every((count, axis) => count === counts[axis]);
+
+// The ranges kept for `owner` if they are of a volume cut into these bricks,
+// else new ones, kept from now on. With no owner nothing is kept.
+function rangesFor(owner, dimensions, counts) {
+  const kept = owner && keptRanges.get(owner);
+  if (kept && isFor(kept, dimensions, counts)) return kept;
+  const ranges = newRanges(dimensions, counts);
+  if (owner) keptRanges.set(owner, ranges);
+  return ranges;
+}
+
+/**
+ * @param {number[]} dimensions The volume's voxel counts.
+ * @param {object} [owner] What holds the volume's slices in memory (the
+ *   engine's volume). The bricks' ranges are kept for as long as it is, and
+ *   handed to the next pane that shows the same volume.
+ */
+export function createBricks(dimensions, owner) {
+  const counts = dimensions.map((count) => Math.ceil(count / BRICK_VOXELS));
+  const { lowest, highest, slicesIn } = rangesFor(owner, dimensions, counts);
+  return {
+    counts,
+    lowest,
+    highest,
+    slicesIn,
+    // Which bricks show something depends on the pane's look, so each pane
+    // has its own.
+    occupied: new Uint8Array(lowest.length),
   };
 }
 
@@ -60,7 +100,9 @@ function rangeOfBlock(values, columns, [firstColumn, lastColumn], rowRange) {
 }
 
 /**
- * Take one slice's values into the bricks it belongs to.
+ * Take one slice's values into the bricks it belongs to. A slice the ranges
+ * already take in (from this pane, or an earlier one on the same volume) is
+ * passed over.
  *
  * @param {object} bricks
  * @param {number[]} sliceSize The slice's [columns, rows].
@@ -68,6 +110,8 @@ function rangeOfBlock(values, columns, [firstColumn, lastColumn], rowRange) {
  * @param {ArrayLike<number>} values Its voxels, row by row.
  */
 export function addSliceToBricks(bricks, [columns, rows], slice, values) {
+  if (bricks.slicesIn[slice]) return;
+  bricks.slicesIn[slice] = 1;
   const [across, down, deep] = bricks.counts;
   const layers = layersOfSlice(slice, deep);
   for (let brickRow = 0; brickRow < down; brickRow += 1) {

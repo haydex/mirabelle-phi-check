@@ -53,8 +53,31 @@ export const removeHeader = (url) => headers.delete(url);
 export const heldHeaders = () => [...headers.entries()];
 
 export const getVolume = (volumeId) => volumes.get(volumeId);
-export const putVolume = (volume) => volumes.set(volume.volumeId, volume);
-export const removeVolume = (volumeId) => volumes.delete(volumeId);
+
+// Told to what keeps something for as long as a volume is held: the 3D
+// pane's renderer keeps its texture (volume3d/paneRenderers).
+function announceGone(volume) {
+  announce(EVENTS.VOLUME_CACHE_VOLUME_REMOVED, {
+    volume,
+    volumeId: volume.volumeId,
+  });
+}
+
+export function putVolume(volume) {
+  const replaced = volumes.get(volume.volumeId);
+  volumes.set(volume.volumeId, volume);
+  if (replaced && replaced !== volume) announceGone(replaced);
+}
+
+/** @returns {boolean} Whether there was such a volume. */
+export function removeVolume(volumeId) {
+  const volume = volumes.get(volumeId);
+  if (!volume) return false;
+  volumes.delete(volumeId);
+  announceGone(volume);
+  return true;
+}
+
 export const heldVolumes = () => [...volumes.values()];
 
 /** Bytes of decoded pixels held, for the Memory panel. */

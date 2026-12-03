@@ -44,12 +44,9 @@ import {
   toTexturePoint,
   toTextureVector,
 } from "../volume/volumeGrid";
-import {
-  HALF_FLOAT_LIMIT,
-  NOT_LOADED,
-  NativeRendererError,
-  createVolumeRenderer,
-} from "./volumeRenderer";
+import { HALF_FLOAT_LIMIT, wholeNumbersToHalfFloats } from "./halfFloats";
+import { leaveRenderer, takeRenderer } from "./paneRenderers";
+import { NOT_LOADED, NativeRendererError } from "./volumeRenderer";
 import { dot, scale, subtract } from "../math/vec3";
 
 // Cornerstone's names for this kind of viewport and for these events. The
@@ -77,6 +74,9 @@ const LIGHT_SIDE = FRONT_VIEW.viewPlaneNormal;
 const STILL_BEFORE_REFINING_MS = 150;
 // How many frames a still view is refined over, one a screen frame.
 const REFINING_FRAMES = 32;
+// Measuring a frame's time draws up to this many, for up to this long.
+const MEASURING_FRAMES = 15;
+const MEASURING_BUDGET_MS = 400;
 
 // An off pane is 1 px across. Drawing it would only cost frames.
 const MIN_DRAWN_PANE_PX = 8;
@@ -176,17 +176,34 @@ const isSmallInteger = (values) =>
   values instanceof Uint8Array ||
   values instanceof Uint8ClampedArray;
 
+// The middle one of a few times, which a single slow frame doesn't move.
+function middleOf(times) {
+  const sorted = [...times].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
 /**
+ * The pane draws into a canvas of its own, put in `element` here and taken
+ * out again by dispose. It isn't a new one each time: the canvas and the
+ * renderer behind it go from each pane to the next (paneRenderers.js), with
+ * the volumes of the exams still in memory.
+ *
  * @param {object} options
  * @param {HTMLElement} options.element The pane, which the events fire on.
- * @param {HTMLCanvasElement} options.canvas Fills the pane; drawn into.
+ *   Its canvas fills it.
  * @param {string} options.id The pane's viewport id.
+ * @param {string} [options.canvasClassName] The canvas's CSS class.
  * @param {() => void} [options.onContextRestored] The browser took the
  *   graphics context away and gave it back: send the volume again.
  * @throws {NativeRendererError} when the browser has no WebGL 2.
  */
-export function createVolumePane({ element, canvas, id, onContextRestored }) {
-  const renderer = createVolumeRenderer(canvas, {
+export function createVolumePane({
+  element,
+  id,
+  canvasClassName = "",
+  onContextRestored,
+}) {
+  const held = takeRenderer({
     onRestored: () => {
       volume = null;
       MASK_BOX_SLOTS.forEach(sendMaskBoxEdges);
@@ -194,6 +211,9 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
       onContextRestored?.();
     },
   });
+  const { canvas, renderer } = held;
+  canvas.className = canvasClassName;
+  element.append(canvas);
 
   let volume = null;
   let appearance = null;
@@ -218,6 +238,8 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
   let refinedFrames = 0;
   // What keeps the volume off the screen for now, if anything (holdPicture).
   let pictureHold = null;
+  // What is told once the volume's next picture is on the screen.
+  let awaitingPicture = [];
   let disposed = false;
 
   const aspect = () => (size.height > 0 ? size.width / size.height : 1);
@@ -233,18 +255,19 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
 
   // ————— The volume —————
 
-  function allocate(full, wide) {
+  function allocate(full, wide, owner, keepTexture) {
     const bytesPerVoxel = wide ? 4 : 2;
     const first = strideFor(
       full.dimensions,
       bytesPerVoxel,
       renderer.maxVolumeSide,
     );
+    const keptFor = keepTexture ? owner : null;
     for (let stride = first; ; stride += 1) {
       const grid = thinnedGrid(full, stride);
-      const bricks = createBricks(grid.dimensions);
+      const bricks = createBricks(grid.dimensions, owner);
       try {
-        renderer.allocateVolume(grid.dimensions, bricks.counts, wide);
+        renderer.allocateVolume(grid.dimensions, bricks.counts, wide, keptFor);
         return { grid, stride, bricks };
       } catch (error) {
         const canRetry =
@@ -259,7 +282,9 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
 
   /**
    * Show a new volume, empty until its slices are added. The view goes to
-   * the front, fitted to the pane.
+   * the front, fitted to the pane. A volume whose texture was kept from an
+   * earlier time it was shown comes back with the slices it had then
+   * (needsSlice says which are left to add).
    *
    * @param {object} geometry
    * @param {number[]} geometry.dimensions
@@ -270,12 +295,26 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
    *   float holds (floats, or integers past 16 bits).
    * @param {string} [geometry.volumeId] The volume it is, for what asks the
    *   pane which one it shows.
+   * @param {object} [geometry.owner] What holds the volume's slices in
+   *   memory (the engine's volume). What is worked out from the slices is
+   *   kept beside it for the next pane that shows the volume (volumeBricks).
+   * @param {boolean} [geometry.keepTexture] Keep the volume's texture on the
+   *   graphics card after the pane moves on, for when `owner` is shown again.
+   *   Only for an owner whose release is announced (see paneRenderers.js):
+   *   the texture is freed then.
    * @throws {NativeRendererError} when the graphics card has no room for it.
    */
-  function setVolume({ wideValues = false, volumeId, ...geometry }) {
+  function setVolume({
+    wideValues = false,
+    volumeId,
+    owner,
+    keepTexture = false,
+    ...geometry
+  }) {
+    if (disposed) return;
     const full = createGrid(geometry);
     const wide = wideValues && renderer.canBlendFloats;
-    const { grid, stride, bricks } = allocate(full, wide);
+    const { grid, stride, bricks } = allocate(full, wide, owner, keepTexture);
     volume = {
       volumeId,
       grid,
@@ -331,6 +370,39 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
     return floats;
   }
 
+  // One slice of whole numbers as the half floats the texture holds, made
+  // here (halfFloats.js): sent as floats, the browser makes them, far more
+  // slowly. Null for a slice that has to go the long way: thinned or
+  // rescaled, not whole numbers, or for a texture of full floats.
+  function sliceAsHalfFloats(values, slope, intercept) {
+    const isAsStored = volume.stride === 1 && slope === 1 && intercept === 0;
+    if (!isAsStored || volume.wide) return null;
+    volume.halfFloats ??= new Uint16Array(values.length);
+    const made = wholeNumbersToHalfFloats(values, volume.halfFloats);
+    return made ? volume.halfFloats : null;
+  }
+
+  // Where a slice goes in the texture, or -1 for one the volume as it is held
+  // here leaves out (a volume thinned to fit the graphics card).
+  function placeOf(slice) {
+    if (disposed || !volume || slice % volume.stride !== 0) return -1;
+    const place = slice / volume.stride;
+    return place < volume.grid.dimensions[2] ? place : -1;
+  }
+
+  /**
+   * Whether a slice is still to be added. Not one the pane leaves out, and
+   * not one it holds from an earlier time the volume was shown: its place in
+   * the texture and what was worked out from it were both kept.
+   *
+   * @param {number} slice Its place in the volume, from 0.
+   */
+  function needsSlice(slice) {
+    const place = placeOf(slice);
+    if (place < 0) return false;
+    return !(renderer.hasSlice(place) && volume.bricks.slicesIn[place]);
+  }
+
   /**
    * Add one slice of the volume, in any order.
    *
@@ -341,18 +413,22 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
    * @param {number} [scaling.intercept]
    */
   function addSlice(slice, values, { slope = 1, intercept = 0 } = {}) {
-    if (!volume || slice % volume.stride !== 0) return;
+    const place = placeOf(slice);
+    if (place < 0) return;
     if (values.length !== volume.fullColumns * volume.fullRows) {
       console.warn(
         `[native-3d] slice ${slice} isn't the volume's size: left out`,
       );
       return;
     }
-    const place = slice / volume.stride;
-    if (place >= volume.grid.dimensions[2]) return;
-    const floats = sliceAsFloats(values, slope, intercept);
-    renderer.uploadSlice(place, floats);
-    addSliceToBricks(volume.bricks, volume.grid.dimensions, place, floats);
+    const halfFloats = sliceAsHalfFloats(values, slope, intercept);
+    // The bricks take the numbers themselves, which a slice sent as half
+    // floats still has in `values`.
+    const numbers = halfFloats
+      ? values
+      : sliceAsFloats(values, slope, intercept);
+    renderer.uploadSlice(place, halfFloats ?? numbers);
+    addSliceToBricks(volume.bricks, volume.grid.dimensions, place, numbers);
     occupancyStale = true;
     requestDraw();
   }
@@ -367,6 +443,7 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
    * @param {number} [look.opacityScale] Fades the whole curve, 0 to 1.
    */
   function setAppearance({ preset, opacityCurve, opacityScale = 1 }) {
+    if (disposed) return;
     const colours = colourTable(preset);
     appearance = {
       presetName: preset.name,
@@ -412,6 +489,7 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
    * @param {number[]} box.edgeColour Red, green and blue, each 0 to 1.
    */
   function setMaskBox(slot, box) {
+    if (disposed) return;
     maskBoxes[slot] = box;
     sendMaskBoxEdges(slot);
     occupancyStale = true;
@@ -445,6 +523,7 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
    *   specularPower.
    */
   function setSurface(key, surface) {
+    if (disposed) return;
     surfaces.set(key, { visible: true, ...surface });
     sendSurface(key);
     requestDraw();
@@ -453,7 +532,7 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
   /** Change a surface's colour or whether it shows. */
   function styleSurface(key, { colour, visible }) {
     const surface = surfaces.get(key);
-    if (!surface) return;
+    if (disposed || !surface) return;
     if (colour) surface.colour = colour;
     if (visible !== undefined) surface.visible = visible;
     renderer.styleShape(surfaceKey(key), { colour, visible });
@@ -461,7 +540,7 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
   }
 
   function removeSurface(key) {
-    if (!surfaces.delete(key)) return;
+    if (disposed || !surfaces.delete(key)) return;
     renderer.removeShape(surfaceKey(key));
     requestDraw();
   }
@@ -608,9 +687,10 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
     size.width >= MIN_DRAWN_PANE_PX && size.height >= MIN_DRAWN_PANE_PX;
 
   // What to draw now, with the bricks and the opacity table brought up to
-  // date for it. Null while there is no volume, or no look for it yet.
+  // date for it. Null while there is no volume, or no look for it yet, and
+  // once the pane is done: its renderer is another pane's by then.
   function currentFrame() {
-    if (!volume || !appearance) return null;
+    if (disposed || !volume || !appearance) return null;
     if (occupancyStale) refreshOccupancy();
     const table = currentOpacities();
     if (uploadedOpacities !== table) {
@@ -626,12 +706,25 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
     if (disposed || !isShown()) return;
     // A volume kept off the screen is the pane's background for now.
     const now = pictureHold ? null : currentFrame();
-    if (now) renderer.draw(now);
-    else renderer.clear(background);
+    if (now) {
+      renderer.draw(now);
+      tellWhenDrawn();
+    } else {
+      renderer.clear(background);
+    }
     // If nothing changes from here, this view is refined.
     stopRefining();
     refineTimer = setTimeout(refineStep, STILL_BEFORE_REFINING_MS);
     emit(EVENTS.rendered);
+  }
+
+  // The frame just sent is the picture some were waiting for: they hear of
+  // it once the graphics card has drawn it.
+  function tellWhenDrawn() {
+    if (awaitingPicture.length === 0) return;
+    const waiting = awaitingPicture;
+    awaitingPicture = [];
+    renderer.whenFinished(() => waiting.forEach((tell) => tell()));
   }
 
   function stopRefining() {
@@ -821,17 +914,12 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
     canvas,
 
     setVolume,
+    needsSlice,
     addSlice,
     holdPicture,
     setAppearance,
     setBackground,
     hasVolume: () => Boolean(volume),
-    /** Bytes the volume takes on the graphics card, for the Memory panel. */
-    getGraphicsBytes() {
-      if (!volume) return 0;
-      const [columns, rows, slices] = volume.grid.dimensions;
-      return columns * rows * slices * (volume.wide ? 4 : 2);
-    },
     isDisposed: () => disposed,
     /** The volume's voxel counts, or null before it has one. */
     getVolumeDimensions: () => (volume ? [...volume.full.dimensions] : null),
@@ -879,8 +967,48 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
     isRefined: () => refinedFrames >= REFINING_FRAMES,
     /** Draw right now, and wait for the graphics card to finish. */
     renderNow() {
+      if (disposed) return;
       drawFrame();
       renderer.finish();
+    },
+    /**
+     * Call `tell` once the volume's next picture is on the screen: drawn,
+     * and finished by the graphics card. Not for a frame of the background
+     * alone (no look yet, or the picture held).
+     *
+     * @param {() => void} tell
+     */
+    whenPictureDrawn(tell) {
+      awaitingPicture.push(tell);
+    },
+    /**
+     * How long the graphics card takes over one frame of the view as it is:
+     * the same frame drawn several times over, each waited for. The page
+     * stands still meanwhile, so it stops at MEASURING_FRAMES or
+     * MEASURING_BUDGET_MS, whichever comes first.
+     *
+     * @returns {{ frameMs: number, frames: number } | null} The middle one of
+     *   the frames' times, or null with nothing to draw.
+     */
+    measureFrame() {
+      const now = !pictureHold && isShown() ? currentFrame() : null;
+      if (!now) return null;
+      // What was sent before isn't this frame's work.
+      renderer.finish();
+      const times = [];
+      const start = performance.now();
+      while (
+        times.length < MEASURING_FRAMES &&
+        performance.now() - start < MEASURING_BUDGET_MS
+      ) {
+        const frameStart = performance.now();
+        renderer.draw(now);
+        renderer.finish();
+        times.push(performance.now() - frameStart);
+      }
+      // The refined picture was drawn over: it builds up again.
+      requestDraw();
+      return { frameMs: middleOf(times), frames: times.length };
     },
     /**
      * Refine the still view's picture right now, all its frames at once,
@@ -914,13 +1042,21 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
       );
     },
 
+    /**
+     * The pane is done. Its canvas leaves the page, and goes with its
+     * renderer to the next pane. Whatever is still called on this one after
+     * that does nothing: a call that came late (a shape from its worker, a
+     * check of the picture) must not land on the next exam's pane.
+     */
     dispose() {
+      if (disposed) return;
       disposed = true;
       cancelAnimationFrame(frame);
       stopRefining();
       sizeObserver.disconnect();
       window.removeEventListener("resize", fitToElement);
-      renderer.dispose();
+      canvas.remove();
+      leaveRenderer(held);
     },
   };
 }

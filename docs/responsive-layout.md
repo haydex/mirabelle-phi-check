@@ -36,7 +36,7 @@ Interrupted mask gestures must restore the committed selection. A second finger,
 drag without submitting new bounds. Taps and interrupted rectangle draws must
 leave the labelmap unchanged.
 
-The `@cornerstonejs/tools` 3.33.5 dependency patch handles native `touchcancel`:
+The `@cornerstonejs/tools` 5.26.0 dependency patch handles native `touchcancel`:
 it ends the interrupted interaction using cached touch points, clears press/tap
 timers and document listeners, and resets its shared gesture state. The scissors
 adapter discards a cancelled end before the base tool can paint, so the next

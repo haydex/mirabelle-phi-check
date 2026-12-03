@@ -34,7 +34,7 @@ next/previous navigation on any review route.
 | [src/features/nifti-review/NiftiReviewFile.jsx](../src/features/nifti-review/NiftiReviewFile.jsx) | Reports the NIfTI download; pauses and resumes the file |
 | [src/features/nifti-review/niftiReviewOrder.js](../src/features/nifti-review/niftiReviewOrder.js), [src/routes/nifti/RouteNiftiReviewVR.jsx](../src/routes/nifti/RouteNiftiReviewVR.jsx) | Keep the review order across page refreshes |
 | [src/features/nifti-review/niftiLoadingWindow.js](../src/features/nifti-review/niftiLoadingWindow.js) | Windows a NIfTI volume as its slices arrive, so it draws from the first slice |
-| [patches/@cornerstonejs+nifti-volume-loader+3.33.4.patch](../patches/@cornerstonejs+nifti-volume-loader+3.33.4.patch) | NIfTI loader: decoded-byte progress, and pausing and resuming a file's download |
+| [patches/@cornerstonejs+nifti-volume-loader+5.26.0.patch](../patches/@cornerstonejs+nifti-volume-loader+5.26.0.patch) | NIfTI loader: decoded-byte progress, and pausing and resuming a file's download |
 
 ---
 

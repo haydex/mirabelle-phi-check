@@ -16,7 +16,7 @@ covers damaged files, which this loader still handles).
 
 | File | Responsibility |
 |---|---|
-| [patches/@cornerstonejs+nifti-volume-loader+3.33.4.patch](../patches/@cornerstonejs+nifti-volume-loader+3.33.4.patch) | Loader side: the streaming loader in `cornerstoneNiftiImageLoader.js` and the `NIFTI_FILE_READ` event in `enums/Events.js` |
+| [patches/@cornerstonejs+nifti-volume-loader+5.26.0.patch](../patches/@cornerstonejs+nifti-volume-loader+5.26.0.patch) | Loader side: the streaming loader in `cornerstoneNiftiImageLoader.js` and the `NIFTI_FILE_READ` event in `enums/Events.js` |
 | [src/features/nifti-review/niftiFileRead.js](../src/features/nifti-review/niftiFileRead.js) | Records how each file's download ended (read to the end, or failed), notifies watchers, picks the failure headline |
 | [src/features/nifti-review/NiftiReviewFile.jsx](../src/features/nifti-review/NiftiReviewFile.jsx) | Shows the failure toast and placeholder, holds the spinner until the file is read, retries a failed file on revisit |
 | [src/lib/notify.js](../src/lib/notify.js) | Remembers which error objects it has shown (`notify.wasShown`) |

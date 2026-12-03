@@ -13,7 +13,7 @@ grade it accordingly.
 
 | File | Responsibility |
 |---|---|
-| [patches/@cornerstonejs+nifti-volume-loader+3.33.4.patch](../patches/@cornerstonejs+nifti-volume-loader+3.33.4.patch) | Loader side: the recovery path in `cornerstoneNiftiImageLoader.js` and the new `NIFTI_VOLUME_TRUNCATED` event in `enums/Events.js` |
+| [patches/@cornerstonejs+nifti-volume-loader+5.26.0.patch](../patches/@cornerstonejs+nifti-volume-loader+5.26.0.patch) | Loader side: the recovery path in `cornerstoneNiftiImageLoader.js` and the new `NIFTI_VOLUME_TRUNCATED` event in `enums/Events.js` |
 | [src/features/nifti-review/niftiTruncation.js](../src/features/nifti-review/niftiTruncation.js) | Remembers which files were damaged, notifies watchers, builds the toast's error |
 | [src/features/nifti-review/niftiFileRead.js](../src/features/nifti-review/niftiFileRead.js) | Records how each file's download ended (read to the end, or failed), notifies watchers |
 | [src/features/nifti-review/NiftiReviewFile.jsx](../src/features/nifti-review/NiftiReviewFile.jsx) | Watches the file being loaded, shows the toasts, holds the spinner until the file is read |
@@ -316,9 +316,10 @@ again and simply overwrites the `Map` entry.
   3. Copy the edited `dist/esm` files over it, then run `git diff`.
   4. Check that it applies with `git apply --check` against the pristine
      commit, and replace the file in `patches/`.
-- **The patch filename says `3.33.4`, but `3.33.5` is installed.** The name
-  wasn't changed, to keep the diff focused. `patch-package` warns about the
-  mismatch and applies the patch anyway.
+- **The patch was made again for 5.26.0** when Cornerstone went from 3.33.5 to
+  5.26.0 (2026-12-02). Upstream's own changes to these files in between were
+  small (`.js` on imports, its logger, an awaited `beforeSend`) and are kept.
+  The Float64 hunks the 3.33.4 patch carried are gone: 5.26.0 has them itself.
 - The pristine copy can also be rebuilt offline: copy the installed package
   and `git apply -R` the current patch onto it.
 - If the loader is upgraded upstream, re-check that `fetchAndProcessNiftiData`

@@ -16,7 +16,7 @@ and webpack `publicPath`), typically behind nginx in deployment.
 
 - **React 19** SPA, **React Router v7** (`createBrowserRouter`, data-router loaders).
 - **Redux Toolkit** (`@reduxjs/toolkit` + `react-redux`) for state.
-- **Cornerstone3D** (`@cornerstonejs/*` v3.33.4) for DICOM/NIfTI rendering, tools, and
+- **Cornerstone3D** (`@cornerstonejs/*` v5.26.0) for DICOM/NIfTI rendering, tools, and
   segmentation. This is the heart of the app.
 - **webpack 5** for bundling and the dev server; **Babel** (`preset-env`, `preset-react`).
 - **Tailwind CSS v3** + PostCSS, alongside per-component `.css` files.
@@ -57,16 +57,21 @@ bun run format  # prettier . --write   (format:check for a non-mutating check)
 This project **patches `node_modules` via `patch-package`**, run automatically as a
 `postinstall` hook. See `patches/`:
 
-- `@cornerstonejs+nifti-volume-loader+3.33.4.patch` — adds FLOAT64 NIfTI support, fixes
+- `@cornerstonejs+nifti-volume-loader+5.26.0.patch` — fixes
   skewed images, streams each file showing slices as they arrive and keeping only its first
   volume (so large 4D files fit in memory), pauses and resumes a file's download, shows
   truncated files partially, and rejects when a file can't be downloaded or isn't NIfTI
   rather than never answering. See `docs/large-nifti-fix.md`,
   `docs/image-navigation-fix.md` and `docs/truncated-nifti-recovery.md`.
-- `@cornerstonejs+core+3.33.4.patch` — backports Float64 volume support.
-- `@cornerstonejs+tools+3.33.5.patch` — clears interrupted touch gestures without
-  completing a mask stroke or leaving the next gesture stuck. This matches the
-  existing installed/locked Tools version; see `docs/responsive-layout.md`.
+- `@cornerstonejs+tools+5.26.0.patch` — clears interrupted touch gestures without
+  completing a mask stroke or leaving the next gesture stuck; see
+  `docs/responsive-layout.md`.
+
+Cornerstone 3 also needed patches for Float64 volumes (core, NIfTI helpers) and for
+frames of a multi-frame file (DICOM image loader); Cornerstone 5 has those itself.
+`patch-package` can't write a patch here (it wants an npm or yarn lockfile, and this
+project has `bun.lock`); `docs/truncated-nifti-recovery.md` section 7 says how one is
+made by hand.
 
 If you change a `@cornerstonejs` dependency or need to alter its behavior, update the patch
 (`bunx patch-package @cornerstonejs/<pkg>`) rather than editing `node_modules` directly.

@@ -131,6 +131,23 @@ const SECTIONS = Object.freeze([
         words:
           "viewport title name native cornerstone version colour accent custom hide",
       },
+      {
+        label: "Navigation panel text color",
+        words: "font ink colour auto custom next previous",
+      },
+      {
+        label: "Navigation panel text weight",
+        words: "font style bold medium regular heavy next previous",
+      },
+      {
+        label: "Renderer tag text color",
+        words: "font ink colour auto custom native cornerstone tools chip",
+      },
+      {
+        label: "Renderer tag text weight",
+        words:
+          "font style bold medium regular heavy native cornerstone tools chip",
+      },
       { label: "Color theme", words: "colour palette" },
       { label: "Contrast" },
       { label: "Borders", words: "border opacity outline" },

@@ -70,3 +70,21 @@
 :root[data-pane-renderer-tag="hidden"] .renderer-tag {
   display: none;
 }
+
+/* Appearance > Renderer tag text, shared with the Tools card chips
+   (ToolsPanel.css). The ink also draws the hover ring, so the ring follows. */
+:root[data-renderer-text="custom"] .renderer-tag {
+  --renderer-tag-ink: var(--ui-renderer-text);
+}
+
+:root[data-renderer-text-weight="regular"] .renderer-tag {
+  font-weight: 400;
+}
+
+:root[data-renderer-text-weight="medium"] .renderer-tag {
+  font-weight: 500;
+}
+
+:root[data-renderer-text-weight="bold"] .renderer-tag {
+  font-weight: 700;
+}

@@ -21,6 +21,8 @@ import {
   IMAGE_FRAME_OUTLINES,
   NAVIGATION_COLORS,
   PANE_RENDERER_TAGS,
+  TEXT_COLORS,
+  TEXT_WEIGHTS,
   IMAGE_FRAME_RADIUS_MAX,
   ACCENT_SATURATIONS,
   ACCENT_COLORS,
@@ -91,6 +93,16 @@ const PANE_RENDERER_TAG_NOTES = {
   accent: "The tag after each pane's name is filled with the accent color.",
   custom: "The tag after each pane's name is filled with this color.",
   hidden: "Pane names show without what draws them.",
+};
+const NAVIGATION_TEXT_NOTES = {
+  auto: "The Navigation panel's text takes the color that reads on its fill.",
+  custom:
+    "The Navigation panel's title, exam number and buttons use this color.",
+};
+const RENDERER_TEXT_NOTES = {
+  auto: "Renderer tags keep their own text color.",
+  custom:
+    "The text on the tags after pane names and on the Tools card chips uses this color.",
 };
 const VIEWPORT_FRAME_NOTES = {
   theme: "The page color shows between and around the panes.",
@@ -175,6 +187,41 @@ function ViewportBackgroundField({
       )}
       <p className="appearance-mode-note">{notes[choice]}</p>
     </fieldset>
+  );
+}
+// A text color (Auto | Custom) and a weight for one piece of the interface,
+// stored as <prefix>Text, <prefix>TextColor and <prefix>TextWeight.
+function TextStyleField({ legend, panelId, prefix, appearance, notes }) {
+  const weightKey = `${prefix}TextWeight`;
+  return (
+    <>
+      <ViewportBackgroundField
+        legend={`${legend} color`}
+        panelId={panelId}
+        choiceKey={`${prefix}Text`}
+        colorKey={`${prefix}TextColor`}
+        appearance={appearance}
+        notes={notes}
+        options={TEXT_COLORS}
+      />
+      <fieldset className="appearance-viewport-background">
+        <legend>{`${legend} weight`}</legend>
+        <div className="appearance-mode-options">
+          {TEXT_WEIGHTS.map((option) => (
+            <label key={option.id} className="appearance-mode">
+              <input
+                type="radio"
+                name={`${panelId}-${weightKey}`}
+                value={option.id}
+                checked={appearance[weightKey] === option.id}
+                onChange={() => setAppearance({ [weightKey]: option.id })}
+              />
+              <span>{option.label}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    </>
   );
 }
 function ThemeOption({ palette, appearance, panelId }) {
@@ -558,6 +605,13 @@ export default function AppearanceControl({ inline = false }) {
                 notes={NAVIGATION_COLOR_NOTES}
                 options={NAVIGATION_COLORS}
               />
+              <TextStyleField
+                legend="Navigation panel text"
+                panelId={panelId}
+                prefix="navigation"
+                appearance={appearance}
+                notes={NAVIGATION_TEXT_NOTES}
+              />
               <ViewportBackgroundField
                 legend="Pane renderer tag"
                 panelId={panelId}
@@ -566,6 +620,13 @@ export default function AppearanceControl({ inline = false }) {
                 appearance={appearance}
                 notes={PANE_RENDERER_TAG_NOTES}
                 options={PANE_RENDERER_TAGS}
+              />
+              <TextStyleField
+                legend="Renderer tag text"
+                panelId={panelId}
+                prefix="renderer"
+                appearance={appearance}
+                notes={RENDERER_TEXT_NOTES}
               />
               <fieldset className="appearance-palettes">
                 <legend>Color theme</legend>

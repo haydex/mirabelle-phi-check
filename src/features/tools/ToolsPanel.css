@@ -413,6 +413,24 @@
   background: color-mix(in srgb, var(--ui-warning) 16%, transparent);
 }
 
+/* Appearance > Renderer tag text, shared with the tags after pane names
+   (ViewportLabel.css). The icon takes the colour; its glyph weight stays. */
+:root[data-renderer-text="custom"] .engine-chip {
+  color: var(--ui-renderer-text);
+}
+
+:root[data-renderer-text-weight="regular"] .engine-chip {
+  font-weight: 400;
+}
+
+:root[data-renderer-text-weight="medium"] .engine-chip {
+  font-weight: 500;
+}
+
+:root[data-renderer-text-weight="bold"] .engine-chip {
+  font-weight: 700;
+}
+
 .engine-divider {
   height: 1px;
   margin: calc(2px * var(--ui-scale, 1)) 0;

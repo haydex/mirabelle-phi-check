@@ -125,6 +125,20 @@ export const PANE_RENDERER_TAGS = [
   { id: "hidden", label: "Hidden" },
 ];
 export const DEFAULT_PANE_RENDERER_TAG_COLOR = "#7c5cff";
+// The text on the Navigation panel and on the renderer tags (pane names and
+// the Tools card chips). "auto" is the colour each picks for its fill.
+export const TEXT_COLORS = [
+  { id: "auto", label: "Auto" },
+  { id: "custom", label: "Custom" },
+];
+export const DEFAULT_TEXT_COLOR = "#ffffff";
+// "default" keeps each piece's own weights (a bolder title, lighter id).
+export const TEXT_WEIGHTS = [
+  { id: "default", label: "Default" },
+  { id: "regular", label: "Regular" },
+  { id: "medium", label: "Medium" },
+  { id: "bold", label: "Bold" },
+];
 // How much of the interface is in view. "simple" keeps the controls used on
 // every exam and puts the rest one click away (see simpleLayout.css). Nothing
 // is removed: a hidden control's shortcut still works.
@@ -541,6 +555,12 @@ const DEFAULT_PREFERENCES = {
   navigationColorCustom: DEFAULT_NAVIGATION_COLOR,
   paneRendererTag: "renderer",
   paneRendererTagColor: DEFAULT_PANE_RENDERER_TAG_COLOR,
+  navigationText: "auto",
+  navigationTextColor: DEFAULT_TEXT_COLOR,
+  navigationTextWeight: "default",
+  rendererText: "auto",
+  rendererTextColor: DEFAULT_TEXT_COLOR,
+  rendererTextWeight: "default",
   imageFrameRadius: 6,
   layout: "standard",
 };
@@ -552,6 +572,39 @@ function isViewportBackground(value) {
 /** The stored choice when it is one of `options`, else `fallback`. */
 function readChoice(options, value, fallback) {
   return options.some(({ id }) => id === value) ? value : fallback;
+}
+
+// The three text prefs of one piece ("navigation" or "renderer"):
+// <prefix>Text, <prefix>TextColor and <prefix>TextWeight.
+function readTextPreferences(parsed, prefix) {
+  const choiceKey = `${prefix}Text`;
+  const colorKey = `${prefix}TextColor`;
+  const weightKey = `${prefix}TextWeight`;
+  return {
+    [choiceKey]: readChoice(
+      TEXT_COLORS,
+      parsed?.[choiceKey],
+      DEFAULT_PREFERENCES[choiceKey],
+    ),
+    [colorKey]:
+      normalizeHexColor(parsed?.[colorKey]) ?? DEFAULT_PREFERENCES[colorKey],
+    [weightKey]: readChoice(
+      TEXT_WEIGHTS,
+      parsed?.[weightKey],
+      DEFAULT_PREFERENCES[weightKey],
+    ),
+  };
+}
+
+// data-<prefix>-text, data-<prefix>-text-weight and --ui-<prefix>-text, read
+// by NavigationPanel.css, ViewportLabel.css and ToolsPanel.css.
+function applyTextPreferences(root, preferences, prefix) {
+  root.dataset[`${prefix}Text`] = preferences[`${prefix}Text`];
+  root.dataset[`${prefix}TextWeight`] = preferences[`${prefix}TextWeight`];
+  root.style.setProperty(
+    `--ui-${prefix}-text`,
+    preferences[`${prefix}TextColor`],
+  );
 }
 
 /**
@@ -768,6 +821,8 @@ function readPreferences(value) {
       paneRendererTagColor:
         normalizeHexColor(parsed?.paneRendererTagColor) ??
         DEFAULT_PREFERENCES.paneRendererTagColor,
+      ...readTextPreferences(parsed, "navigation"),
+      ...readTextPreferences(parsed, "renderer"),
       imageFrameRadius: readImageFrameRadius(parsed?.imageFrameRadius),
       layout: INTERFACE_LAYOUTS.some(({ id }) => id === parsed?.layout)
         ? parsed.layout
@@ -838,6 +893,12 @@ export function createAppearanceStore({
       preferences.navigationColorCustom !== snapshot.navigationColorCustom ||
       preferences.paneRendererTag !== snapshot.paneRendererTag ||
       preferences.paneRendererTagColor !== snapshot.paneRendererTagColor ||
+      preferences.navigationText !== snapshot.navigationText ||
+      preferences.navigationTextColor !== snapshot.navigationTextColor ||
+      preferences.navigationTextWeight !== snapshot.navigationTextWeight ||
+      preferences.rendererText !== snapshot.rendererText ||
+      preferences.rendererTextColor !== snapshot.rendererTextColor ||
+      preferences.rendererTextWeight !== snapshot.rendererTextWeight ||
       preferences.imageFrameRadius !== snapshot.imageFrameRadius ||
       preferences.layout !== snapshot.layout ||
       JSON.stringify(preferences.customColors) !==
@@ -939,6 +1000,8 @@ export function createAppearanceStore({
         "--ui-pane-renderer-tag-custom-ink",
         readableInkOn(preferences.paneRendererTagColor),
       );
+      applyTextPreferences(root, preferences, "navigation");
+      applyTextPreferences(root, preferences, "renderer");
       // The frame around the image in 2D panes (VolumeViewport.css).
       root.style.setProperty(
         "--ui-image-frame-radius",

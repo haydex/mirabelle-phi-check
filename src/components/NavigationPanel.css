@@ -67,7 +67,9 @@
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
   #navigation-panel.side-panel
   .material-button-set {
-  background: color-mix(in srgb, var(--navigation-ink) 12%, transparent);
+  /* A deeper shade of the fill, not a wash of the ink: the ink (light on a
+     dark fill) greyed the tray out. */
+  background: color-mix(in srgb, var(--navigation-fill) 82%, #000);
 }
 
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
@@ -253,4 +255,49 @@ html[data-focus-mode="dock"]
     width: 44px;
     min-height: 44px;
   }
+}
+
+/* ————— Text —————
+   Appearance > Navigation panel text: a colour of the curator's own over the
+   ink above (or the theme's text on a plain panel), and a weight. The side
+   panel only, like the fill. The title's bar and the countdown line keep the
+   ink. */
+:root[data-navigation-text="custom"]
+  #navigation-panel.side-panel
+  :is(
+    h2,
+    h2 .material-symbols-rounded,
+    .navigation-id,
+    .material-button-set button,
+    .material-button-set button .material-symbols-rounded
+  ) {
+  color: var(--ui-navigation-text);
+}
+
+:root[data-navigation-text-weight="regular"] {
+  --navigation-text-weight: 400;
+}
+
+:root[data-navigation-text-weight="medium"] {
+  --navigation-text-weight: 500;
+}
+
+:root[data-navigation-text-weight="bold"] {
+  --navigation-text-weight: 700;
+}
+
+/* Icons keep their own weight. */
+:root:is(
+    [data-navigation-text-weight="regular"],
+    [data-navigation-text-weight="medium"],
+    [data-navigation-text-weight="bold"]
+  )
+  #navigation-panel.side-panel
+  :is(
+    h2,
+    h2 :not(.material-symbols-rounded),
+    .material-button-set button,
+    .material-button-set button :not(.material-symbols-rounded)
+  ) {
+  font-weight: var(--navigation-text-weight, inherit);
 }

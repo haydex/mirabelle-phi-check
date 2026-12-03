@@ -116,10 +116,10 @@ function defineClampedRectangleScissorsTool() {
       super(toolProps, defaultToolProps);
 
       let touchDrawing = false;
-      const cancelTouchDraw = () => {
-        if (!touchDrawing || !this.editData) return;
+      // Give the rectangle up, leaving the selection as it was.
+      const cancelDraw = (element) => {
+        if (!this.editData) return;
         const { segmentationId, viewportIdsToRender } = this.editData;
-        const element = touchElement;
         this._deactivateDraw(element);
         this.editData = null;
         this.isDrawing = false;
@@ -133,6 +133,9 @@ function defineClampedRectangleScissorsTool() {
             detail: { segmentationId },
           }),
         );
+      };
+      const cancelTouchDraw = () => {
+        if (touchDrawing) cancelDraw(touchElement);
       };
       const onAdditionalTouch = (event) => {
         if (event.touches.length > 1) cancelTouchDraw();
@@ -194,6 +197,15 @@ function defineClampedRectangleScissorsTool() {
           cancelTouchDraw();
           return;
         }
+        // A mouse move with no button held: the release was missed (it went
+        // to a menu or another window). The rectangle ends as it was at the
+        // move before, as in Mirabelle's own panes (engine/controls/
+        // dragControls), instead of following the pointer to the next click.
+        // A touch has no `buttons`, and is left alone.
+        if (evt.detail.event?.buttons === 0) {
+          this._endCallback(evt);
+          return;
+        }
         clampWorldPointToVolume(evt);
         const result = originalDrag(evt);
         broadcastLiveBounds(evt, this.editData);
@@ -209,10 +221,12 @@ function defineClampedRectangleScissorsTool() {
           cancelTouchDraw();
           return;
         }
-        // The stock callback leaves a tap armed, ready to draw on the next
-        // gesture. End the touch stroke without changing the labelmap instead.
-        if (touchDrawing && !this.editData.hasMoved) {
-          cancelTouchDraw();
+        // The stock callback leaves a press with no drag armed: the rectangle
+        // then follows the pointer with no button held, and the next release
+        // paints it. End the stroke without changing the labelmap instead, as
+        // Mirabelle's own panes do (engine/slice/selectionDrag).
+        if (!this.editData.hasMoved) {
+          cancelDraw(evt.detail.element);
           return;
         }
         originalEnd(evt);

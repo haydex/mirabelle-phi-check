@@ -216,6 +216,8 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
   let refineTimer = null;
   let refineFrame = 0;
   let refinedFrames = 0;
+  // What keeps the volume off the screen for now, if anything (holdPicture).
+  let pictureHold = null;
   let disposed = false;
 
   const aspect = () => (size.height > 0 ? size.width / size.height : 1);
@@ -622,7 +624,8 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
     cancelAnimationFrame(frame);
     frame = 0;
     if (disposed || !isShown()) return;
-    const now = currentFrame();
+    // A volume kept off the screen is the pane's background for now.
+    const now = pictureHold ? null : currentFrame();
     if (now) renderer.draw(now);
     else renderer.clear(background);
     // If nothing changes from here, this view is refined.
@@ -645,7 +648,7 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
   function refineStep() {
     refineTimer = null;
     refineFrame = 0;
-    if (disposed || !isShown() || !renderer.canRefine()) return;
+    if (disposed || pictureHold || !isShown() || !renderer.canRefine()) return;
     const now = currentFrame();
     if (!now) return;
     renderer.refine(now, refinedFrames);
@@ -661,6 +664,27 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
     if (disposed) return;
     stopRefining();
     if (!frame) frame = requestAnimationFrame(drawFrame);
+  }
+
+  /**
+   * Keep the volume off the screen until the returned function is called:
+   * the pane shows its background meanwhile. It is for while slices that are
+   * already in memory are handed over (volumeFeed), so the picture appears
+   * once and whole instead of being seen to build up, and the graphics card
+   * isn't drawing a volume that is half there. What reads the view out of
+   * sight (readPicture) still gets the volume as it is.
+   *
+   * @returns {() => void} Shows the volume. Safe to call more than once.
+   */
+  function holdPicture() {
+    const hold = {};
+    pictureHold = hold;
+    return () => {
+      // A later hold is not this one's to end.
+      if (pictureHold !== hold) return;
+      pictureHold = null;
+      requestDraw();
+    };
   }
 
   // ————— The camera —————
@@ -798,6 +822,7 @@ export function createVolumePane({ element, canvas, id, onContextRestored }) {
 
     setVolume,
     addSlice,
+    holdPicture,
     setAppearance,
     setBackground,
     hasVolume: () => Boolean(volume),

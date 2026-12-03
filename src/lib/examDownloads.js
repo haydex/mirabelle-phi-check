@@ -17,7 +17,11 @@
  * (pauseNiftiFileLoad / resumeNiftiFileLoad).
  */
 
-import { cornerstone } from "@/engine/cornerstoneLink";
+import {
+  cornerstone,
+  isCornerstoneShutDown,
+  whenCornerstoneStops,
+} from "@/engine/cornerstoneLink";
 import { Enums } from "@/engine/enums";
 
 import { parseImageId } from "@/engine/dicom/imageId";
@@ -60,12 +64,28 @@ export function openDicomRequest(xhr, url) {
   xhr.open("get", url, true);
   const send = xhr.send.bind(xhr);
   xhr.send = (body) => {
-    enqueue(url, (onEnd) => {
+    // Asked for by a load the curator has left (see below): never sent.
+    if (isCornerstoneShutDown()) return;
+    const start = (onEnd) => {
       xhr.addEventListener("loadend", onEnd, { once: true });
       send(body);
-    });
+    };
+    enqueue(url, start, { isLoaderRequest: true });
   };
 }
+
+// Cornerstone has been shut down (the curator picked the Native renderer):
+// what its loader still had waiting here is for images nothing will show.
+// Left in the queue, those requests would be sent ahead of the same exam's
+// files as the Native renderer asks for them, and each file would download
+// twice. The same goes for what its loader asks for while it is shut down:
+// a load the curator left can still be waiting for its first files, and
+// asks for all the rest once they arrive (openDicomRequest).
+whenCornerstoneStops(() => {
+  const isOthers = (request) => !request.isLoaderRequest;
+  ready = ready.filter(isOthers);
+  held = held.filter(isOthers);
+});
 
 /**
  * Run a download of `url` from the queue, like the DICOM loader's requests:
@@ -91,8 +111,8 @@ export function queueDownload(url, download) {
   });
 }
 
-function enqueue(url, start) {
-  const request = { url, start, order: requestCount++ };
+function enqueue(url, start, { isLoaderRequest = false } = {}) {
+  const request = { url, start, order: requestCount++, isLoaderRequest };
   (heldUrls.has(url) ? held : ready).push(request);
   sendReadyRequests();
 }

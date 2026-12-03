@@ -15,6 +15,7 @@
  * the slices the box actually covers, so it only appears where it applies.
  */
 
+import { viewportOfElement } from "@/engine";
 import { Enums } from "@/engine/enums";
 
 import {
@@ -35,6 +36,24 @@ const DATA_FRAME_CLASS = "viewport-data-frame";
 const MASK_BOX_CLASS = "viewport-mask-box";
 const MASK_BOX_HANDLE_CLASS = "viewport-mask-box-handle";
 const PREV_MASK_BOX_CLASS = "viewport-prev-mask-box";
+
+// The curator can rename the previous mask in Settings, and the new name
+// shows at once on every label on the page. The labels are looked up in the
+// page each time, not kept by a listener each: a pane can close before the
+// page takes its boxes off it (on Reload, Next or a change of Viewer the
+// panes go first), and a label still listening then asked a pane that no
+// longer exists where to stand. That failed, and stopped the settings change
+// from reaching whatever listened after it.
+function renamePreviousMaskLabels() {
+  document
+    .querySelectorAll(`.${PREV_MASK_BOX_CLASS}-label`)
+    .forEach((label) => {
+      label.textContent = submittedMaskLabel();
+      // A 3D label stands by its own width, which has just changed.
+      label.__placeAgain?.();
+    });
+}
+subscribeSettings(renamePreviousMaskLabels);
 
 // The room the selection's × needs past the box's top-right corner, in CSS px:
 // above it, and to its right, where the slice bar also runs down the pane.
@@ -572,12 +591,8 @@ export function addPreviousMaskBox2D(viewport, coords, options = {}) {
   // selection; a child, so it follows the box and hides with it off-slice.
   const label = document.createElement("span");
   label.className = `${PREV_MASK_BOX_CLASS}-label`;
-  // The curator can rename it in Settings; a new name shows at once.
-  const nameLabel = () => {
-    label.textContent = submittedMaskLabel();
-  };
-  nameLabel();
-  const stopNaming = subscribeSettings(nameLabel);
+  // The curator can rename it in Settings (renamePreviousMaskLabels).
+  label.textContent = submittedMaskLabel();
   frame.appendChild(label);
   element.appendChild(frame);
 
@@ -612,7 +627,6 @@ export function addPreviousMaskBox2D(viewport, coords, options = {}) {
   };
 
   element.__prevMaskBox2dCleanup = () => {
-    stopNaming();
     element.removeEventListener(Enums.Events.IMAGE_RENDERED, update);
     frame.remove();
     delete element.__prevMaskBox2dCleanup;
@@ -723,17 +737,16 @@ function showBoxLabel3D(viewport, imageData, coords, kind) {
 
   const update = () =>
     kind.place(label, element, canvasPoints(viewport, corners));
-  // Named again when Settings changes, and placed again for the new width.
-  const nameLabel = () => {
-    label.textContent = kind.text();
-    update();
-  };
-  const stopNaming = subscribeSettings(nameLabel);
   label.textContent = kind.text();
+  // For a new name from Settings (renamePreviousMaskLabels). Only while this
+  // pane is still the one on its element: a pane that has closed can't say
+  // where the box is, and asking it fails.
+  label.__placeAgain = () => {
+    if (viewportOfElement(element) === viewport) update();
+  };
 
   element.addEventListener(Enums.Events.IMAGE_RENDERED, update);
   element[kind.slot] = () => {
-    stopNaming();
     element.removeEventListener(Enums.Events.IMAGE_RENDERED, update);
     label.remove();
     delete element[kind.slot];
@@ -824,7 +837,8 @@ function beginDrag(hooks, downEvent, onMove) {
  * Attached once, for the life of the overlay; `hooks.isInteractive()` decides
  * per event whether a drag may start, so switching left-click tools freezes
  * the box without tearing the overlay down. Returns the handle elements so
- * the caller can show/hide them with that same state.
+ * the caller can show/hide them with that same state, and `startMove`, which
+ * starts a move from a pointerdown the caller received.
  */
 export function attachBoxInteractions(viewport, frame, hooks) {
   let cancelDrag = () => {};
@@ -847,8 +861,9 @@ export function attachBoxInteractions(viewport, frame, hooks) {
         suppressTouch = false;
     });
   }
-  // Move: drag the box body.
-  frame.addEventListener("pointerdown", (downEvent) => {
+  // Move: drag the box body. Returned too, so a caller can start the same move
+  // from a press somewhere else (a Multi box's name label).
+  const startMove = (downEvent) => {
     // Left button only; let right/middle (pan/zoom) fall through to the tools.
     if (
       downEvent.button !== 0 ||
@@ -878,7 +893,8 @@ export function attachBoxInteractions(viewport, frame, hooks) {
       });
       hooks.setCoords(next);
     });
-  });
+  };
+  frame.addEventListener("pointerdown", startMove);
 
   // Resize: the eight handles. Each stops propagation so grabbing a handle
   // resizes rather than triggering the body's move.
@@ -946,6 +962,7 @@ export function attachBoxInteractions(viewport, frame, hooks) {
   });
   return {
     handles,
+    startMove,
     cancelDrag: () => {
       disposed = true;
       suppressTouch = false;

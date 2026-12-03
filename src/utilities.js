@@ -4,6 +4,7 @@ import {
   cornerstoneTools,
   cornerstoneAdapters,
   whenCornerstoneStarts,
+  whenCornerstoneStops,
   cornerstoneIfStarted,
 } from "@/engine/cornerstoneLink";
 import { Enums, ToolsEnums as csToolsEnums } from "@/engine/enums";
@@ -48,6 +49,7 @@ import {
 } from "@/engine/dicom/volumeLoader";
 import { announceToApp, metaData as engineMetaData } from "@/engine";
 import {
+  isNativeStackImage,
   loadNativeStack,
   releaseNativeImages,
 } from "@/engine/stack/stackLoader";
@@ -772,6 +774,16 @@ whenCornerstoneStarts(() =>
     trimExamCacheSoon,
   ),
 );
+// Cornerstone has been shut down (the curator picked the Native renderer),
+// and the exams it had cached went with it. Its volumes were listed from its
+// own cache, which is empty now. A stack it held is taken off the list here.
+whenCornerstoneStops(() => {
+  stackExamImageIds.forEach((imageIds, examKey) => {
+    if (isNativeStackImage(imageIds[0])) return;
+    stackExamImageIds.delete(examKey);
+    forgetExam(examKey);
+  });
+});
 // Mirabelle's own engine announces its images on a target of its own.
 nativeEventTarget.addEventListener(
   ENGINE_EVENTS.IMAGE_CACHE_IMAGE_ADDED,

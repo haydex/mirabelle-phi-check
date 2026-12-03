@@ -78,8 +78,18 @@ export async function loadPlainVolume({
     return true;
   }
   await cornerstoneFor(reasonForCornerstone());
+  if (nativeChosenMeanwhile(withCornerstone)) return true;
   await loadVolume(imageIds, volumeId, segmentationId, onLoaded);
   return false;
+}
+
+// Fetching Cornerstone takes a while the first time. If the curator picked
+// the Native renderer meanwhile, the page has opened the exam again with it,
+// and has left the load that was waiting here. Carrying that load on would
+// take the exam's volume out from under the page: Cornerstone's load lets
+// the Native renderer's copy go first.
+function nativeChosenMeanwhile(withCornerstone) {
+  return usesNativeEngine() && !withCornerstone;
 }
 
 /**
@@ -108,6 +118,7 @@ export async function loadPlainStack({
     return true;
   }
   await cornerstoneFor(reasonForCornerstone());
+  if (nativeChosenMeanwhile(withCornerstone)) return true;
   // The frames are registered (pinned wadouri images) so the exam cache can
   // free them, then streamed in the background: the first shows as soon as
   // it lands, and scrolling doesn't wait on each one.

@@ -9,6 +9,7 @@
  * Mirabelle's own engine alone.
  */
 import {
+  cornerstoneIfStarted,
   cornerstonePackagesIfLoaded,
   whenCornerstoneLoads,
 } from "./cornerstoneLink";
@@ -54,7 +55,9 @@ export const imageLoader = Object.freeze({
   async loadAndCacheImage(imageId) {
     if (isMadeImage(imageId)) return madeImage(imageId);
     if (isNativeStackImage(imageId)) return nativeStackImage(imageId);
-    const cornerstone = core();
+    // Only while Cornerstone is running: shut down, it is still in the
+    // page, and would load and keep the image with nothing to show it.
+    const cornerstone = cornerstoneIfStarted()?.core;
     if (!cornerstone) throw new ImageOfNoEngineError();
     return cornerstone.imageLoader.loadAndCacheImage(imageId);
   },

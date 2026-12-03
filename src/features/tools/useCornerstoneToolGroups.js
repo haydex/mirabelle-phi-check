@@ -10,6 +10,7 @@ import {
   cornerstoneTools,
   isCornerstoneStarted,
   needCornerstone,
+  watchCornerstone,
 } from "@/engine/cornerstoneLink";
 
 // Cornerstone's own, reached through engine/cornerstoneLink: a stand-in until
@@ -43,6 +44,16 @@ export default function useCornerstoneToolGroups(examId) {
     () => () => {
       isMountedRef.current = false;
     },
+    [],
+  );
+
+  // Cornerstone can be shut down while the page is open (the curator picked
+  // the Native renderer): its tool groups went with it.
+  useEffect(
+    () =>
+      watchCornerstone(() => {
+        if (!isCornerstoneStarted()) setGroups(NO_GROUPS);
+      }),
     [],
   );
 

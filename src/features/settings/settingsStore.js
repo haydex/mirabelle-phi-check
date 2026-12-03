@@ -93,7 +93,23 @@ function write(next) {
       describeError(error),
     );
   }
-  listeners.forEach((listener) => listener());
+  tellListeners();
+}
+
+// Every listener hears the change, even when one of them fails: the page
+// that opens its exam again for a new Viewer must not miss the change
+// because a listener before it threw. The first failure is raised once all
+// of them have heard.
+function tellListeners() {
+  const failures = [];
+  listeners.forEach((listener) => {
+    try {
+      listener();
+    } catch (error) {
+      failures.push(error);
+    }
+  });
+  if (failures.length > 0) throw failures[0];
 }
 
 export function subscribeSettings(listener) {

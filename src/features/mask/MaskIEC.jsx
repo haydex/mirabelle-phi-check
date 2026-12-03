@@ -228,6 +228,10 @@ async function loadMaskVolume({
   await cornerstoneFor(
     withCornerstone ? neededFor.askedForExam : neededFor.chosenEngine,
   );
+  // Fetching Cornerstone takes a while the first time. If the curator picked
+  // the Native renderer meanwhile, the page has opened the exam again with
+  // it, and carrying on here would take that exam's volume out from under it.
+  if (!isCurrent()) return false;
   await loadVolumeAndSegmentation(imageIds, volumeId, segmentationId, {
     isCurrent,
   });
@@ -256,6 +260,8 @@ async function loadMaskStack({
   await cornerstoneFor(
     withCornerstone ? neededFor.askedForExam : neededFor.chosenEngine,
   );
+  // As for a volume: a load the page has left while Cornerstone was fetched.
+  if (!isCurrent()) return false;
   loadStackSegmentation(imageIds, segmentationId).catch(onCornerstoneFailure);
   return false;
 }

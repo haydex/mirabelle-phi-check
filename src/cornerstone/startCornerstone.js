@@ -75,12 +75,127 @@ function warnOfChangedEnums() {
   }
 }
 
+const RENDERING_ENGINE_ID = "re1";
+
+// Whether setUpOnce has run. It is never undone: Cornerstone's code, and
+// what is registered with it, stay in the page while it is shut down.
+let isSetUp = false;
+
 /**
- * Cornerstone's start-up. Called once, by engine/cornerstoneLink, after it
- * has made `cornerstonePackages` reachable: the app's own files called from
- * here already reach Cornerstone through it.
+ * Cornerstone's start-up. Called by engine/cornerstoneLink, after it has made
+ * `cornerstonePackages` reachable: the app's own files called from here
+ * already reach Cornerstone through it.
+ *
+ * Called again when Cornerstone is needed after stopCornerstone. Then only
+ * what the stop let go is made again.
  */
 export async function startCornerstone() {
+  if (isSetUp) {
+    stopSweepingLateArrivals();
+    restartWorkers();
+  } else {
+    await setUpOnce();
+    isSetUp = true;
+  }
+  if (!core.getRenderingEngine(RENDERING_ENGINE_ID)) {
+    new core.RenderingEngine(RENDERING_ENGINE_ID);
+  }
+}
+
+/**
+ * Shuts Cornerstone down: lets go of everything it holds that takes memory.
+ * Called by engine/cornerstoneLink once none of its panes is on the page,
+ * after the curator has picked the Native renderer.
+ *
+ * Its code stays (a browser can't take a script out of an open page), so
+ * startCornerstone brings it back without a download.
+ */
+export function stopCornerstone() {
+  // The tool groups and selections of pages whose panes have closed.
+  tools.ToolGroupManager.destroy();
+  tools.segmentation.removeAllSegmentations();
+  tools.segmentation.removeAllSegmentationRepresentations();
+  // Its graphics context, and with it every texture on the graphics card.
+  core.getRenderingEngines().forEach((engine) => engine.destroy());
+  letGoOfExamsAndWorkers();
+  sweepLateArrivals();
+}
+
+// Every exam it has cached, then the files those were read from, then its
+// workers.
+function letGoOfExamsAndWorkers() {
+  core.cache.purgeCache();
+  dicomLoader.wadouri.dataSetCacheManager.purge();
+  dicomLoader.wadouri.fileManager.purge();
+  stopWorkers();
+}
+
+// What can still land in a stopped Cornerstone: a file that was already on
+// its way when it stopped, and the volume of a load the curator has left
+// that was still being made. Each is let go soon after it lands, so a
+// stopped Cornerstone stays empty. (No new file is asked for meanwhile:
+// lib/examDownloads sends none of its loader's requests while it is shut
+// down.)
+const LATE_ARRIVALS = [
+  core.Enums.Events.IMAGE_LOADED,
+  core.Enums.Events.IMAGE_LOAD_FAILED,
+  core.Enums.Events.IMAGE_CACHE_IMAGE_ADDED,
+  core.Enums.Events.VOLUME_CACHE_VOLUME_ADDED,
+];
+// Long enough for the few that land together to go in one sweep.
+const SWEEP_AFTER_MS = 250;
+let sweepTimer = null;
+
+function sweepSoon() {
+  clearTimeout(sweepTimer);
+  sweepTimer = setTimeout(letGoOfExamsAndWorkers, SWEEP_AFTER_MS);
+}
+
+function sweepLateArrivals() {
+  LATE_ARRIVALS.forEach((type) =>
+    core.eventTarget.addEventListener(type, sweepSoon),
+  );
+}
+
+function stopSweepingLateArrivals() {
+  clearTimeout(sweepTimer);
+  LATE_ARRIVALS.forEach((type) =>
+    core.eventTarget.removeEventListener(type, sweepSoon),
+  );
+}
+
+// Each decoding worker keeps its decoders in memory for as long as it lives.
+function stopWorkers() {
+  const workers = core.getWebWorkerManager();
+  Object.keys(workers.workerRegistry).forEach((name) =>
+    workers.terminate(name),
+  );
+}
+
+// Gives every pool of workers its full number back. Left to itself,
+// Cornerstone brings stopped workers back only in the first place of a pool
+// (it chooses among the workers still alive), so five decoders would become
+// one. Registering a pool again makes all of its workers, as at the first
+// start.
+function restartWorkers() {
+  const workers = core.getWebWorkerManager();
+  Object.entries(workers.workerRegistry).forEach(([name, pool]) => {
+    // One that came back since the stop, for an image that was on its way.
+    workers.terminate(name);
+    workers.registerWorker(name, pool.workerFn, {
+      maxWorkerInstances: pool.instances.length,
+      overwrite: true,
+      autoTerminateOnIdle: {
+        enabled: pool.autoTerminateOnIdle,
+        idleTimeThreshold: pool.idleTimeThreshold,
+      },
+    });
+  });
+}
+
+// What Cornerstone needs once for as long as the page is open: its own
+// start-up, its loaders, and what the app registers with it.
+async function setUpOnce() {
   core.volumeLoader.registerUnknownVolumeLoader(
     core.cornerstoneStreamingImageVolumeLoader,
   );
@@ -140,7 +255,6 @@ export async function startCornerstone() {
   // Mirabelle's own 3D presets, where Cornerstone looks presets up.
   core.CONSTANTS.VIEWPORT_PRESETS.unshift(...APP_PRESETS);
 
-  new core.RenderingEngine("re1");
   // Viewports repaint around their images when the theme or the
   // "Viewport background" option changes.
   watchViewportBackgrounds();

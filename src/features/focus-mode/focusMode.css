@@ -210,7 +210,9 @@ html[data-focus-overlay] #middle-panel > .viewer {
   padding: 0;
   border: 0;
   border-radius: 0;
-  background: var(--ui-viewport-bg);
+  /* Appearance > colour behind the panes, as outside Full screen. It shows in
+     the gaps between panes and past their round corners. */
+  background: var(--ui-viewport-frame);
 }
 
 html[data-focus-overlay] #middle-panel > .viewer-loading-indicator {

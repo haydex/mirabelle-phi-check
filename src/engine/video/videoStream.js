@@ -3,12 +3,15 @@
  * browser's decoder is to be set up for it, and where each compressed
  * picture lies.
  *
- * Two wrappings are read: an MP4 file (mp4Track.js), and a bare stream of
- * pieces set apart by start codes (elementaryStream.js). A transport
- * stream, which a recorder may write instead, is not.
+ * Three wrappings are read: an MP4 file (mp4Track.js), a bare stream of
+ * pieces set apart by start codes (elementaryStream.js), and a transport
+ * stream, which holds such a bare stream in packets (transportStream.js).
  *
  * @typedef {object} VideoStream
  * @property {object} config What VideoDecoder.configure takes.
+ * @property {Uint8Array} [bytes] The bytes the samples lie in, where those
+ *   aren't the ones the video came as: a transport stream's video, taken
+ *   out of its packets.
  * @property {Array<{ offset: number, size: number, isKey: boolean,
  *   isRestartPoint: boolean, shownAt?: number }>} samples The compressed
  *   pictures in the order they are decoded. `shownAt` is a picture's place
@@ -29,6 +32,7 @@
  */
 import { readElementaryStream } from "./elementaryStream";
 import { readMp4Track } from "./mp4Track";
+import { isTransportStream, videoOfTransportStream } from "./transportStream";
 
 /**
  * A video whose wrapping this reader doesn't take. Carries nothing of the
@@ -41,25 +45,22 @@ export class VideoLayoutError extends Error {
   }
 }
 
-const TRANSPORT_PACKET = 188;
-const TRANSPORT_MARK = 0x47;
-
 const isMp4 = (bytes) =>
   bytes.length > 12 && String.fromCharCode(...bytes.subarray(4, 8)) === "ftyp";
-
-// A transport stream is packets of one length, each starting with the same
-// byte.
-const isTransportStream = (bytes) =>
-  bytes.length > 3 * TRANSPORT_PACKET &&
-  [0, 1, 2].every(
-    (packet) => bytes[packet * TRANSPORT_PACKET] === TRANSPORT_MARK,
-  );
 
 // A bare stream starts with a start code: two or three zeros, then a one.
 function startsWithStartCode(bytes) {
   let zeros = 0;
   while (zeros < bytes.length && bytes[zeros] === 0) zeros += 1;
   return zeros >= 2 && bytes[zeros] === 1;
+}
+
+// A transport stream's video, out of its packets, is a bare stream: read as
+// one, with the bytes its samples now lie in.
+function readTransportStream(bytes, kind) {
+  const video = videoOfTransportStream(bytes, kind);
+  const stream = video ? readElementaryStream(video, kind) : null;
+  return stream ? { ...stream, bytes: video } : null;
 }
 
 /**
@@ -71,7 +72,7 @@ function startsWithStartCode(bytes) {
 export function readVideoStream(bytes, kind) {
   let stream = null;
   if (isMp4(bytes)) stream = readMp4Track(bytes, kind);
-  else if (isTransportStream(bytes)) stream = null;
+  else if (isTransportStream(bytes)) stream = readTransportStream(bytes, kind);
   else if (startsWithStartCode(bytes))
     stream = readElementaryStream(bytes, kind);
   if (!stream || stream.samples.length === 0) throw new VideoLayoutError();

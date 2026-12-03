@@ -44,11 +44,7 @@ import {
   releaseNativeVolume,
   setDownloadQueue,
 } from "@/engine/dicom/volumeLoader";
-import {
-  announceToApp,
-  cache as engineCache,
-  metaData as engineMetaData,
-} from "@/engine";
+import { announceToApp, metaData as engineMetaData } from "@/engine";
 import {
   loadNativeStack,
   releaseNativeImages,
@@ -573,10 +569,9 @@ function decacheStackExam(examKey) {
 }
 
 /**
- * Per-frame geometry for a not-yet-loaded exam, from the already-cached
- * DICOM metadata. wadouri metadata only exists once the file is parsed, so
- * for a fresh exam this falls back to a full CT frame — over-reserving is
- * safe (worst case one extra old exam gets evicted).
+ * Per-frame geometry of an exam, from the already-cached DICOM metadata, or
+ * null where there is none yet: wadouri metadata only exists once the file
+ * is parsed, so a fresh exam has none.
  */
 function getFrameGeometry(imageIds) {
   const middleImageId = imageIds[Math.floor(imageIds.length / 2)];
@@ -585,37 +580,51 @@ function getFrameGeometry(imageIds) {
     engineMetaData.get("imagePixelModule", middleImageId) ?? {};
   const planeModule =
     engineMetaData.get("imagePlaneModule", middleImageId) ?? {};
-  const rows = planeModule.rows ?? pixelModule.rows ?? 512;
-  const columns = planeModule.columns ?? pixelModule.columns ?? 512;
+  const rows = planeModule.rows ?? pixelModule.rows;
+  const columns = planeModule.columns ?? pixelModule.columns;
+  if (!rows || !columns) return null;
   const bytesPerPixel =
     ((pixelModule.bitsAllocated ?? 16) / 8) *
     (pixelModule.samplesPerPixel ?? 1);
   return { rows, columns, bytesPerPixel };
 }
 
+// A full CT frame: what a mask is sized by while its exam's own isn't known.
+const USUAL_FRAME = Object.freeze({ rows: 512, columns: 512 });
+
 /**
- * Bytes of memory an exam needs: its source slices (unless already cached
- * from a previous visit) plus, where it gets one, a Uint8 labelmap of the
- * same dimensions. A slice read from a DICOM file is in memory twice, as the
- * file and as its decoded pixels, unless files are cut to their headers once
- * decoded (lib/fileTrimming), and a volume once more as a 3D texture
- * (lib/examMemory). The 10% margin absorbs estimate slack (metadata gaps,
- * per-image overhead).
+ * Bytes of memory to make room for before an exam loads: its source slices
+ * (unless already cached from a previous visit) plus, where it gets one, a
+ * Uint8 labelmap of the same dimensions. A slice read from a DICOM file is in
+ * memory twice, as the file and as its decoded pixels, unless files are cut
+ * to their headers once decoded (lib/fileTrimming), and a volume once more as
+ * a 3D texture (lib/examMemory). The 10% margin absorbs estimate slack
+ * (metadata gaps, per-image overhead).
+ *
+ * The source slices count only where their size is known. A fresh exam's
+ * isn't before its first file is in, and room used to be made for a guess (a
+ * 512 × 512, 16-bit frame for every slice, and a texture) by evicting exams
+ * that were in memory. With a low limit that was the exam the curator had
+ * just left, whole or half loaded, at every Next and Previous. Its slices
+ * are counted as they arrive instead (trimExamCacheSoon), so cached exams
+ * make way only when the memory is really needed.
  */
 function estimateExamBytes(
   imageIds,
   sourceAlreadyCached,
   { isVolume, hasLabelmap },
 ) {
-  const { rows, columns, bytesPerPixel } = getFrameGeometry(imageIds);
+  const knownFrame = getFrameGeometry(imageIds);
+  const { rows, columns } = knownFrame ?? USUAL_FRAME;
   const frameBytes = rows * columns;
   const textureCopies = isVolume ? 1 : 0;
   const fileCopies =
     keepsFiles(imageIds) && !getSavingOptions().dropFiles ? 1 : 0;
   const sourceCopies = 1 + fileCopies + textureCopies;
-  const sourceBytes = sourceAlreadyCached
-    ? 0
-    : imageIds.length * frameBytes * bytesPerPixel * sourceCopies;
+  const sourceBytes =
+    sourceAlreadyCached || !knownFrame
+      ? 0
+      : imageIds.length * frameBytes * knownFrame.bytesPerPixel * sourceCopies;
   const labelmapBytes = hasLabelmap
     ? imageIds.length * frameBytes * (1 + textureCopies)
     : 0;
@@ -809,7 +818,9 @@ export function freeUnusedExams() {
 
 /**
  * Record a visit to a volume exam and evict least-recently-viewed exams
- * until it fits in the cache. Exams in keepVolumeIds are never evicted.
+ * until it fits in the cache, as far as its size is known (estimateExamBytes
+ * says what happens while it isn't). Exams in keepVolumeIds are never
+ * evicted.
  *
  * `hasLabelmap` reserves room for the exam's mask as well, for the pages that
  * make one as the exam opens.
@@ -839,25 +850,28 @@ export function makeRoomForExam(
  * imageIds so the eviction can free them later — stack slices belong to no
  * volume, and as pinned wadouri images Cornerstone itself never evicts them.
  */
-export function makeRoomForStackExam(imageIds) {
+export function makeRoomForStackExam(imageIds, { hasLabelmap = false } = {}) {
   // Every stack exam load starts here, before its first image request:
   // resume this exam's downloads and hold the others'.
   focusExamDownloads(imageIds);
-  registerStackExam(imageIds, []);
+  registerStackExam(imageIds, [], { hasLabelmap });
 }
 
-function registerStackExam(imageIds, otherKeepKeys) {
+function registerStackExam(
+  imageIds,
+  otherKeepKeys,
+  { hasLabelmap = false } = {},
+) {
   const examKey = stackExamKey(imageIds);
   recordVisit(examKey, otherKeepKeys.length === 0);
-  // In either engine's hold.
-  const sourceAlreadyCached =
-    stackExamImageIds.has(examKey) &&
-    Boolean(engineCache.getImage(imageIds[0])) &&
-    Boolean(engineCache.getImage(imageIds[imageIds.length - 1]));
+  // A stack kept from an earlier visit, all of it or the part that had
+  // arrived when the curator left: like a volume left half loaded, the rest
+  // is counted as it arrives, and no cached exam makes way for it ahead.
+  const sourceAlreadyCached = stackExamImageIds.has(examKey);
   stackExamImageIds.set(examKey, imageIds);
   const bytesNeeded = estimateExamBytes(imageIds, sourceAlreadyCached, {
     isVolume: false,
-    hasLabelmap: true,
+    hasLabelmap,
   });
   makeRoom(bytesNeeded, [examKey, ...otherKeepKeys]);
 }
@@ -1459,7 +1473,8 @@ export async function loadStackSegmentation(imageIds, segmentationId) {
 
   // Same cache policy as loadVolumeAndSegmentation: keep old exams for
   // instant revisits, evict least-recently-viewed ones when out of room.
-  makeRoomForStackExam(imageIds);
+  // Room for the labelmap images made below.
+  makeRoomForStackExam(imageIds, { hasLabelmap: true });
 
   csToolsSegmentation.removeAllSegmentations();
   csToolsSegmentation.removeAllSegmentationRepresentations();

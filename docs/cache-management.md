@@ -91,12 +91,23 @@ drops while something still holds its file, which the volume loader's
 read-ahead does for three files per exam.
 
 **Estimating the need.** `estimateExamBytes` sizes the incoming exam: source
-slices (skipped when a previous visit already cached them), counted once as
-pixels, once more as files for DICOM, and once more as a texture for a volume;
-plus a Uint8 labelmap of the same dimensions on the mask page, which makes one
-as the exam opens; times a 1.1 margin for per-image overhead. Frame geometry
-comes from already-parsed DICOM metadata; a fresh exam has none, so it falls
-back to a 512×512×16-bit frame.
+slices (skipped when a previous visit already cached them, or the part of them
+that had arrived), counted once as pixels, once more as files for DICOM, and
+once more as a texture for a volume; plus a Uint8 labelmap of the same
+dimensions on Cornerstone's mask pages, which make one as the exam opens;
+times a 1.1 margin for per-image overhead. Frame geometry comes from
+already-parsed DICOM metadata.
+
+A fresh exam has no metadata yet, so its source slices aren't counted ahead:
+they are counted as they arrive (below), and only its labelmap is sized, from
+a 512×512 frame. Until December 2026 the slices were sized from that fallback
+too, as 16-bit, before the first file was in. A 300-slice exam asked for
+about 350 MB that way, whatever its real size. With the default limit, where
+the app and the browser's share leave about half of the 1 GB for exams, that
+was more than the room left, so the exam the curator had just left was
+evicted at every Next and Previous, whole or half loaded, and came back from
+zero. A stack also asked for a labelmap on pages that make none, and for all
+of its slices again when it was reopened half loaded.
 
 **Making room.** `makeRoom` returns immediately if the room left under the
 limit (`bytesAvailable`) already covers the need. Otherwise it walks
@@ -106,10 +117,9 @@ limit by itself, and it loads anyway as the only exam cached: the limit decides
 what is kept, never whether the exam on screen opens. The one refusal left is
 Cornerstone's own maximum (the pixel ceiling in §3).
 
-**Between loads.** The estimate can be too small: a fresh 1024-wide exam is
-four times the fallback frame, and a review page may add a labelmap later. So
-`trimExamCache` checks the limit again as images arrive (at most every 0.5 s),
-when the curator lowers the limit, and evicts the same way. It never evicts
+**As images arrive.** `trimExamCache` checks the limit as each exam's images
+arrive (at most every 0.5 s), at each reading of the whole app (§4), and when
+the curator lowers the limit, and evicts the same way. It never evicts
 what is in use: an exam a pane is showing, or what the latest load asked to
 keep while an exam page is open (`keysInUse`). On the home page or the Explorer
 nothing is in use, so everything can be freed.

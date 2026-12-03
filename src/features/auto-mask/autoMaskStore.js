@@ -363,7 +363,7 @@ const storedAddedBox = (box) =>
 
 /**
  * Give an added box the name the curator typed. An empty name, or its numbered
- * one typed back, returns it to "Box N".
+ * one typed back, returns it to "Mask N".
  *
  * @param {object} box from the snapshot's maskBoxes
  * @param {string} typedName

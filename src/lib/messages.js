@@ -153,7 +153,7 @@ export const messages = {
     oneBoxOnly: (n) =>
       `The server saves one mask per exam for now, and this exam has ${count(n)}. Remove boxes until one is left to accept.`,
     removeBox: "Remove this box",
-    addedName: (number) => `Box ${number}`,
+    addedName: (number) => `Mask ${number}`,
     addedListLabel: "Boxes you added",
     addedCount: (n) => `${count(n)} added`,
     goToBox: "Go to this box",
@@ -484,8 +484,8 @@ export const messages = {
     noImage: "No image to display",
     noMaskedImages: "No masked images to review for this exam yet.",
     submittedMaskLabel: "Previously submitted mask",
-    selectionLabel: "Selection",
-    removeSelection: "Remove the selection",
+    selectionLabel: "Mask",
+    removeSelection: "Remove the mask",
   },
 
   // Actions on the toasts themselves.

@@ -22,16 +22,21 @@
   position: absolute;
   box-sizing: border-box;
   pointer-events: none;
-  border: 2px solid rgba(147, 197, 253, 0.2);
+  /* Appearance > Image frame outline: Thickness (lib/appearance). */
+  border: var(--ui-image-frame-outline-width, 2px) solid
+    rgba(147, 197, 253, 0.2);
   /* Appearance > Image frame corners (lib/appearance). */
   border-radius: var(--ui-image-frame-radius, 6px);
   z-index: 10;
 }
 
-/* Appearance > Image frame outline: None. The 2px edge stays, unpainted, so
+/* Appearance > Image frame outline: None. The edge stays, unpainted, so
    the frame and its rounded corners keep their place. */
 :root[data-image-frame-outline="none"] .viewport-data-frame {
   border-color: transparent;
+}
+:root[data-image-frame-outline="custom"] .viewport-data-frame {
+  border-color: var(--ui-image-frame-outline-custom, rgb(147, 197, 253));
 }
 
 /* The image is drawn square, so its corners show past the frame's curve.
@@ -44,7 +49,7 @@
     var(--ui-viewport-bg) var(--frame-r);
   content: "";
   position: absolute;
-  inset: -2px;
+  inset: calc(-1 * var(--ui-image-frame-outline-width, 2px));
   background:
     radial-gradient(circle at 100% 100%, var(--frame-outside)) top left,
     radial-gradient(circle at 0 100%, var(--frame-outside)) top right,

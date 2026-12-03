@@ -258,6 +258,17 @@
   --ui-viewport-active-border: var(--ui-accent);
   --ui-viewport-hover-border: var(--ui-accent-border);
 }
+:root[data-viewport-highlight="custom"] {
+  --ui-viewport-active-border: var(
+    --ui-viewport-highlight-custom,
+    var(--ui-accent)
+  );
+  --ui-viewport-hover-border: color-mix(
+    in srgb,
+    var(--ui-viewport-highlight-custom, var(--ui-accent)) 55%,
+    transparent
+  );
+}
 :root[data-viewport-highlight="none"] {
   --ui-viewport-active-border: var(--ui-viewport-border);
   --ui-viewport-hover-border: var(--ui-viewport-border);

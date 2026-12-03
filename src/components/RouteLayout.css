@@ -190,6 +190,12 @@
 }
 .viewport.active::after {
   border-color: var(--ui-viewport-active-border);
+  /* Appearance > Active viewport outline: Thickness. The edge is an overlay,
+     so a thicker one never moves the picture. */
+  border-width: var(
+    --ui-viewport-active-border-width,
+    var(--ui-viewport-border-width, 1px)
+  );
 }
 .main--3col {
   grid-template-columns: auto minmax(0, 1fr) auto;

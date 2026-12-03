@@ -80,17 +80,25 @@ export const VIEWPORT_BORDER_WIDTH_MAX = 6;
 // What shows in the frame behind the panes: between them and around them.
 // How strongly the pane in use (and the one under the pointer) is outlined.
 // "subtle" is the accent at low strength; "none" leaves the pane's own border.
+// It has its own thickness (viewportHighlightWidth), used on the pane in use.
 export const VIEWPORT_HIGHLIGHTS = [
   { id: "none", label: "None" },
   { id: "subtle", label: "Subtle" },
   { id: "accent", label: "Accent" },
+  { id: "custom", label: "Custom" },
 ];
+export const DEFAULT_VIEWPORT_HIGHLIGHT_COLOR = "#ffffff";
 // The outline drawn at the image's own limits in 2D panes (viewportFrame's data
-// frame). "none" hides the line only: the rounded corners stay.
+// frame). "none" hides the line only: the rounded corners stay. The line has
+// its own thickness (imageFrameOutlineWidth).
 export const IMAGE_FRAME_OUTLINES = [
   { id: "none", label: "None" },
   { id: "faint", label: "Faint" },
+  { id: "custom", label: "Custom" },
 ];
+// Where "Custom" starts: the faint line's own blue at full strength.
+export const DEFAULT_IMAGE_FRAME_OUTLINE_COLOR = "#93c5fd";
+export const DEFAULT_IMAGE_FRAME_OUTLINE_WIDTH = 2;
 export const VIEWPORT_FRAMES = [
   { id: "theme", label: "Theme" },
   { id: "black", label: "Black" },
@@ -511,7 +519,11 @@ const DEFAULT_PREFERENCES = {
   viewerBorder: "faint",
   viewerBorderWidth: 1,
   viewportHighlight: "subtle",
+  viewportHighlightColor: DEFAULT_VIEWPORT_HIGHLIGHT_COLOR,
+  viewportHighlightWidth: 1,
   imageFrameOutline: "faint",
+  imageFrameOutlineColor: DEFAULT_IMAGE_FRAME_OUTLINE_COLOR,
+  imageFrameOutlineWidth: DEFAULT_IMAGE_FRAME_OUTLINE_WIDTH,
   viewerBorderColor: DEFAULT_VIEWPORT_BORDER_COLOR,
   viewportFrame: "theme",
   viewportFrameColor: DEFAULT_VIEWPORT_COLOR,
@@ -548,9 +560,12 @@ function readBorderOpacity(value) {
   return Math.min(100, Math.max(0, Math.round(value)));
 }
 
-/** Whole pixels from 1 to VIEWPORT_BORDER_WIDTH_MAX; anything else is 1. */
-function readViewportBorderWidth(value) {
-  if (!Number.isFinite(value)) return DEFAULT_PREFERENCES.viewportBorderWidth;
+/** Whole pixels from 1 to VIEWPORT_BORDER_WIDTH_MAX; else `fallback`. */
+function readViewportBorderWidth(
+  value,
+  fallback = DEFAULT_PREFERENCES.viewportBorderWidth,
+) {
+  if (!Number.isFinite(value)) return fallback;
   return Math.min(VIEWPORT_BORDER_WIDTH_MAX, Math.max(1, Math.round(value)));
 }
 
@@ -697,10 +712,25 @@ function readPreferences(value) {
         parsed?.viewportHighlight,
         DEFAULT_PREFERENCES.viewportHighlight,
       ),
+      viewportHighlightColor:
+        normalizeHexColor(parsed?.viewportHighlightColor) ??
+        DEFAULT_PREFERENCES.viewportHighlightColor,
+      // The pane in use used to take the panes' thickness, so preferences
+      // stored before it had its own keep their look.
+      viewportHighlightWidth: readViewportBorderWidth(
+        parsed?.viewportHighlightWidth ?? parsed?.viewportBorderWidth,
+      ),
       imageFrameOutline: readChoice(
         IMAGE_FRAME_OUTLINES,
         parsed?.imageFrameOutline,
         DEFAULT_PREFERENCES.imageFrameOutline,
+      ),
+      imageFrameOutlineColor:
+        normalizeHexColor(parsed?.imageFrameOutlineColor) ??
+        DEFAULT_PREFERENCES.imageFrameOutlineColor,
+      imageFrameOutlineWidth: readViewportBorderWidth(
+        parsed?.imageFrameOutlineWidth,
+        DEFAULT_PREFERENCES.imageFrameOutlineWidth,
       ),
       viewportFrame: readChoice(
         VIEWPORT_FRAMES,
@@ -776,7 +806,11 @@ export function createAppearanceStore({
       preferences.viewportBorderWidth !== snapshot.viewportBorderWidth ||
       preferences.viewerBorderWidth !== snapshot.viewerBorderWidth ||
       preferences.viewportHighlight !== snapshot.viewportHighlight ||
+      preferences.viewportHighlightColor !== snapshot.viewportHighlightColor ||
+      preferences.viewportHighlightWidth !== snapshot.viewportHighlightWidth ||
       preferences.imageFrameOutline !== snapshot.imageFrameOutline ||
+      preferences.imageFrameOutlineColor !== snapshot.imageFrameOutlineColor ||
+      preferences.imageFrameOutlineWidth !== snapshot.imageFrameOutlineWidth ||
       preferences.viewerBorderColor !== snapshot.viewerBorderColor ||
       preferences.viewportFrame !== snapshot.viewportFrame ||
       preferences.viewportFrameColor !== snapshot.viewportFrameColor ||
@@ -839,6 +873,27 @@ export function createAppearanceStore({
       root.style.setProperty(
         "--ui-viewer-border-width",
         `${preferences.viewerBorderWidth}px`,
+      );
+      root.style.setProperty(
+        "--ui-viewport-highlight-custom",
+        preferences.viewportHighlightColor,
+      );
+      // With no outline of its own, the pane in use keeps the panes' thickness.
+      const highlightWidth =
+        preferences.viewportHighlight === "none"
+          ? preferences.viewportBorderWidth
+          : preferences.viewportHighlightWidth;
+      root.style.setProperty(
+        "--ui-viewport-active-border-width",
+        `${highlightWidth}px`,
+      );
+      root.style.setProperty(
+        "--ui-image-frame-outline-custom",
+        preferences.imageFrameOutlineColor,
+      );
+      root.style.setProperty(
+        "--ui-image-frame-outline-width",
+        `${preferences.imageFrameOutlineWidth}px`,
       );
       root.style.setProperty(
         "--ui-viewport-frame-custom",

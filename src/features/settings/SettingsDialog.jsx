@@ -105,11 +105,12 @@ const SECTIONS = Object.freeze([
       {
         label: "Active viewport outline",
         words:
-          "pane in use selected hover full size highlight subtle accent none",
+          "pane in use selected hover full size highlight subtle accent none custom colour thickness width line",
       },
       {
         label: "Image frame outline",
-        words: "image edge limits line blue data frame none faint",
+        words:
+          "image edge limits line blue data frame none faint custom colour thickness width",
       },
       {
         label: "Border around all viewports",

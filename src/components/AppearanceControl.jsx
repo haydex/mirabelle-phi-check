@@ -66,10 +66,12 @@ const VIEWPORT_HIGHLIGHT_NOTES = {
   none: "The pane in use looks like the others.",
   subtle: "A quiet outline marks the pane in use, and the one you point at.",
   accent: "The pane in use is outlined in the full accent color.",
+  custom: "The pane in use is outlined in this color.",
 };
 const IMAGE_FRAME_OUTLINE_NOTES = {
   none: "No line around the image in 2D panes.",
   faint: "A faint line marks where the image ends in 2D panes.",
+  custom: "A line in this color marks where the image ends in 2D panes.",
 };
 const VIEWER_BORDER_NOTES = {
   none: "No outline around the area that holds the panes.",
@@ -481,6 +483,8 @@ export default function AppearanceControl({ inline = false }) {
                 legend="Active viewport outline"
                 panelId={panelId}
                 choiceKey="viewportHighlight"
+                colorKey="viewportHighlightColor"
+                widthKey="viewportHighlightWidth"
                 appearance={appearance}
                 notes={VIEWPORT_HIGHLIGHT_NOTES}
                 options={VIEWPORT_HIGHLIGHTS}
@@ -508,6 +512,8 @@ export default function AppearanceControl({ inline = false }) {
                 legend="Image frame outline"
                 panelId={panelId}
                 choiceKey="imageFrameOutline"
+                colorKey="imageFrameOutlineColor"
+                widthKey="imageFrameOutlineWidth"
                 appearance={appearance}
                 notes={IMAGE_FRAME_OUTLINE_NOTES}
                 options={IMAGE_FRAME_OUTLINES}

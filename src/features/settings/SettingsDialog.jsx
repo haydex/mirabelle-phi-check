@@ -99,7 +99,22 @@ const SECTIONS = Object.freeze([
       { label: "3D viewport background", words: "black blend custom colour" },
       {
         label: "Viewport borders",
-        words: "pane outline faint theme custom colour edge",
+        words:
+          "pane outline none faint theme custom colour edge thickness width line",
+      },
+      {
+        label: "Active viewport outline",
+        words:
+          "pane in use selected hover full size highlight subtle accent none",
+      },
+      {
+        label: "Image frame outline",
+        words: "image edge limits line blue data frame none faint",
+      },
+      {
+        label: "Border around all viewports",
+        words:
+          "container viewer area outline none faint theme custom colour thickness width line",
       },
       {
         label: "Behind viewports",

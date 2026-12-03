@@ -28,6 +28,12 @@
   z-index: 10;
 }
 
+/* Appearance > Image frame outline: None. The 2px edge stays, unpainted, so
+   the frame and its rounded corners keep their place. */
+:root[data-image-frame-outline="none"] .viewport-data-frame {
+  border-color: transparent;
+}
+
 /* The image is drawn square, so its corners show past the frame's curve.
    Paint the pane's background over the four bits outside the curve so the
    image looks rounded with the frame. */

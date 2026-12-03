@@ -214,18 +214,62 @@
   --ui-viewport-3d-bg: var(--ui-viewport-3d-custom-bg, #000);
 }
 
-/* Pane outlines and the frame behind the panes (Appearance > Presets,
-   RouteLayout.css). Faint by default: the theme's outline colour at low
-   strength, so the panes read as one picture area. */
+/* Pane outlines, the outline of the container that holds the panes, and the
+   frame behind the panes (Appearance > Presets, RouteLayout.css). The two
+   outlines are set separately, each with its own thickness. Faint by default:
+   white at low strength, so the panes read as one picture area. White would
+   vanish on a light page, so light themes keep the theme's outline colour at
+   low strength. "None" keeps the edge but paints nothing, so no pane changes
+   size. */
 :root {
-  --ui-viewport-border: color-mix(in srgb, var(--ui-border) 35%, transparent);
+  --ui-viewport-border: color-mix(in srgb, #fff 20%, transparent);
+  --ui-viewer-border: color-mix(in srgb, #fff 20%, transparent);
   --ui-viewport-frame: var(--ui-bg);
+}
+:root[data-theme="light"] {
+  --ui-viewport-border: color-mix(in srgb, var(--ui-border) 35%, transparent);
+  --ui-viewer-border: color-mix(in srgb, var(--ui-border) 35%, transparent);
+}
+:root[data-viewport-border="none"] {
+  --ui-viewport-border: transparent;
 }
 :root[data-viewport-border="theme"] {
   --ui-viewport-border: var(--ui-border);
 }
 :root[data-viewport-border="custom"] {
   --ui-viewport-border: var(--ui-viewport-border-custom, var(--ui-border));
+}
+/* The outline of the pane in use and of the one under the pointer. Subtle by
+   default: a pane shown full size is always the one in use, and the full
+   accent all round it reads as a bright frame. */
+:root {
+  --ui-viewport-active-border: color-mix(
+    in srgb,
+    var(--ui-accent) 35%,
+    transparent
+  );
+  --ui-viewport-hover-border: color-mix(
+    in srgb,
+    var(--ui-accent) 20%,
+    transparent
+  );
+}
+:root[data-viewport-highlight="accent"] {
+  --ui-viewport-active-border: var(--ui-accent);
+  --ui-viewport-hover-border: var(--ui-accent-border);
+}
+:root[data-viewport-highlight="none"] {
+  --ui-viewport-active-border: var(--ui-viewport-border);
+  --ui-viewport-hover-border: var(--ui-viewport-border);
+}
+:root[data-viewer-border="none"] {
+  --ui-viewer-border: transparent;
+}
+:root[data-viewer-border="theme"] {
+  --ui-viewer-border: var(--ui-border);
+}
+:root[data-viewer-border="custom"] {
+  --ui-viewer-border: var(--ui-viewer-border-custom, var(--ui-border));
 }
 :root[data-viewport-frame="black"] {
   --ui-viewport-frame: #000;

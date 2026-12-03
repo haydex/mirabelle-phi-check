@@ -64,15 +64,33 @@ export const VIEWPORT_BACKGROUNDS = [
 ];
 // Where "Custom" starts: a dark gray, so picking it shows a change at once.
 export const DEFAULT_VIEWPORT_COLOR = "#333333";
-// The outline drawn around each pane (hover and the active pane still take the
-// accent). "faint" is the theme's outline colour at low strength.
+// The choices for two separate outlines: the one around each pane
+// (viewportBorder; hover and the active pane still take the accent) and the one
+// around the container that holds all the panes (viewerBorder). "faint" is the
+// white at low strength (the theme's outline colour in light themes). Each
+// outline also has its own thickness (viewportBorderWidth, viewerBorderWidth).
 export const VIEWPORT_BORDERS = [
+  { id: "none", label: "None" },
   { id: "faint", label: "Faint" },
   { id: "theme", label: "Theme" },
   { id: "custom", label: "Custom" },
 ];
 export const DEFAULT_VIEWPORT_BORDER_COLOR = "#3a3a3a";
+export const VIEWPORT_BORDER_WIDTH_MAX = 6;
 // What shows in the frame behind the panes: between them and around them.
+// How strongly the pane in use (and the one under the pointer) is outlined.
+// "subtle" is the accent at low strength; "none" leaves the pane's own border.
+export const VIEWPORT_HIGHLIGHTS = [
+  { id: "none", label: "None" },
+  { id: "subtle", label: "Subtle" },
+  { id: "accent", label: "Accent" },
+];
+// The outline drawn at the image's own limits in 2D panes (viewportFrame's data
+// frame). "none" hides the line only: the rounded corners stay.
+export const IMAGE_FRAME_OUTLINES = [
+  { id: "none", label: "None" },
+  { id: "faint", label: "Faint" },
+];
 export const VIEWPORT_FRAMES = [
   { id: "theme", label: "Theme" },
   { id: "black", label: "Black" },
@@ -478,6 +496,12 @@ const DEFAULT_PREFERENCES = {
   viewport3dBackgroundColor: DEFAULT_VIEWPORT_COLOR,
   viewportBorder: "faint",
   viewportBorderColor: DEFAULT_VIEWPORT_BORDER_COLOR,
+  viewportBorderWidth: 1,
+  viewerBorder: "faint",
+  viewerBorderWidth: 1,
+  viewportHighlight: "subtle",
+  imageFrameOutline: "faint",
+  viewerBorderColor: DEFAULT_VIEWPORT_BORDER_COLOR,
   viewportFrame: "theme",
   viewportFrameColor: DEFAULT_VIEWPORT_COLOR,
   imageFrameRadius: 6,
@@ -509,6 +533,12 @@ function viewportTone(choice, customColor, pageBackground) {
 function readBorderOpacity(value) {
   if (!Number.isFinite(value)) return DEFAULT_PREFERENCES.borderOpacity;
   return Math.min(100, Math.max(0, Math.round(value)));
+}
+
+/** Whole pixels from 1 to VIEWPORT_BORDER_WIDTH_MAX; anything else is 1. */
+function readViewportBorderWidth(value) {
+  if (!Number.isFinite(value)) return DEFAULT_PREFERENCES.viewportBorderWidth;
+  return Math.min(VIEWPORT_BORDER_WIDTH_MAX, Math.max(1, Math.round(value)));
 }
 
 export const IMAGE_FRAME_RADIUS_MAX = 24;
@@ -626,6 +656,29 @@ function readPreferences(value) {
       viewportBorderColor:
         normalizeHexColor(parsed?.viewportBorderColor) ??
         DEFAULT_PREFERENCES.viewportBorderColor,
+      // One setting used to colour both outlines, so preferences stored before
+      // the container had its own keep their look: it starts from the panes'.
+      viewerBorder: readChoice(
+        VIEWPORT_BORDERS,
+        parsed?.viewerBorder ?? parsed?.viewportBorder,
+        DEFAULT_PREFERENCES.viewerBorder,
+      ),
+      viewerBorderColor:
+        normalizeHexColor(
+          parsed?.viewerBorderColor ?? parsed?.viewportBorderColor,
+        ) ?? DEFAULT_PREFERENCES.viewerBorderColor,
+      viewportBorderWidth: readViewportBorderWidth(parsed?.viewportBorderWidth),
+      viewerBorderWidth: readViewportBorderWidth(parsed?.viewerBorderWidth),
+      viewportHighlight: readChoice(
+        VIEWPORT_HIGHLIGHTS,
+        parsed?.viewportHighlight,
+        DEFAULT_PREFERENCES.viewportHighlight,
+      ),
+      imageFrameOutline: readChoice(
+        IMAGE_FRAME_OUTLINES,
+        parsed?.imageFrameOutline,
+        DEFAULT_PREFERENCES.imageFrameOutline,
+      ),
       viewportFrame: readChoice(
         VIEWPORT_FRAMES,
         parsed?.viewportFrame,
@@ -688,6 +741,12 @@ export function createAppearanceStore({
         snapshot.viewport3dBackgroundColor ||
       preferences.viewportBorder !== snapshot.viewportBorder ||
       preferences.viewportBorderColor !== snapshot.viewportBorderColor ||
+      preferences.viewerBorder !== snapshot.viewerBorder ||
+      preferences.viewportBorderWidth !== snapshot.viewportBorderWidth ||
+      preferences.viewerBorderWidth !== snapshot.viewerBorderWidth ||
+      preferences.viewportHighlight !== snapshot.viewportHighlight ||
+      preferences.imageFrameOutline !== snapshot.imageFrameOutline ||
+      preferences.viewerBorderColor !== snapshot.viewerBorderColor ||
       preferences.viewportFrame !== snapshot.viewportFrame ||
       preferences.viewportFrameColor !== snapshot.viewportFrameColor ||
       preferences.imageFrameRadius !== snapshot.imageFrameRadius ||
@@ -728,10 +787,25 @@ export function createAppearanceStore({
         preferences.viewport3dBackgroundColor,
       );
       root.dataset.viewportBorder = preferences.viewportBorder;
+      root.dataset.viewerBorder = preferences.viewerBorder;
+      root.dataset.viewportHighlight = preferences.viewportHighlight;
+      root.dataset.imageFrameOutline = preferences.imageFrameOutline;
       root.dataset.viewportFrame = preferences.viewportFrame;
       root.style.setProperty(
         "--ui-viewport-border-custom",
         preferences.viewportBorderColor,
+      );
+      root.style.setProperty(
+        "--ui-viewer-border-custom",
+        preferences.viewerBorderColor,
+      );
+      root.style.setProperty(
+        "--ui-viewport-border-width",
+        `${preferences.viewportBorderWidth}px`,
+      );
+      root.style.setProperty(
+        "--ui-viewer-border-width",
+        `${preferences.viewerBorderWidth}px`,
       );
       root.style.setProperty(
         "--ui-viewport-frame-custom",

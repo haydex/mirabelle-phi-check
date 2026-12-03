@@ -140,7 +140,7 @@
   min-width: 0;
   min-height: 0;
   padding: calc(4px * var(--ui-scale, 1));
-  border: 1px solid var(--ui-viewport-border);
+  border: var(--ui-viewer-border-width, 1px) solid var(--ui-viewer-border);
   border-radius: var(--ui-radius-panel);
   background: var(--ui-viewport-frame);
 }
@@ -179,17 +179,17 @@
   content: "";
   position: absolute;
   inset: 0;
-  border: 1px solid var(--ui-viewport-border);
+  border: var(--ui-viewport-border-width, 1px) solid var(--ui-viewport-border);
   border-radius: inherit;
   pointer-events: none;
   transition: border-color 0.15s ease;
 }
 
 .viewport:hover::after {
-  border-color: var(--ui-accent-border);
+  border-color: var(--ui-viewport-hover-border);
 }
 .viewport.active::after {
-  border-color: var(--ui-accent);
+  border-color: var(--ui-viewport-active-border);
 }
 .main--3col {
   grid-template-columns: auto minmax(0, 1fr) auto;

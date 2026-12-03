@@ -15,7 +15,10 @@ import {
   SELECTED_BUTTON_STYLES,
   VIEWPORT_BACKGROUNDS,
   VIEWPORT_BORDERS,
+  VIEWPORT_BORDER_WIDTH_MAX,
   VIEWPORT_FRAMES,
+  VIEWPORT_HIGHLIGHTS,
+  IMAGE_FRAME_OUTLINES,
   IMAGE_FRAME_RADIUS_MAX,
   ACCENT_SATURATIONS,
   ACCENT_COLORS,
@@ -53,9 +56,25 @@ const VIEWPORT_2D_NOTES = {
   custom: "2D panes show this color around the image. The image is unchanged.",
 };
 const VIEWPORT_BORDER_NOTES = {
-  faint: "A barely-there outline around each pane.",
+  none: "No outline around each pane. The active pane has its own setting.",
+  faint: "A faint white outline around each pane.",
   theme: "Pane outlines in the theme's border color.",
   custom: "Pane outlines in this color.",
+};
+const VIEWPORT_HIGHLIGHT_NOTES = {
+  none: "The pane in use looks like the others.",
+  subtle: "A quiet outline marks the pane in use, and the one you point at.",
+  accent: "The pane in use is outlined in the full accent color.",
+};
+const IMAGE_FRAME_OUTLINE_NOTES = {
+  none: "No line around the image in 2D panes.",
+  faint: "A faint line marks where the image ends in 2D panes.",
+};
+const VIEWER_BORDER_NOTES = {
+  none: "No outline around the area that holds the panes.",
+  faint: "A faint white outline around the area that holds the panes.",
+  theme: "The theme's border color around the area that holds the panes.",
+  custom: "This color outlines the area that holds the panes.",
 };
 const VIEWPORT_FRAME_NOTES = {
   theme: "The page color shows between and around the panes.",
@@ -84,6 +103,7 @@ function ViewportBackgroundField({
   panelId,
   choiceKey,
   colorKey,
+  widthKey,
   appearance,
   notes,
   options = VIEWPORT_BACKGROUNDS,
@@ -119,6 +139,22 @@ function ViewportBackgroundField({
           />
           <span>Color</span>
           <output>{color}</output>
+        </label>
+      )}
+      {widthKey && choice !== "none" && (
+        <label className="appearance-border-opacity">
+          <span>Thickness</span>
+          <input
+            type="range"
+            min={1}
+            max={VIEWPORT_BORDER_WIDTH_MAX}
+            step={1}
+            value={appearance[widthKey]}
+            onChange={(event) =>
+              setAppearance({ [widthKey]: Number(event.target.value) })
+            }
+          />
+          <output>{appearance[widthKey]} px</output>
         </label>
       )}
       <p className="appearance-mode-note">{notes[choice]}</p>
@@ -430,8 +466,27 @@ export default function AppearanceControl({ inline = false }) {
                 panelId={panelId}
                 choiceKey="viewportBorder"
                 colorKey="viewportBorderColor"
+                widthKey="viewportBorderWidth"
                 appearance={appearance}
                 notes={VIEWPORT_BORDER_NOTES}
+                options={VIEWPORT_BORDERS}
+              />
+              <ViewportBackgroundField
+                legend="Active viewport outline"
+                panelId={panelId}
+                choiceKey="viewportHighlight"
+                appearance={appearance}
+                notes={VIEWPORT_HIGHLIGHT_NOTES}
+                options={VIEWPORT_HIGHLIGHTS}
+              />
+              <ViewportBackgroundField
+                legend="Border around all viewports"
+                panelId={panelId}
+                choiceKey="viewerBorder"
+                colorKey="viewerBorderColor"
+                widthKey="viewerBorderWidth"
+                appearance={appearance}
+                notes={VIEWER_BORDER_NOTES}
                 options={VIEWPORT_BORDERS}
               />
               <ViewportBackgroundField
@@ -442,6 +497,14 @@ export default function AppearanceControl({ inline = false }) {
                 appearance={appearance}
                 notes={VIEWPORT_FRAME_NOTES}
                 options={VIEWPORT_FRAMES}
+              />
+              <ViewportBackgroundField
+                legend="Image frame outline"
+                panelId={panelId}
+                choiceKey="imageFrameOutline"
+                appearance={appearance}
+                notes={IMAGE_FRAME_OUTLINE_NOTES}
+                options={IMAGE_FRAME_OUTLINES}
               />
               <fieldset className="appearance-image-frame-radius">
                 <legend>Image frame corners</legend>

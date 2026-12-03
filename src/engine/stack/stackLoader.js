@@ -25,7 +25,7 @@ import {
   pixelFactsOf,
   videoKindOfFile,
 } from "../dicom/dicomFile";
-import { parseImageId } from "../dicom/imageId";
+import { isSameImageList, parseImageId } from "../dicom/imageId";
 import { frameValues } from "../dicom/colour";
 import {
   createNativeImage,
@@ -42,7 +42,8 @@ const FRAMES_AT_ONCE = 4;
 const VIDEO_BYTES_A_PIXEL = 3;
 
 // The stacks held, by their first image: each one's images, what stops its
-// download, and whether every image has arrived or failed.
+// download, whether every image has arrived or failed, and while they are
+// still arriving how many have and who asked for them.
 const stacks = new Map();
 
 /** An image that didn't load. Carries nothing of the file or the reply. */
@@ -142,20 +143,30 @@ async function fetchFile(url, imageIds, signal, onKept, checkFits) {
   }
 }
 
+// Counts images of the stack that have arrived or failed, and tells every
+// call that asked for the stack how far it has got.
+function countSettled(stack, images) {
+  if (images === 0) return;
+  stack.settled += images;
+  stack.callers.forEach(({ onProgress }) =>
+    onProgress?.(stack.settled, stack.imageIds.length),
+  );
+}
+
 // The same, counting each of the file's images once: as it goes into the
 // store, and at the end those that didn't (already here, or failed).
-async function fetchCounted([url, imageIds], stack, count, onFirstKept) {
+async function fetchCounted([url, imageIds], stack, onFirstKept) {
   let kept = 0;
   const onKept = () => {
     kept += 1;
-    count(1);
+    countSettled(stack, 1);
     if (kept === 1) onFirstKept?.();
   };
   const { signal } = stack.controller;
   try {
     await fetchFile(url, imageIds, signal, onKept, stack.checkFits);
   } finally {
-    count(imageIds.length - kept);
+    countSettled(stack, imageIds.length - kept);
   }
 }
 
@@ -170,12 +181,12 @@ function leaveOutUnloaded(stack, [, imageIds], error) {
     .forEach((imageId) => announce(EVENTS.IMAGE_LOAD_FAILED, { imageId }));
 }
 
-async function fetchLaterFiles(stack, files, count) {
+async function fetchLaterFiles(stack, files) {
   const waiting = [...files];
   const fetchNext = async () => {
     while (waiting.length > 0 && !stack.controller.signal.aborted) {
       const file = waiting.shift();
-      await fetchCounted(file, stack, count).catch((error) =>
+      await fetchCounted(file, stack).catch((error) =>
         leaveOutUnloaded(stack, file, error),
       );
     }
@@ -183,15 +194,28 @@ async function fetchLaterFiles(stack, files, count) {
   await Promise.all(Array.from({ length: FILES_AT_ONCE }, fetchNext));
 }
 
+// The load of exactly these images that is still under way, if there is
+// one: a curator left the exam before it was all in, and has come back.
+function stackUnderWay(imageIds) {
+  const stack = stacks.get(imageIds[0]);
+  if (!stack || stack.loaded || stack.controller.signal.aborted) return null;
+  return isSameImageList(stack.imageIds, imageIds) ? stack : null;
+}
+
 function startStack(imageIds, mostVideoBytes) {
   const key = imageIds[0];
-  // A load left under way for the same exam is taken over.
+  // A load left under way for other images that start with this one (the
+  // exam at another Decimation) is taken over.
   stacks.get(key)?.controller.abort();
   const stack = {
     imageIds,
     held: new Set(imageIds),
     controller: new AbortController(),
     loaded: false,
+    // How many images have arrived or failed, and the calls that asked for
+    // the stack while it loads: each is told as more do.
+    settled: 0,
+    callers: [],
     checkFits: (dataSet) =>
       checkVideoFits(dataSet, imageIds.length, mostVideoBytes),
   };
@@ -199,8 +223,52 @@ function startStack(imageIds, mostVideoBytes) {
   return stack;
 }
 
+// Fetches a stack's first file alone, then the rest behind it. Resolves
+// once the first file's first image is in: the stack can be shown.
+async function fetchFirstThenRest(stack) {
+  const { imageIds } = stack;
+  const { signal } = stack.controller;
+  const [firstFile, ...laterFiles] = imagesByFile(imageIds);
+
+  let showFirstImage;
+  const firstImageIn = new Promise((resolve) => {
+    showFirstImage = resolve;
+  });
+  const firstFileDone = fetchCounted(firstFile, stack, showFirstImage);
+  try {
+    // Whichever comes first: its first image, or the file failing (or
+    // finishing with every image already here).
+    await Promise.race([firstImageIn, firstFileDone]);
+  } catch (error) {
+    // Unless a newer load of the exam has taken this one's place.
+    if (stacks.get(imageIds[0]) === stack) stacks.delete(imageIds[0]);
+    if (error instanceof UnreadableDicomError) {
+      throw new ExamNotReadError(error.reason);
+    }
+    throw error;
+  }
+
+  // The rest of the first file, then the other files, behind the stack that
+  // is now on screen.
+  firstFileDone
+    .catch((error) => leaveOutUnloaded(stack, firstFile, error))
+    .then(() => fetchLaterFiles(stack, laterFiles))
+    .then(() => {
+      if (signal.aborted) return;
+      stack.loaded = true;
+      stack.callers.forEach(({ onLoaded }) => onLoaded?.());
+      // They have heard the last of it.
+      stack.callers = [];
+    });
+}
+
 /**
  * Load a stack exam, or carry on loading one left half way.
+ *
+ * A load of the same images that is still under way is joined, not started
+ * again: its downloads carry on from where they are, and this call hears of
+ * the rest. Starting again stopped every download in progress and fetched
+ * those files from their first byte, the whole exam where it is one file.
  *
  * @param {string[]} imageIds Its images: "wadouri:<file url>", with
  *   "?frame=N" for a frame of a file that holds several.
@@ -221,43 +289,16 @@ export async function loadNativeStack(
   imageIds,
   { onProgress, onLoaded, mostVideoBytes } = {},
 ) {
-  const stack = startStack(imageIds, mostVideoBytes);
-  const { signal } = stack.controller;
-  const [firstFile, ...laterFiles] = imagesByFile(imageIds);
-  let settled = 0;
-  const count = (images) => {
-    if (images === 0) return;
-    settled += images;
-    onProgress?.(settled, imageIds.length);
-  };
-
-  let showFirstImage;
-  const firstImageIn = new Promise((resolve) => {
-    showFirstImage = resolve;
-  });
-  const firstFileDone = fetchCounted(firstFile, stack, count, showFirstImage);
-  try {
-    // Whichever comes first: its first image, or the file failing (or
-    // finishing with every image already here).
-    await Promise.race([firstImageIn, firstFileDone]);
-  } catch (error) {
-    stacks.delete(imageIds[0]);
-    if (error instanceof UnreadableDicomError) {
-      throw new ExamNotReadError(error.reason);
-    }
-    throw error;
+  const underWay = stackUnderWay(imageIds);
+  const stack = underWay ?? startStack(imageIds, mostVideoBytes);
+  stack.callers.push({ onProgress, onLoaded });
+  if (underWay) {
+    // Where the load it joins has got to.
+    onProgress?.(stack.settled, imageIds.length);
+  } else {
+    stack.shown = fetchFirstThenRest(stack);
   }
-
-  // The rest of the first file, then the other files, behind the stack that
-  // is now on screen.
-  firstFileDone
-    .catch((error) => leaveOutUnloaded(stack, firstFile, error))
-    .then(() => fetchLaterFiles(stack, laterFiles, count))
-    .then(() => {
-      if (signal.aborted) return;
-      stack.loaded = true;
-      onLoaded?.();
-    });
+  await stack.shown;
 }
 
 /** Whether every image of the stack that starts with this one is in. */

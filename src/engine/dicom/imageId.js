@@ -24,3 +24,8 @@ export function parseImageId(imageId) {
 
 /** Whether Mirabelle's own loader fetches this kind of image. */
 export const isDicomFileId = (imageId) => imageId.startsWith("wadouri:");
+
+/** Whether two lists name the same images, in the same order. */
+export const isSameImageList = (one, other) =>
+  one.length === other.length &&
+  one.every((imageId, index) => imageId === other[index]);

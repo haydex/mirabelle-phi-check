@@ -44,7 +44,7 @@ import {
   unreadableReason,
 } from "./dicomFile";
 import { metadataOf } from "./dicomMetadata";
-import { parseImageId } from "./imageId";
+import { isSameImageList, parseImageId } from "./imageId";
 import { createNativeImage, scalingOf, volumeDataType } from "./nativeImage";
 
 // As many files as a browser fetches from one place at a time.
@@ -438,6 +438,29 @@ async function createVolume(volumeId, imageIds) {
   }
 }
 
+// Volumes whose first files are on their way, by id: the images asked of
+// each, and the promise of the volume.
+const volumesBeingMade = new Map();
+
+// Makes a volume once, however often it is asked for before it exists. A
+// curator who leaves an exam while its first files are arriving, and comes
+// back, waits for those same files. Asked for again, they were downloaded a
+// second time from their first byte (the whole exam, where it is kept in one
+// file), and the two volumes then took each other's place.
+function createVolumeOnce(volumeId, imageIds) {
+  const underWay = volumesBeingMade.get(volumeId);
+  if (underWay && isSameImageList(underWay.imageIds, imageIds)) {
+    return underWay.made;
+  }
+  const made = createVolume(volumeId, imageIds).finally(() => {
+    if (volumesBeingMade.get(volumeId)?.made === made) {
+      volumesBeingMade.delete(volumeId);
+    }
+  });
+  volumesBeingMade.set(volumeId, { imageIds, made });
+  return made;
+}
+
 /**
  * Load a volume, or carry on loading one left half way.
  *
@@ -453,7 +476,7 @@ async function createVolume(volumeId, imageIds) {
  */
 export async function loadNativeVolume(volumeId, imageIds, onLoaded) {
   const volume =
-    getVolume(volumeId) ?? (await createVolume(volumeId, imageIds));
+    getVolume(volumeId) ?? (await createVolumeOnce(volumeId, imageIds));
   if (volume.loadStatus.loaded) {
     onLoaded?.();
     return volume;

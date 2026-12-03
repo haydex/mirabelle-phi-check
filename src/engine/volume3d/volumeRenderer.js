@@ -240,8 +240,11 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     };
   }
 
-  // One frame at full size, into the canvas (null) or a picture.
-  function drawInto(framebuffer, frame, sample) {
+  // One frame at full size, into the canvas (null) or a picture. With a
+  // `share`, the frame is mixed into what the picture holds, counting for
+  // that much of it. The shapes' own picture is never mixed: it is drawn
+  // whole first, or the shapes would dim as a still view is refined.
+  function drawInto(framebuffer, frame, sample, share = 1) {
     const { width, height } = canvas;
     gl.activeTexture(gl.TEXTURE0 + UNITS.scratch);
     const shapePicture = shapes.hasVisible()
@@ -255,7 +258,13 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     set.number("uGrainPhase", sample.phase);
     set.pair("uPictureShift", sample.shift);
     gl.bindVertexArray(triangle);
+    if (share < 1) {
+      gl.enable(gl.BLEND);
+      gl.blendColor(0, 0, 0, share);
+      gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.BLEND);
   }
 
   function setMaskBoxUniforms(boxes) {
@@ -508,13 +517,8 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     refine(frame, index) {
       if (lost || !volume || !canRefine) return;
       refined = pictureTarget(refined, true);
-      if (index > 0) {
-        gl.enable(gl.BLEND);
-        gl.blendColor(0, 0, 0, 1 / (index + 1));
-        gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
-      }
-      drawInto(refined.framebuffer, frame, refiningSample(index));
-      gl.disable(gl.BLEND);
+      const sample = refiningSample(index);
+      drawInto(refined.framebuffer, frame, sample, 1 / (index + 1));
       showOnCanvas(refined);
     },
 

@@ -27,14 +27,14 @@ stores one mask per exam (see [§4](#4-what-saving-more-than-one-box-needs)).
 | Panes | A solid box for each flag, in the flag's colour, labelled Text box, Face box or, for a box the curator drew, its name: "Box 1", "Box 2" and so on, or the name typed for it in the PHI panel's list. Each added box has a colour of its own. The 3D pane shows them too, read-only |
 | Slice scrollbar | A tick for each box |
 | Stack's slice thumbnails | The same boxes, each on the slices its pane shows it on. [PHI?](stack-slice-browser.md#26-phi-filter) lists the flagged slices and any with a drawn box |
-| PHI Check panel | How many boxes there are, how many were removed, and the boxes the curator drew, ten at a time with the rest scrolling. Each row has the box's colour, its name (click it to type another; Enter keeps it, Escape doesn't), its slices (click to go there), an eye to hide or show that box on the image, and a bin to remove it. **Remove all** takes every drawn box away in one step, which Undo brings back |
+| PHI Check panel | How many boxes there are, how many were removed, and the boxes the curator drew, ten at a time with the rest scrolling. Each row has the box's colour, its name (click it to type another; Enter keeps it, Escape doesn't), its slices (click to go there), an eye to hide or show that box on the image, and a bin to remove it. A grip at the row's start drags it to another place in the list, which Undo puts back. **Remove all** takes every drawn box away in one step, which Undo brings back |
 
 | To | Do |
 |---|---|
 | Remove a box | The × on it, **Delete** with it chosen, or **Not PHI** on its flag |
 | Add a box | Draw on the image under the selection tool. Each rectangle is its own box, a slice either side of the one drawn on, so in a volume's other panes it is a line |
 | Give a box depth | Draw a rectangle across its line in another pane, and the box grows to cover both, as two rectangles make one selection outside this mode. Or drag the line's handles, which sit outside a thin box so they don't cover one another. Once a box has depth, a rectangle drawn across it is a new box |
-| Change a box | Click its label to choose it, then drag it or its handles. Until it's chosen a box lets the mouse through, so a new box can be drawn inside a big one. Detected boxes can't be changed until the scan finishes, because the next slice's results would undo the change |
+| Change a box | Point at it and its outline and handles show. Drag the box or its label to move it, a handle to resize it. The press chooses it, so the handles stay when the mouse leaves. Of two overlapping boxes the smaller is on top. A press on a box never starts a new one: to put a box inside another, draw it beside and drag it in, or hide the bigger one with its eye first. Detected boxes can't be changed until the scan finishes, because the next slice's results would undo the change |
 | Take back a change | Undo and Redo, which keep their steps through a switch to Single and back, until another exam opens. Clear removes added boxes and puts reshaped ones back, and leaves removed ones removed |
 
 What gets a box: burned-in text, a face zone, and text found on the flattened views.

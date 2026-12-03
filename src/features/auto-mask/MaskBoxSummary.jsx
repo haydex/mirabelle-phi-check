@@ -10,6 +10,7 @@ import { messages } from "@/lib/messages";
 import { BOX_KIND } from "./autoMaskBoxes";
 import {
   BOX_NAME_MAX_LENGTH,
+  moveAddedBox,
   removeAddedBoxes,
   removeMaskBox,
   renameAddedBox,
@@ -65,11 +66,67 @@ function BoxIconButton({ icon, label, onClick, pressed }) {
   );
 }
 
-function AddedBoxRow({ box }) {
+// Whether the mouse is over the lower half of the row it's dragging across.
+function isOverLowerHalf(event) {
+  const { top, height } = event.currentTarget.getBoundingClientRect();
+  return event.clientY > top + height / 2;
+}
+
+function rowClassName(hidden, dragged, dropSide) {
+  const names = ["auto-mask-added-row"];
+  if (hidden) names.push("is-hidden");
+  if (dragged) names.push("is-dragged");
+  if (dropSide) names.push(`is-drop-${dropSide}`);
+  return names.join(" ");
+}
+
+// The grip a row is dragged by. Only the grip starts a drag, so dragging in
+// the name field still selects its text.
+function RowGrip({ onDragStart, onDragEnd }) {
+  const startDrag = (event) => {
+    const row = event.currentTarget.closest("li");
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", "");
+    if (row) event.dataTransfer.setDragImage(row, 8, row.offsetHeight / 2);
+    onDragStart();
+  };
+  return (
+    <span
+      className="auto-mask-added-grip"
+      title={messages.autoMask.reorderBox}
+      draggable
+      onDragStart={startDrag}
+      onDragEnd={onDragEnd}
+    >
+      <MaterialIcon icon="drag_indicator" />
+    </span>
+  );
+}
+
+function AddedBoxRow({ box, reorder }) {
   const { autoMask } = messages;
   const hidden = Boolean(box.hiddenByCurator);
+  const dragged = reorder.draggedId === box.id;
+  const dropSide = reorder.drop?.id === box.id ? reorder.drop.side : null;
+  const onDragOver = (event) => {
+    if (!reorder.draggedId) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    reorder.setDropOn(box.id, isOverLowerHalf(event) ? "after" : "before");
+  };
   return (
-    <li className={`auto-mask-added-row${hidden ? " is-hidden" : ""}`}>
+    <li
+      className={rowClassName(hidden, dragged, dragged ? null : dropSide)}
+      onDragOver={onDragOver}
+      onDrop={(event) => {
+        event.preventDefault();
+        reorder.finish();
+      }}
+    >
+      <RowGrip
+        onDragStart={() => reorder.start(box.id)}
+        onDragEnd={reorder.cancel}
+      />
       <span
         className="auto-mask-added-color"
         style={{ background: box.color }}
@@ -101,8 +158,34 @@ function AddedBoxRow({ box }) {
 
 // The boxes the curator drew. Ten show at a time and the rest scroll, so a long
 // list doesn't push the flags' cards out of the panel.
+// Dragging a row by its grip to another place in the list.
+function useRowReorder() {
+  const [draggedId, setDraggedId] = useState(null);
+  const [drop, setDrop] = useState(null);
+  const cancel = () => {
+    setDraggedId(null);
+    setDrop(null);
+  };
+  return {
+    draggedId,
+    drop,
+    start: setDraggedId,
+    cancel,
+    setDropOn: (id, side) => {
+      if (drop?.id !== id || drop.side !== side) setDrop({ id, side });
+    },
+    finish: () => {
+      if (draggedId && drop) {
+        moveAddedBox(draggedId, drop.id, drop.side === "after");
+      }
+      cancel();
+    },
+  };
+}
+
 function AddedBoxList({ added }) {
   const { autoMask } = messages;
+  const reorder = useRowReorder();
   return (
     <div className="auto-mask-added" aria-label={autoMask.addedListLabel}>
       <div className="auto-mask-added-head">
@@ -119,7 +202,7 @@ function AddedBoxList({ added }) {
       </div>
       <ul className="auto-mask-added-rows">
         {added.map((box) => (
-          <AddedBoxRow key={box.id} box={box} />
+          <AddedBoxRow key={box.id} box={box} reorder={reorder} />
         ))}
       </ul>
     </div>

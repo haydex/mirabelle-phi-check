@@ -358,6 +358,35 @@ export function removeAddedBoxes() {
   });
 }
 
+/**
+ * Move an added box to another place in the list, beside another added box.
+ * One step to undo.
+ *
+ * @param {string} movedId the box being moved
+ * @param {string} targetId the box it's dropped on
+ * @param {boolean} after below the target, not above it
+ */
+export function moveAddedBox(movedId, targetId, after) {
+  if (!exam || movedId === targetId) return;
+  const draft = draftOf(exam.iec);
+  const before = draft.added;
+  const moved = before.find(({ id }) => id === movedId);
+  if (!moved) return;
+  const reordered = before.filter((box) => box !== moved);
+  const targetIndex = reordered.findIndex(({ id }) => id === targetId);
+  if (targetIndex < 0) return;
+  reordered.splice(after ? targetIndex + 1 : targetIndex, 0, moved);
+  if (reordered.every((box, index) => box === before[index])) return;
+  runStep({
+    apply: () => {
+      draft.added = reordered;
+    },
+    revert: () => {
+      draft.added = before;
+    },
+  });
+}
+
 const storedAddedBox = (box) =>
   draftOf(exam.iec).added.find(({ id }) => id === box.id);
 

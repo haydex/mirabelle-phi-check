@@ -1,8 +1,10 @@
 /**
- * What a mask box adds to its mark on a 2D pane: a remove button and, once its
- * label has chosen it, dragging to move and resize it under the selection tool.
+ * What a mask box adds to its mark on a 2D pane: a remove button and, under the
+ * selection tool, dragging to move and resize it. Its handles show while the
+ * mouse is on it, and stay once a press has chosen it.
  */
 
+import { selectFindingInPlace } from "@/features/phi/phiStore";
 import { isSameSelection } from "@/lib/maskDrafts";
 import {
   createMaskEffectLayer,
@@ -44,6 +46,15 @@ function createRemoveButton(onRemove) {
   return button;
 }
 
+// Where a box sits among the others: the smaller, the higher, so a box inside
+// or across a bigger one can still be pointed at.
+const TOP_OF_STACK = 10_000_000;
+
+function stackingOrder(mark) {
+  const area = parseFloat(mark.style.width) * parseFloat(mark.style.height);
+  return String(Math.max(1, TOP_OF_STACK - Math.round(area || 0)));
+}
+
 // The Result preview of a box, in the marks' layer and under every mark in it,
 // so the outlines, labels and handles stay on top.
 function createEffectLayer(mark) {
@@ -56,6 +67,7 @@ function createControls(entry, viewport) {
   const { mark, label } = entry;
   const effectLayer = createEffectLayer(mark);
   let box = null;
+  let chosen = false;
   let liveCoords = null;
   // Set from the press to the release: a drag owns its box's position until then.
   let dragStart = null;
@@ -63,7 +75,7 @@ function createControls(entry, viewport) {
   const removeButton = createRemoveButton(() => removeMaskBox(box));
   mark.appendChild(removeButton);
 
-  const { handles, cancelDrag } = attachBoxInteractions(viewport, mark, {
+  const interactions = attachBoxInteractions(viewport, mark, {
     getCoords: () => liveCoords,
     setCoords: (next) => {
       liveCoords = next;
@@ -72,6 +84,8 @@ function createControls(entry, viewport) {
     isInteractive: () => Boolean(box?.editable),
     begin: () => {
       dragStart = cloneCoords(liveCoords);
+      // A press chooses the box, so its handles stay once the mouse leaves it.
+      if (!chosen) selectFindingInPlace(box.id);
     },
     commit: () => {
       // A click on the box only chooses it, and isn't a step to undo.
@@ -86,17 +100,26 @@ function createControls(entry, viewport) {
       cancelMaskBoxEdit();
     },
   });
+  const { handles, startMove, cancelDrag } = interactions;
+
+  // The label is a place to grab the box by: a press on it moves the box as a
+  // press on its body does.
+  label.addEventListener("pointerdown", startMove);
 
   return {
     update(nextBox, coords, selected, gateBySlice) {
       box = nextBox;
+      chosen = selected;
       if (!dragStart) liveCoords = coords;
-      // Only the chosen box takes the mouse. A face box covers most of a head,
-      // and drawing over it has to start a new box, not drag that one away.
-      const takesMouse = box.editable && selected;
+      // Every box that can be changed takes the mouse, chosen or not: pointing
+      // at one shows its handles (autoMask.css), and a press moves or resizes it.
+      const takesMouse = box.editable;
       mark.style.pointerEvents = takesMouse ? "auto" : "none";
       mark.style.cursor = takesMouse ? "move" : "";
+      mark.style.zIndex = takesMouse ? stackingOrder(mark) : "";
+      mark.toggleAttribute("data-editable", takesMouse);
       label.title = box.editable ? messages.autoMask.chooseBox : "";
+      label.style.cursor = box.editable ? "move" : "";
       // With the Result preview on, the preview is the fill: the box's own
       // tint over it would colour the black or grey being checked.
       const tint = box.effect ? 0 : box.fillOpacity * FULL_FILL_ALPHA;
@@ -121,9 +144,13 @@ function createControls(entry, viewport) {
       effectLayer.remove();
       removeButton.remove();
       handles.forEach((handle) => handle.remove());
+      label.removeEventListener("pointerdown", startMove);
       label.title = "";
+      label.style.cursor = "";
       mark.style.pointerEvents = "";
       mark.style.cursor = "";
+      mark.style.zIndex = "";
+      mark.removeAttribute("data-editable");
     },
   };
 }

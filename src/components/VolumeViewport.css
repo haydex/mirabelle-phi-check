@@ -368,6 +368,12 @@
   margin-bottom: 0;
 }
 
+/* On the box, the label is a place to grab it by: it takes the press whenever
+   the box does, and the box's own drag moves it. */
+.viewport-mask-box > .viewport-mask-box-label {
+  pointer-events: inherit;
+}
+
 /* The 3D pane's copy sits on the pane itself; lib/viewportFrame places it. */
 .viewport-mask-box-label.is-3d {
   bottom: auto;

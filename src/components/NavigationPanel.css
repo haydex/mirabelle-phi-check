@@ -27,8 +27,8 @@
    itself: a tint mixed into the surface read as faint, not as important.
    Everything on it takes the ink that reads on that color (the theme's
    on-accent ink, or dark/light picked for a custom color in appearance.js).
-   The side panel only: in Full screen the buttons sit bare in the title
-   bar. */
+   In Full screen, where the buttons move to the title bar, they keep the
+   fill as a pill around them (see "In the title bar: colored" below). */
 :root[data-navigation-color="accent"] {
   --navigation-fill: var(--ui-accent);
   --navigation-ink: var(--ui-on-accent);
@@ -40,32 +40,32 @@
 }
 
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel.side-panel {
+  #navigation-panel:is(.side-panel, .in-header) {
   border-color: transparent;
   background: var(--navigation-fill);
   color: var(--navigation-ink);
 }
 
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel.side-panel
+  #navigation-panel:is(.side-panel, .in-header)
   :is(h2, h2 .material-symbols-rounded, .navigation-id) {
   color: var(--navigation-ink);
 }
 
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel.side-panel
+  #navigation-panel:is(.side-panel, .in-header)
   .navigation-id {
   opacity: 0.8;
 }
 
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel.side-panel
+  #navigation-panel:is(.side-panel, .in-header)
   h2::before {
   background: var(--navigation-ink);
 }
 
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel.side-panel
+  #navigation-panel:is(.side-panel, .in-header)
   .material-button-set {
   /* A deeper shade of the fill, not a wash of the ink: the ink (light on a
      dark fill) greyed the tray out. */
@@ -73,11 +73,11 @@
 }
 
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel.side-panel
+  #navigation-panel:is(.side-panel, .in-header)
   .material-button-set
   button,
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel.side-panel.slideshow-playing
+  #navigation-panel:is(.side-panel, .in-header).slideshow-playing
   .material-button-set
   li:nth-child(3)
   .material-symbols-rounded {
@@ -85,7 +85,7 @@
 }
 
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel.side-panel
+  #navigation-panel:is(.side-panel, .in-header)
   .material-button-set
   button:hover {
   border-color: transparent;
@@ -95,7 +95,7 @@
 /* The accent would vanish on the fill: the playing button is marked by a
    wash, and the countdown line takes the ink. */
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel.side-panel.slideshow-playing
+  #navigation-panel:is(.side-panel, .in-header).slideshow-playing
   .material-button-set
   li:nth-child(3)
   button {
@@ -103,7 +103,7 @@
 }
 
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel.side-panel
+  #navigation-panel:is(.side-panel, .in-header)
   .slideshow-countdown {
   background: var(--navigation-ink);
 }
@@ -259,11 +259,11 @@ html[data-focus-mode="dock"]
 
 /* ————— Text —————
    Appearance > Navigation panel text: a colour of the curator's own over the
-   ink above (or the theme's text on a plain panel), and a weight. The side
-   panel only, like the fill. The title's bar and the countdown line keep the
-   ink. */
+   ink above (or the theme's text on a plain panel), and a weight, in the
+   side panel and in the Full screen title bar alike. The title's bar and the
+   countdown line keep the ink. */
 :root[data-navigation-text="custom"]
-  #navigation-panel.side-panel
+  #navigation-panel:is(.side-panel, .in-header)
   :is(
     h2,
     h2 .material-symbols-rounded,
@@ -292,7 +292,7 @@ html[data-focus-mode="dock"]
     [data-navigation-text-weight="medium"],
     [data-navigation-text-weight="bold"]
   )
-  #navigation-panel.side-panel
+  #navigation-panel:is(.side-panel, .in-header)
   :is(
     h2,
     h2 :not(.material-symbols-rounded),
@@ -300,4 +300,181 @@ html[data-focus-mode="dock"]
     .material-button-set button :not(.material-symbols-rounded)
   ) {
   font-weight: var(--navigation-text-weight, inherit);
+}
+
+/* ————— In the title bar: colored —————
+   Full screen keeps Appearance > Navigation panel color: the rules above
+   fill the group and ink what is on it; here it gets a pill's shape and room
+   around the buttons and the id. The countdown line is cut to the pill. */
+:root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
+  #navigation-panel.in-header {
+  overflow: hidden;
+  padding: calc(3px * var(--ui-scale, 1));
+  border-radius: 999px;
+}
+
+/* Room after the id, which goes when the bar is short (HeaderFit.css). */
+:root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
+  #navigation-panel.in-header
+  .navigation-id {
+  margin-right: calc(9px * var(--ui-scale, 1));
+}
+
+:root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
+  #navigation-panel.in-header
+  .material-button-set {
+  border-radius: 999px;
+}
+
+:root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
+  #navigation-panel.in-header
+  .material-button-set
+  button {
+  border-radius: 999px;
+}
+
+/* ————— Hover: a slight change of background —————
+   The curator's call, after stronger tries: a hovered button's background
+   only shifts a little, and its text and icon stay as they are. On a filled
+   panel it is the fill itself, a touch lighter (the tray is a deeper shade
+   of the fill), so it stays in the panel's colour and never greys. The same
+   in the side panel and in the Full screen title bar. A button that leads
+   nowhere (dimmed) doesn't change. */
+:root[data-navigation-color] {
+  --navigation-hover-fill: color-mix(in srgb, var(--ui-text) 9%, transparent);
+}
+
+:root:is([data-navigation-color="accent"], [data-navigation-color="custom"]) {
+  --navigation-hover-fill: color-mix(in srgb, var(--navigation-fill) 92%, #fff);
+}
+
+:root[data-navigation-color]
+  #navigation-panel:is(.side-panel, .in-header)
+  .material-button-set
+  button:hover {
+  border-color: transparent;
+  border-radius: 999px;
+  background: var(--navigation-hover-fill);
+}
+
+:root[data-navigation-color]
+  #navigation-panel:is(.side-panel, .in-header)
+  .material-button-set
+  button.dimmed:hover {
+  background: transparent;
+}
+
+/* ————— Exam strip in the title bar —————
+   Full screen, on a VR: the exam on screen between its neighbours in the
+   list (ExamTrail in NavigationPanel.jsx). Each is a quiet text button; the
+   one on screen is bold on a pill of its own ink. Hover and press match the
+   buttons beside it. */
+#navigation-panel .navigation-trail {
+  display: flex;
+  align-items: center;
+  gap: calc(2px * var(--ui-scale, 1));
+  opacity: 1;
+  animation: none;
+}
+
+#navigation-panel .navigation-trail button {
+  flex: none;
+  min-height: 0;
+  padding: calc(3px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+#navigation-panel .navigation-trail button:hover {
+  background: var(--navigation-hover-fill);
+  opacity: 1;
+}
+
+#navigation-panel .navigation-trail button[aria-current] {
+  background: color-mix(in srgb, currentColor 22%, transparent);
+  font-weight: 700;
+  opacity: 1;
+  cursor: default;
+}
+
+#navigation-panel .navigation-trail button:active:not([aria-current]) {
+  background: var(--ui-success);
+  color: var(--ui-on-success, var(--ui-panel));
+}
+
+/* ————— Pressed: the Play / Pause green —————
+   While a button is held down it takes the slideshow button's solid green,
+   with the same ink. It comes at once, so a quick click still shows, and
+   fades back on release. */
+:root[data-navigation-color]
+  #navigation-panel:is(.side-panel, .in-header)
+  .material-button-set
+  button:active:not(.dimmed) {
+  background: var(--ui-success);
+  color: var(--ui-on-success, var(--ui-panel));
+  transition-duration: 0s;
+}
+
+:root[data-navigation-color]
+  #navigation-panel:is(.side-panel, .in-header)
+  .material-button-set
+  button:active:not(.dimmed)
+  .material-symbols-rounded {
+  color: var(--ui-on-success, var(--ui-panel));
+}
+
+/* ————— Play / Pause: solid green —————
+   The slideshow button is a solid green button with a filled icon, playing
+   or paused, everywhere it shows: the side panel (plain or filled) and the
+   Full screen title bar. Its ink is the one lib/appearance picks to read on
+   that green (--ui-on-success): the green is bright in both themes, so the
+   panel's colour, light in light mode, left a white icon that barely showed.
+   Last in the file, so it wins over the rules above. */
+:root[data-navigation-color]
+  #navigation-panel:is(.side-panel, .in-header)
+  .material-button-set
+  li
+  button[aria-label$="slideshow"][aria-label]:is(*, :hover) {
+  border-color: transparent;
+  border-radius: 999px;
+  background: var(--ui-success);
+  color: var(--ui-on-success, var(--ui-panel));
+}
+
+/* The green stays on hover: the whole button grows a little instead. */
+:root[data-navigation-color]
+  #navigation-panel:is(.side-panel, .in-header)
+  .material-button-set
+  li
+  button[aria-label$="slideshow"][aria-label]:hover {
+  scale: 1.1;
+}
+
+:root[data-navigation-color]
+  #navigation-panel:is(.side-panel, .in-header)
+  .material-button-set
+  li
+  button[aria-label$="slideshow"][aria-label]
+  .material-symbols-rounded {
+  color: var(--ui-on-success, var(--ui-panel));
+  font-variation-settings:
+    "FILL" 1,
+    "wght" 500,
+    "GRAD" 0,
+    "opsz" 24;
+}
+
+/* ————— Countdown line: the Play / Pause green —————
+   The line that fills while the slideshow waits on an exam takes the
+   slideshow button's green, on a plain or filled panel and in the Full
+   screen title bar. Last, so it wins over the ink and accent set above. */
+:root[data-navigation-color]
+  #navigation-panel:is(.side-panel, .in-header)
+  .slideshow-countdown {
+  background: var(--ui-success);
 }

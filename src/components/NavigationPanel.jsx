@@ -51,6 +51,7 @@ function useListEnds() {
     ? explorer.items.map(examIdOf).filter(Boolean)
     : [];
   return {
+    ids,
     first: ids[0] ?? null,
     last: ids.at(-1) ?? null,
     current: explorer.currentId == null ? null : String(explorer.currentId),
@@ -63,6 +64,47 @@ function useListEnds() {
 function restartFor(ends) {
   if (!ends?.first || ends.first === ends.current) return null;
   return () => ends.open(ends.first);
+}
+
+/** How many exams the title bar's strip shows either side of the current. */
+const TRAIL_REACH = 3;
+
+/** The current exam with its neighbours in the VR's list, in list order. */
+function examsAround(ids, current) {
+  const at = ids.indexOf(current);
+  if (at === -1) return [];
+  return ids.slice(Math.max(0, at - TRAIL_REACH), at + TRAIL_REACH + 1);
+}
+
+/**
+ * The title bar's strip of exams in Full screen: the one on screen, marked,
+ * between the ones before and after it in the VR's list. A click opens that
+ * exam. It keeps the id's class, so what hides the id (a short title bar,
+ * Safe Screenshot) hides the strip too.
+ */
+function ExamTrail({ ids, current, idLabel, openExam }) {
+  return (
+    <span className="navigation-id navigation-trail">
+      {ids.map((id) => {
+        const isCurrent = id === current;
+        return (
+          <button
+            key={id}
+            type="button"
+            title={
+              isCurrent
+                ? `${idLabel} ${id}, on screen`
+                : `Open ${idLabel} ${id}`
+            }
+            aria-current={isCurrent || undefined}
+            onClick={openExam(id)}
+          >
+            {isCurrent ? `${idLabel} ${id}` : id}
+          </button>
+        );
+      })}
+    </span>
+  );
 }
 
 function NavigationPanel({
@@ -134,16 +176,18 @@ function NavigationPanel({
   const playingClass = slideshow.playing ? " slideshow-playing" : "";
   const examId = currentId && (
     // Keyed by exam so it remounts, and motion.css slides it in, on
-    // every move to another exam.
-    <span className="navigation-id" key={currentId}>
+    // every move to another exam. Not the countdown's key: as siblings in
+    // the title bar, two children with one key left old ids behind.
+    <span className="navigation-id" key={`id-${currentId}`}>
       {idLabel} {currentId}
     </span>
   );
+  const trailIds = ends ? examsAround(ends.ids, ends.current) : [];
   const countdown = slideshow.counting && (
     // Keyed by exam, so the line starts again for each one.
     <span
       className="slideshow-countdown"
-      key={currentId}
+      key={`countdown-${currentId}`}
       style={{ animationDuration: `${slideshow.seconds}s` }}
     />
   );
@@ -162,7 +206,17 @@ function NavigationPanel({
         data-curator-target="navigation"
       >
         <MaterialButtonSet buttonConfig={navButtons} noRemember={true} />
-        {examId}
+        {trailIds.length > 1 ? (
+          <ExamTrail
+            key="trail"
+            ids={trailIds}
+            current={ends.current}
+            idLabel={idLabel}
+            openExam={openEnd}
+          />
+        ) : (
+          examId
+        )}
         {countdown}
       </div>,
       header.slot,

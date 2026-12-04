@@ -1796,6 +1796,13 @@ export default function MaskIEC({
             />
           ),
           explorer: <IecExplorer />,
+          // Empty cards hold the places of Tools and Details, so the columns
+          // don't move when the first exam opens.
+          tools: (
+            <div className="side-panel">
+              <div className="wrapper" />
+            </div>
+          ),
           details: (
             <div className="side-panel">
               <div className="wrapper" />
@@ -1814,9 +1821,7 @@ export default function MaskIEC({
               />
             )}
             {noIecs && (
-              <div className="flex-1 flex items-center justify-center text-gray-600 dark:text-gray-300">
-                {messages.filters.noResults}
-              </div>
+              <ViewportPlaceholder message={messages.filters.noResults} />
             )}
           </>
         }

@@ -1,3 +1,6 @@
 #main.nifti-review-vr #middle-panel {
-  @apply grid-rows-[auto,1fr,auto];
+  /* Viewer + operations, as on the DICOM routes. (A row for a filter bar
+     above them, which this page never had, pushed the "no files" notice to
+     the top.) */
+  grid-template-rows: minmax(0, 1fr) auto;
 }

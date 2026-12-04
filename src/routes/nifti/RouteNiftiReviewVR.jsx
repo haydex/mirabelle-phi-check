@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { useDispatch } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import { notify } from "@/lib/notify";
 import { messages } from "@/lib/messages";
 
@@ -8,7 +8,9 @@ import { getFilesForNiftiVR } from "@/utilities";
 import { resetOptions, setLoading, setOption } from "@/features/optionSlice";
 import { setVisualReviewConfig, reset } from "@/features/presentationSlice";
 import NiftiReviewVR from "@/features/nifti-review/NiftiReviewVR";
+import IecExplorer from "@/components/IecExplorer";
 import { IecExplorerContext } from "@/components/IecExplorerContext";
+import NavigationPanel from "@/components/NavigationPanel";
 import RouteLayout from "@/components/RouteLayout";
 import ViewportPlaceholder from "@/components/ViewportPlaceholder";
 import { rememberReviewOrder } from "@/features/nifti-review/niftiReviewOrder";
@@ -103,25 +105,6 @@ export default function RouteNiftiReviewVR() {
     }
   };
 
-  if (listFailed || fileList?.length === 0) {
-    return (
-      <RouteLayout
-        routeName="nifti-review-vr"
-        middlePanel={
-          <ViewportPlaceholder
-            message={
-              listFailed
-                ? messages.filters.loadFailed
-                : messages.viewport.noFiles
-            }
-          />
-        }
-        showLeftPanel={false}
-        showRightPanel={false}
-      />
-    );
-  }
-
   // A tile of the file explorer: the same reset as next/previous (see
   // NiftiReviewVR). The file on screen is ignored, so clicking it doesn't
   // reset its tools.
@@ -132,28 +115,75 @@ export default function RouteNiftiReviewVR() {
     navigate(`/review/nifti/vr/${vr}/${selectedFile}`);
   };
 
-  if (!fileList || file === undefined) {
-    return null;
-  }
+  const hasFile =
+    !listFailed && Boolean(fileList?.length) && file !== undefined;
 
   return (
     <IecExplorerContext.Provider
       value={{
         kind: "nifti",
         items: fileList,
-        currentId: file,
+        currentId: file ?? null,
         onSelect: handleSelectFile,
         idLabel: "File",
       }}
     >
-      <NiftiReviewVR
-        vr={vr}
-        file={file}
-        onNext={handleNext}
-        onPrevious={handlePrevious}
-        hasNext={Boolean(nextFile)}
-        hasPrevious={Boolean(previousFile)}
-      />
+      {hasFile ? (
+        <NiftiReviewVR
+          vr={vr}
+          file={file}
+          onNext={handleNext}
+          onPrevious={handlePrevious}
+          hasNext={Boolean(nextFile)}
+          hasPrevious={Boolean(previousFile)}
+        />
+      ) : (
+        <PageWithoutFile
+          message={noFileMessage(listFailed, fileList?.length === 0)}
+        />
+      )}
     </IecExplorerContext.Provider>
+  );
+}
+
+// Where a side panel will be, before there is anything to put in it.
+const EMPTY_CARD = (
+  <div className="side-panel">
+    <div className="wrapper" />
+  </div>
+);
+
+/** Why no file is on screen, or null while the list is on its way. */
+function noFileMessage(listFailed, listEmpty) {
+  if (listFailed) return messages.filters.loadFailed;
+  if (listEmpty) return messages.viewport.noFiles;
+  return null;
+}
+
+/**
+ * The review's page while it has no file on screen: its list is on its way,
+ * is empty, or couldn't be loaded. The same frame the DICOM routes show with
+ * no exam (their pages' own), so the panels are already where they will be
+ * when a file opens, and the page is never blank.
+ */
+function PageWithoutFile({ message }) {
+  const showLeftPanel = useSelector(
+    (state) => state.presentation.panelConfig.open.left,
+  );
+  return (
+    <RouteLayout
+      routeName="nifti-review-vr"
+      panels={{
+        navigation: (
+          <NavigationPanel hasNext={false} hasPrevious={false} idLabel="File" />
+        ),
+        explorer: <IecExplorer />,
+        tools: EMPTY_CARD,
+        details: EMPTY_CARD,
+      }}
+      middlePanel={message && <ViewportPlaceholder message={message} />}
+      showLeftPanel={showLeftPanel}
+      showRightPanel={true}
+    />
   );
 }

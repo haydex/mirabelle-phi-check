@@ -853,9 +853,7 @@ export default function DicomReviewIEC({
               />
             )}
             {noIecs && (
-              <div className="flex-1 flex items-center justify-center text-gray-600 dark:text-gray-300">
-                {messages.filters.noResults}
-              </div>
+              <ViewportPlaceholder message={messages.filters.noResults} />
             )}
           </>
         }

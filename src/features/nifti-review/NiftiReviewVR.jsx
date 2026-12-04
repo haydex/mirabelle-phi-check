@@ -41,7 +41,7 @@ export default function NiftiReviewVR({
     <>
       {file && (
         <NiftiReviewFile
-          // routeName="nifti-review-vr"
+          routeName="nifti-review-vr"
           vr={vr}
           file={file}
           onNext={handleNext}

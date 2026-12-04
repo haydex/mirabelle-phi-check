@@ -58,8 +58,8 @@ export default function DicomDump({ file_id, embedded = false }) {
     <div id="dicom-dump">
       {!embedded && (
         <>
-          <h2>DicomDump component</h2>
-          <p>File: {file_id}</p>
+          <h2>{messages.dump.title}</h2>
+          <p>{messages.dump.fileId(file_id)}</p>
         </>
       )}
       {markCount !== null && (

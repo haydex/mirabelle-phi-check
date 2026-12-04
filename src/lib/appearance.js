@@ -608,8 +608,9 @@ function applyTextPreferences(root, preferences, prefix) {
 }
 
 /**
- * "light" when the area around a 2D image is light, so pane controls drawn
- * for black (the slice scrollbar) can switch to colours that still show.
+ * "light" when the area around the image in a pane is light, so what is drawn
+ * there for black (the slice scrollbar, a pane's note) can switch to colours
+ * that still show.
  */
 function viewportTone(choice, customColor, pageBackground) {
   if (choice === "black") return "dark";
@@ -982,6 +983,10 @@ export function createAppearanceStore({
         "--ui-viewport-frame-custom",
         preferences.viewportFrameColor,
       );
+      root.style.setProperty(
+        "--ui-viewport-frame-custom-ink",
+        readableInkOn(preferences.viewportFrameColor),
+      );
       root.dataset.navigationColor = preferences.navigationColor;
       root.style.setProperty(
         "--ui-navigation-custom",
@@ -1026,6 +1031,12 @@ export function createAppearanceStore({
       root.dataset.viewportTone = viewportTone(
         preferences.viewportBackground,
         preferences.viewportBackgroundColor,
+        effective.background,
+      );
+      // The same for the Native renderer's 3D pane, which has its own colour.
+      root.dataset.viewport3dTone = viewportTone(
+        preferences.viewport3dBackground,
+        preferences.viewport3dBackgroundColor,
         effective.background,
       );
       const background = getBackgroundBrightness(

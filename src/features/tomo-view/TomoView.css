@@ -1,6 +1,7 @@
-/* The viewer's panes side by side. The viewer stays dark in the light theme, so
-   text and marks drawn directly on it use fixed light colours, as the labels on
-   the viewports do. */
+/* The viewer's panes side by side. Text and marks drawn directly on the viewer,
+   outside a pane, take --ui-viewport-frame-ink: the frame behind them is the
+   page's colour unless Appearance says otherwise, so a fixed light colour
+   vanished on it in the light theme. */
 #tomo-view {
   position: relative;
   display: flex;
@@ -19,10 +20,12 @@
   flex: 2 1 0;
 }
 
+/* Stands in for a pane, so it takes a pane's corners and background
+   (.viewport in RouteLayout.css). */
 .tomo-linked-placeholder {
   overflow: hidden;
-  border-radius: 10px;
-  background: #000;
+  border-radius: max(2px, calc(var(--ui-radius-panel) - 6px));
+  background: var(--ui-viewport-bg);
 }
 
 /* Montage */
@@ -44,7 +47,7 @@
 }
 
 .tomo-montage-range {
-  color: rgba(226, 232, 240, 0.9);
+  color: color-mix(in srgb, var(--ui-viewport-frame-ink) 90%, transparent);
   font-size: calc(12px * var(--ui-scale, 1));
   font-variant-numeric: tabular-nums;
 }
@@ -96,7 +99,7 @@
 .tomo-overview-title,
 .tomo-overview-hint {
   margin: 0;
-  color: rgba(226, 232, 240, 0.9);
+  color: color-mix(in srgb, var(--ui-viewport-frame-ink) 90%, transparent);
   font-size: calc(11px * var(--ui-scale, 1));
   line-height: 1.35;
 }
@@ -114,7 +117,7 @@
 }
 
 .tomo-overview-hint {
-  color: rgba(226, 232, 240, 0.6);
+  color: color-mix(in srgb, var(--ui-viewport-frame-ink) 60%, transparent);
 }
 
 .tomo-overview-body {
@@ -140,7 +143,7 @@
   align-self: stretch;
   width: 12px;
   border-radius: 3px;
-  background: rgba(226, 232, 240, 0.14);
+  background: color-mix(in srgb, var(--ui-viewport-frame-ink) 14%, transparent);
   cursor: pointer;
 }
 
@@ -149,7 +152,7 @@
   left: 0;
   right: 0;
   border-radius: 3px;
-  background: rgba(226, 232, 240, 0.4);
+  background: color-mix(in srgb, var(--ui-viewport-frame-ink) 40%, transparent);
 }
 
 .tomo-depth-marker {
@@ -158,7 +161,7 @@
   right: -2px;
   height: 3px;
   border-radius: 2px;
-  background: #fff;
+  background: var(--ui-viewport-frame-ink);
   transform: translateY(-50%);
   pointer-events: none;
 }

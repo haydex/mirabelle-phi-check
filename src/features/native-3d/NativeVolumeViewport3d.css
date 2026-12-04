@@ -23,3 +23,9 @@
   font-size: 0.875rem;
   text-align: center;
 }
+
+/* On a light "3D viewport background" the pale note doesn't show
+   (lib/appearance sets data-viewport3d-tone). */
+:root[data-viewport3d-tone="light"] .native-3d-note {
+  color: #4a4b4e;
+}

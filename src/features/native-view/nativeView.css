@@ -23,3 +23,9 @@
   font-size: 0.875rem;
   text-align: center;
 }
+
+/* On a light "Viewport background" the pale note doesn't show
+   (lib/appearance sets data-viewport-tone). */
+:root[data-viewport-tone="light"] .native-pane-note {
+  color: #4a4b4e;
+}

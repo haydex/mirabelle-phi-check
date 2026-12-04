@@ -288,6 +288,19 @@
 :root[data-viewport-frame="custom"] {
   --ui-viewport-frame: var(--ui-viewport-frame-custom, var(--ui-bg));
 }
+/* Captions and marks drawn straight on that frame, outside any pane (the Tomo
+   view's): the page's own ink while the frame is the page's colour, light on
+   black, and on a custom colour whichever of dark and light reads better
+   (lib/appearance works that out). */
+:root {
+  --ui-viewport-frame-ink: var(--ui-text);
+}
+:root[data-viewport-frame="black"] {
+  --ui-viewport-frame-ink: #e2e8f0;
+}
+:root[data-viewport-frame="custom"] {
+  --ui-viewport-frame-ink: var(--ui-viewport-frame-custom-ink, var(--ui-text));
+}
 
 :root[data-ui-size="large"] {
   --ui-scale: 1.15;

@@ -1,7 +1,10 @@
 /* ViewportGridPlaceholder.css */
 
+/* The frame around the panes is .viewer's (RouteLayout.css). */
 .viewport-grid-placeholder {
-  @apply w-full h-full grid gap-2 rounded-lg;
+  @apply w-full h-full grid;
+  /* The viewer's own gap (--pane-gap in VolumeView.css). */
+  gap: 4px;
   grid-template-columns: repeat(var(--pane-columns, 2), 1fr);
   grid-template-rows: repeat(var(--pane-rows, 2), 1fr);
 }
@@ -49,23 +52,36 @@
   }
 }
 
-/* Empty pane: matches the real viewport's background and rounded frame, with
-   a faint border so the four regions read as viewports rather than one void.
-   A slow shimmer signals "loading" without competing with the spinner. */
+/* Empty pane, drawn from the same Appearance settings as a real one (.viewport
+   in RouteLayout.css): its corners, its background, and its outline's colour
+   and thickness. The outline warms to the accent and back, a slow sign of
+   "loading" that doesn't compete with the spinner. */
 .viewport-grid-placeholder__pane {
-  @apply rounded-lg;
+  border: var(--ui-viewport-border-width, 1px) solid var(--ui-viewport-border);
+  border-radius: max(2px, calc(var(--ui-radius-panel) - 6px));
   background: var(--ui-viewport-bg);
-  border: 1px solid color-mix(in srgb, var(--ui-accent) 22%, transparent);
   animation: viewport-placeholder-pulse 1.8s ease-in-out infinite;
+}
+
+.viewport-grid-placeholder__pane--3d {
+  background: #000;
+}
+
+.viewport-grid-placeholder__pane--native-3d {
+  background: var(--ui-viewport-3d-bg);
 }
 
 @keyframes viewport-placeholder-pulse {
   0%,
   100% {
-    border-color: color-mix(in srgb, var(--ui-accent) 14%, transparent);
+    border-color: var(--ui-viewport-border);
   }
   50% {
-    border-color: color-mix(in srgb, var(--ui-accent) 34%, transparent);
+    border-color: color-mix(
+      in srgb,
+      var(--ui-accent) 34%,
+      var(--ui-viewport-border)
+    );
   }
 }
 

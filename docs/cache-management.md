@@ -21,8 +21,10 @@ and §6), and curators choosing a limit (§4). Ported to this branch from
 | [src/lib/appMemory.js](../src/lib/appMemory.js) | What the whole app holds in its tab, measured by the browser, for the readout and the limit |
 | [src/lib/cacheSizing.js](../src/lib/cacheSizing.js) | The memory limit: its levels, the Auto choice from device memory, and the curator's saved choice |
 | [src/components/CacheStatus.jsx](../src/components/CacheStatus.jsx) | The header's used / limit readout, a button that opens the panel |
-| [src/components/CachePanel.jsx](../src/components/CachePanel.jsx) | The Memory panel: usage, the limit, and the cached exams with a Free button each |
-| [src/components/CacheSpeed.jsx](../src/components/CacheSpeed.jsx) | The panel's 3D speed readout: how long the Native renderer's 3D picture took, one frame's time, the graphics card |
+| [src/components/CachePeek.jsx](../src/components/CachePeek.jsx) | The card under that button while the pointer rests on it: memory and graphics at a glance |
+| [src/components/CachePanel.jsx](../src/components/CachePanel.jsx) | The Memory panel and its two tabs. Memory: usage, the limit, and the cached exams with a Free button each |
+| [src/components/CacheSpeed.jsx](../src/components/CacheSpeed.jsx) | The panel's Graphics tab: one frame's time on the graphics card, its 3D textures, how long the Native renderer's 3D pictures took, the graphics card |
+| [src/engine/volume3d/paneSpeed.js](../src/engine/volume3d/paneSpeed.js), [frameTimes.js](../src/engine/volume3d/frameTimes.js) | The numbers behind the Graphics tab: the frames the 3D pane times as it draws, and what each exam's 3D picture took |
 | [src/engine/volume3d/paneRenderers.js](../src/engine/volume3d/paneRenderers.js) | The Native renderer's 3D textures, kept for the exams in memory |
 | [src/components/EnableCornerstone.jsx](../src/components/EnableCornerstone.jsx) | Calls `configureCacheSize()` before any load can run |
 | [src/features/mask/MaskIEC.jsx](../src/features/mask/MaskIEC.jsx) | Frees the labelmap on teardown and on Clear; the Reload Image recovery path |
@@ -362,7 +364,18 @@ cheaper than filtering that.
 A full bar is normal: the oldest exams make way for new ones. The bar only
 changes color when the exam on screen is larger than the limit by itself.
 
-[CachePanel.jsx](../src/components/CachePanel.jsx) is the panel:
+With the pointer resting on the button for a quarter of a second, or the Tab
+key's focus on it, [CachePeek.jsx](../src/components/CachePeek.jsx) shows a
+card under it with the two measures: **Memory** (used of the limit, the exams
+kept ready, the room left) and **Graphics** (one frame's time on the graphics
+card as a meter, its rating, and the last 3D picture). The card stands in for
+the button's tooltip, so the button has no `title`. It is drawn on the page
+itself and never takes the pointer. It only repeats what the panel shows, so a
+touch screen, which has no hover, loses nothing. A safe screenshot hides it.
+
+[CachePanel.jsx](../src/components/CachePanel.jsx) is the panel, in two tabs,
+**Memory** and **Graphics**. It opens on the tab it was last on, for as long
+as the page stays open. The Memory tab:
 
 - **Usage.** The total against the limit, split into the exam on screen, the
   exams kept ready, and the room left.
@@ -382,22 +395,46 @@ changes color when the exam on screen is larger than the limit by itself.
   **Free** drops it from memory. **Free all** drops every exam that isn't on
   screen. A freed exam downloads again when it is next opened. An exam whose
   3D texture the Native renderer still holds says **3D ready**.
-- **3D speed.** For the Native renderer's 3D pane
-  ([CacheSpeed.jsx](../src/components/CacheSpeed.jsx), numbers from
-  [paneSpeed.js](../src/engine/volume3d/paneSpeed.js)). The last five exams
-  shown, each with how long its 3D picture took, from the pane getting the
-  exam to the graphics card finishing the frame, and what that took: kept on
-  the graphics card, so many slices sent, or still downloading. **Measure**
-  draws the view on screen up to 15 times, for at most 0.4 s, and gives the
-  middle frame's time. Last, the graphics card's name as the browser gives
-  it. It is there to be read out when the 3D pane feels slow: it tells a slow
-  graphics card from a texture that wasn't kept, and both from a download. No
-  exam is named.
 - **Counted.** The total by what holds it: decoded images, downloaded files,
   3D textures and, with the whole app counted, Mirabelle itself and when it was
   last measured.
 - **Reset to defaults** puts back Low and every switch on, the least memory and
   work, and forgets what was saved.
+
+The Graphics tab ([CacheSpeed.jsx](../src/components/CacheSpeed.jsx), numbers
+from [paneSpeed.js](../src/engine/volume3d/paneSpeed.js)) is for the Native
+renderer's 3D pane. It is there to be read out when the 3D pane feels slow: it
+tells a slow graphics card from a texture that wasn't kept, and both from a
+download. No exam is named.
+
+- **Frame time.** How long the graphics card takes over one frame of the 3D
+  view, with what that means for a view that turns: **Smooth** up to a frame
+  at 60 a second, **Good** up to one at 30 (the rate the view turns at by
+  default), **Slow** up to 100 ms, **Very slow** past that. A meter shows it
+  against those two rates, and small bars show the frames timed last. The 3D
+  pane times a frame by itself as it draws
+  ([frameTimes.js](../src/engine/volume3d/frameTimes.js)): the graphics card
+  has to be waited for, which holds the page for about one frame, so it times
+  one frame every two seconds at most, fewer on a slow card (never more than
+  one in fifty), and never a frame that takes in new slices or a new look, so
+  an exam's first picture isn't held up. The number given is the middle one of
+  the last five. **Measure now** draws the view on screen up to 15 times, for
+  at most 0.4 s, and adds the middle frame's time as the newest.
+- **3D textures.** What the exams' textures take on the graphics card, and for
+  how many exams, and the graphics card's name as the browser gives it. A name
+  that says the processor is drawing instead of a graphics card (SwiftShader,
+  llvmpipe and the like) gets a warning under it: that is the slowest way to
+  draw a 3D view, and graphics acceleration in the browser's settings is what
+  to turn on.
+- **3D pictures.** The last five exams shown, each with how long its 3D
+  picture took, from the pane getting the exam to the graphics card finishing
+  the frame, and what that took: kept on the graphics card, or so many slices
+  sent. An exam that was still downloading when its picture first showed is
+  followed to the end: its row counts the slices as they arrive, then says
+  **Downloaded** with the time its last slice took, or **Left while
+  downloading** if the curator moved on first. (Each row used to be fixed at
+  the moment of the first picture, so every newly opened exam went on reading
+  "Still downloading" after it had finished.)
 
 An exam is named from the address it was opened at (`IEC 9003`, `File 12`),
 never from anything read from it. Under a safe screenshot only buttons, labels
@@ -439,8 +476,8 @@ change and are deliberately left uncached.
 - **A kept Cornerstone volume keeps its texture.** It could be released until
   the exam is shown again, which would let the same limit keep more exams, as
   the Native renderer's kept textures are (§2). Not done for Cornerstone.
-- **The 3D speed readout is the Native renderer's only.** Cornerstone's 3D
-  viewport isn't timed.
+- **The Graphics tab's timings are the Native renderer's only.** Cornerstone's
+  3D viewport isn't timed. Its textures are still counted under 3D textures.
 - **Multi-frame files stay whole.** Their other frames decode from the file,
   so tomosynthesis and enhanced multi-frame exams still hold it.
 - **A texture is freed late.** Evicting a volume drops its texture when the

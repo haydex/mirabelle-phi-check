@@ -45,7 +45,8 @@ const HEADER_SETTINGS = [
     id: "memory",
     label: "Memory",
     icon: "memory",
-    words: "cache limit ram exam files",
+    words:
+      "cache limit ram exam files graphics gpu card speed performance 3d frame",
     trigger: "#cache-status",
   },
   {

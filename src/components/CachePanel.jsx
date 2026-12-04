@@ -1,7 +1,8 @@
 /**
- * The Memory panel, opened from the header's memory readout (CacheStatus):
- * how much memory the cached exams hold, the limit on it, and the cached
- * exams themselves, each of which can be freed.
+ * The Memory panel, opened from the header's memory readout (CacheStatus), in
+ * two tabs. Memory: how much the cached exams hold, the limit on it, and the
+ * cached exams themselves, each of which can be freed. Graphics: how fast the
+ * graphics card draws the 3D view (CacheSpeed).
  *
  * An exam stays cached after the curator leaves it so that going back is
  * instant (the exam cache in utilities.js). Everything here starts at what is
@@ -54,6 +55,28 @@ const POLL_MS = 1000;
 const ONE_MB = 1024 ** 2;
 const ONE_GB = 1024 ** 3;
 const ONE_MINUTE_MS = 60_000;
+
+const TABS = Object.freeze([
+  {
+    id: "memory",
+    label: "Memory",
+    icon: "memory",
+    note: "Exams you have opened stay ready, so going back is instant.",
+  },
+  {
+    id: "graphics",
+    label: "Graphics",
+    icon: "speed",
+    note: "How fast this computer's graphics card draws the 3D view.",
+  },
+]);
+// The tab the panel was on when it was last closed, for as long as the page
+// is open: a curator watching the graphics numbers comes back to them.
+let lastTabId = TABS[0].id;
+const TAB_KEYS = Object.freeze({
+  ArrowLeft: -1,
+  ArrowRight: 1,
+});
 
 const LEVEL_NOTES = Object.freeze({
   low: "The default, and the least memory: for low-spec computers, such as a laptop with 8 GB or less. A few exams stay ready.",
@@ -402,6 +425,40 @@ function CachedExams({ exams, now, onFree, onFreeAll, onOpen }) {
   );
 }
 
+// The panel's two tabs. The arrow keys move between them, as in Appearance.
+function PanelTabs({ panelId, tabId, onChoose }) {
+  const onKeyDown = (event) => {
+    const step = TAB_KEYS[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const index = TABS.findIndex((tab) => tab.id === tabId);
+    const next = TABS[(index + step + TABS.length) % TABS.length];
+    onChoose(next.id);
+    document.getElementById(`${panelId}-tab-${next.id}`)?.focus();
+  };
+
+  return (
+    <div className="cache-tabs" role="tablist" aria-label="Memory and graphics">
+      {TABS.map((tab) => (
+        <button
+          key={tab.id}
+          type="button"
+          role="tab"
+          id={`${panelId}-tab-${tab.id}`}
+          aria-controls={`${panelId}-body`}
+          aria-selected={tab.id === tabId}
+          tabIndex={tab.id === tabId ? 0 : -1}
+          onClick={() => onChoose(tab.id)}
+          onKeyDown={onKeyDown}
+        >
+          <MaterialIcon icon={tab.icon} />
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /**
  * @param {object} props
  * @param {string} props.id the panel's element id, which its button controls
@@ -415,6 +472,12 @@ export default function CachePanel({ id, panelRef, onClose }) {
     getSavingOptions,
   );
   const [{ usage, exams, now }, refresh] = useCache();
+  const [tabId, setTabId] = useState(lastTabId);
+  const tab = TABS.find((each) => each.id === tabId);
+  const chooseTab = (chosen) => {
+    lastTabId = chosen;
+    setTabId(chosen);
+  };
   const isAllDefault = limit.isDefault && areSavingDefaults(savingOptions);
   const titleId = useId();
 
@@ -449,59 +512,75 @@ export default function CachePanel({ id, panelRef, onClose }) {
     >
       <div className="cache-panel-heading">
         <div>
-          <h2 id={titleId}>Memory</h2>
-          <p>Exams you have opened stay ready, so going back is instant.</p>
+          <h2 id={titleId}>Memory and graphics</h2>
+          <p>{tab.note}</p>
         </div>
         <button
           type="button"
           className="cache-panel-close"
-          aria-label="Close memory settings"
+          aria-label="Close memory and graphics"
           onClick={onClose}
         >
           <MaterialIcon icon="close" />
         </button>
       </div>
+      <PanelTabs panelId={id} tabId={tabId} onChoose={chooseTab} />
 
-      <UsageMeter usage={usage} exams={exams} limit={limit} />
-      <LimitChoice limit={limit} panelId={id} />
-      <SavingSwitches options={savingOptions} />
-      <CachedExams
-        exams={exams}
-        now={now}
-        onFree={freeOne}
-        onFreeAll={freeAll}
-        onOpen={onClose}
-      />
-      <CacheSpeed now={now} />
-
-      <p className="cache-breakdown">
-        Counted: decoded images {formatMemory(usage.pixels)}, downloaded files{" "}
-        {formatMemory(usage.files)}, 3D textures {formatMemory(usage.graphics)}
-        {usage.app !== null &&
-          `, Mirabelle itself ${formatMemory(usage.app)} (measured ${formatAgo(
-            usage.appMeasuredAt,
-            now,
-          )})`}
-        {usage.app === null &&
-          isWholeAppCounted() &&
-          ", Mirabelle itself (measuring…)"}
-        {usage.browser !== null &&
-          `, the browser's own share, estimated ${formatMemory(usage.browser)}`}
-        .
-      </p>
-      <div className="cache-footer">
-        <p className="cache-saved">
-          <MaterialIcon icon="check_circle" /> Saved in this browser
-        </p>
-        <button
-          type="button"
-          className="cache-reset"
-          disabled={isAllDefault}
-          title="The Low limit and every switch on: the least memory and work"
-          onClick={resetToDefaults}
-        >
-          Reset to defaults
-        </button>
+      <div
+        role="tabpanel"
+        id={`${id}-body`}
+        aria-labelledby={`${id}-tab-${tabId}`}
+      >
+        {tabId === "graphics" ? (
+          <CacheSpeed
+            now={now}
+            textures={formatMemory(usage.graphics)}
+            readyExams={exams.filter((exam) => exam.has3dReady).length}
+          />
+        ) : (
+          <>
+            <UsageMeter usage={usage} exams={exams} limit={limit} />
+            <LimitChoice limit={limit} panelId={id} />
+            <SavingSwitches options={savingOptions} />
+            <CachedExams
+              exams={exams}
+              now={now}
+              onFree={freeOne}
+              onFreeAll={freeAll}
+              onOpen={onClose}
+            />
+            <p className="cache-breakdown">
+              Counted: decoded images {formatMemory(usage.pixels)}, downloaded
+              files {formatMemory(usage.files)}, 3D textures{" "}
+              {formatMemory(usage.graphics)}
+              {usage.app !== null &&
+                `, Mirabelle itself ${formatMemory(usage.app)} (measured ${formatAgo(
+                  usage.appMeasuredAt,
+                  now,
+                )})`}
+              {usage.app === null &&
+                isWholeAppCounted() &&
+                ", Mirabelle itself (measuring…)"}
+              {usage.browser !== null &&
+                `, the browser's own share, estimated ${formatMemory(usage.browser)}`}
+              .
+            </p>
+            <div className="cache-footer">
+              <p className="cache-saved">
+                <MaterialIcon icon="check_circle" /> Saved in this browser
+              </p>
+              <button
+                type="button"
+                className="cache-reset"
+                disabled={isAllDefault}
+                title="The Low limit and every switch on: the least memory and work"
+                onClick={resetToDefaults}
+              >
+                Reset to defaults
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

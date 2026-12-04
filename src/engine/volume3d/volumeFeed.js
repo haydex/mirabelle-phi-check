@@ -55,7 +55,7 @@ export function feedVolume(volumeId, pane) {
   // from one: it is given none of it, and the pane says so.
   if (volume.isColour) return () => {};
 
-  // For the 3D speed readout: how long the picture takes from here.
+  // For the Memory panel's Graphics tab: how long the picture takes from here.
   const started = performance.now();
   pane.setVolume({
     volumeId,
@@ -92,6 +92,13 @@ export function feedVolume(volumeId, pane) {
   let stopped = false;
   // Slices handed to the pane, of those it didn't hold already.
   let handedOver = 0;
+  // Slices the pane still lacks.
+  let remaining = waiting.length;
+  // For the Memory panel's Graphics tab, on an exam that is still downloading
+  // when its picture first shows: how long its last slice took to get here,
+  // and what changes the note made of the showing (paneSpeed.js).
+  let loadedMs = null;
+  let changeShowing = null;
 
   function sendSlice(slice) {
     if (sent[slice]) return;
@@ -102,21 +109,35 @@ export function feedVolume(volumeId, pane) {
     pane.addSlice(slice, pixels, scalingOfImage(image));
     sent[slice] = 1;
     handedOver += 1;
+    remaining -= 1;
   }
 
   // What the picture about to show took: noted once it is on the screen.
   function noteShowing() {
     const sentSlices = handedOver;
-    const missingSlices = sent.reduce((count, isIn) => count + 1 - isIn, 0);
+    const missingSlices = remaining;
     pane.whenPictureDrawn(() => {
       if (stopped) return;
-      recordShowing({
+      changeShowing = recordShowing({
         readyMs: performance.now() - started,
         slices: sent.length,
         sentSlices,
         missingSlices,
+        // Some may have arrived while the graphics card drew the picture.
+        waitingSlices: remaining,
+        loadedMs,
       });
     });
+  }
+
+  // The rest of a downloading exam is arriving: the note of its showing
+  // follows it to the last slice, so the readout doesn't go on saying
+  // "downloading" about an exam that has finished.
+  function noteArrivals() {
+    if (remaining === 0 && loadedMs === null) {
+      loadedMs = performance.now() - started;
+    }
+    changeShowing?.({ waitingSlices: remaining, loadedMs });
   }
 
   function sendFor(milliseconds) {
@@ -150,6 +171,7 @@ export function feedVolume(volumeId, pane) {
     frame = 0;
     if (stopped) return;
     sendFor(ARRIVING_MS_PER_FRAME);
+    noteArrivals();
     if (waiting.length > 0) frame = requestAnimationFrame(sendArrived);
   }
 
@@ -168,6 +190,9 @@ export function feedVolume(volumeId, pane) {
 
   return () => {
     stopped = true;
+    // The curator moved on before the rest arrived, which the readout says
+    // in place of "downloading".
+    if (remaining > 0) changeShowing?.({ left: true });
     clearTimeout(turn);
     cancelAnimationFrame(frame);
     eventTarget.removeEventListener(

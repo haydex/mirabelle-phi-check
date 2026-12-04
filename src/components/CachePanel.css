@@ -1,5 +1,7 @@
-/* The header's memory readout (CacheStatus.jsx) and the Memory panel it opens
-   (CachePanel.jsx). The panel follows the Appearance popover's look. */
+/* The header's memory readout (CacheStatus.jsx), the card under it while the
+   pointer rests there (CachePeek.jsx), and the Memory panel it opens
+   (CachePanel.jsx, with its Graphics tab in CacheSpeed.jsx). The panel
+   follows the Appearance popover's look. */
 
 /* Keep the floating assistant beneath the open panel, as for Appearance. */
 #header:has(.cache-panel) {
@@ -167,6 +169,49 @@
 
 .cache-panel-close .material-symbols-rounded {
   font-size: calc(16px * var(--ui-scale, 1));
+}
+
+/* ---------- The tabs: Memory | Graphics ---------- */
+
+/* Words on a line, the chosen one underlined: no boxes, so they don't read
+   as one more set of options beside the limit's. */
+.cache-tabs {
+  display: flex;
+  gap: calc(20px * var(--ui-scale, 1));
+  margin: -6px 0 18px;
+  border-bottom: 1px solid var(--ui-separator);
+}
+
+.cache-tabs button {
+  gap: calc(6px * var(--ui-scale, 1));
+  margin-bottom: -1px;
+  padding: calc(9px * var(--ui-scale, 1)) 2px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ui-muted);
+  box-shadow: none;
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 600;
+}
+
+.cache-tabs button:hover {
+  border-bottom-color: transparent;
+  color: var(--ui-text);
+}
+
+.cache-tabs button[aria-selected="true"] {
+  border-bottom-color: var(--ui-accent);
+  color: var(--ui-text);
+}
+
+.cache-tabs .material-symbols-rounded {
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+
+.cache-tabs button[aria-selected="true"] .material-symbols-rounded {
+  color: var(--ui-accent-ink);
 }
 
 /* ---------- How much is in use ---------- */
@@ -607,15 +652,231 @@ a.cache-exam-name:hover {
   line-height: 1.45;
 }
 
-/* ---------- 3D speed (CacheSpeed.jsx) ---------- */
+/* ---------- Graphics (CacheSpeed.jsx) ---------- */
 
-.cache-speed {
-  margin-bottom: 16px;
+/* What a frame's time means, as a colour: the word's mark and the meter's
+   fill take it. A frame quick enough keeps the app's own accent on the
+   meter, as the memory meter has until it is over. */
+.cache-rating,
+.cache-frame-meter {
+  --cache-tone: var(--ui-success);
+  --cache-tone-ink: var(--ui-success-ink);
+  --cache-meter-tone: var(--ui-accent);
 }
 
+:is(.cache-rating, .cache-frame-meter)[data-rating="slow"] {
+  --cache-tone: var(--ui-warning);
+  --cache-tone-ink: var(--ui-warning-ink);
+  --cache-meter-tone: var(--ui-warning);
+}
+
+:is(.cache-rating, .cache-frame-meter)[data-rating="heavy"] {
+  --cache-tone: var(--ui-danger);
+  --cache-tone-ink: var(--ui-danger-ink);
+  --cache-meter-tone: var(--ui-danger);
+}
+
+.cache-rating {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 3px calc(8px * var(--ui-scale, 1)) 3px calc(6px * var(--ui-scale, 1));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cache-tone) 16%, transparent);
+  color: var(--cache-tone-ink);
+  font-size: calc(10px * var(--ui-scale, 1));
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.cache-rating .material-symbols-rounded {
+  font-size: calc(13px * var(--ui-scale, 1));
+}
+
+/* A frame's time as a bar: the fuller, the longer the graphics card takes.
+   Its two notches are a frame at 60 a second and at 30, cut out of the bar
+   in the colour of what it lies on (--cache-surface). */
+.cache-frame-meter,
+.cache-peek-meter {
+  position: relative;
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--ui-separator);
+}
+
+.cache-frame-meter-fill,
+.cache-peek-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: var(--cache-meter-tone, var(--ui-accent));
+  transition: width var(--motion-base, 220ms) var(--motion-ease-out, ease);
+}
+
+.cache-frame-meter::before,
+.cache-frame-meter::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 2px;
+  background: var(--cache-surface, var(--ui-panel));
+  content: "";
+}
+
+.cache-frame-meter::before {
+  left: calc(100% / 3 - 1px);
+}
+
+.cache-frame-meter::after {
+  left: calc(200% / 3 - 1px);
+}
+
+/* One frame's time: the number the tab leads with, on a surface of its own. */
+.cache-speed-frame {
+  --cache-surface: var(--ui-panel-raised);
+
+  margin-bottom: 14px;
+  padding: calc(14px * var(--ui-scale, 1));
+  border-radius: 12px;
+  background: var(--ui-panel-raised);
+}
+
+.cache-speed-frame-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(8px * var(--ui-scale, 1));
+  min-height: calc(21px * var(--ui-scale, 1));
+}
+
+.cache-speed-frame-head h3 {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.cache-speed-value-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: calc(12px * var(--ui-scale, 1));
+  margin-top: 4px;
+}
+
+.cache-speed-value {
+  flex: none;
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: calc(12px * var(--ui-scale, 1));
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.cache-speed-value strong {
+  color: var(--ui-text);
+  font-size: calc(26px * var(--ui-scale, 1));
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+
+.cache-speed-value.is-empty {
+  margin-top: 6px;
+}
+
+.cache-speed-value.is-empty strong {
+  font-size: calc(17px * var(--ui-scale, 1));
+}
+
+/* The frames timed last, the newest at the right and in the accent. A bar's
+   column is as tall as the row, so its tooltip is easy to land on. */
+.cache-speed-history {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: stretch;
+  justify-content: flex-end;
+  min-width: 0;
+  height: calc(28px * var(--ui-scale, 1));
+  overflow: hidden;
+}
+
+.cache-speed-bar {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  justify-content: center;
+  width: 5px;
+}
+
+.cache-speed-bar > span {
+  width: 3px;
+  min-height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: color-mix(in srgb, var(--ui-muted) 42%, transparent);
+}
+
+.cache-speed-bar[data-latest] > span {
+  background: var(--ui-accent);
+}
+
+.cache-speed-rate {
+  margin: 6px 0 12px;
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+  line-height: 1.4;
+}
+
+/* What the meter's ends and notches stand for, each under its own place. */
+.cache-frame-scale {
+  position: relative;
+  height: calc(14px * var(--ui-scale, 1));
+  margin-top: 5px;
+  color: var(--ui-muted);
+  font-size: calc(10px * var(--ui-scale, 1));
+  line-height: 1.4;
+}
+
+.cache-frame-scale span {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+}
+
+.cache-frame-scale span:nth-child(1) {
+  left: 0;
+}
+
+.cache-frame-scale span:nth-child(2) {
+  left: calc(100% / 3);
+  transform: translateX(-50%);
+}
+
+.cache-frame-scale span:nth-child(3) {
+  left: calc(200% / 3);
+  transform: translateX(-50%);
+}
+
+.cache-frame-scale span:nth-child(4) {
+  right: 0;
+}
+
+.cache-speed-measure-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(10px * var(--ui-scale, 1));
+  margin-top: 12px;
+}
+
+.cache-speed-measure-row p,
 .cache-speed-intro,
-.cache-speed-frame p,
-.cache-speed-card {
+.cache-speed-foot {
   margin: 0;
   color: var(--ui-muted);
   font-size: calc(10px * var(--ui-scale, 1));
@@ -623,10 +884,17 @@ a.cache-exam-name:hover {
   line-height: 1.45;
 }
 
-.cache-speed-intro {
-  margin-bottom: 8px;
+.cache-speed-measure {
+  gap: 5px;
+  white-space: nowrap;
 }
 
+.cache-speed-measure .material-symbols-rounded {
+  font-size: calc(14px * var(--ui-scale, 1));
+}
+
+/* What the graphics card holds, and which card it is: rows like the exams'. */
+.cache-speed-facts,
 .cache-speed-list {
   margin: 0;
   padding: 0;
@@ -635,53 +903,288 @@ a.cache-exam-name:hover {
   list-style: none;
 }
 
-.cache-speed-showing {
-  display: flex;
-  align-items: baseline;
-  gap: calc(9px * var(--ui-scale, 1));
-  padding: 7px calc(10px * var(--ui-scale, 1));
-  font-size: calc(11px * var(--ui-scale, 1));
-  font-variant-numeric: tabular-nums;
-  line-height: 1.4;
+.cache-speed-facts {
+  margin-bottom: 18px;
 }
 
+.cache-speed-facts li {
+  display: flex;
+  align-items: center;
+  gap: calc(9px * var(--ui-scale, 1));
+  min-height: calc(46px * var(--ui-scale, 1));
+  padding: 6px calc(10px * var(--ui-scale, 1));
+}
+
+.cache-speed-facts li + li,
 .cache-speed-showing + .cache-speed-showing {
   border-top: 1px solid var(--ui-separator);
 }
 
-/* The time leads, in a column of its own so the rows line up. */
-.cache-speed-time {
+.cache-speed-facts .material-symbols-rounded {
   flex: none;
-  width: calc(50px * var(--ui-scale, 1));
-  color: var(--ui-text);
-  font-weight: 600;
+  color: var(--ui-muted);
+  font-size: calc(17px * var(--ui-scale, 1));
 }
 
+.cache-speed-fact-text,
 .cache-speed-how {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
+}
+
+.cache-speed-fact-name,
+.cache-speed-how-title {
   color: var(--ui-text);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 500;
+}
+
+.cache-speed-fact-detail,
+.cache-speed-how-detail {
+  color: var(--ui-muted);
+  font-size: calc(10px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+/* A graphics card's name can be one long word. */
+.cache-speed-card {
+  overflow-wrap: anywhere;
+}
+
+/* Drawn by the processor, with no graphics card: said in the warning's ink. */
+.cache-speed-software {
+  display: flex;
+  gap: 6px;
+  margin-top: 3px;
+  color: var(--ui-warning-ink);
+  font-size: calc(10px * var(--ui-scale, 1));
+  line-height: 1.4;
+}
+
+.cache-speed-facts .cache-speed-software .material-symbols-rounded {
+  color: inherit;
+  font-size: calc(14px * var(--ui-scale, 1));
+}
+
+.cache-speed-fact-value,
+.cache-speed-time {
+  flex: none;
+  color: var(--ui-text);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The exams shown last in the 3D pane. */
+.cache-speed-showings {
+  margin-bottom: 12px;
+}
+
+.cache-speed-intro {
+  margin-bottom: 8px;
+}
+
+/* Each row leads with what happened, as an icon on its colour: kept on the
+   graphics card in green, sent or downloaded in the accent, left in grey.
+   The time has a column of its own, so the rows' times line up. */
+.cache-speed-showing {
+  display: grid;
+  grid-template-columns:
+    auto calc(46px * var(--ui-scale, 1))
+    minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: calc(9px * var(--ui-scale, 1));
+  min-height: calc(46px * var(--ui-scale, 1));
+  padding: 6px calc(10px * var(--ui-scale, 1));
+}
+
+.cache-speed-showing-icon {
+  display: grid;
+  width: calc(26px * var(--ui-scale, 1));
+  height: calc(26px * var(--ui-scale, 1));
+  border-radius: 50%;
+  background: color-mix(
+    in srgb,
+    var(--cache-kind-tone, var(--ui-muted)) 16%,
+    transparent
+  );
+  color: var(--cache-kind-ink, var(--ui-muted));
+  place-items: center;
+}
+
+.cache-speed-showing-icon .material-symbols-rounded {
+  font-size: calc(15px * var(--ui-scale, 1));
+}
+
+.cache-speed-showing[data-kind="kept"] {
+  --cache-kind-tone: var(--ui-success);
+  --cache-kind-ink: var(--ui-success-ink);
+}
+
+.cache-speed-showing:is(
+  [data-kind="sent"],
+  [data-kind="downloaded"],
+  [data-kind="downloading"]
+) {
+  --cache-kind-tone: var(--ui-accent);
+  --cache-kind-ink: var(--ui-accent-ink);
+}
+
+.cache-speed-time {
+  text-align: right;
+}
+
+/* How far a downloading exam has got. */
+.cache-speed-progress {
+  display: block;
+  height: 3px;
+  margin-top: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--ui-separator);
+}
+
+.cache-speed-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--ui-accent);
+  transition: width var(--motion-base, 220ms) var(--motion-ease-out, ease);
 }
 
 .cache-speed-when {
-  flex: none;
   color: var(--ui-muted);
   font-size: calc(10px * var(--ui-scale, 1));
   white-space: nowrap;
 }
 
-.cache-speed-frame {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: calc(10px * var(--ui-scale, 1));
-  margin-top: 9px;
+/* ---------- The card under the button (CachePeek.jsx) ---------- */
+
+/* On the page itself, over everything, placed by CachePeek. It never takes
+   the pointer: there is nothing in it to press. */
+.cache-peek {
+  --cache-surface: var(--ui-panel);
+
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9000;
+  display: grid;
+  gap: calc(14px * var(--ui-scale, 1));
+  width: calc(272px * var(--ui-scale, 1));
+  max-width: calc(100vw - 12px);
+  padding: calc(14px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-separator);
+  border-radius: min(var(--ui-radius-panel), 14px);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 28%);
+  pointer-events: none;
+  animation: motion-drop var(--motion-fast, 140ms) var(--motion-ease-out, ease)
+    backwards;
 }
 
-/* A graphics card's name can be one long word. */
-.cache-speed-card {
-  margin-top: 6px;
-  overflow-wrap: anywhere;
+/* Its numbers come from the exams' sizes, like the button's own. */
+html[data-safe-shot] .cache-peek {
+  display: none;
+}
+
+/* One measure: its icon, its name and number, its meter, and a line or two
+   under the meter. */
+.cache-peek-measure {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px calc(10px * var(--ui-scale, 1));
+}
+
+.cache-peek-badge {
+  display: grid;
+  width: calc(28px * var(--ui-scale, 1));
+  height: calc(28px * var(--ui-scale, 1));
+  border-radius: 50%;
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-ink);
+  place-items: center;
+}
+
+.cache-peek-badge .material-symbols-rounded {
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+
+.cache-peek-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(8px * var(--ui-scale, 1));
+  min-width: 0;
+}
+
+.cache-peek-name {
+  color: var(--ui-text);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cache-peek-name small {
+  margin-left: 2px;
+  color: var(--ui-muted);
+  font-size: calc(10px * var(--ui-scale, 1));
+  font-weight: 400;
+}
+
+.cache-peek-value {
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cache-peek-value strong {
+  color: var(--ui-text);
+  font-size: calc(15px * var(--ui-scale, 1));
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.cache-peek-measure > :is(.cache-peek-meter, .cache-frame-meter),
+.cache-peek-notes {
+  grid-column: 2;
+}
+
+.cache-peek-meter.is-over > span {
+  background: var(--ui-warning);
+}
+
+.cache-peek-notes {
+  display: grid;
+  gap: 4px;
+}
+
+.cache-peek-notes p,
+.cache-peek-hint {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: calc(10px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.cache-peek-rated {
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale, 1));
+}
+
+.cache-peek-hint {
+  padding-top: calc(10px * var(--ui-scale, 1));
+  border-top: 1px solid var(--ui-separator);
 }
 
 /* ---------- Footer ---------- */
@@ -736,6 +1239,7 @@ a.cache-exam-name:hover {
     min-height: 44px;
   }
   .cache-limit-option > span,
+  .cache-tabs button,
   .cache-free-all,
   .cache-exam-free,
   .cache-speed-measure,

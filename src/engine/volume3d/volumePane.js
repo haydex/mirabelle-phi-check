@@ -44,6 +44,7 @@ import {
   toTexturePoint,
   toTextureVector,
 } from "../volume/volumeGrid";
+import { isFrameTimeDue, noteFrameTime } from "./frameTimes";
 import { HALF_FLOAT_LIMIT, wholeNumbersToHalfFloats } from "./halfFloats";
 import { leaveRenderer, takeRenderer } from "./paneRenderers";
 import { NOT_LOADED, NativeRendererError } from "./volumeRenderer";
@@ -704,10 +705,13 @@ export function createVolumePane({
     cancelAnimationFrame(frame);
     frame = 0;
     if (disposed || !isShown()) return;
+    // Nothing new to take in for this frame: no slice, no change of look.
+    const isSettled = !occupancyStale;
     // A volume kept off the screen is the pane's background for now.
     const now = pictureHold ? null : currentFrame();
     if (now) {
-      renderer.draw(now);
+      if (isSettled) drawTimedNowAndThen(now);
+      else renderer.draw(now);
       tellWhenDrawn();
     } else {
       renderer.clear(background);
@@ -716,6 +720,24 @@ export function createVolumePane({
     stopRefining();
     refineTimer = setTimeout(refineStep, STILL_BEFORE_REFINING_MS);
     emit(EVENTS.rendered);
+  }
+
+  // Draws the frame, and now and then times it for the speed readout
+  // (frameTimes.js). The graphics card is waited for before and after, as
+  // measureFrame does, so the time is this frame's alone. The wait holds the
+  // page for about a frame's length, which is why most frames aren't timed,
+  // and never one that takes in something new: an exam's first picture, and
+  // the frames its slices arrive in, are drawn without waiting.
+  function drawTimedNowAndThen(now) {
+    if (renderer.isLost() || !isFrameTimeDue()) {
+      renderer.draw(now);
+      return;
+    }
+    renderer.finish();
+    const start = performance.now();
+    renderer.draw(now);
+    renderer.finish();
+    noteFrameTime(performance.now() - start);
   }
 
   // The frame just sent is the picture some were waiting for: they hear of
@@ -1008,7 +1030,10 @@ export function createVolumePane({
       }
       // The refined picture was drawn over: it builds up again.
       requestDraw();
-      return { frameMs: middleOf(times), frames: times.length };
+      const frameMs = middleOf(times);
+      // The readout's newest frame time is this one.
+      noteFrameTime(frameMs);
+      return { frameMs, frames: times.length };
     },
     /**
      * Refine the still view's picture right now, all its frames at once,

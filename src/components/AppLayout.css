@@ -1,7 +1,7 @@
 #app {
   display: grid;
-  /* Header, connection banner (an empty row unless Posda can't be reached),
-     then the page. */
+  /* Header, connection banner (a row of no height: the banner floats over the
+     page), then the page. */
   grid-template-rows: auto auto minmax(0, 1fr);
   width: 100%;
   min-width: 0;

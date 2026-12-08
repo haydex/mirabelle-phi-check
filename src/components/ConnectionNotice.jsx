@@ -32,7 +32,8 @@ const LOOK = {
  * Not being signed in also brings up the sign-in screen (SignInDialog), which
  * the banner's Sign in button reopens after a "Not now".
  *
- * Its slot is always rendered, even when empty: it's a row of the app's grid.
+ * Its slot is always rendered, even when empty: it's a row of the app's grid,
+ * of no height, and the banner floats over the page below (ConnectionNotice.css).
  */
 export default function ConnectionNotice() {
   const notice = useConnectionNotice();

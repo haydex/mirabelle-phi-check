@@ -6,8 +6,21 @@
   --connection-notice-info: var(--ui-info-ink);
 }
 
+/* The slot keeps its grid row but takes no height: the banner floats over the
+   top of the page, so the exam under it never moves when it comes and goes.
+   Under the header (z-index 80), so the header's menus still open over it. */
+.connection-notice-slot {
+  position: relative;
+  height: 0;
+  z-index: 70;
+}
+
 .connection-notice {
   --notice-tone: var(--connection-notice-danger);
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
   display: flex;
   align-items: center;
   gap: calc(10px * var(--ui-scale, 1));

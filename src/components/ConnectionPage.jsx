@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import ErrorState from "@/components/ErrorState";
@@ -9,8 +9,50 @@ import {
   useConnectionNotice,
 } from "@/lib/connectionProblems";
 import { messages } from "@/lib/messages";
+import { loadAccount } from "@/lib/posdaSession";
 
 const copy = messages.connection;
+
+// The problems that can end without the curator doing anything here: the VPN
+// comes back, Posda restarts. (Offline already ends by the browser's own
+// "online" event, and signing in has its own screen.)
+const RECHECKED = new Set(["unreachable", "serverDown"]);
+const RECHECK_MS = 10_000;
+
+/**
+ * Asks Posda again, every RECHECK_MS and whenever the window comes back to the
+ * front, while the page shows `kind`. The question is the account request the
+ * app makes at start (read-only, small). Like any request, its answer clears
+ * the problem (lib/http), and then the page itself mounts and loads. A check
+ * waits for the last to end, since off the VPN one can hang for a minute.
+ */
+function useRecheckPosda(kind) {
+  useEffect(() => {
+    if (!RECHECKED.has(kind)) return undefined;
+    let timer = 0;
+    let checking = false;
+    let stopped = false;
+
+    async function check() {
+      if (checking || stopped) return;
+      checking = true;
+      clearTimeout(timer);
+      await loadAccount(); // Logs a failure itself, never throws.
+      checking = false;
+      if (!stopped) timer = setTimeout(check, RECHECK_MS);
+    }
+
+    timer = setTimeout(check, RECHECK_MS);
+    window.addEventListener("focus", check);
+    window.addEventListener("online", check);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      window.removeEventListener("focus", check);
+      window.removeEventListener("online", check);
+    };
+  }, [kind]);
+}
 
 const LOOK = {
   signedOut: { icon: "lock_person", tone: "warning" },
@@ -50,6 +92,7 @@ export function useConnectionPageKind() {
 export default function ConnectionPage({ kind }) {
   const { status } = useConnectionNotice();
   const navigate = useNavigate();
+  useRecheckPosda(kind);
   // Through the router: with Posda out of reach, a fresh page load could fail.
   const home = {
     label: messages.pages.home,
@@ -68,6 +111,7 @@ export default function ConnectionPage({ kind }) {
 }
 
 function notesOf(kind, status) {
+  if (RECHECKED.has(kind)) return [copy.recheck];
   if (kind !== "signedOut") return [];
   return [
     status === 403 && copy.signedOut.forbidden,

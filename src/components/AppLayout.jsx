@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useEffect } from "react";
+import { useDispatch } from "react-redux";
 import { Outlet, useLocation } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
 import Header from "./Header";
@@ -14,6 +15,18 @@ import useErrorsPerImage from "@/hooks/useErrorsPerImage";
 import CuratorAssistant from "@/features/curator-assistant/CuratorAssistant";
 import { useRecordVisitedPlaces } from "@/features/explorer";
 import { ShortcutLayer } from "@/features/shortcuts";
+import { setLoading } from "@/features/optionSlice";
+
+// The page that was loading is gone once the connection page takes its place,
+// and nothing else would lower its "loading" flag: the app-wide spinner
+// (LoadingOverlay) stayed on top of the error. The page raises it again
+// itself when it mounts once Posda answers.
+function useNoSpinnerOverConnectionPage(connectionPageKind) {
+  const dispatch = useDispatch();
+  useEffect(() => {
+    if (connectionPageKind) dispatch(setLoading(false));
+  }, [connectionPageKind, dispatch]);
+}
 
 export default function AppLayout() {
   const { pathname } = useLocation();
@@ -21,6 +34,7 @@ export default function AppLayout() {
   useErrorsPerImage();
   useRecordVisitedPlaces();
   const connectionPageKind = useConnectionPageKind();
+  useNoSpinnerOverConnectionPage(connectionPageKind);
 
   return (
     <div id="app">

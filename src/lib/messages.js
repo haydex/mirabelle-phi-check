@@ -590,6 +590,10 @@ export const messages = {
       title: "Still waiting for Posda…",
       body: "Large reviews can take a while to load. If you're off campus, check that you're connected to the UAMS VPN.",
     },
+    // On the page of a problem that can clear without the curator: Posda out
+    // of reach or not answering (ConnectionPage asks it again by itself).
+    recheck:
+      "Mirabelle keeps checking and opens the page as soon as Posda answers.",
     // The same problems when nothing has loaded, so they take the whole page
     // (ConnectionPage) rather than the banner.
     page: {

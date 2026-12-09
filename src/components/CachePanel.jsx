@@ -1,8 +1,9 @@
 /**
  * The Memory panel, opened from the header's memory readout (CacheStatus), in
- * two tabs. Memory: how much the cached exams hold, the limit on it, and the
- * cached exams themselves, each of which can be freed. Graphics: how fast the
- * graphics card draws the 3D view (CacheSpeed).
+ * three tabs. Memory: how much the cached exams hold, the limit on it, and
+ * the cached exams themselves, each of which can be freed. Graphics: how fast
+ * the graphics card draws the 3D view (CacheSpeed). Network: how fast exams
+ * come down from Posda and how healthy the connection is (CacheNetwork).
  *
  * An exam stays cached after the curator leaves it so that going back is
  * instant (the exam cache in utilities.js). Everything here starts at what is
@@ -47,7 +48,9 @@ import {
 } from "@/lib/savingOptions";
 import { freeCachedExam, freeUnusedExams, listCachedExams } from "@/utilities";
 
+import CacheNetwork from "./CacheNetwork";
 import CacheSpeed from "./CacheSpeed";
+import { RingParts, splitReading } from "./PerfCharts";
 
 import "./CachePanel.css";
 
@@ -68,6 +71,12 @@ const TABS = Object.freeze([
     label: "Graphics",
     icon: "speed",
     note: "How fast this computer's graphics card draws the 3D view.",
+  },
+  {
+    id: "network",
+    label: "Network",
+    icon: "network_check",
+    note: "Download speed from Posda, and the connection's health.",
   },
 ]);
 // The tab the panel was on when it was last closed, for as long as the page
@@ -200,8 +209,8 @@ function useCache() {
   return [state, () => setState(readCache())];
 }
 
-function UsageMeter({ usage, exams, limit }) {
-  const { limitBytes, limitGb } = limit;
+// The parts of the memory ring and its legend, in the order they go round.
+function usageParts(usage, exams, limit) {
   const onScreenBytes = exams
     .filter((exam) => exam.inUse)
     .reduce((sum, exam) => sum + exam.bytes, 0);
@@ -211,19 +220,48 @@ function UsageMeter({ usage, exams, limit }) {
     usage.total - appBytes - browserBytes - onScreenBytes,
     0,
   );
-  const freeBytes = Math.max(limitBytes - usage.total, 0);
+  const isOver = usage.total > limit.limitBytes;
+  return [
+    {
+      id: isOver ? "over" : "on-screen",
+      label: "On screen",
+      bytes: onScreenBytes,
+    },
+    { id: "kept", label: "Kept ready", bytes: keptBytes },
+    usage.app !== null && {
+      id: "app",
+      label: "Mirabelle itself",
+      bytes: appBytes,
+    },
+    usage.browser !== null && {
+      id: "browser",
+      label: "Browser, estimated",
+      bytes: browserBytes,
+    },
+  ].filter(Boolean);
+}
+
+// How much is in use, as a ring cut into what holds it, with a legend beside
+// it. Pointing at a part, on the ring or in the legend, lights it on both.
+function UsageMeter({ usage, exams, limit }) {
+  const [activeId, setActiveId] = useState(null);
+  const { limitBytes, limitGb } = limit;
   const scaleBytes = Math.max(limitBytes, usage.total);
-  const share = (bytes) => `${(bytes / scaleBytes) * 100}%`;
   const isOver = usage.total > limitBytes;
+  const parts = usageParts(usage, exams, limit).map((part) => ({
+    ...part,
+    share: part.bytes / scaleBytes,
+  }));
+  const freeBytes = Math.max(limitBytes - usage.total, 0);
+  const active = parts.find((part) => part.id === activeId);
+  const [number, unit] = splitReading(
+    formatMemory(active ? active.bytes : usage.total),
+  );
 
   return (
     <section className="cache-usage" aria-label="Memory in use">
-      <p className="cache-usage-total">
-        <strong>{formatMemory(usage.total)}</strong>
-        <span> of {limitGb} GB</span>
-      </p>
       <div
-        className={`cache-meter${isOver ? " is-over" : ""}`}
+        className="cache-usage-ring"
         role="progressbar"
         aria-label={
           usage.app === null
@@ -234,39 +272,36 @@ function UsageMeter({ usage, exams, limit }) {
         aria-valuemax={100}
         aria-valuenow={Math.round((usage.total / scaleBytes) * 100)}
       >
-        <span
-          className="cache-meter-on-screen"
-          style={{ width: share(onScreenBytes) }}
-        />
-        <span
-          className="cache-meter-kept"
-          style={{ width: share(keptBytes) }}
-        />
-        <span className="cache-meter-app" style={{ width: share(appBytes) }} />
-        <span
-          className="cache-meter-browser"
-          style={{ width: share(browserBytes) }}
-        />
+        <RingParts
+          parts={parts}
+          activeId={activeId}
+          onActivate={setActiveId}
+          thickness={11}
+        >
+          <strong>{number}</strong>
+          <small>
+            {unit} {active ? active.label.toLowerCase() : `of ${limitGb} GB`}
+          </small>
+        </RingParts>
       </div>
       <ul className="cache-legend">
-        <li className="cache-legend-on-screen">
-          <span>On screen {formatMemory(onScreenBytes)}</span>
-        </li>
-        <li className="cache-legend-kept">
-          <span>Kept ready {formatMemory(keptBytes)}</span>
-        </li>
-        {usage.app !== null && (
-          <li className="cache-legend-app">
-            <span>Mirabelle itself {formatMemory(appBytes)}</span>
+        {parts.map((part) => (
+          <li
+            key={part.id}
+            className={`cache-legend-part perf-part-${part.id}`}
+            data-on={part.id === activeId ? "" : undefined}
+            onPointerEnter={() => setActiveId(part.id)}
+            onPointerLeave={() => setActiveId(null)}
+          >
+            <span className="cache-legend-name">{part.label}</span>
+            <span className="cache-legend-value">
+              {formatMemory(part.bytes)}
+            </span>
           </li>
-        )}
-        {usage.browser !== null && (
-          <li className="cache-legend-browser">
-            <span>Browser, estimated {formatMemory(browserBytes)}</span>
-          </li>
-        )}
-        <li className="cache-legend-free">
-          <span>Room left {formatMemory(freeBytes)}</span>
+        ))}
+        <li className="cache-legend-part cache-legend-free">
+          <span className="cache-legend-name">Room left</span>
+          <span className="cache-legend-value">{formatMemory(freeBytes)}</span>
         </li>
       </ul>
       {isOver && (
@@ -438,7 +473,11 @@ function PanelTabs({ panelId, tabId, onChoose }) {
   };
 
   return (
-    <div className="cache-tabs" role="tablist" aria-label="Memory and graphics">
+    <div
+      className="cache-tabs"
+      role="tablist"
+      aria-label="Memory, graphics and network"
+    >
       {TABS.map((tab) => (
         <button
           key={tab.id}
@@ -463,16 +502,21 @@ function PanelTabs({ panelId, tabId, onChoose }) {
  * @param {object} props
  * @param {string} props.id the panel's element id, which its button controls
  * @param {{ current: HTMLElement | null }} props.panelRef
+ * @param {string | null} [props.tabId] the tab to open on (the card under
+ *   the button chooses one); otherwise the one it was on last
  * @param {() => void} props.onClose
  */
-export default function CachePanel({ id, panelRef, onClose }) {
+export default function CachePanel({ id, panelRef, tabId: openOn, onClose }) {
   const limit = useSyncExternalStore(subscribeMemoryLimit, getMemoryLimit);
   const savingOptions = useSyncExternalStore(
     subscribeSavingOptions,
     getSavingOptions,
   );
   const [{ usage, exams, now }, refresh] = useCache();
-  const [tabId, setTabId] = useState(lastTabId);
+  const [tabId, setTabId] = useState(() => {
+    if (openOn) lastTabId = openOn;
+    return lastTabId;
+  });
   const tab = TABS.find((each) => each.id === tabId);
   const chooseTab = (chosen) => {
     lastTabId = chosen;
@@ -512,13 +556,13 @@ export default function CachePanel({ id, panelRef, onClose }) {
     >
       <div className="cache-panel-heading">
         <div>
-          <h2 id={titleId}>Memory and graphics</h2>
+          <h2 id={titleId}>Memory, graphics and network</h2>
           <p>{tab.note}</p>
         </div>
         <button
           type="button"
           className="cache-panel-close"
-          aria-label="Close memory and graphics"
+          aria-label="Close memory, graphics and network"
           onClick={onClose}
         >
           <MaterialIcon icon="close" />
@@ -531,13 +575,15 @@ export default function CachePanel({ id, panelRef, onClose }) {
         id={`${id}-body`}
         aria-labelledby={`${id}-tab-${tabId}`}
       >
-        {tabId === "graphics" ? (
+        {tabId === "network" && <CacheNetwork now={now} />}
+        {tabId === "graphics" && (
           <CacheSpeed
             now={now}
             textures={formatMemory(usage.graphics)}
             readyExams={exams.filter((exam) => exam.has3dReady).length}
           />
-        ) : (
+        )}
+        {tabId === "memory" && (
           <>
             <UsageMeter usage={usage} exams={exams} limit={limit} />
             <LimitChoice limit={limit} panelId={id} />

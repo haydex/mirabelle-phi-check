@@ -46,7 +46,7 @@ const HEADER_SETTINGS = [
     label: "Memory",
     icon: "memory",
     words:
-      "cache limit ram exam files graphics gpu card speed performance 3d frame",
+      "cache limit ram exam files graphics gpu card speed performance 3d frame network internet connection download bandwidth latency vpn health",
     trigger: "#cache-status",
   },
   {
@@ -206,7 +206,10 @@ function settingResults(dispatch) {
             if (frame) flashElement(frame);
           },
         },
-        "show open side",
+        // The IEC Explorer is in the Navigation card.
+        id === "navigation"
+          ? "show open side explorer thumbnails"
+          : "show open side",
       ),
     );
   return [...settings, sheet, ...panels];

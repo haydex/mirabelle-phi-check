@@ -366,19 +366,35 @@ changes color when the exam on screen is larger than the limit by itself.
 
 With the pointer resting on the button for a quarter of a second, or the Tab
 key's focus on it, [CachePeek.jsx](../src/components/CachePeek.jsx) shows a
-card under it with the two measures: **Memory** (used of the limit, the exams
-kept ready, the room left) and **Graphics** (one frame's time on the graphics
-card as a meter, its rating, and the last 3D picture). The card stands in for
-the button's tooltip, so the button has no `title`. It is drawn on the page
-itself and never takes the pointer. It only repeats what the panel shows, so a
-touch screen, which has no hover, loses nothing. A safe screenshot hides it.
+card under it with three measures as rings: **Memory** (used of the limit),
+**Graphics** (one frame's time on the graphics card, with its rating) and
+**Network** (download speed from Posda, with the connection's health, §4.1).
+Pointing at a ring shows its details under the rings: a line of its last two
+minutes (pointing along it reads out a moment) and a line or two of what it
+means. Until a ring is pointed at, the details are the first measure that is
+slow or over, else Memory. Pressing a ring or its details opens the panel on
+that measure's tab. The pointer can cross from the button onto the card; the
+card goes 220 ms after the pointer leaves both. The card stands in for the
+button's tooltip, so the button has no `title`. It only repeats what the panel
+shows, so a touch screen, which has no hover, loses nothing. A safe screenshot
+hides it.
 
-[CachePanel.jsx](../src/components/CachePanel.jsx) is the panel, in two tabs,
-**Memory** and **Graphics**. It opens on the tab it was last on, for as long
-as the page stays open. The Memory tab:
+The rings and lines are [PerfCharts.jsx](../src/components/PerfCharts.jsx):
+each measure has its own pair of colours (memory blue, graphics violet,
+network green; amber or red for slow, over or a problem), deeper and without
+a glow in the light theme ([PerfCharts.css](../src/components/PerfCharts.css)).
+They sweep into place by the motion layer's scale, so with motion off they
+stand still.
 
-- **Usage.** The total against the limit, split into the exam on screen, the
-  exams kept ready, and the room left.
+[CachePanel.jsx](../src/components/CachePanel.jsx) is the panel, in three
+tabs, **Memory**, **Graphics** and **Network**. It opens on the tab a ring
+on the card chose, or else the one it was last on, for as long as the page
+stays open. The Memory tab:
+
+- **Usage.** The total against the limit as a ring cut into the exam on
+  screen, the exams kept ready, Mirabelle itself and the browser's estimated
+  share, with a legend beside it and the room left. Pointing at a part, on the
+  ring or in the legend, lights it on both and puts its size in the ring.
 - **Memory limit.** The levels of §3, Low first and chosen by default. The
   choice applies at once and is saved for this browser.
 - **Lighter on the computer.** Four switches, all on by default
@@ -410,8 +426,9 @@ download. No exam is named.
 - **Frame time.** How long the graphics card takes over one frame of the 3D
   view, with what that means for a view that turns: **Smooth** up to a frame
   at 60 a second, **Good** up to one at 30 (the rate the view turns at by
-  default), **Slow** up to 100 ms, **Very slow** past that. A meter shows it
-  against those two rates, and small bars show the frames timed last. The 3D
+  default), **Slow** up to 100 ms, **Very slow** past that. A ring fills as
+  frames slow, with marks at those two rates (full at 50 ms), and small bars
+  show the frames timed last. The 3D
   pane times a frame by itself as it draws
   ([frameTimes.js](../src/engine/volume3d/frameTimes.js)): the graphics card
   has to be waited for, which holds the page for about one frame, so it times
@@ -435,6 +452,37 @@ download. No exam is named.
   downloading** if the curator moved on first. (Each row used to be fixed at
   the moment of the first picture, so every newly opened exam went on reading
   "Still downloading" after it had finished.)
+
+### 4.1 The Network tab
+
+[CacheNetwork.jsx](../src/components/CacheNetwork.jsx), numbers from
+[networkSpeed.js](../src/lib/networkSpeed.js). Measured from the app's own
+requests to `/papi` and `/files`, as the browser times them (Resource Timing,
+watched from the moment the header mounts, with the requests made before it).
+Nothing is downloaded to measure.
+
+- **Health.** A problem the banner knows of comes first (offline, Posda out of
+  reach, Posda down, signed out, a request waiting over 10 s). Otherwise the
+  worst of the speed's rating, the response time's rating and the failed
+  requests in the last minute (over 5 % Fair, over 25 % Poor): **Healthy**,
+  **Fair** or **Poor**. While Posda can't be reached, the card's ring shows
+  the problem rather than the speed it last came at.
+- **Download.** Bytes that arrived over the last 20 s from answers of 32 KB or
+  more, divided by the time anything was arriving, overlapping downloads
+  counted once (Cornerstone downloads several files at once, so one file's
+  speed says far less). **Fast** from 50 Mbps, **Good** from 10, **Slow** from
+  2, **Very slow** under that. Its ring is on a log scale, 1 to 1000 Mbps,
+  marked at 10 and 100.
+- **Response time.** The middle of the last minute's waits from a request
+  leaving to its first byte back: the round trip plus Posda's own work.
+  **Quick** to 150 ms, **Good** to 400, **Slow** to 1.5 s.
+- **Last two minutes.** A reading every 2 s, as a line of either measure.
+- **Facts.** How long a review CT (150 MB of files) would take at this speed,
+  what has come down since the page opened, the failed requests, and the
+  browser's own estimate (`navigator.connection`, Chrome and Edge, rounded and
+  capped at 10 Mbps, so shown only beside what was measured).
+- **Check now** asks for the account (`loadAccount`, the request the app makes
+  at start and the connection page repeats) and times the answer.
 
 An exam is named from the address it was opened at (`IEC 9003`, `File 12`),
 never from anything read from it. Under a safe screenshot only buttons, labels

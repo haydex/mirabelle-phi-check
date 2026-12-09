@@ -1,0 +1,328 @@
+/* The rings and lines of PerfCharts.jsx. Each measure runs between two
+   colours of its own (`data-tone`), deeper in the light theme so they hold
+   on a white panel, and without a glow there. */
+
+:root {
+  --perf-memory-a: #5ad2ff;
+  --perf-memory-b: #7d7bff;
+  --perf-graphics-a: #c08cff;
+  --perf-graphics-b: #ff7eb8;
+  --perf-network-a: #5cf0b0;
+  --perf-network-b: #2fb6ff;
+  --perf-slow-a: #ffd56b;
+  --perf-slow-b: #ff9a52;
+  --perf-heavy-a: #ff9b8a;
+  --perf-heavy-b: #ff5c8d;
+  --perf-glow: 1;
+  /* The parts of the memory ring. */
+  --perf-part-on-screen: var(--perf-memory-a);
+  --perf-part-kept: var(--perf-memory-b);
+  --perf-part-app: var(--perf-graphics-a);
+  --perf-part-browser: color-mix(
+    in srgb,
+    var(--perf-graphics-b) 70%,
+    var(--ui-panel)
+  );
+}
+
+:root[data-theme="light"] {
+  --perf-memory-a: #0796cc;
+  --perf-memory-b: #4c4ce0;
+  --perf-graphics-a: #8547dc;
+  --perf-graphics-b: #d2337f;
+  --perf-network-a: #0d9e6c;
+  --perf-network-b: #0a7bcc;
+  --perf-slow-a: #c58600;
+  --perf-slow-b: #df5f16;
+  --perf-heavy-a: #d8433b;
+  --perf-heavy-b: #c21b5c;
+  --perf-glow: 0;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    --perf-memory-a: #0796cc;
+    --perf-memory-b: #4c4ce0;
+    --perf-graphics-a: #8547dc;
+    --perf-graphics-b: #d2337f;
+    --perf-network-a: #0d9e6c;
+    --perf-network-b: #0a7bcc;
+    --perf-slow-a: #c58600;
+    --perf-slow-b: #df5f16;
+    --perf-heavy-a: #d8433b;
+    --perf-heavy-b: #c21b5c;
+    --perf-glow: 0;
+  }
+}
+
+[data-tone] {
+  --perf-a: var(--ui-muted);
+  --perf-b: var(--ui-muted);
+}
+
+[data-tone="memory"] {
+  --perf-a: var(--perf-memory-a);
+  --perf-b: var(--perf-memory-b);
+}
+
+[data-tone="graphics"] {
+  --perf-a: var(--perf-graphics-a);
+  --perf-b: var(--perf-graphics-b);
+}
+
+[data-tone="network"] {
+  --perf-a: var(--perf-network-a);
+  --perf-b: var(--perf-network-b);
+}
+
+[data-tone="slow"] {
+  --perf-a: var(--perf-slow-a);
+  --perf-b: var(--perf-slow-b);
+}
+
+[data-tone="heavy"] {
+  --perf-a: var(--perf-heavy-a);
+  --perf-b: var(--perf-heavy-b);
+}
+
+.perf-stop-a {
+  stop-color: var(--perf-a);
+}
+
+.perf-stop-b {
+  stop-color: var(--perf-b);
+}
+
+.perf-fill-top {
+  stop-color: var(--perf-a);
+  stop-opacity: 0.34;
+}
+
+.perf-fill-bottom {
+  stop-color: var(--perf-b);
+  stop-opacity: 0;
+}
+
+/* ---------- Rings ---------- */
+
+.perf-ring {
+  --perf-size: calc(64px * var(--ui-scale, 1));
+
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  width: var(--perf-size);
+  height: var(--perf-size);
+  place-items: center;
+}
+
+.perf-ring > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.perf-ring-track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ui-text) 9%, transparent);
+}
+
+.perf-ring-tick {
+  stroke: var(--cache-surface, var(--ui-panel));
+  stroke-width: 2;
+}
+
+.perf-ring-arc,
+.perf-ring-part {
+  fill: none;
+  stroke-linecap: round;
+  stroke-dasharray: var(--perf-filled) 100;
+  transform: rotate(calc(-90deg + var(--perf-turn, 0deg)));
+  transform-box: view-box;
+  transform-origin: center;
+  transition:
+    stroke-dasharray calc(700ms * var(--motion-scale, 1))
+      var(--motion-ease-out, ease),
+    opacity var(--motion-fast, 140ms) ease,
+    stroke-width var(--motion-fast, 140ms) ease;
+  animation: perf-sweep calc(900ms * var(--motion-scale, 1))
+    var(--motion-ease-out, ease) backwards;
+}
+
+.perf-ring-arc {
+  filter: drop-shadow(
+    0 0 calc(3px * var(--perf-glow))
+      color-mix(in srgb, var(--perf-b) 70%, transparent)
+  );
+}
+
+@keyframes perf-sweep {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+
+/* Parts meet end to end, so their ends are square. */
+.perf-ring-part {
+  stroke-linecap: butt;
+  cursor: default;
+}
+
+.perf-ring-parts[data-active] .perf-ring-part:not([data-on]) {
+  opacity: 0.28;
+}
+
+.perf-ring-part[data-on] {
+  filter: drop-shadow(
+    0 0 calc(4px * var(--perf-glow))
+      color-mix(in srgb, currentColor 60%, transparent)
+  );
+}
+
+.perf-part-on-screen {
+  color: var(--perf-part-on-screen);
+  stroke: var(--perf-part-on-screen);
+}
+
+.perf-part-kept {
+  color: var(--perf-part-kept);
+  stroke: var(--perf-part-kept);
+}
+
+.perf-part-app {
+  color: var(--perf-part-app);
+  stroke: var(--perf-part-app);
+}
+
+.perf-part-browser {
+  color: var(--perf-part-browser);
+  stroke: var(--perf-part-browser);
+}
+
+.perf-part-over {
+  color: var(--perf-slow-b);
+  stroke: var(--perf-slow-b);
+}
+
+/* The middle: a number over its unit. */
+.perf-ring-centre {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  color: var(--ui-text);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: center;
+}
+
+.perf-ring-centre strong {
+  font-size: calc(15px * var(--ui-scale, 1));
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.perf-ring-centre small {
+  margin-top: 2px;
+  color: var(--ui-muted);
+  font-size: calc(9px * var(--ui-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.perf-ring-centre .material-symbols-rounded {
+  color: var(--perf-b);
+  font-size: calc(22px * var(--ui-scale, 1));
+}
+
+/* ---------- The line of the last few minutes ---------- */
+
+/* The plot, under a band at the top that the reading pointed at sits in. */
+.perf-history {
+  position: relative;
+  box-sizing: border-box;
+  height: calc(70px * var(--ui-scale, 1));
+  padding-top: calc(20px * var(--ui-scale, 1));
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.perf-history-plot {
+  position: relative;
+  display: block;
+  height: 100%;
+}
+
+.perf-history-plot > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.perf-history-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.perf-history.is-empty {
+  display: grid;
+  border-radius: var(--ui-radius-control);
+  background: repeating-linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ui-text) 6%, transparent) 0 1px,
+    transparent 1px 24px
+  );
+  color: var(--ui-muted);
+  cursor: default;
+  font-size: calc(10px * var(--ui-scale, 1));
+  place-items: center;
+}
+
+.perf-history-cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--ui-text) 22%, transparent);
+  pointer-events: none;
+}
+
+.perf-history-dot {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--cache-surface, var(--ui-panel));
+  border-radius: 50%;
+  background: var(--perf-b);
+  box-shadow: 0 0 calc(8px * var(--perf-glow)) var(--perf-b);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.perf-history-readout {
+  position: absolute;
+  top: 0;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--ui-panel);
+  box-shadow: var(--ui-control-shadow, 0 1px 4px rgb(0 0 0 / 20%));
+  color: var(--ui-muted);
+  font-size: calc(10px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  white-space: nowrap;
+  transform: translateX(-10px);
+}
+
+.perf-history-readout[data-side="left"] {
+  transform: translateX(calc(-100% + 10px));
+}
+
+.perf-history-readout strong {
+  color: var(--ui-text);
+  font-weight: 650;
+}

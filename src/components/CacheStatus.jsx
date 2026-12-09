@@ -13,9 +13,10 @@
  * counters is trivial, and per-image cache events fire thousands of times
  * while a volume streams in.
  *
- * With the pointer resting on the button, a card under it gives the two
- * measures at a glance, memory and graphics (CachePeek). It stands in for
- * the button's tooltip, so the button carries no `title`.
+ * With the pointer resting on the button, a card under it gives the three
+ * measures at a glance, memory, graphics and network (CachePeek). It stands
+ * in for the button's tooltip, so the button carries no `title`. The pointer
+ * can move onto the card, whose rings open the panel on their own tab.
  */
 import React, {
   useEffect,
@@ -29,6 +30,7 @@ import MaterialIcon from "@/components/MaterialIcon";
 import { appBytesCounted, isWholeAppCounted } from "@/lib/appMemory";
 import { getMemoryLimit, subscribeMemoryLimit } from "@/lib/cacheSizing";
 import { examMemoryInUse } from "@/lib/examMemory";
+import { watchNetwork } from "@/lib/networkSpeed";
 
 import CachePanel, { formatMemory } from "./CachePanel";
 import CachePeek from "./CachePeek";
@@ -38,14 +40,29 @@ const ONE_GB = 1024 ** 3;
 // How long the pointer rests on the button before its card shows: long
 // enough that crossing the title bar doesn't flash it.
 const PEEK_DELAY_MS = 250;
+// How long the card stays once the pointer has left the button or the card:
+// long enough to cross the gap between them.
+const PEEK_LINGER_MS = 220;
+// The memory counted, once a second for the last two minutes, for the line
+// on the card. Kept while the card is down, so it has a past when it comes up.
+const MEMORY_HISTORY_LENGTH = 120;
+const memoryHistory = [];
+
+function rememberMemory(bytes) {
+  memoryHistory.push({ at: Date.now(), value: bytes });
+  if (memoryHistory.length > MEMORY_HISTORY_LENGTH) memoryHistory.shift();
+}
 
 function useMemoryInUse() {
   const [usedBytes, setUsedBytes] = useState(0);
   useEffect(() => {
     // The same number leaves the state as it was, so the poll doesn't
     // re-render the header every second.
-    const readUsage = () =>
-      setUsedBytes(appBytesCounted() + examMemoryInUse().total);
+    const readUsage = () => {
+      const bytes = appBytesCounted() + examMemoryInUse().total;
+      rememberMemory(bytes);
+      setUsedBytes(bytes);
+    };
     readUsage();
     const timer = setInterval(readUsage, POLL_MS);
     return () => clearInterval(timer);
@@ -78,11 +95,12 @@ function useDismiss({ open, setOpen, buttonRef, panelRef }) {
   }, [open, setOpen, buttonRef, panelRef]);
 }
 
-// Whether the card under the button shows, and the button's handlers that
-// decide it: up once the pointer has rested on the button, or the Tab key
-// has brought the focus to it, and down when either leaves, at a press (the
-// panel opens then) and at Escape. A finger has no hover, and its tap opens
-// the panel, which shows the same and more.
+// Whether the card under the button shows, the button's handlers that decide
+// it, and the card's: up once the pointer has rested on the button, or the
+// Tab key has brought the focus to it, and down a moment after the pointer
+// leaves both (so it can cross onto the card), when the focus leaves, at a
+// press (the panel opens then) and at Escape. A finger has no hover, and its
+// tap opens the panel, which shows the same and more.
 function usePeek() {
   const [shown, setShown] = useState(false);
   const timer = useRef(0);
@@ -96,11 +114,16 @@ function usePeek() {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setShown(true), PEEK_DELAY_MS);
   };
+  const hideSoon = () => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setShown(false), PEEK_LINGER_MS);
+  };
+  const stay = () => clearTimeout(timer.current);
   const handlers = {
     onPointerEnter: (event) => {
       if (event.pointerType !== "touch") showSoon();
     },
-    onPointerLeave: hide,
+    onPointerLeave: hideSoon,
     onPointerDown: hide,
     onBlur: hide,
     onKeyDown: hide,
@@ -109,7 +132,13 @@ function usePeek() {
       if (event.key === "Tab") setShown(true);
     },
   };
-  return [shown, handlers];
+  // A press on the card opens the panel (its rings' own handlers run first).
+  const cardHandlers = {
+    onPointerEnter: stay,
+    onPointerLeave: hideSoon,
+    onClick: hide,
+  };
+  return [shown, handlers, cardHandlers];
 }
 
 function CacheStatus() {
@@ -118,13 +147,16 @@ function CacheStatus() {
     getMemoryLimit,
   );
   const usedBytes = useMemoryInUse();
+  // The panel's tab when the card opened it; null for the one it had last.
   const [open, setOpen] = useState(false);
+  const [openedTab, setOpenedTab] = useState(null);
   const buttonRef = useRef(null);
   const panelRef = useRef(null);
   const panelId = useId();
   const peekId = useId();
   useDismiss({ open, setOpen, buttonRef, panelRef });
-  const [peekAsked, peekHandlers] = usePeek();
+  const [peekAsked, peekHandlers, cardHandlers] = usePeek();
+  useEffect(watchNetwork, []);
   // Never over the open panel, which says it all.
   const peekShown = peekAsked && !open;
 
@@ -145,7 +177,10 @@ function CacheStatus() {
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        onClick={() => setOpen((wasOpen) => !wasOpen)}
+        onClick={() => {
+          setOpenedTab(null);
+          setOpen((wasOpen) => !wasOpen);
+        }}
         {...peekHandlers}
       >
         <span className="cache-usage-readout">
@@ -175,12 +210,19 @@ function CacheStatus() {
           buttonRef={buttonRef}
           usedBytes={usedBytes}
           limit={{ limitBytes, limitGb }}
+          memoryHistory={memoryHistory}
+          onOpenTab={(tabId) => {
+            setOpenedTab(tabId);
+            setOpen(true);
+          }}
+          hoverHandlers={cardHandlers}
         />
       )}
       {open && (
         <CachePanel
           id={panelId}
           panelRef={panelRef}
+          tabId={openedTab}
           onClose={() => setOpen(false)}
         />
       )}

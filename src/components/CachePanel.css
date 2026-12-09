@@ -1,7 +1,8 @@
 /* The header's memory readout (CacheStatus.jsx), the card under it while the
    pointer rests there (CachePeek.jsx), and the Memory panel it opens
-   (CachePanel.jsx, with its Graphics tab in CacheSpeed.jsx). The panel
-   follows the Appearance popover's look. */
+   (CachePanel.jsx, with its Graphics tab in CacheSpeed.jsx and its Network
+   tab in CacheNetwork.jsx). The panel follows the Appearance popover's look.
+   The rings and lines themselves are in PerfCharts.css. */
 
 /* Keep the floating assistant beneath the open panel, as for Appearance. */
 #header:has(.cache-panel) {
@@ -171,7 +172,7 @@
   font-size: calc(16px * var(--ui-scale, 1));
 }
 
-/* ---------- The tabs: Memory | Graphics ---------- */
+/* ---------- The tabs: Memory | Graphics | Network ---------- */
 
 /* Words on a line, the chosen one underlined: no boxes, so they don't read
    as one more set of options beside the limit's. */
@@ -182,12 +183,14 @@
   border-bottom: 1px solid var(--ui-separator);
 }
 
+/* The chosen tab's underline is a line of its own, not the button's border:
+   Appearance > Corners rounds every button, which would bend a border. */
 .cache-tabs button {
+  position: relative;
   gap: calc(6px * var(--ui-scale, 1));
   margin-bottom: -1px;
   padding: calc(9px * var(--ui-scale, 1)) 2px;
   border: 0;
-  border-bottom: 2px solid transparent;
   border-radius: 0;
   background: transparent;
   color: var(--ui-muted);
@@ -196,14 +199,27 @@
   font-weight: 600;
 }
 
+.cache-tabs button::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: transparent;
+  content: "";
+}
+
 .cache-tabs button:hover {
-  border-bottom-color: transparent;
   color: var(--ui-text);
 }
 
 .cache-tabs button[aria-selected="true"] {
-  border-bottom-color: var(--ui-accent);
   color: var(--ui-text);
+}
+
+.cache-tabs button[aria-selected="true"]::after {
+  background: var(--ui-accent);
 }
 
 .cache-tabs .material-symbols-rounded {
@@ -216,97 +232,79 @@
 
 /* ---------- How much is in use ---------- */
 
+/* The ring with the legend beside it. */
 .cache-usage {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 calc(18px * var(--ui-scale, 1));
   margin-bottom: 22px;
 }
 
-.cache-usage-total {
-  margin: 0 0 9px;
-  color: var(--ui-muted);
-  font-size: calc(12px * var(--ui-scale, 1));
-  font-variant-numeric: tabular-nums;
+.cache-usage-ring .perf-ring {
+  --perf-size: calc(116px * var(--ui-scale, 1));
+}
+
+.cache-usage-ring .perf-ring-centre strong {
+  font-size: calc(21px * var(--ui-scale, 1));
+}
+
+.cache-usage-ring .perf-ring-centre small {
+  max-width: calc(76px * var(--ui-scale, 1));
+  margin-top: 4px;
   line-height: 1.2;
 }
 
-.cache-usage-total strong {
-  color: var(--ui-text);
-  font-size: calc(22px * var(--ui-scale, 1));
-  font-weight: 650;
-  letter-spacing: -0.03em;
-}
-
-.cache-meter {
-  display: flex;
-  height: 8px;
-  overflow: hidden;
-  border-radius: 8px;
-  background: var(--ui-separator);
-}
-
-.cache-meter > span {
-  flex: none;
-  height: 100%;
-}
-
-.cache-meter-on-screen,
-.cache-legend-on-screen::before {
-  background: var(--ui-accent);
-}
-
-.cache-meter-kept,
-.cache-legend-kept::before {
-  background: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-panel));
-}
-
-/* What the app holds besides its exams: neither accent, so it doesn't read as
-   exams. */
-.cache-meter-app,
-.cache-legend-app::before {
-  background: color-mix(in srgb, var(--ui-muted) 55%, var(--ui-panel));
-}
-
-/* The browser's share is an estimate: lighter, and striped. */
-.cache-meter-browser,
-.cache-legend-browser::before {
-  background: repeating-linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--ui-muted) 45%, var(--ui-panel)) 0 3px,
-    color-mix(in srgb, var(--ui-muted) 20%, var(--ui-panel)) 3px 6px
-  );
-}
-
-.cache-legend-free::before {
-  background: var(--ui-separator);
-}
-
-.cache-meter.is-over .cache-meter-on-screen {
-  background: var(--ui-warning);
-}
-
 .cache-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px calc(14px * var(--ui-scale, 1));
-  margin: 9px 0 0;
+  display: grid;
+  gap: 2px;
+  margin: 0;
   padding: 0;
-  color: var(--ui-muted);
-  font-size: calc(10px * var(--ui-scale, 1));
-  font-variant-numeric: tabular-nums;
-  line-height: 1.4;
   list-style: none;
 }
 
-.cache-legend li {
-  display: flex;
+/* A part's row: its colour (the part's own, from PerfCharts.css), its name
+   and its size. Pointing at it lights it on the ring too. */
+.cache-legend-part {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 5px;
+  gap: calc(8px * var(--ui-scale, 1));
+  padding: calc(4px * var(--ui-scale, 1)) calc(7px * var(--ui-scale, 1));
+  border-radius: var(--ui-radius-control);
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  transition: background var(--motion-fast, 140ms) ease;
 }
 
-.cache-legend li::before {
-  width: 8px;
-  height: 8px;
+.cache-legend-part::before {
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
+  background: currentColor;
   content: "";
+}
+
+.cache-legend-part[data-on] {
+  background: color-mix(in srgb, currentColor 13%, transparent);
+}
+
+.cache-legend-name {
+  color: var(--ui-muted);
+}
+
+.cache-legend-value {
+  color: var(--ui-text);
+  font-weight: 600;
+}
+
+.cache-legend-free {
+  color: color-mix(in srgb, var(--ui-text) 16%, transparent);
+}
+
+.cache-usage .cache-over-note {
+  grid-column: 1 / -1;
 }
 
 .cache-over-note {
@@ -338,7 +336,7 @@
 .cache-limit legend,
 .cache-exams-heading h3 {
   margin: 0;
-  color: var(--ui-text);
+  color: var(--ui-accent-ink);
   font-size: calc(11px * var(--ui-scale, 1));
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -355,7 +353,7 @@
   gap: calc(3px * var(--ui-scale, 1));
   padding: calc(3px * var(--ui-scale, 1));
   border: 1px solid var(--ui-separator);
-  border-radius: 11px;
+  border-radius: var(--ui-radius-group);
   background: var(--ui-panel-raised);
 }
 
@@ -382,7 +380,7 @@
   min-height: calc(46px * var(--ui-scale, 1));
   padding: 5px 2px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-control);
   color: var(--ui-muted);
   font-size: calc(11px * var(--ui-scale, 1));
   font-weight: 500;
@@ -398,7 +396,6 @@
 }
 
 .cache-limit-option input:checked + span {
-  border-color: var(--ui-accent-border);
   background: var(--ui-accent-selected);
   color: var(--ui-accent-ink);
   box-shadow: var(--ui-control-shadow);
@@ -445,11 +442,11 @@
 }
 
 .cache-switch:first-of-type {
-  border-radius: 11px 11px 0 0;
+  border-radius: var(--ui-radius-group) var(--ui-radius-group) 0 0;
 }
 
 .cache-switch:last-of-type {
-  border-radius: 0 0 11px 11px;
+  border-radius: 0 0 var(--ui-radius-group) var(--ui-radius-group);
 }
 
 .cache-switch + .cache-switch {
@@ -565,7 +562,7 @@
   padding: 0;
   overflow-y: auto;
   border: 1px solid var(--ui-separator);
-  border-radius: 11px;
+  border-radius: var(--ui-radius-group);
   list-style: none;
   scrollbar-width: thin;
   scrollbar-color: var(--ui-border) transparent;
@@ -646,7 +643,7 @@ a.cache-exam-name:hover {
   margin: 0;
   padding: 14px 12px;
   border: 1px dashed var(--ui-separator);
-  border-radius: 11px;
+  border-radius: var(--ui-radius-group);
   color: var(--ui-muted);
   font-size: calc(11px * var(--ui-scale, 1));
   line-height: 1.45;
@@ -654,26 +651,25 @@ a.cache-exam-name:hover {
 
 /* ---------- Graphics (CacheSpeed.jsx) ---------- */
 
-/* What a frame's time means, as a colour: the word's mark and the meter's
-   fill take it. A frame quick enough keeps the app's own accent on the
-   meter, as the memory meter has until it is over. */
-.cache-rating,
-.cache-frame-meter {
+/* What a rating means, as a colour: the chip's tint and mark. */
+.cache-rating {
   --cache-tone: var(--ui-success);
   --cache-tone-ink: var(--ui-success-ink);
-  --cache-meter-tone: var(--ui-accent);
 }
 
-:is(.cache-rating, .cache-frame-meter)[data-rating="slow"] {
+.cache-rating[data-rating="slow"] {
   --cache-tone: var(--ui-warning);
   --cache-tone-ink: var(--ui-warning-ink);
-  --cache-meter-tone: var(--ui-warning);
 }
 
-:is(.cache-rating, .cache-frame-meter)[data-rating="heavy"] {
+.cache-rating[data-rating="heavy"] {
   --cache-tone: var(--ui-danger);
   --cache-tone-ink: var(--ui-danger-ink);
-  --cache-meter-tone: var(--ui-danger);
+}
+
+.cache-rating[data-rating="none"] {
+  --cache-tone: var(--ui-muted);
+  --cache-tone-ink: var(--ui-muted);
 }
 
 .cache-rating {
@@ -695,54 +691,13 @@ a.cache-exam-name:hover {
   font-size: calc(13px * var(--ui-scale, 1));
 }
 
-/* A frame's time as a bar: the fuller, the longer the graphics card takes.
-   Its two notches are a frame at 60 a second and at 30, cut out of the bar
-   in the colour of what it lies on (--cache-surface). */
-.cache-frame-meter,
-.cache-peek-meter {
-  position: relative;
-  display: block;
-  height: 6px;
-  overflow: hidden;
-  border-radius: 6px;
-  background: var(--ui-separator);
-}
-
-.cache-frame-meter-fill,
-.cache-peek-meter > span {
-  display: block;
-  height: 100%;
-  border-radius: 6px;
-  background: var(--cache-meter-tone, var(--ui-accent));
-  transition: width var(--motion-base, 220ms) var(--motion-ease-out, ease);
-}
-
-.cache-frame-meter::before,
-.cache-frame-meter::after {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  z-index: 1;
-  width: 2px;
-  background: var(--cache-surface, var(--ui-panel));
-  content: "";
-}
-
-.cache-frame-meter::before {
-  left: calc(100% / 3 - 1px);
-}
-
-.cache-frame-meter::after {
-  left: calc(200% / 3 - 1px);
-}
-
 /* One frame's time: the number the tab leads with, on a surface of its own. */
 .cache-speed-frame {
   --cache-surface: var(--ui-panel-raised);
 
   margin-bottom: 14px;
   padding: calc(14px * var(--ui-scale, 1));
-  border-radius: 12px;
+  border-radius: var(--ui-radius-group);
   background: var(--ui-panel-raised);
 }
 
@@ -762,28 +717,31 @@ a.cache-exam-name:hover {
   letter-spacing: -0.01em;
 }
 
-.cache-speed-value-row {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: calc(12px * var(--ui-scale, 1));
-  margin-top: 4px;
+/* The ring, with the frame rate and the frames timed last beside it. */
+.cache-speed-dial {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: calc(16px * var(--ui-scale, 1));
+  margin-top: 8px;
+}
+
+.cache-speed-ring {
+  --perf-size: calc(104px * var(--ui-scale, 1));
+}
+
+.cache-speed-ring .perf-ring-centre strong {
+  font-size: calc(22px * var(--ui-scale, 1));
+}
+
+.cache-speed-dial-side {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
 }
 
 .cache-speed-value {
-  flex: none;
   margin: 0;
-  color: var(--ui-muted);
-  font-size: calc(12px * var(--ui-scale, 1));
-  line-height: 1.1;
-  white-space: nowrap;
-}
-
-.cache-speed-value strong {
-  color: var(--ui-text);
-  font-size: calc(26px * var(--ui-scale, 1));
-  font-weight: 650;
-  letter-spacing: -0.03em;
 }
 
 .cache-speed-value.is-empty {
@@ -791,18 +749,19 @@ a.cache-exam-name:hover {
 }
 
 .cache-speed-value.is-empty strong {
+  color: var(--ui-text);
   font-size: calc(17px * var(--ui-scale, 1));
+  font-weight: 650;
 }
 
-/* The frames timed last, the newest at the right and in the accent. A bar's
-   column is as tall as the row, so its tooltip is easy to land on. */
+/* The frames timed last, the newest at the right and lit. A bar's column is
+   as tall as the row, so its tooltip is easy to land on. */
 .cache-speed-history {
   display: flex;
-  flex: 0 1 auto;
   align-items: stretch;
   justify-content: flex-end;
   min-width: 0;
-  height: calc(28px * var(--ui-scale, 1));
+  height: calc(36px * var(--ui-scale, 1));
   overflow: hidden;
 }
 
@@ -811,59 +770,46 @@ a.cache-exam-name:hover {
   flex: none;
   align-items: flex-end;
   justify-content: center;
-  width: 5px;
+  width: 6px;
 }
 
 .cache-speed-bar > span {
-  width: 3px;
+  width: 4px;
   min-height: 2px;
   border-radius: 2px 2px 0 0;
-  background: color-mix(in srgb, var(--ui-muted) 42%, transparent);
+  background: linear-gradient(to top, var(--perf-a), var(--perf-b));
+  opacity: 0.55;
+  transition:
+    opacity var(--motion-fast, 140ms) ease,
+    height calc(400ms * var(--motion-scale, 1)) var(--motion-ease-out, ease);
+}
+
+.cache-speed-bar:hover > span,
+.cache-speed-bar[data-latest] > span {
+  opacity: 1;
 }
 
 .cache-speed-bar[data-latest] > span {
-  background: var(--ui-accent);
+  box-shadow: 0 0 calc(6px * var(--perf-glow, 0)) var(--perf-b);
 }
 
 .cache-speed-rate {
-  margin: 6px 0 12px;
+  margin: 0;
   color: var(--ui-muted);
   font-size: calc(11px * var(--ui-scale, 1));
   line-height: 1.4;
 }
 
-/* What the meter's ends and notches stand for, each under its own place. */
-.cache-frame-scale {
-  position: relative;
-  height: calc(14px * var(--ui-scale, 1));
-  margin-top: 5px;
+.cache-speed-rate strong {
+  color: var(--ui-text);
+  font-weight: 650;
+}
+
+.cache-frame-key {
+  margin: 0;
   color: var(--ui-muted);
   font-size: calc(10px * var(--ui-scale, 1));
   line-height: 1.4;
-}
-
-.cache-frame-scale span {
-  position: absolute;
-  top: 0;
-  white-space: nowrap;
-}
-
-.cache-frame-scale span:nth-child(1) {
-  left: 0;
-}
-
-.cache-frame-scale span:nth-child(2) {
-  left: calc(100% / 3);
-  transform: translateX(-50%);
-}
-
-.cache-frame-scale span:nth-child(3) {
-  left: calc(200% / 3);
-  transform: translateX(-50%);
-}
-
-.cache-frame-scale span:nth-child(4) {
-  right: 0;
 }
 
 .cache-speed-measure-row {
@@ -899,7 +845,7 @@ a.cache-exam-name:hover {
   margin: 0;
   padding: 0;
   border: 1px solid var(--ui-separator);
-  border-radius: 11px;
+  border-radius: var(--ui-radius-group);
   list-style: none;
 }
 
@@ -1065,8 +1011,8 @@ a.cache-exam-name:hover {
 
 /* ---------- The card under the button (CachePeek.jsx) ---------- */
 
-/* On the page itself, over everything, placed by CachePeek. It never takes
-   the pointer: there is nothing in it to press. */
+/* On the page itself, over everything, placed by CachePeek: three rings, and
+   under them the details of the one pointed at. */
 .cache-peek {
   --cache-surface: var(--ui-panel);
 
@@ -1075,16 +1021,15 @@ a.cache-exam-name:hover {
   left: 0;
   z-index: 9000;
   display: grid;
-  gap: calc(14px * var(--ui-scale, 1));
-  width: calc(272px * var(--ui-scale, 1));
+  gap: calc(10px * var(--ui-scale, 1));
+  width: calc(318px * var(--ui-scale, 1));
   max-width: calc(100vw - 12px);
-  padding: calc(14px * var(--ui-scale, 1));
+  padding: calc(12px * var(--ui-scale, 1));
   border: 1px solid var(--ui-separator);
-  border-radius: min(var(--ui-radius-panel), 14px);
+  border-radius: min(var(--ui-radius-panel), 16px);
   background: var(--ui-panel);
   color: var(--ui-text);
-  box-shadow: 0 10px 30px rgb(0 0 0 / 28%);
-  pointer-events: none;
+  box-shadow: 0 14px 40px rgb(0 0 0 / 30%);
   animation: motion-drop var(--motion-fast, 140ms) var(--motion-ease-out, ease)
     backwards;
 }
@@ -1094,38 +1039,97 @@ html[data-safe-shot] .cache-peek {
   display: none;
 }
 
-/* One measure: its icon, its name and number, its meter, and a line or two
-   under the meter. */
-.cache-peek-measure {
+.cache-peek-rings {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+/* One ring with its name and word under it. The one whose details show sits
+   on a raised tile. */
+.cache-peek-ring {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: calc(10px * var(--ui-scale, 1)) 4px calc(9px * var(--ui-scale, 1));
+  border-radius: var(--ui-radius-group);
+  cursor: pointer;
+  transition:
+    background var(--motion-fast, 140ms) ease,
+    transform var(--motion-fast, 140ms) var(--motion-ease-out, ease);
+}
+
+.cache-peek-ring .perf-ring {
+  --perf-size: calc(66px * var(--ui-scale, 1));
+
+  margin-bottom: 2px;
+  transition: transform var(--motion-base, 220ms) var(--motion-ease-out, ease);
+}
+
+.cache-peek-ring[data-active] {
+  background: var(--ui-panel-raised);
+}
+
+.cache-peek-ring[data-active] .perf-ring-tick {
+  stroke: var(--ui-panel-raised);
+}
+
+.cache-peek-ring:hover .perf-ring {
+  transform: scale(calc(1 + 0.06 * var(--motion-scale, 1)));
+}
+
+.cache-peek-ring:active {
+  transform: scale(var(--motion-press, 0.97));
+}
+
+.cache-peek-ring-name {
+  color: var(--ui-text);
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.cache-peek-of {
+  min-height: calc(19px * var(--ui-scale, 1));
+  color: var(--ui-muted);
+  font-size: calc(10px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  line-height: calc(19px * var(--ui-scale, 1));
+  white-space: nowrap;
+}
+
+.cache-peek-ring .cache-rating {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The details of the ring pointed at: its name, the line of its last few
+   minutes, and a line or two of what it means. */
+.cache-peek-details {
+  --cache-surface: var(--ui-panel-raised);
+
+  display: grid;
+  gap: 8px;
+  padding: calc(10px * var(--ui-scale, 1)) calc(11px * var(--ui-scale, 1));
+  border-radius: var(--ui-radius-group);
+  background: var(--ui-panel-raised);
+  cursor: pointer;
+}
+
+.cache-peek-details-head {
+  display: flex;
   align-items: center;
-  gap: 6px calc(10px * var(--ui-scale, 1));
+  gap: 7px;
 }
 
-.cache-peek-badge {
-  display: grid;
-  width: calc(28px * var(--ui-scale, 1));
-  height: calc(28px * var(--ui-scale, 1));
-  border-radius: 50%;
-  background: var(--ui-accent-soft);
-  color: var(--ui-accent-ink);
-  place-items: center;
-}
-
-.cache-peek-badge .material-symbols-rounded {
+.cache-peek-details-head > .material-symbols-rounded {
+  color: var(--perf-b);
   font-size: calc(16px * var(--ui-scale, 1));
 }
 
-.cache-peek-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: calc(8px * var(--ui-scale, 1));
-  min-width: 0;
-}
-
 .cache-peek-name {
+  flex: 1 1 auto;
   color: var(--ui-text);
   font-size: calc(12px * var(--ui-scale, 1));
   font-weight: 600;
@@ -1139,36 +1143,32 @@ html[data-safe-shot] .cache-peek {
   font-weight: 400;
 }
 
-.cache-peek-value {
+.cache-peek-open {
+  display: inline-flex;
+  align-items: center;
   color: var(--ui-muted);
-  font-size: calc(11px * var(--ui-scale, 1));
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  font-size: calc(10px * var(--ui-scale, 1));
+  transition: color var(--motion-fast, 140ms) ease;
 }
 
-.cache-peek-value strong {
-  color: var(--ui-text);
+.cache-peek-open .material-symbols-rounded {
   font-size: calc(15px * var(--ui-scale, 1));
-  font-weight: 650;
-  letter-spacing: -0.02em;
 }
 
-.cache-peek-measure > :is(.cache-peek-meter, .cache-frame-meter),
-.cache-peek-notes {
-  grid-column: 2;
+.cache-peek-details:hover .cache-peek-open {
+  color: var(--ui-text);
 }
 
-.cache-peek-meter.is-over > span {
-  background: var(--ui-warning);
+.cache-peek-details .perf-history {
+  height: calc(60px * var(--ui-scale, 1));
 }
 
 .cache-peek-notes {
   display: grid;
-  gap: 4px;
+  gap: 3px;
 }
 
-.cache-peek-notes p,
-.cache-peek-hint {
+.cache-peek-notes p {
   margin: 0;
   color: var(--ui-muted);
   font-size: calc(10px * var(--ui-scale, 1));
@@ -1176,15 +1176,165 @@ html[data-safe-shot] .cache-peek {
   line-height: 1.4;
 }
 
-.cache-peek-rated {
+/* ---------- Network (CacheNetwork.jsx) ---------- */
+
+/* The connection's health, leading the tab, tinted by how it is. */
+.cache-net-health {
+  --cache-tone: var(--ui-success);
+  --cache-tone-ink: var(--ui-success-ink);
+
   display: flex;
   align-items: center;
-  gap: calc(6px * var(--ui-scale, 1));
+  gap: calc(12px * var(--ui-scale, 1));
+  margin-bottom: 14px;
+  padding: calc(12px * var(--ui-scale, 1)) calc(14px * var(--ui-scale, 1));
+  border-radius: var(--ui-radius-group);
+  background: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--cache-tone) 18%, var(--ui-panel-raised)),
+    var(--ui-panel-raised) 70%
+  );
 }
 
-.cache-peek-hint {
-  padding-top: calc(10px * var(--ui-scale, 1));
-  border-top: 1px solid var(--ui-separator);
+.cache-net-health[data-rating="slow"] {
+  --cache-tone: var(--ui-warning);
+  --cache-tone-ink: var(--ui-warning-ink);
+}
+
+.cache-net-health[data-rating="heavy"] {
+  --cache-tone: var(--ui-danger);
+  --cache-tone-ink: var(--ui-danger-ink);
+}
+
+.cache-net-health[data-rating="none"] {
+  --cache-tone: var(--ui-muted);
+  --cache-tone-ink: var(--ui-muted);
+}
+
+.cache-net-health-icon {
+  display: grid;
+  flex: none;
+  width: calc(38px * var(--ui-scale, 1));
+  height: calc(38px * var(--ui-scale, 1));
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--cache-tone) 22%, transparent);
+  color: var(--cache-tone-ink);
+  place-items: center;
+}
+
+.cache-net-health-icon .material-symbols-rounded {
+  font-size: calc(21px * var(--ui-scale, 1));
+}
+
+.cache-net-health-text {
+  display: grid;
+  gap: 2px;
+}
+
+.cache-net-health-label {
+  color: var(--ui-text);
+  font-size: calc(15px * var(--ui-scale, 1));
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.cache-net-health-note {
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+  line-height: 1.4;
+}
+
+.cache-net-gauges {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.cache-net-gauge {
+  --cache-surface: var(--ui-panel-raised);
+
+  display: flex;
+  align-items: center;
+  gap: calc(10px * var(--ui-scale, 1));
+  min-width: 0;
+  padding: calc(10px * var(--ui-scale, 1));
+  border-radius: var(--ui-radius-group);
+  background: var(--ui-panel-raised);
+}
+
+.cache-net-ring {
+  --perf-size: calc(70px * var(--ui-scale, 1));
+}
+
+.cache-net-gauge > div {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cache-net-gauge h3,
+.cache-net-history h3 {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.cache-net-gauge p {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: calc(10px * var(--ui-scale, 1));
+  line-height: 1.35;
+}
+
+.cache-net-history {
+  --cache-surface: var(--ui-panel-raised);
+
+  margin-bottom: 14px;
+  padding: calc(12px * var(--ui-scale, 1)) calc(14px * var(--ui-scale, 1));
+  border-radius: var(--ui-radius-group);
+  background: var(--ui-panel-raised);
+}
+
+.cache-net-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+/* Speed | Response time: two words on a soft track, the chosen one raised. */
+.cache-net-switch {
+  display: flex;
+  padding: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-text) 7%, transparent);
+}
+
+.cache-net-switch button {
+  min-height: 0;
+  padding: 3px calc(9px * var(--ui-scale, 1));
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ui-muted);
+  box-shadow: none;
+  font-size: calc(10px * var(--ui-scale, 1));
+  font-weight: 600;
+}
+
+.cache-net-switch button[aria-pressed="true"] {
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  box-shadow: var(--ui-control-shadow, 0 1px 3px rgb(0 0 0 / 20%));
+}
+
+.cache-net-history .perf-history {
+  height: calc(86px * var(--ui-scale, 1));
 }
 
 /* ---------- Footer ---------- */
@@ -1243,6 +1393,7 @@ html[data-safe-shot] .cache-peek {
   .cache-free-all,
   .cache-exam-free,
   .cache-speed-measure,
+  .cache-net-switch button,
   .cache-switch,
   .cache-reset {
     min-height: 44px;

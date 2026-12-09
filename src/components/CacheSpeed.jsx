@@ -22,6 +22,8 @@ import {
   recentShowings,
 } from "@/engine/volume3d/paneSpeed";
 
+import { RingGauge, splitReading } from "./PerfCharts";
+
 const ONE_SECOND_MS = 1000;
 const ONE_MINUTE_MS = 60_000;
 const ONE_HOUR_MS = 60 * ONE_MINUTE_MS;
@@ -101,7 +103,7 @@ export function formatFrameRate(frameMs) {
   return rate > MOST_FRAMES_SAID ? `${MOST_FRAMES_SAID}+` : `${rate}`;
 }
 
-/** How far along its meter a frame's time reaches, 0 to 1. */
+/** How far round its ring a frame's time reaches, 0 to 1. */
 export function frameMeterShare(frameMs) {
   return Math.min(frameMs / METER_FULL_MS, 1);
 }
@@ -184,22 +186,34 @@ export function FrameRating({ frameMs }) {
   );
 }
 
+// The colour pair of a frame's ring and bars: the graphics pair while quick
+// enough, else the rating's own.
+function toneOfFrame(frameMs) {
+  const { id } = rateFrame(frameMs);
+  return id === "slow" || id === "heavy" ? id : "graphics";
+}
+
 /**
- * A frame's time as a meter: the fuller, the longer the graphics card takes.
+ * A frame's time as a ring: the fuller, the longer the graphics card takes.
  * Its two notches are a frame at 60 a second and at 30.
  */
-export function FrameMeter({ frameMs }) {
-  const share = frameMs === null ? 0 : frameMeterShare(frameMs);
+function FrameRing({ frameMs }) {
+  const [number, unit] = splitReading(formatDuration(frameMs));
   return (
-    <span
-      className="cache-frame-meter"
-      data-rating={frameMs === null ? undefined : rateFrame(frameMs).id}
+    <RingGauge
+      className="cache-speed-ring"
+      share={frameMeterShare(frameMs)}
+      tone={toneOfFrame(frameMs)}
+      thickness={9}
+      ticks={[
+        frameMeterShare(SCREEN_FRAME_MS),
+        frameMeterShare(TURNING_FRAME_MS),
+      ]}
+      label={`${formatDuration(frameMs)} a frame`}
     >
-      <span
-        className="cache-frame-meter-fill"
-        style={{ width: `${share * 100}%` }}
-      />
-    </span>
+      <strong>{number}</strong>
+      <small>{unit} a frame</small>
+    </RingGauge>
   );
 }
 
@@ -221,7 +235,12 @@ function FrameHistory({ frames, typicalMs, now }) {
   )} to ${formatDuration(slowest)}`;
 
   return (
-    <div className="cache-speed-history" role="img" aria-label={summary}>
+    <div
+      className="cache-speed-history"
+      data-tone={toneOfFrame(typicalMs)}
+      role="img"
+      aria-label={summary}
+    >
       {frames.map((frame, index) => (
         <span
           key={`${frame.at}-${index}`}
@@ -270,30 +289,24 @@ function FrameTime({ now }) {
         {speed && <FrameRating frameMs={speed.frameMs} />}
       </div>
       {speed ? (
-        <>
-          <div className="cache-speed-value-row">
-            <p className="cache-speed-value">
-              <strong>{formatDuration(speed.frameMs)}</strong>
-              <span> a frame</span>
+        <div className="cache-speed-dial">
+          <FrameRing frameMs={speed.frameMs} />
+          <div className="cache-speed-dial-side">
+            <p className="cache-speed-rate">
+              The graphics card could draw{" "}
+              <strong>{formatFrameRate(speed.frameMs)}</strong> frames a second.
             </p>
             <FrameHistory
               frames={speed.frames}
               typicalMs={speed.frameMs}
               now={now}
             />
+            <p className="cache-frame-key">
+              The ring fills as frames slow; its marks are 60 and 30 frames a
+              second.
+            </p>
           </div>
-          <p className="cache-speed-rate">
-            The graphics card could draw {formatFrameRate(speed.frameMs)} frames
-            a second.
-          </p>
-          <FrameMeter frameMs={speed.frameMs} />
-          <div className="cache-frame-scale" aria-hidden="true">
-            <span>Quick</span>
-            <span>60 a second</span>
-            <span>30 a second</span>
-            <span>Slow</span>
-          </div>
-        </>
+        </div>
       ) : (
         <p className="cache-speed-value is-empty">
           <strong>Not timed yet</strong>

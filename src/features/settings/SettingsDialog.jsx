@@ -10,7 +10,7 @@
  *
  * The search in the header shows the rows of every section that match, ready
  * to change in place; Appearance, Memory and Saved setups are found by their
- * topics and opened from a button.
+ * topics: Appearance and Memory show the matched controls themselves.
  */
 import React, { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -18,7 +18,10 @@ import { useSelector } from "react-redux";
 
 import AppearanceControl from "@/components/AppearanceControl";
 import CachePanel from "@/components/CachePanel";
+import DialogResizeGrip from "@/components/DialogResizeGrip";
 import MaterialIcon from "@/components/MaterialIcon";
+import useMovableDialog from "@/hooks/useMovableDialog";
+import { TINTED_PANELS } from "@/lib/appearance";
 import {
   FOCUS_STYLES,
   chooseFocusStyle,
@@ -97,6 +100,10 @@ const SECTIONS = Object.freeze([
     words: "look theme",
     topics: [
       { label: "Layout", words: "simple" },
+      {
+        label: "Scroll bars",
+        words: "scrollbar always hover hidden list panel",
+      },
       { label: "Display mode", words: "light dark system night" },
       { label: "Viewport background", words: "black blend custom colour" },
       { label: "3D viewport background", words: "black blend custom colour" },
@@ -130,6 +137,11 @@ const SECTIONS = Object.freeze([
         words: "colour tint highlight important next previous accent custom",
       },
       {
+        label: "Panel colors",
+        words:
+          "colour tint theme side panel card iec explorer tools phi check segments seg details mirabelle info version strength items rows buttons chips outline border borders lines edge title icon blue accent custom every all",
+      },
+      {
         label: "Pane renderer tag",
         words:
           "viewport title name native cornerstone version colour accent custom hide",
@@ -144,22 +156,37 @@ const SECTIONS = Object.freeze([
       },
       {
         label: "Renderer tag text color",
-        words: "font ink colour auto custom native cornerstone tools chip",
+        words:
+          "font ink colour auto custom native cornerstone mirabelle info chip",
       },
       {
         label: "Renderer tag text weight",
         words:
-          "font style bold medium regular heavy native cornerstone tools chip",
+          "font style bold medium regular heavy native cornerstone mirabelle info chip",
       },
       { label: "Color theme", words: "colour palette" },
       { label: "Contrast" },
       { label: "Borders", words: "border opacity outline" },
+      {
+        label: "Dialog background",
+        words:
+          "modal backdrop blur frosted behind overlay strength colour color tint dim shade transparency transparent opacity",
+      },
       { label: "Interface size", words: "text font scale bigger smaller" },
       { label: "Background brightness" },
       { label: "Selected buttons" },
       { label: "Shadows" },
       { label: "Accent color", words: "colour saturation brightness" },
-      { label: "Colors", words: "colours custom status" },
+      {
+        label: "Colors",
+        words:
+          "colours custom status warning danger info success orange red blue green",
+      },
+      {
+        label: "Reset panel layout",
+        words:
+          "side panels columns move back start sizes dock mirabelle info tools",
+      },
     ],
   },
   {
@@ -175,6 +202,14 @@ const SECTIONS = Object.freeze([
       { label: "Turn the 3D view at 30 frames a second", words: "fps" },
       { label: "Count the whole app against the limit", words: "tab browser" },
       { label: "Exams kept ready", words: "cached" },
+      {
+        label: "Graphics",
+        words: "gpu graphics card 3d speed frames fps performance",
+      },
+      {
+        label: "Network",
+        words: "posda speed connection health response time internet offline",
+      },
     ],
   },
   {
@@ -558,8 +593,13 @@ function sectionFinds(section, words) {
 const searchFinds = (words) =>
   SECTIONS.map((section) => sectionFinds(section, words)).filter(Boolean);
 
+// Each row and each topic counts; a panel found by its name alone counts once.
 const findsCount = (finds) =>
-  finds.reduce((count, { rows }) => count + (rows ? rows.length : 1), 0);
+  finds.reduce(
+    (count, { rows, topics }) =>
+      count + (rows ? rows.length : Math.max(topics.length, 1)),
+    0,
+  );
 
 function SearchField({ inputRef, query, onQuery }) {
   return (
@@ -601,31 +641,168 @@ function SearchField({ inputRef, query, onQuery }) {
   );
 }
 
-function FoundPanel({ section, topics, onSection }) {
+// ————— Search inside the Appearance and Memory panels —————
+//
+// Those panels are the title bar's own components, so a search lays the real
+// panel in and hides every control but the ones whose name matches a topic.
+
+const normalLabel = (text) =>
+  (text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+
+/** The names a block of a panel goes by: a legend, heading or button text. */
+function blockLabels(element) {
+  if (element.matches("fieldset")) {
+    return [element.querySelector(":scope > legend")?.textContent];
+  }
+  if (element.matches("section")) {
+    return [
+      element.getAttribute("aria-label"),
+      element.querySelector("h3")?.textContent,
+    ];
+  }
+  if (element.matches("label.cache-switch")) {
+    return [element.querySelector(".cache-switch-title")?.textContent];
+  }
+  if (element.matches("button")) return [element.textContent];
+  return [];
+}
+
+// "Navigation panel text color" is a topic of the "Navigation panel text" block.
+const namesTopic = (label, topic) =>
+  Boolean(label) && (topic === label || topic.startsWith(`${label} `));
+
+function matchedBlocks(container, topicLabels) {
+  const wanted = topicLabels.map(normalLabel);
+  const blocks = container.querySelectorAll(
+    "fieldset, section, label.cache-switch, button",
+  );
+  return [...blocks].filter((block) =>
+    blockLabels(block)
+      .map(normalLabel)
+      .some((label) => wanted.some((topic) => namesTopic(label, topic))),
+  );
+}
+
+/**
+ * Hide all but the matched blocks and the elements that hold them. With no
+ * block matched, the whole panel stays, so a search never shows nothing.
+ */
+function showOnlyTopics(container, topicLabels) {
+  container
+    .querySelectorAll("[data-search-hidden]")
+    .forEach((element) => element.removeAttribute("data-search-hidden"));
+  const found = matchedBlocks(container, topicLabels);
+  if (found.length === 0) return;
+  const kept = new Set([container]);
+  for (const block of found) {
+    for (let node = block; node !== container; node = node.parentElement) {
+      kept.add(node);
+    }
+  }
+  const insideFound = (node) =>
+    found.some((block) => block === node || block.contains(node));
+  for (const node of kept) {
+    if (node.tagName === "DETAILS") node.open = true;
+    if (insideFound(node)) continue;
+    for (const child of node.children) {
+      if (!kept.has(child)) child.setAttribute("data-search-hidden", "");
+    }
+  }
+}
+
+/** Keeps the filter on as the panel draws again (a Custom choice adds rows). */
+function useTopicFilter(containerRef, topicLabels) {
+  const key = topicLabels.join("|");
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return undefined;
+    const labels = key.split("|");
+    showOnlyTopics(container, labels);
+    const observer = new MutationObserver(() =>
+      showOnlyTopics(container, labels),
+    );
+    observer.observe(container, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [containerRef, key]);
+}
+
+// The Memory panel shows one tab at a time; these topics live on their own.
+const MEMORY_TAB_OF_TOPIC = { Graphics: "graphics", Network: "network" };
+
+// "phi" or "segments" in a Panel colors search opens that panel's tab.
+const searchedTintPanel = (words) =>
+  TINTED_PANELS.find(({ label }) =>
+    words.some((word) => word.length > 1 && label.toLowerCase().includes(word)),
+  )?.id;
+
+function FoundPanelControls({ section, topics, words, onClose }) {
+  const containerRef = useRef(null);
+  const panelRef = useRef(null);
+  const panelId = useId();
+  const topicLabels = topics.map(({ label }) => label);
+  useTopicFilter(containerRef, topicLabels);
+  const memoryTab = topicLabels
+    .map((label) => MEMORY_TAB_OF_TOPIC[label])
+    .find(Boolean);
   return (
-    <div className="settings-found-panel">
-      <div>
-        <p>{section.note}</p>
-        {topics.length > 0 && (
-          <ul className="settings-found-topics">
-            {topics.map(({ label }) => (
-              <li key={label}>{label}</li>
-            ))}
-          </ul>
-        )}
-      </div>
-      <button
-        type="button"
-        className="settings-reset"
-        onClick={() => onSection(section.id)}
-      >
-        Open {section.label}
-      </button>
+    <div
+      ref={containerRef}
+      className="settings-embedded settings-found-embedded"
+    >
+      {section.id === "appearance" && (
+        <AppearanceControl inline searchedPanel={searchedTintPanel(words)} />
+      )}
+      {section.id === "memory" && (
+        <CachePanel
+          id={panelId}
+          panelRef={panelRef}
+          tabId={memoryTab ?? "memory"}
+          onClose={onClose}
+        />
+      )}
     </div>
   );
 }
 
-function FoundGroup({ find, onSection }) {
+const showsControls = (section) =>
+  section.id === "appearance" || section.id === "memory";
+
+function FoundPanel({ section, topics, words, onSection, onClose }) {
+  const withControls = topics.length > 0 && showsControls(section);
+  return (
+    <>
+      <div className="settings-found-panel">
+        <div>
+          <p>{section.note}</p>
+          {topics.length > 0 && !withControls && (
+            <ul className="settings-found-topics">
+              {topics.map(({ label }) => (
+                <li key={label}>{label}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <button
+          type="button"
+          className="settings-reset"
+          onClick={() => onSection(section.id)}
+        >
+          Open {section.label}
+        </button>
+      </div>
+      {withControls && (
+        <FoundPanelControls
+          section={section}
+          topics={topics}
+          words={words}
+          onClose={onClose}
+        />
+      )}
+    </>
+  );
+}
+
+function FoundGroup({ find, words, onSection, onClose }) {
   const { section, rows, topics } = find;
   return (
     <section className="settings-found-group">
@@ -640,13 +817,19 @@ function FoundGroup({ find, onSection }) {
           ))}
         </div>
       ) : (
-        <FoundPanel section={section} topics={topics} onSection={onSection} />
+        <FoundPanel
+          section={section}
+          topics={topics}
+          words={words}
+          onSection={onSection}
+          onClose={onClose}
+        />
       )}
     </section>
   );
 }
 
-function SearchResults({ query, finds, headingId, onSection }) {
+function SearchResults({ query, finds, headingId, onSection, onClose }) {
   const count = findsCount(finds);
   return (
     <>
@@ -669,7 +852,13 @@ function SearchResults({ query, finds, headingId, onSection }) {
         </div>
       ) : (
         finds.map((find) => (
-          <FoundGroup key={find.section.id} find={find} onSection={onSection} />
+          <FoundGroup
+            key={find.section.id}
+            find={find}
+            words={searchWords(query)}
+            onSection={onSection}
+            onClose={onClose}
+          />
         ))
       )}
     </>
@@ -758,6 +947,80 @@ function SectionHeading({ sectionId, headingId }) {
   );
 }
 
+// ————— Search: mark the found words and scroll to the first —————
+//
+// The CSS Custom Highlight API paints the marks without touching the DOM,
+// which React and the panels' own search filter both own.
+
+const HIGHLIGHT_NAME = "settings-search";
+
+const isShown = (element) => element.getClientRects().length > 0;
+
+/** Ranges over every shown piece of text that holds a search word. */
+function wordRanges(container, words) {
+  const ranges = [];
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    // The heading repeats the query ("1 match for …"): not a place to go.
+    if (!parent || parent.closest(".settings-section-heading")) continue;
+    if (!isShown(parent)) continue;
+    const lower = node.data.toLowerCase();
+    for (const word of words) {
+      for (let at = lower.indexOf(word); at >= 0; ) {
+        const range = document.createRange();
+        range.setStart(node, at);
+        range.setEnd(node, at + word.length);
+        ranges.push(range);
+        at = lower.indexOf(word, at + word.length);
+      }
+    }
+  }
+  return ranges.sort((a, b) => a.compareBoundaryPoints(Range.START_TO_START, b));
+}
+
+function markWords(container, words) {
+  const ranges = wordRanges(container, words);
+  CSS.highlights.set(HIGHLIGHT_NAME, new Highlight(...ranges));
+  return ranges;
+}
+
+/**
+ * Marks the search words in the results, and scrolls the first into view
+ * once per search; the marks follow as the panels draw again.
+ */
+function useSearchHighlight(contentRef, query) {
+  useEffect(() => {
+    const container = contentRef.current;
+    const words = searchWords(query);
+    if (!window.CSS?.highlights || !container || words.length === 0) {
+      return undefined;
+    }
+    let scrolled = false;
+    const update = () => {
+      const [first] = markWords(container, words);
+      if (scrolled || !first) return;
+      scrolled = true;
+      first.startContainer.parentElement.scrollIntoView({ block: "center" });
+    };
+    // After the panels' own effects have filtered and drawn.
+    const frame = requestAnimationFrame(update);
+    const observer = new MutationObserver(update);
+    observer.observe(container, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["data-search-hidden", "hidden", "open"],
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      CSS.highlights.delete(HIGHLIGHT_NAME);
+    };
+  }, [contentRef, query]);
+}
+
 const isFindKey = (event) =>
   (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f";
 
@@ -810,10 +1073,13 @@ export default function SettingsDialog({ section, onSection, onClose }) {
   useSettings();
   const dialogRef = useRef(null);
   const searchRef = useRef(null);
+  const contentRef = useRef(null);
   const titleId = useId();
   const headingId = useId();
   const [query, setQuery] = useState("");
   useModalKeys(dialogRef, searchRef, onClose);
+  useSearchHighlight(contentRef, query);
+  const { dragProps, gripProps } = useMovableDialog(dialogRef);
   const anyChanged = SETTINGS.some(({ id }) => isCustomized(id));
   const words = searchWords(query);
   const finds = words.length > 0 ? searchFinds(words) : null;
@@ -836,7 +1102,7 @@ export default function SettingsDialog({ section, onSection, onClose }) {
         onKeyDown={(event) => event.stopPropagation()}
         onKeyUp={(event) => event.stopPropagation()}
       >
-        <header className="settings-header">
+        <header className="settings-header" {...dragProps}>
           <MaterialIcon icon="settings" />
           <div>
             <h2 id={titleId}>Settings</h2>
@@ -859,6 +1125,7 @@ export default function SettingsDialog({ section, onSection, onClose }) {
           {/* Keyed so the results and each section start scrolled to the top. */}
           <div
             key={finds ? "search" : section}
+            ref={contentRef}
             className="settings-content"
             role="region"
             aria-labelledby={headingId}
@@ -869,6 +1136,7 @@ export default function SettingsDialog({ section, onSection, onClose }) {
                 finds={finds}
                 headingId={headingId}
                 onSection={openSection}
+                onClose={onClose}
               />
             ) : (
               <>
@@ -894,6 +1162,7 @@ export default function SettingsDialog({ section, onSection, onClose }) {
             Reset all defaults
           </button>
         </footer>
+        <DialogResizeGrip {...gripProps} />
       </section>
     </div>,
     document.body,

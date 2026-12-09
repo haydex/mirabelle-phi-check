@@ -49,9 +49,11 @@ a.mask-review-step:focus-visible {
 }
 
 /* The switch names the page, so the title beside it would only repeat it (and
-   was the first thing to be cut short when the bar got full). Screen readers
-   still get the heading. */
-.header-title-row:has(.mask-review-switch) .header-title {
+   was the first thing to be cut short when the bar got full). The subtitle
+   ("Image masking") goes too: under the switch it hung off-centre, and the
+   step names already say it. Screen readers still get both. */
+.header-title-row:has(.mask-review-switch) .header-title,
+#title:has(.mask-review-switch) .header-subtitle {
   position: absolute;
   width: 1px;
   height: 1px;

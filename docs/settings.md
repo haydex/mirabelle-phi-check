@@ -36,6 +36,7 @@ Saved in `localStorage["mirabelle.settings"]`, holding only what was changed.
 | Reviews | Resume a review at its last exam, or start at the first |
 | Appearance | The title bar's Appearance panel, laid in |
 | Memory | The title bar's Memory panel, laid in |
+| Saved setups | Save the theme, screen layout and settings by name; apply, export, import (below) |
 
 **Search** (header field, focused on open with a mouse, Ctrl/⌘F) shows the
 matching rows of every section, ready to change in place. A row is found by its
@@ -62,6 +63,48 @@ masks off, as on the Mask page.
 | Resume a review | `lastExamPath` in `lib/lastExamInVr.js` |
 
 Tools > Reset everything goes back to these defaults.
+
+## Saved setups
+
+`savedSetups.js` (store and file format) and `SavedSetupsSection.jsx`. Also
+opened from "Save or share…" in the Appearance footer, through
+`openSettings("setups")` (`openSettings.js`, a module with no imports so
+Appearance can use it without a cycle through the dialog).
+
+A setup is a named copy of the browser-storage keys behind up to three parts,
+listed in `SETUP_PARTS`:
+
+| Part | Keys |
+| --- | --- |
+| Theme | `mirabelle.appearance` |
+| Screen layout | panel layout, viewport panes + arrangement, folded Tools sections, Full screen style, slice strip width, explorer tile sizes and folds, assistant hidden |
+| Settings | `mirabelle.settings`, Memory limit + switches, Mask mode + Auto PHI masks, PHI Check marks + everyday labels, explorer preview choices |
+
+Only those keys are read, written or exported. Keys that hold exam or review
+ids, PHI Check decisions or cached exam lists (`lastExamInVr`,
+`phi.decisions.v1`, `iecExplorer.v1`, `explorer.*`) are never part of a setup,
+so a setup file carries no patient data. A key with nothing stored is kept as
+`null`, and applying it removes the key, so that choice goes back to its
+default.
+
+- **Save** keeps the setups in `mirabelle.savedSetups`, newest first. Saving
+  under a name already used (ignoring case) replaces that setup.
+- **Apply** of a theme alone goes through `resetAppearance` + `setAppearance`,
+  at once. Anything more writes the keys and reloads the page, because several
+  stores read their key once at start. That is refused while mask work is
+  unsaved (`hasUnsavedMaskWork`), since the reload would throw it away.
+- **Export** downloads `mirabelle-setup-<name>-<date>.json`:
+  `{ kind: "mirabelle-setup", version: 1, name, savedAt, parts, values }`.
+  Values are written as JSON so the file can be read. Text that isn't JSON
+  stays text, and a string is always the stored text itself, so the round trip
+  is exact.
+- **Import** reads such a file (1 MB at most), keeps only known keys, and adds
+  it to the list under a free name ("Name (2)"). It is not applied until the
+  curator presses Apply. Each store still checks its own value when it reads
+  it.
+
+When a store gets a new key, or a new preference is saved, add its key to
+`SETUP_PARTS`.
 
 ## Adding a setting
 

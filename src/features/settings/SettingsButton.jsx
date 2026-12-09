@@ -6,16 +6,12 @@ import React, { useEffect, useState } from "react";
 
 import MaterialIcon from "@/components/MaterialIcon";
 
+import { OPEN_SETTINGS_EVENT, openSettings } from "./openSettings";
 import SettingsDialog from "./SettingsDialog";
 
 import "./SettingsDialog.css";
 
-const OPEN_EVENT = "mirabelle:open-settings";
-
-/** Opens the Settings dialog, at `section` if one is given. */
-export function openSettings(section) {
-  window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: section }));
-}
+export { openSettings };
 
 export default function SettingsButton() {
   const [open, setOpen] = useState(false);
@@ -26,8 +22,8 @@ export default function SettingsButton() {
       if (event.detail) setSection(event.detail);
       setOpen(true);
     };
-    window.addEventListener(OPEN_EVENT, onOpen);
-    return () => window.removeEventListener(OPEN_EVENT, onOpen);
+    window.addEventListener(OPEN_SETTINGS_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_SETTINGS_EVENT, onOpen);
   }, []);
 
   return (

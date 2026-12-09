@@ -18,7 +18,7 @@ import { getMaskDraftIds } from "@/lib/maskDrafts";
 
 let installed = false;
 
-function hasUnsavedMaskWork() {
+export function hasUnsavedMaskWork() {
   return getMaskDraftIds().size > 0 || hasAutoMaskDrafts();
 }
 

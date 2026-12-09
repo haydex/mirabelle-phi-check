@@ -1,0 +1,276 @@
+/* Settings > Saved setups (SavedSetupsSection.jsx). */
+
+.setups {
+  display: flex;
+  flex-direction: column;
+  gap: calc(12px * var(--ui-scale, 1));
+  margin-top: calc(10px * var(--ui-scale, 1));
+}
+
+.setups-card {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10px * var(--ui-scale, 1));
+  padding: calc(14px * var(--ui-scale, 1));
+  border-radius: 12px;
+  background: var(--ui-panel-raised);
+}
+
+.setups-card h4 {
+  margin: 0;
+  font-size: calc(12.5px * var(--ui-scale, 1));
+  font-weight: 600;
+}
+
+.setups-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(10px * var(--ui-scale, 1));
+}
+
+.setups .settings-reset {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.setups .settings-reset .material-symbols-rounded {
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+
+.setups-primary:not(:disabled) {
+  border-color: transparent;
+  background: var(--ui-accent);
+  color: var(--ui-on-accent);
+}
+
+.setups-primary:hover:not(:disabled) {
+  background: var(--ui-accent-hover);
+}
+
+.setups-danger {
+  border-color: transparent;
+  background: var(--ui-danger);
+  color: var(--ui-on-danger, #fff);
+}
+
+.setups-danger:hover {
+  background: var(--ui-danger);
+  filter: brightness(1.08);
+}
+
+/* ————— Save ————— */
+
+.setups-name-label {
+  margin-bottom: calc(-6px * var(--ui-scale, 1));
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+}
+
+.setups-name {
+  width: min(100%, calc(360px * var(--ui-scale, 1)));
+}
+
+.setups-parts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.setups-parts legend {
+  margin-bottom: calc(4px * var(--ui-scale, 1));
+  padding: 0;
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+}
+
+.setups-part {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(9px * var(--ui-scale, 1));
+  padding: calc(7px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.setups-part:hover {
+  background: var(--ui-selected);
+}
+
+.setups-part input {
+  flex: none;
+  width: calc(15px * var(--ui-scale, 1));
+  height: calc(15px * var(--ui-scale, 1));
+  margin: 2px 0 0;
+  accent-color: var(--ui-accent);
+}
+
+.setups-part > .material-symbols-rounded {
+  flex: none;
+  color: var(--ui-accent-ink);
+  font-size: calc(17px * var(--ui-scale, 1));
+}
+
+.setups-part-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.setups-part-label {
+  font-weight: 600;
+}
+
+.setups-part-hint {
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+  line-height: 1.4;
+}
+
+.setups-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(8px * var(--ui-scale, 1));
+}
+
+/* ————— Saved list ————— */
+
+.setups-empty {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: calc(11.5px * var(--ui-scale, 1));
+  line-height: 1.45;
+}
+
+.setups-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setups-item {
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px * var(--ui-scale, 1));
+  padding: calc(10px * var(--ui-scale, 1)) 0;
+  border-top: 1px solid var(--ui-separator);
+}
+
+.setups-item:first-child {
+  border-top: 0;
+  padding-top: calc(2px * var(--ui-scale, 1));
+}
+
+.setups-item-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(10px * var(--ui-scale, 1));
+}
+
+.setups-item-text {
+  display: flex;
+  flex: 1 1 calc(180px * var(--ui-scale, 1));
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.setups-item-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setups-item-detail {
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+}
+
+.setups-item-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale, 1));
+}
+
+.setups-icon-button {
+  display: grid;
+  place-items: center;
+  width: calc(30px * var(--ui-scale, 1));
+  height: calc(30px * var(--ui-scale, 1));
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  color: var(--ui-muted);
+}
+
+.setups-icon-button:hover,
+.setups-icon-button[aria-pressed="true"] {
+  background: var(--ui-selected);
+  color: var(--ui-danger-ink);
+}
+
+.setups-icon-button .material-symbols-rounded {
+  font-size: calc(18px * var(--ui-scale, 1));
+}
+
+.setups-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale, 1));
+  padding: calc(8px * var(--ui-scale, 1)) calc(10px * var(--ui-scale, 1));
+  border-radius: 8px;
+  background: var(--ui-selected);
+  font-size: calc(11.5px * var(--ui-scale, 1));
+}
+
+.setups-confirm > span {
+  flex: 1 1 calc(200px * var(--ui-scale, 1));
+  line-height: 1.4;
+}
+
+/* ————— Messages ————— */
+
+.setups-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 0;
+  margin: 0;
+  color: var(--ui-success-ink);
+  font-size: calc(11.5px * var(--ui-scale, 1));
+  line-height: 1.4;
+}
+
+.setups-status[data-tone="error"] {
+  color: var(--ui-danger-ink);
+}
+
+.setups-status .material-symbols-rounded,
+.setups-note .material-symbols-rounded {
+  flex: none;
+  font-size: calc(15px * var(--ui-scale, 1));
+}
+
+.setups-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+  line-height: 1.4;
+}

@@ -6,6 +6,7 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import MaterialIcon from "@/components/MaterialIcon";
+import { openSettings } from "@/features/settings/openSettings";
 import {
   APPEARANCE_THEMES,
   APPEARANCE_THEME_GROUPS,
@@ -980,6 +981,17 @@ export default function AppearanceControl({ inline = false }) {
           <div className="appearance-footer">
             <p>
               <MaterialIcon icon="check_circle" /> Saved in this browser
+              <button
+                type="button"
+                className="appearance-setups-link"
+                title="Save this theme with your layout and settings by name, or export it to a file"
+                onClick={() => {
+                  if (!inline) setOpen(false);
+                  openSettings("setups");
+                }}
+              >
+                Save or share…
+              </button>
             </p>
             <div className="appearance-reset-actions">
               <button

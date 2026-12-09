@@ -212,8 +212,10 @@
   color: var(--ui-accent-ink);
 }
 
-/* Appearance and Memory are the title bar's own panels: set apart. */
-.settings-nav-item:nth-last-child(2) {
+/* Appearance and Memory are the title bar's own panels, and Saved setups
+   holds all of it: each group set apart. */
+.settings-nav-item:nth-last-child(3),
+.settings-nav-item:last-child {
   margin-top: calc(10px * var(--ui-scale, 1));
 }
 
@@ -662,7 +664,8 @@
     flex: none;
   }
 
-  .settings-nav-item:nth-last-child(2) {
+  .settings-nav-item:nth-last-child(3),
+  .settings-nav-item:last-child {
     margin-top: 0;
   }
 

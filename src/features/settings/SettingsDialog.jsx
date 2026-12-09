@@ -1,15 +1,16 @@
 /**
  * The Settings dialog: every tool's default, by section, and how long a
  * change made on the page lasts. Appearance and Memory are the title bar's
- * own panels, shown here as well so everything is in one place.
+ * own panels, shown here as well so everything is in one place. Saved setups
+ * keeps the theme, layout and settings by name and in files (savedSetups.js).
  *
  * Defaults are applied by the next exam that opens (settingsStore), never to
  * the one on screen. The PHI Check and Full screen rows are the same switches
  * as on the page, so they apply at once.
  *
  * The search in the header shows the rows of every section that match, ready
- * to change in place; Appearance and Memory are found by their topics and
- * opened from a button.
+ * to change in place; Appearance, Memory and Saved setups are found by their
+ * topics and opened from a button.
  */
 import React, { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -29,6 +30,7 @@ import {
   usePhiSnapshot,
 } from "@/features/phi/phiStore";
 
+import SavedSetupsSection from "./SavedSetupsSection";
 import { SCOPE_CHOICES, SETTINGS } from "./settingsCatalog";
 import {
   chosenValue,
@@ -40,9 +42,10 @@ import {
   useSettings,
 } from "./settingsStore";
 
-// `words` are other words a curator might search for. Appearance and Memory
-// are other components' panels, so their `topics` stand in for their rows in
-// a search: keep them in step with AppearanceControl and CachePanel.
+// `words` are other words a curator might search for. Appearance, Memory and
+// Saved setups are panels of their own, so their `topics` stand in for their
+// rows in a search: keep them in step with AppearanceControl, CachePanel and
+// SavedSetupsSection.
 const SECTIONS = Object.freeze([
   {
     id: "masking",
@@ -172,6 +175,20 @@ const SECTIONS = Object.freeze([
       { label: "Turn the 3D view at 30 frames a second", words: "fps" },
       { label: "Count the whole app against the limit", words: "tab browser" },
       { label: "Exams kept ready", words: "cached" },
+    ],
+  },
+  {
+    id: "setups",
+    label: "Saved setups",
+    icon: "bookmarks",
+    note: "Save your theme, screen layout and settings by name. Export them to a file to use on another computer.",
+    words:
+      "profile preset theme layout workspace save share backup copy computer",
+    topics: [
+      { label: "Save what you have now", words: "name store keep" },
+      { label: "Apply a saved setup", words: "use load restore switch" },
+      { label: "Export to a file", words: "download json share" },
+      { label: "Import a file", words: "upload open add" },
     ],
   },
 ]);
@@ -678,6 +695,7 @@ function SectionBody({ sectionId, onClose }) {
     );
   }
   if (sectionId === "memory") return <MemorySection onClose={onClose} />;
+  if (sectionId === "setups") return <SavedSetupsSection />;
   return <DefaultsSection sectionId={sectionId} />;
 }
 

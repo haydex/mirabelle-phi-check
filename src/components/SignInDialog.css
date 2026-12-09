@@ -21,9 +21,14 @@
 /* Enough of the page shows through to tell it is still there, not enough to
    read it. The fallbacks are for browsers whose backdrop can't see :root. */
 .sign-in::backdrop {
-  background: color-mix(in srgb, var(--ui-bg, #17181b) 78%, transparent);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  background: color-mix(
+    in srgb,
+    var(--ui-modal-tint, var(--ui-bg, #17181b))
+      min(100%, calc(78% * var(--ui-modal-tint-scale, 1))),
+    transparent
+  );
+  -webkit-backdrop-filter: blur(calc(10px * var(--ui-modal-blur-scale, 1)));
+  backdrop-filter: blur(calc(10px * var(--ui-modal-blur-scale, 1)));
   animation: motion-fade var(--motion-base, 220ms) ease-out backwards;
 }
 
@@ -61,7 +66,7 @@
 .sign-in__note {
   margin: 0;
   padding: calc(9px * var(--ui-scale, 1)) calc(11px * var(--ui-scale, 1));
-  border-radius: var(--ui-radius-control);
+  border-radius: var(--ui-radius-group);
   background: color-mix(in srgb, var(--ui-warning-ink) 12%, transparent);
   font-size: 0.93em;
 }

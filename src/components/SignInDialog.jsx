@@ -10,8 +10,10 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import DialogResizeGrip from "@/components/DialogResizeGrip";
 import MaterialIcon from "@/components/MaterialIcon";
 import MirabelleLogo from "@/components/MirabelleLogo";
+import useMovableDialog from "@/hooks/useMovableDialog";
 import {
   closeSignIn,
   hasAnyRequestWorked,
@@ -39,6 +41,7 @@ export default function SignInDialog({ notice }) {
   const dialogRef = useRef(null);
   const titleId = useId();
   useShownAsModal(dialogRef);
+  const { dragProps, gripProps } = useMovableDialog(dialogRef);
 
   // In <body>, so no page layout (Focus mode hides the banner's row) can
   // hide it.
@@ -52,7 +55,8 @@ export default function SignInDialog({ notice }) {
       onKeyDown={keepFromPage}
       onKeyUp={keepFromPage}
     >
-      <div className="sign-in__logo">
+      {/* No header bar here: it moves by its logo. */}
+      <div className="sign-in__logo" {...dragProps}>
         <MirabelleLogo />
       </div>
       <h2 id={titleId} className="sign-in__title">
@@ -71,6 +75,7 @@ export default function SignInDialog({ notice }) {
       >
         <MaterialIcon icon="close" />
       </button>
+      <DialogResizeGrip {...gripProps} />
     </dialog>,
     document.body,
   );

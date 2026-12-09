@@ -1,0 +1,52 @@
+/* DialogResizeGrip.css: moving and resizing dialogs (useMovableDialog). */
+
+/* A modal <dialog> is already positioned; a plain dialog box needs to be so
+   the grip sits in its own corner. */
+:where(:not(dialog)):has(> .dialog-resize-grip) {
+  position: relative;
+}
+
+.dialog-resize-grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  width: calc(16px * var(--ui-scale, 1));
+  height: calc(16px * var(--ui-scale, 1));
+  /* Two short diagonal strokes, quiet until pointed at. */
+  background: linear-gradient(
+    135deg,
+    transparent 0 55%,
+    var(--ui-muted, #8a8f98) 55% 62%,
+    transparent 62% 74%,
+    var(--ui-muted, #8a8f98) 74% 81%,
+    transparent 81%
+  );
+  border-bottom-right-radius: var(--ui-radius-panel, 8px);
+  opacity: 0.5;
+  cursor: nwse-resize;
+  touch-action: none;
+  transition: opacity var(--motion-fast, 120ms) ease-out;
+}
+
+.dialog-resize-grip:hover {
+  opacity: 1;
+}
+
+[data-dialog-drag] {
+  cursor: grab;
+  touch-action: none;
+}
+
+[data-dialog-drag]:active {
+  cursor: grabbing;
+}
+
+/* Controls in the header keep their own pointer. */
+[data-dialog-drag] :where(input, textarea, select) {
+  cursor: auto;
+}
+
+[data-dialog-drag] :where(button, a, label, summary) {
+  cursor: pointer;
+}

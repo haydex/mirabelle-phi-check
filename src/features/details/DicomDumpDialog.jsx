@@ -9,8 +9,10 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import DialogResizeGrip from "@/components/DialogResizeGrip";
 import DicomDump from "@/components/DicomDump";
 import MaterialIcon from "@/components/MaterialIcon";
+import useMovableDialog from "@/hooks/useMovableDialog";
 import { messages } from "@/lib/messages";
 
 import "./DicomDumpDialog.css";
@@ -29,6 +31,7 @@ export default function DicomDumpDialog({ files, startIndex, onClose }) {
   const pressedOnBackdrop = useRef(false);
   const [chosenIndex, setIndex] = useState(startIndex);
   useShownAsModal(dialogRef);
+  const { dragProps, gripProps } = useMovableDialog(dialogRef);
   // The slideshow can move to a shorter exam while this is open.
   const index = Math.min(chosenIndex, files.length - 1);
   const { fileId } = files[index];
@@ -65,7 +68,7 @@ export default function DicomDumpDialog({ files, startIndex, onClose }) {
       onKeyDown={keepFromPage}
       onKeyUp={keepFromPage}
     >
-      <header className="dump-dialog__bar">
+      <header className="dump-dialog__bar" {...dragProps}>
         <h2 id={titleId} className="dump-dialog__title">
           <MaterialIcon icon="description" />
           {copy.title}
@@ -83,6 +86,7 @@ export default function DicomDumpDialog({ files, startIndex, onClose }) {
         </button>
       </header>
       <DicomDump file_id={fileId} embedded />
+      <DialogResizeGrip {...gripProps} />
     </dialog>,
     document.body,
   );

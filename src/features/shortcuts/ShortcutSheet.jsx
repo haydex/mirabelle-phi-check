@@ -17,7 +17,9 @@ import React, {
 } from "react";
 import { createPortal } from "react-dom";
 
+import DialogResizeGrip from "@/components/DialogResizeGrip";
 import MaterialIcon from "@/components/MaterialIcon";
+import useMovableDialog from "@/hooks/useMovableDialog";
 
 import {
   canRunShortcut,
@@ -94,6 +96,7 @@ export default function ShortcutSheet({ open, onClose }) {
   const dialogRef = useRef(null);
   const searchRef = useRef(null);
   const groups = useListedGroups(open, query);
+  const { dragProps, gripProps } = useMovableDialog(dialogRef);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -145,7 +148,7 @@ export default function ShortcutSheet({ open, onClose }) {
         onKeyDown={(event) => event.stopPropagation()}
         onKeyUp={(event) => event.stopPropagation()}
       >
-        <header className="shortcut-sheet-header">
+        <header className="shortcut-sheet-header" {...dragProps}>
           <MaterialIcon icon="keyboard" />
           <h2>Keyboard shortcuts</h2>
           <label className="shortcut-search">
@@ -195,6 +198,7 @@ export default function ShortcutSheet({ open, onClose }) {
             <kbd>Esc</kbd> closes
           </span>
         </footer>
+        <DialogResizeGrip {...gripProps} />
       </section>
     </div>,
     document.body,

@@ -97,7 +97,8 @@
   }
 }
 
-/* The scrollbar shows while the pointer is over the panel, and widens under
+/* The scrollbar shows while the pointer is anywhere on the panel (its title
+   too), and widens under
    the pointer to be easier to grab. Chrome and Safari draw these only when
    both standard properties are auto. The bar sits in the panel's right
    padding (gutter kept, margin given back), so contents keep today's width
@@ -122,21 +123,23 @@
     background-clip: padding-box;
   }
 
-  .side-panel .wrapper:hover::-webkit-scrollbar-thumb {
-    background-color: var(--ui-border);
+  /* Mixed from the text colour, so it stands out on any panel colour. */
+  .side-panel:hover .wrapper::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--ui-text) 40%, transparent);
   }
 
   .side-panel .wrapper::-webkit-scrollbar-thumb:hover,
   .side-panel .wrapper::-webkit-scrollbar-thumb:active {
     border-width: 1px;
-    background-color: var(--ui-muted);
+    background-color: color-mix(in srgb, var(--ui-text) 65%, transparent);
   }
 }
 
 /* Firefox: the thin standard bar, coloured only under the pointer. */
 @supports not selector(::-webkit-scrollbar) {
-  .side-panel .wrapper:hover {
-    scrollbar-color: var(--ui-border) transparent;
+  .side-panel:hover .wrapper {
+    scrollbar-color: color-mix(in srgb, var(--ui-text) 40%, transparent)
+      transparent;
   }
 }
 

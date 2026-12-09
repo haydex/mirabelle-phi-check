@@ -93,13 +93,14 @@ components/
 ├── ErrorBoundary.jsx                # Error boundary wrapper
 ├── ErrorPanel.css
 ├── ErrorPanel.jsx                   # Error display panel
+├── ExplorerFilterMenu.jsx           # The IEC Explorer's Filters button and the popover menu it opens
 ├── FilterPanel.css
 ├── FilterPanel.jsx                  # Filtering controls
 ├── Header.css
 ├── Header.jsx                       # Consistent workflow header with authored, non-exam labels
 ├── Header.test.jsx                  # Navigation, stable controls, and sensitive-text exclusion
 ├── IecExplorer.css
-├── IecExplorer.jsx                  # Thumbnail grid of the review's exams: a card under Navigation, or the Explorer's whole page
+├── IecExplorer.jsx                  # Thumbnail grid of the review's exams: in the Navigation card, or the Explorer's whole page
 ├── IecExplorerContext.js            # What each VR route shows in the IEC Explorer
 ├── ModalityChip.css
 ├── ModalityChip.jsx                 # A modality in its colour, and each kind of scan's colour

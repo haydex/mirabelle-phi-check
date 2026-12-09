@@ -44,7 +44,7 @@
   min-height: 0;
   padding: calc(2px * var(--ui-scale, 1)) 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--ui-radius-control);
   background: none;
   color: inherit;
   font: inherit;
@@ -281,7 +281,7 @@
   z-index: 20;
   padding: calc(7px * var(--ui-scale, 1)) calc(10px * var(--ui-scale, 1));
   border: 1px solid var(--ui-separator, var(--ui-border));
-  border-radius: 8px;
+  border-radius: var(--ui-radius-control);
   background: var(--ui-panel-raised);
   color: var(--ui-text);
   box-shadow: var(--ui-control-shadow);
@@ -321,19 +321,143 @@
   }
 }
 
-/* The app's version: a small card of its own under the Tools panel (it used
-   to sit under the logo in the title bar). Selectors carry #main to beat the
-   dock's rule that stretches every panel in a frame. */
+/* The Mirabelle Info card: a side panel of its own, as tall as its rows
+   (components/AppVersion, placed by RouteLayout). Selectors carry #main to
+   beat the dock's rule that stretches every panel in a frame. */
 #main .dock-frame > .side-panel.app-version-panel,
+/* It shrinks when the column runs short, and its body scrolls like the
+   other panels' lists (.wrapper in RouteLayout.css). */
 .side-panel.app-version-panel {
-  flex: none;
-  margin-top: calc(12px * var(--ui-scale, 1));
-  padding: calc(10px * var(--ui-scale, 1)) calc(12px * var(--ui-scale, 1));
+  flex: 0 1 auto;
+  min-height: 0;
+  padding: calc(16px * var(--ui-scale, 1)) calc(14px * var(--ui-scale, 1));
   color: var(--ui-muted);
   font-size: calc(11px * var(--ui-scale, 1));
   line-height: 1.3;
   font-variant-numeric: tabular-nums;
 }
+
+/* Its title folds the card away, like the IEC Explorer's: the whole title is
+   the button, and the chevron turns when folded. */
+.app-version-panel h2#title.engine-panel-title {
+  padding-bottom: 0;
+}
+
+.engine-fold {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale, 1));
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.engine-fold > span:not(.material-symbols-rounded) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-panel.app-version-panel h2#title .engine-fold-chevron {
+  margin-left: auto;
+  color: var(--ui-muted);
+  transition: transform 0.15s ease;
+}
+
+.engine-fold[aria-expanded="false"] .engine-fold-chevron {
+  transform: rotate(-90deg);
+}
+
+.side-panel.app-version-panel h2#title .engine-fold:hover .engine-fold-chevron {
+  color: var(--ui-text);
+}
+
+.engine-card {
+  margin-top: calc(8px * var(--ui-scale, 1));
+}
+
+.side-panel .engine-card.wrapper {
+  gap: calc(6px * var(--ui-scale, 1));
+}
+
+/* Beats the panels' `.side-panel .wrapper { display: flex }`. */
+.side-panel .engine-card[hidden] {
+  display: none;
+}
+
+/* The card is never given a height: a line dragged above it moves the
+   panels above instead (PanelDock resizableFrames), and a height saved for
+   it before is ignored, so no empty room opens under its rows. */
+#main .dock-frame[data-panel="info"] {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: none;
+}
+
+/* Folded, the card is only its title and icon row: neither the panel nor
+   its dock frame grows into the column's spare room, even when a height was
+   dragged for it, like a folded explorer (PanelDock.css). */
+#main .dock-frame:has(> .app-version-panel > .engine-card[hidden]) {
+  flex: none;
+  min-height: 0;
+  max-height: none;
+}
+
+#main .dock-frame > .side-panel.app-version-panel:has(> .engine-card[hidden]) {
+  flex: none;
+}
+
+/* Folded, the card keeps each row as an icon with a short value in one
+   wrapping line (AppVersion FoldedFacts); the tip names the row. */
+.engine-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(4px * var(--ui-scale, 1)) calc(10px * var(--ui-scale, 1));
+  margin-top: calc(8px * var(--ui-scale, 1));
+}
+
+.engine-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(3px * var(--ui-scale, 1));
+  white-space: nowrap;
+}
+
+.engine-fact .engine-row-icon {
+  flex: none;
+  font-size: calc(15px * var(--ui-scale, 1));
+}
+
+.engine-chip.engine-chip--icon {
+  padding: calc(2px * var(--ui-scale, 1));
+}
+
+.engine-fact--clear .engine-row-icon,
+.engine-fact--loaded .engine-row-icon {
+  font-variation-settings:
+    "FILL" 1,
+    "wght" 500,
+    "GRAD" 0,
+    "opsz" 20;
+}
+
+.engine-fact--clear .engine-row-icon {
+  color: var(--ui-success);
+}
+
+.engine-fact--loaded .engine-row-icon {
+  color: var(--ui-warning);
+}
+
+/* Appearance > Panel colors tints this card as it does the others
+   (lib/panelTint, PanelDock.css). */
 
 /* The card's rows (components/AppVersion): an icon, what the row is about,
    and a chip naming what does it, Native renderer or Cornerstone. */
@@ -341,11 +465,6 @@
   display: flex;
   flex-direction: column;
   gap: calc(6px * var(--ui-scale, 1));
-}
-
-.engine-title {
-  color: var(--ui-text);
-  font-weight: 600;
 }
 
 .engine-heading {
@@ -389,7 +508,7 @@
   gap: calc(3px * var(--ui-scale, 1));
   padding: calc(2px * var(--ui-scale, 1)) calc(7px * var(--ui-scale, 1))
     calc(2px * var(--ui-scale, 1)) calc(5px * var(--ui-scale, 1));
-  border-radius: 999px;
+  border-radius: var(--ui-radius-small);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -462,7 +581,7 @@
 }
 
 .engine-status-title {
-  color: var(--ui-text);
+  color: var(--ui-accent-ink);
   font-weight: 600;
 }
 

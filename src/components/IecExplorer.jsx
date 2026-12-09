@@ -11,6 +11,9 @@ import React, {
 } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
+import ExplorerFilterMenu, {
+  MenuSection,
+} from "@/components/ExplorerFilterMenu";
 import { IecExplorerContext } from "@/components/IecExplorerContext";
 import MaterialIcon from "@/components/MaterialIcon";
 import ModalityChip from "@/components/ModalityChip";
@@ -386,8 +389,10 @@ export function ExplorerCard({
   const current = currentId == null ? null : String(currentId);
 
   const tileSizeKey = isPage ? PAGE_TILE_SIZE_KEY : TILE_SIZE_KEY;
+  // Folded until the curator opens it: in the Navigation card, Previous and
+  // Next are the everyday way on, and the grid is there to jump.
   const [foldChosen, setFolded] = useState(
-    () => readPreference(FOLDED_KEY, "0") === "1",
+    () => readPreference(FOLDED_KEY, "1") === "1",
   );
   // A page has nothing to fold into.
   const folded = foldChosen && !isPage;
@@ -839,6 +844,238 @@ export function ExplorerCard({
     setTypeFilter((active) => (active === type ? "all" : type));
   const currentShown = current != null && visibleIds.includes(current);
 
+  // The filters that are on, each with its way off. In a side panel they
+  // show as chips under the search, and their number on the Filters button.
+  const activeFilters = [
+    statusFilter !== "all" && {
+      key: "status",
+      label:
+        statusFilter === DRAFT_FILTER
+          ? "Unsubmitted"
+          : (STATUS_LABELS[statusFilter] ?? statusFilter),
+      clear: () => setStatusFilter("all"),
+    },
+    phiFilter && {
+      key: "phi",
+      label: "PHI?",
+      clear: () => setPhiFilter(false),
+    },
+    typeFilter !== "all" && {
+      key: "type",
+      label: typeFilter === "volume" ? "3D" : "Stack",
+      clear: () => setTypeFilter("all"),
+    },
+    loadedFilter && {
+      key: "loaded",
+      label: "Loaded",
+      clear: () => setLoadedFilter(false),
+    },
+  ].filter(Boolean);
+
+  const search = (
+    <div className="iec-explorer__search">
+      <MaterialIcon icon="search" />
+      <input
+        ref={searchRef}
+        type="search"
+        placeholder={`${idLabel} or series`}
+        aria-label={`Search ${idLabel} or series`}
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={isPage ? leaveSearch : undefined}
+      />
+    </div>
+  );
+
+  const sizeControl = (
+    <div className="iec-explorer__sizes" role="group" aria-label="Tile size">
+      {Object.entries(TILE_SIZES).map(([size, { icon, label }]) => (
+        <button
+          key={size}
+          type="button"
+          className={tileSize === size ? "is-active" : ""}
+          aria-pressed={tileSize === size}
+          title={label}
+          onClick={() => chooseTileSize(size)}
+        >
+          <MaterialIcon icon={icon} />
+        </button>
+      ))}
+    </div>
+  );
+
+  const statusControl = (hasStatuses || draftCount > 0) && (
+    <div
+      className="iec-explorer__segments"
+      role="group"
+      aria-label="Filter by status"
+    >
+      {STATUS_FILTERS.filter(
+        ({ key }) => key === "all" || statusCount(key) > 0,
+      ).map(({ key, label }) => (
+        <button
+          key={key}
+          type="button"
+          className={`iec-explorer__segment${
+            statusFilter === key ? " is-active" : ""
+          }`}
+          aria-pressed={statusFilter === key}
+          aria-label={`${label}: ${statusCount(key)}`}
+          title={label}
+          onClick={() => setStatusFilter(key)}
+        >
+          {key === "all" ? (
+            <span className="iec-explorer__segment-label is-always">
+              {label}
+            </span>
+          ) : (
+            <>
+              <span className={`iec-explorer__dot is-${key}`} />
+              <span className="iec-explorer__segment-label">{label}</span>
+            </>
+          )}
+          <span className="iec-explorer__segment-count">
+            {statusCount(key)}
+          </span>
+        </button>
+      ))}
+      {draftCount > 0 && (
+        <button
+          type="button"
+          className={`iec-explorer__segment is-draft${
+            statusFilter === DRAFT_FILTER ? " is-active" : ""
+          }`}
+          aria-pressed={statusFilter === DRAFT_FILTER}
+          aria-label={`Unsubmitted selections: ${draftCount}`}
+          title="Unsubmitted mask selections"
+          onClick={() => setStatusFilter(DRAFT_FILTER)}
+        >
+          <MaterialIcon icon="brush" />
+          <span className="iec-explorer__segment-count">{draftCount}</span>
+        </button>
+      )}
+    </div>
+  );
+
+  const showControl = (showTypeFilter ||
+    loadedCount > 0 ||
+    phiCounts.flagged > 0) && (
+    <div className="iec-explorer__toggles">
+      {phiCounts.flagged > 0 && (
+        <button
+          type="button"
+          className={`iec-explorer__toggle is-phi${
+            phiFilter ? " is-active" : ""
+          }`}
+          aria-pressed={phiFilter}
+          title={`Exams flagged for possible PHI: ${phiCounts.flagged}. A flag comes from the viewer's check once an exam has been opened, a header that says it's a head (a face could be visible), or text on the thumbnail (${phiCounts.textChecked} checked so far). A tile without a flag isn't cleared.`}
+          onClick={() => setPhiFilter((on) => !on)}
+        >
+          <MaterialIcon icon="priority_high" />
+          PHI? {phiCounts.flagged}
+        </button>
+      )}
+      {showTypeFilter && (
+        <>
+          <button
+            type="button"
+            className={`iec-explorer__toggle${
+              typeFilter === "volume" ? " is-active" : ""
+            }`}
+            aria-pressed={typeFilter === "volume"}
+            title="Volumes (3D)"
+            onClick={() => toggleTypeFilter("volume")}
+          >
+            <MaterialIcon icon="deployed_code" />
+            3D {typeCounts.volume}
+          </button>
+          <button
+            type="button"
+            className={`iec-explorer__toggle${
+              typeFilter === "stack" ? " is-active" : ""
+            }`}
+            aria-pressed={typeFilter === "stack"}
+            title="Stacks (2D series)"
+            onClick={() => toggleTypeFilter("stack")}
+          >
+            <MaterialIcon icon="layers" />
+            Stack {typeCounts.stack}
+          </button>
+        </>
+      )}
+      {loadedCount > 0 && (
+        <button
+          type="button"
+          className={`iec-explorer__toggle is-loaded${
+            loadedFilter ? " is-active" : ""
+          }`}
+          aria-pressed={loadedFilter}
+          title="Exams wholly in the cache, which reopen instantly"
+          onClick={() => setLoadedFilter((on) => !on)}
+        >
+          <MaterialIcon icon="check_circle" />
+          Loaded {loadedCount}
+        </button>
+      )}
+    </div>
+  );
+
+  // As a page there is room for every control in view. A side panel shows
+  // the search, and the rest in the Filters menu beside it.
+  const controls = isPage ? (
+    <div className="iec-explorer__controls">
+      <div className="iec-explorer__toolbar">
+        {search}
+        {sizeControl}
+      </div>
+      {statusControl}
+      {showControl}
+    </div>
+  ) : (
+    <div className="iec-explorer__controls">
+      <div className="iec-explorer__toolbar">
+        {search}
+        <button
+          type="button"
+          className="iec-explorer__icon-button"
+          title={`Scroll to the open ${idLabel}`}
+          aria-label={`Scroll to the open ${idLabel}`}
+          disabled={!currentShown}
+          onClick={() => scrollToCurrent("center")}
+        >
+          <MaterialIcon icon="my_location" />
+        </button>
+        <ExplorerFilterMenu activeCount={activeFilters.length}>
+          {statusControl && (
+            <MenuSection title="Status">{statusControl}</MenuSection>
+          )}
+          {showControl && (
+            <MenuSection title="Show only">{showControl}</MenuSection>
+          )}
+          <MenuSection title="Tile size" className="is-sizes">
+            {sizeControl}
+          </MenuSection>
+        </ExplorerFilterMenu>
+      </div>
+      {activeFilters.length > 0 && (
+        <div className="iec-explorer__chips" aria-label="Filters that are on">
+          {activeFilters.map(({ key, label, clear }) => (
+            <button
+              key={key}
+              type="button"
+              className="iec-explorer__chip"
+              title={`Stop filtering by ${label}`}
+              onClick={clear}
+            >
+              {label}
+              <MaterialIcon icon="close" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div
       id="iec-explorer"
@@ -857,32 +1094,21 @@ export function ExplorerCard({
           onClick={toggleFolded}
         >
           <MaterialIcon icon="photo_library" />
-          <span>{idLabel} Explorer</span>
+          <span className="iec-explorer__name">{idLabel} Explorer</span>
+          {!listLoading && (
+            <span
+              className="iec-explorer__count"
+              title={
+                hasStatuses
+                  ? `${finished} of ${ids.length} done`
+                  : `${ids.length} in this list`
+              }
+            >
+              {hasStatuses ? `${finished}/${ids.length}` : ids.length}
+            </span>
+          )}
           <MaterialIcon icon="expand_more" className="iec-explorer__chevron" />
         </button>
-        {!listLoading && (
-          <span
-            className="iec-explorer__count"
-            title={
-              hasStatuses
-                ? `${finished} of ${ids.length} done`
-                : `${ids.length} in this list`
-            }
-          >
-            {hasStatuses ? `${finished}/${ids.length}` : ids.length}
-          </span>
-        )}
-        {!folded && currentShown && (
-          <button
-            type="button"
-            className="iec-explorer__locate"
-            title={`Scroll to the open ${idLabel}`}
-            aria-label={`Scroll to the open ${idLabel}`}
-            onClick={() => scrollToCurrent("center")}
-          >
-            <MaterialIcon icon="my_location" />
-          </button>
-        )}
       </h2>
       {hasStatuses && (
         <div className="iec-explorer__progress" aria-hidden="true">
@@ -898,156 +1124,7 @@ export function ExplorerCard({
         className="iec-explorer__body"
         hidden={folded}
       >
-        <div className="iec-explorer__controls">
-          <div className="iec-explorer__toolbar">
-            <div className="iec-explorer__search">
-              <MaterialIcon icon="search" />
-              <input
-                ref={searchRef}
-                type="search"
-                placeholder={`${idLabel} or series`}
-                aria-label={`Search ${idLabel} or series`}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={isPage ? leaveSearch : undefined}
-              />
-            </div>
-            <div
-              className="iec-explorer__sizes"
-              role="group"
-              aria-label="Tile size"
-            >
-              {Object.entries(TILE_SIZES).map(([size, { icon, label }]) => (
-                <button
-                  key={size}
-                  type="button"
-                  className={tileSize === size ? "is-active" : ""}
-                  aria-pressed={tileSize === size}
-                  title={label}
-                  onClick={() => chooseTileSize(size)}
-                >
-                  <MaterialIcon icon={icon} />
-                </button>
-              ))}
-            </div>
-          </div>
-          {(hasStatuses || draftCount > 0) && (
-            <div
-              className="iec-explorer__segments"
-              role="group"
-              aria-label="Filter by status"
-            >
-              {STATUS_FILTERS.filter(
-                ({ key }) => key === "all" || statusCount(key) > 0,
-              ).map(({ key, label }) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`iec-explorer__segment${
-                    statusFilter === key ? " is-active" : ""
-                  }`}
-                  aria-pressed={statusFilter === key}
-                  aria-label={`${label}: ${statusCount(key)}`}
-                  title={label}
-                  onClick={() => setStatusFilter(key)}
-                >
-                  {key === "all" ? (
-                    <span className="iec-explorer__segment-label is-always">
-                      {label}
-                    </span>
-                  ) : (
-                    <>
-                      <span className={`iec-explorer__dot is-${key}`} />
-                      <span className="iec-explorer__segment-label">
-                        {label}
-                      </span>
-                    </>
-                  )}
-                  <span className="iec-explorer__segment-count">
-                    {statusCount(key)}
-                  </span>
-                </button>
-              ))}
-              {draftCount > 0 && (
-                <button
-                  type="button"
-                  className={`iec-explorer__segment is-draft${
-                    statusFilter === DRAFT_FILTER ? " is-active" : ""
-                  }`}
-                  aria-pressed={statusFilter === DRAFT_FILTER}
-                  aria-label={`Unsubmitted selections: ${draftCount}`}
-                  title="Unsubmitted mask selections"
-                  onClick={() => setStatusFilter(DRAFT_FILTER)}
-                >
-                  <MaterialIcon icon="brush" />
-                  <span className="iec-explorer__segment-count">
-                    {draftCount}
-                  </span>
-                </button>
-              )}
-            </div>
-          )}
-          {(showTypeFilter || loadedCount > 0 || phiCounts.flagged > 0) && (
-            <div className="iec-explorer__toggles">
-              {phiCounts.flagged > 0 && (
-                <button
-                  type="button"
-                  className={`iec-explorer__toggle is-phi${
-                    phiFilter ? " is-active" : ""
-                  }`}
-                  aria-pressed={phiFilter}
-                  title={`Exams flagged for possible PHI: ${phiCounts.flagged}. A flag comes from the viewer's check once an exam has been opened, a header that says it's a head (a face could be visible), or text on the thumbnail (${phiCounts.textChecked} checked so far). A tile without a flag isn't cleared.`}
-                  onClick={() => setPhiFilter((on) => !on)}
-                >
-                  <MaterialIcon icon="priority_high" />
-                  PHI? {phiCounts.flagged}
-                </button>
-              )}
-              {showTypeFilter && (
-                <>
-                  <button
-                    type="button"
-                    className={`iec-explorer__toggle${
-                      typeFilter === "volume" ? " is-active" : ""
-                    }`}
-                    aria-pressed={typeFilter === "volume"}
-                    title="Volumes (3D)"
-                    onClick={() => toggleTypeFilter("volume")}
-                  >
-                    <MaterialIcon icon="deployed_code" />
-                    3D {typeCounts.volume}
-                  </button>
-                  <button
-                    type="button"
-                    className={`iec-explorer__toggle${
-                      typeFilter === "stack" ? " is-active" : ""
-                    }`}
-                    aria-pressed={typeFilter === "stack"}
-                    title="Stacks (2D series)"
-                    onClick={() => toggleTypeFilter("stack")}
-                  >
-                    <MaterialIcon icon="layers" />
-                    Stack {typeCounts.stack}
-                  </button>
-                </>
-              )}
-              {loadedCount > 0 && (
-                <button
-                  type="button"
-                  className={`iec-explorer__toggle is-loaded${
-                    loadedFilter ? " is-active" : ""
-                  }`}
-                  aria-pressed={loadedFilter}
-                  title="Exams wholly in the cache, which reopen instantly"
-                  onClick={() => setLoadedFilter((on) => !on)}
-                >
-                  <MaterialIcon icon="check_circle" />
-                  Loaded {loadedCount}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
+        {controls}
         <div
           ref={listRef}
           className={`wrapper iec-explorer__list is-${tileSize}`}

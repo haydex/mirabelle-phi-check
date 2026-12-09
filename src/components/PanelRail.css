@@ -43,7 +43,6 @@
   }
 
   .rail-icon[aria-expanded="true"] {
-    border-color: var(--ui-accent);
     background: var(--ui-accent-selected);
     color: var(--ui-accent-ink);
   }
@@ -56,8 +55,6 @@
      frame the same way. */
   html:not(:has(.dock-frame[data-panel="navigation"] > .side-panel))
     [data-part-icon="navigation"],
-  html:not(:has(.dock-frame[data-panel="explorer"] > .side-panel))
-    [data-part-icon="explorer"],
   html:not(:has(.dock-frame[data-panel="tools"] > .side-panel))
     [data-part-icon="tools"],
   html:not(:has(.dock-frame[data-panel="phi"] > .side-panel))
@@ -114,7 +111,9 @@
   }
 
   /* The explorer's grid takes the height it is given, so it gets all of it. */
-  #main .is-rail .dock-frame[data-panel="explorer"]:not(:has(> .is-folded)) {
+  #main
+    .is-rail
+    .dock-frame[data-panel="navigation"]:has(> .iec-explorer:not(.is-folded)) {
     bottom: 0;
   }
 

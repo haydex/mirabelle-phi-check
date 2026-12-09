@@ -42,8 +42,9 @@ On screens wider than 1100 px, a column the curator has hidden is no longer
 - Resting the pointer on an icon for 110 ms opens its panel beside the rail,
   over the images (`.dock-frame.is-open`). Nothing is resized, so Cornerstone
   doesn't re-render.
-- The panel is as tall as its content, up to the column. The explorer takes
-  the full height, because its grid sizes itself from the height it is given.
+- The panel is as tall as its content, up to the column. Navigation with
+  the explorer open in it takes the full height, because the grid sizes
+  itself from the height it is given.
 - A click on an icon pins the panel until a click elsewhere. Esc closes it.
   Enter or Space on an icon moves focus into the panel.
 - The panel hides 400 ms after the pointer leaves.

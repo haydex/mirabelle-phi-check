@@ -31,8 +31,9 @@ on-device reader (`readTextKind` in
 
 **Wiring.** Each of the four VR routes (DICOM review, Mask, Mask Review,
 NIfTI) wraps its page in `IecExplorerContext.Provider` with its list, the
-open exam and a select handler. `NavigationPanel` renders `<IecExplorer />`
-right after its own card. Nothing is passed through the VR wrappers or the
+open exam and a select handler. Each page passes `<IecExplorer />` to
+`RouteLayout` as `explorer`, and `RouteLayout` puts it in the Navigation card,
+under the buttons. Nothing is passed through the VR wrappers or the
 exam components, which stay unchanged. A route with no provider has no
 explorer.
 
@@ -40,19 +41,21 @@ explorer.
 
 ## 1. Where it sits, and why
 
-The explorer belongs in the left column, directly under Navigation. Both
-cards answer the same question, which exam to go to next. The viewer and the
-right column keep their room.
+The explorer is part of the Navigation card, under Previous and Next. Both
+answer the same question, which exam to go to next, and a page has both or
+neither. The viewer and the right column keep their room.
 
-- **Desktop (wider than 1100 px).** The card shares the column's spare
-  height with Tools, half each by default, and Tools scrolls inside if it
-  runs short. It is one of the side panels curators can move and resize
+- **Desktop (wider than 1100 px).** The explorer starts folded: its title
+  row, the done count and the progress line under the buttons. Opened (click
+  its title), the card shares the column's spare height with Tools, half
+  each by default, and Tools scrolls inside if it runs short. The card is one
+  of the side panels curators can move and resize
   (`components/PanelDock.jsx`): drag the line under it to change the split,
-  or its grip to move it, even to the other column. Folding the card (click
-  its title) gives the column back. The fold and the tile size are
-  remembered in this browser (`mirabelle.iecExplorer.folded`, `.tileSize`),
-  and its place and height with the rest of the panel layout
-  (`mirabelle.panelLayout`).
+  or its grip to move it, even to the other column. The fold and the tile
+  size are remembered in this browser (`mirabelle.iecExplorer.folded`,
+  `.tileSize`), and the card's place and height with the rest of the panel
+  layout (`mirabelle.panelLayout`). A layout saved while the explorer was a
+  panel of its own gives its height to the Navigation card.
 - **Narrow screens (1100 px and below).** The explorer sits in the Tools
   drawer with a grid of its own height (up to 55% of the screen) that scrolls
   inside the drawer. Choosing a tile closes the drawer, as Previous and Next
@@ -102,13 +105,20 @@ right column keep their room.
   tooltips say to open the exam, where the PHI Check scans every slice.
 - **Tile sizes.** Small fits three columns with the id only. Medium fits
   two, with a caption. Large is one column.
-- **Title row.** The title shows done out of total, with a thin progress bar
-  beneath. A locate button scrolls back to the open exam.
-- **Search and filters.** Search matches id or series. The status filter
-  offers All, plus pending, done and skipped as coloured dots with counts;
-  their names show when the card is wide enough. The Mask route adds the
-  brush. Toggles for PHI?, 3D, Stack and Loaded combine with the status
-  filter. When nothing matches, the grid offers to clear the filters.
+- **Title row.** The whole row folds and opens the explorer: its name, done
+  out of total, and the arrow at the far end, with a thin progress bar
+  beneath. In the Navigation card it has no accent bar of its own.
+- **Search and filters.** Search matches id or series. Beside it, a locate
+  button scrolls back to the open exam (dimmed while a filter hides it), and
+  a Filters button opens a menu
+  ([ExplorerFilterMenu.jsx](../src/components/ExplorerFilterMenu.jsx)) with
+  the status filter (All, pending, done and skipped with counts; the Mask
+  route adds the brush), toggles for PHI?, 3D, Stack and Loaded that combine
+  with it, and the tile size. The menu is a popover, so the side panel
+  doesn't clip it. The filters that are on show as chips under the search,
+  each one pressed to take it off, and their number sits on the Filters
+  button. When nothing matches, the grid offers to clear the filters. The
+  Explorer page has the room, and keeps every control in view.
 - **Opening exams.** Clicking a tile opens that exam. The open exam is
   outlined and kept in view as the curator moves with the arrows. Clicking it
   again does nothing, so its tools aren't reset (on the Mask route a reset

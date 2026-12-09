@@ -80,7 +80,8 @@ html[data-ui-layout="simple"]
 }
 
 /* ————— The exam list ————— */
-html[data-ui-layout="simple"] .iec-explorer__sizes {
+html[data-ui-layout="simple"]
+  :is(.iec-explorer__sizes, .iec-explorer__menu-section.is-sizes) {
   display: none;
 }
 

@@ -1,5 +1,7 @@
 /**
- * The version card under the Tools panel. It answers, in rows with icons:
+ * The Mirabelle Info card, a side panel of its own (in the right column
+ * until a curator moves it, see lib/panelLayout), folded away by its title
+ * like the other panels. It answers, in rows with icons:
  * - which version of Mirabelle this is, and of Cornerstone (from its
  *   package file, so shown even when Cornerstone isn't loaded);
  * - what Settings > Viewing > Viewer is set to (Native renderer or
@@ -13,7 +15,7 @@
  * are on it, the volume store, Cornerstone's own cache), so it can't claim
  * more than is true.
  */
-import React, { useEffect, useReducer } from "react";
+import React, { useEffect, useReducer, useState } from "react";
 
 import MaterialIcon from "@/components/MaterialIcon";
 import { CORNERSTONE_VERSION } from "@/components/RendererTag";
@@ -33,6 +35,7 @@ import {
   usesNativeEngine,
 } from "@/features/settings/settingsStore";
 import { messages } from "@/lib/messages";
+import { PANEL_ICONS } from "@/lib/panelLayout";
 
 import packageInfo from "../../package.json";
 
@@ -40,6 +43,7 @@ const text = messages.appVersion;
 
 const NATIVE = "native";
 const CORNERSTONE = "cornerstone";
+const FOLDED_KEY = "mirabelle.appInfo.folded";
 
 // The exam the Native renderer's own panes are showing, if its own loader
 // read it: how many images it has, and how many of them Cornerstone holds.
@@ -236,19 +240,15 @@ function CornerstoneStatus({ cornerstone, exam }) {
   );
 }
 
-export default function AppVersion() {
-  // Read so the card follows the settings as soon as they change.
-  useSettings();
-  useEngineChanges();
-  const cornerstone = cornerstonePackagesIfLoaded()?.core;
-  // Shut down, it loads no exam: its code is all that is left of it.
-  const cornerstoneInUse = Boolean(cornerstone) && !isCornerstoneShutDown();
-  const facts = pageFacts(cornerstoneInUse);
-  const chosen = usesNativeEngine() ? NATIVE : CORNERSTONE;
-
+// The card's rows under its version line.
+function EngineCardRows({ chosen, facts, cornerstone }) {
   return (
-    <div className="engine-card">
-      <div className="engine-title">Mirabelle v{packageInfo.version}</div>
+    <>
+      <div className="engine-row">
+        <MaterialIcon icon="tag" className="engine-row-icon" />
+        <span className="engine-row-label">{text.mirabelleVersion}</span>
+        <span className="engine-row-value">v{packageInfo.version}</span>
+      </div>
       <div className="engine-row">
         <MaterialIcon icon="extension" className="engine-row-icon" />
         <span className="engine-row-label">{text.cornerstoneVersion}</span>
@@ -258,6 +258,195 @@ export default function AppVersion() {
       <PageRows facts={facts} />
       <div className="engine-divider" />
       <CornerstoneStatus cornerstone={cornerstone} exam={facts.exam} />
+    </>
+  );
+}
+
+// Whether the card is folded under its title, remembered in this browser
+// for every exam and page, like the Tools sections.
+function useFolded() {
+  const [folded, setFolded] = useState(() => {
+    try {
+      return localStorage.getItem(FOLDED_KEY) === "1";
+    } catch (error) {
+      console.warn(
+        "[AppVersion] Couldn't read whether the card is folded:",
+        error,
+      );
+      return false;
+    }
+  });
+  const toggleFolded = () => {
+    setFolded((wasFolded) => {
+      try {
+        localStorage.setItem(FOLDED_KEY, wasFolded ? "0" : "1");
+      } catch (error) {
+        console.warn(
+          "[AppVersion] Couldn't save whether the card is folded:",
+          error,
+        );
+      }
+      return !wasFolded;
+    });
+  };
+  return [folded, toggleFolded];
+}
+
+const rendererName = (renderer) =>
+  renderer === NATIVE ? text.native : text.cornerstone;
+
+// One fact of the folded row: an icon and a short value, the row's full
+// wording in its tip.
+function FoldedFact({ icon, tip, status, children }) {
+  const statusClass = status ? ` engine-fact--${status}` : "";
+  return (
+    <span className={`engine-fact${statusClass}`} data-tip={tip}>
+      <MaterialIcon icon={icon} className="engine-row-icon" />
+      {children}
+    </span>
+  );
+}
+
+function RendererFact({ icon, label, renderers }) {
+  return (
+    <FoldedFact
+      icon={icon}
+      tip={`${label}: ${renderers.map(rendererName).join(" and ")}`}
+    >
+      {renderers.map((renderer) => (
+        <span
+          key={renderer}
+          className={`engine-chip engine-chip--${renderer} engine-chip--icon`}
+        >
+          <MaterialIcon icon={renderer === NATIVE ? "bolt" : "extension"} />
+        </span>
+      ))}
+    </FoldedFact>
+  );
+}
+
+// Whether Cornerstone runs: the icons of the card's status line, in colour.
+function CornerstoneFact({ cornerstone }) {
+  if (!cornerstone) {
+    return (
+      <FoldedFact
+        icon="check_circle"
+        status="clear"
+        tip={text.cornerstoneNotLoaded}
+      />
+    );
+  }
+  if (isCornerstoneShutDown()) {
+    return (
+      <FoldedFact
+        icon="check_circle"
+        status="clear"
+        tip={text.cornerstoneShutDown}
+      />
+    );
+  }
+  return (
+    <FoldedFact
+      icon="extension"
+      status="loaded"
+      tip={text.cornerstoneLoaded(cornerstone.version)}
+    />
+  );
+}
+
+// Folded, the card keeps every row as an icon with a short value, so the
+// versions and what draws the page stay in sight.
+function FoldedFacts({ chosen, facts, cornerstone }) {
+  return (
+    <div className="engine-facts">
+      <FoldedFact
+        icon="tag"
+        tip={`${text.mirabelleVersion}: v${packageInfo.version}`}
+      >
+        {packageInfo.version}
+      </FoldedFact>
+      <FoldedFact
+        icon="extension"
+        tip={`${text.cornerstoneVersion}: v${CORNERSTONE_VERSION}`}
+      >
+        {CORNERSTONE_VERSION}
+      </FoldedFact>
+      <RendererFact
+        icon="tune"
+        label={text.viewerSetting}
+        renderers={[chosen]}
+      />
+      {facts.hasPanes && facts.view3d.length > 0 && (
+        <RendererFact
+          icon="view_in_ar"
+          label={text.view3d}
+          renderers={facts.view3d}
+        />
+      )}
+      {facts.hasPanes && facts.views2d.length > 0 && (
+        <RendererFact
+          icon="grid_view"
+          label={text.views2d}
+          renderers={facts.views2d}
+        />
+      )}
+      {facts.hasPanes && (
+        <RendererFact
+          icon="download"
+          label={text.loading}
+          renderers={facts.loading}
+        />
+      )}
+      <CornerstoneFact cornerstone={cornerstone} />
     </div>
+  );
+}
+
+function FoldTitle({ folded, onToggle }) {
+  return (
+    <h2 id="title" className="engine-panel-title">
+      <button
+        type="button"
+        className="engine-fold"
+        aria-expanded={!folded}
+        aria-controls="engine-card"
+        data-tip={
+          folded ? `Show ${text.panelTitle}` : `Fold ${text.panelTitle} away`
+        }
+        onClick={onToggle}
+      >
+        <MaterialIcon icon={PANEL_ICONS.info} />
+        <span>{text.panelTitle}</span>
+        <MaterialIcon icon="expand_more" className="engine-fold-chevron" />
+      </button>
+    </h2>
+  );
+}
+
+export default function AppVersion() {
+  // Read so the card follows the settings as soon as they change.
+  useSettings();
+  useEngineChanges();
+  const [folded, toggleFolded] = useFolded();
+  const cornerstone = cornerstonePackagesIfLoaded()?.core;
+  // Shut down, it loads no exam: its code is all that is left of it.
+  const cornerstoneInUse = Boolean(cornerstone) && !isCornerstoneShutDown();
+  const facts = pageFacts(cornerstoneInUse);
+  const chosen = usesNativeEngine() ? NATIVE : CORNERSTONE;
+
+  return (
+    <>
+      <FoldTitle folded={folded} onToggle={toggleFolded} />
+      <div id="engine-card" className="engine-card wrapper" hidden={folded}>
+        <EngineCardRows
+          chosen={chosen}
+          facts={facts}
+          cornerstone={cornerstone}
+        />
+      </div>
+      {folded && (
+        <FoldedFacts chosen={chosen} facts={facts} cornerstone={cornerstone} />
+      )}
+    </>
   );
 }

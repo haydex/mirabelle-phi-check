@@ -349,7 +349,7 @@ html[data-focus-mode="dock"] #operations-panel button[data-keys]::after {
   html[data-focus-mode="dock"]
     #main
     .is-rail
-    .dock-frame[data-panel="explorer"]:not(:has(> .is-folded)) {
+    .dock-frame[data-panel="navigation"]:has(> .iec-explorer:not(.is-folded)) {
     bottom: var(--dock-clear);
     height: auto;
   }

@@ -12,24 +12,29 @@ const STORAGE_KEY = "mirabelle.panelLayout";
 
 export const SIDES = Object.freeze(["left", "right"]);
 
-/** Every movable panel by id, with the name its grip reads out. */
+/**
+ * Every movable panel by id, with the name its grip reads out. The IEC
+ * Explorer is not one: it sits in the Navigation card (components/RouteLayout).
+ */
 export const PANEL_TITLES = Object.freeze({
   navigation: "Navigation",
-  explorer: "Explorer",
   tools: "Tools",
   phi: "PHI Check",
   seg: "Segments",
   details: "Details",
+  info: "Mirabelle Info",
 });
 
 /** The icon in each panel's title. Its button on a rail shows the same one. */
 export const PANEL_ICONS = Object.freeze({
   navigation: "folder_open",
-  explorer: "photo_library",
   tools: "tune",
   phi: "shield",
   seg: "segment",
   details: "info",
+  // Not "info", which Details has: the two sit side by side on a rail. A
+  // flat sheet of checked rows, for a card that lists the app's facts.
+  info: "fact_check",
 });
 
 /**
@@ -37,15 +42,16 @@ export const PANEL_ICONS = Object.freeze({
  * it, because their two drawers are named Tools and Details.
  */
 export const DEFAULT_COLUMNS = Object.freeze({
-  left: Object.freeze(["navigation", "explorer", "tools"]),
-  right: Object.freeze(["phi", "seg", "details"]),
+  left: Object.freeze(["navigation", "tools"]),
+  right: Object.freeze(["phi", "seg", "details", "info"]),
 });
 
 /**
  * Panels that share out their column's spare height. The others take the
- * height their content needs (see PanelDock.css).
+ * height their content needs (see PanelDock.css). Navigation shares it only
+ * while the explorer in it is open.
  */
-export const FILL_PANELS = new Set(["explorer", "tools", "details"]);
+export const FILL_PANELS = new Set(["navigation", "tools", "details"]);
 
 /** How wide a column can be dragged, in px at the default interface size. */
 export const COLUMN_WIDTH_LIMITS = Object.freeze({ min: 200, max: 520 });
@@ -212,9 +218,25 @@ function normalizeLayout(saved) {
   }
   return {
     columns,
-    heights: positiveNumbers(saved.heights, Object.keys(PANEL_TITLES)),
+    heights: positiveNumbers(
+      withExplorerInNavigation(saved.heights),
+      Object.keys(PANEL_TITLES),
+    ),
     widths,
   };
+}
+
+/**
+ * A layout saved while the explorer was a panel of its own: the Navigation
+ * card holds it now, so the card gets the two heights together.
+ */
+function withExplorerInNavigation(heights) {
+  const { explorer, navigation } = positiveNumbers(heights, [
+    "explorer",
+    "navigation",
+  ]);
+  if (!explorer) return heights;
+  return { ...heights, navigation: (navigation ?? 0) + explorer };
 }
 
 function positiveNumbers(values, keys) {

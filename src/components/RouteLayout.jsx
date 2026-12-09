@@ -13,6 +13,7 @@ import {
   usePanelNodes,
 } from "./PanelDock";
 import PanelRail from "./PanelRail";
+import AppVersion from "@/components/AppVersion";
 import MaterialIcon from "@/components/MaterialIcon";
 import {
   RAIL_STYLES,
@@ -39,11 +40,18 @@ import "./SidePanelFit.css";
 // Made once, so a re-render of the layout (a drag updates it at every
 // pointer move) doesn't re-render the panel.
 const PHI_PANEL = <PhiPanel />;
+// The Mirabelle Info card: on every page, in the right column until moved.
+const INFO_PANEL = (
+  <div className="side-panel app-version-panel">
+    <AppVersion />
+  </div>
+);
 
 /**
  * The page around the viewer. `panels` maps the side panels this page has to
- * their ids in lib/panelLayout (navigation, explorer, tools, seg, details),
- * and the layout adds the PHI check. Where each one sits is the curator's
+ * their ids in lib/panelLayout (navigation, tools, seg, details) or to
+ * `explorer`, which goes in the Navigation card, and the layout adds the PHI
+ * check and the Mirabelle Info card. Where each one sits is the curator's
  * layout; a falsy entry is a panel this page doesn't show yet.
  */
 export default function RouteLayout({
@@ -80,7 +88,20 @@ export default function RouteLayout({
     compact,
     columns: { left: leftRef, right: rightRef },
   });
-  const panelElements = { phi: PHI_PANEL, ...panels };
+  // The IEC Explorer sits in the Navigation card, under its buttons: both
+  // move between the review's exams, and a page has both or neither.
+  const { explorer, ...pagePanels } = panels ?? {};
+  const panelElements = {
+    phi: PHI_PANEL,
+    info: INFO_PANEL,
+    ...pagePanels,
+    navigation: (pagePanels.navigation || explorer) && (
+      <>
+        {pagePanels.navigation}
+        {explorer}
+      </>
+    ),
+  };
   const columns = compact ? DEFAULT_COLUMNS : layout.columns;
   const placed = Object.fromEntries(
     SIDES.map((side) => [

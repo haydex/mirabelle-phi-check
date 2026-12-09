@@ -260,8 +260,8 @@ html[data-focus-mode="dock"]
 /* ————— Text —————
    Appearance > Navigation panel text: a colour of the curator's own over the
    ink above (or the theme's text on a plain panel), and a weight, in the
-   side panel and in the Full screen title bar alike. The title's bar and the
-   countdown line keep the ink. */
+   side panel and in the Full screen title bar alike. The title's bar takes it
+   too (it sits beside the icon); the countdown line keeps the ink. */
 :root[data-navigation-text="custom"]
   #navigation-panel:is(.side-panel, .in-header)
   :is(
@@ -272,6 +272,12 @@ html[data-focus-mode="dock"]
     .material-button-set button .material-symbols-rounded
   ) {
   color: var(--ui-navigation-text);
+}
+
+:root[data-navigation-text="custom"]
+  #navigation-panel:is(.side-panel, .in-header)
+  h2::before {
+  background: var(--ui-navigation-text);
 }
 
 :root[data-navigation-text-weight="regular"] {

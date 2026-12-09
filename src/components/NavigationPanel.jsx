@@ -193,9 +193,10 @@ function NavigationPanel({
   );
 
   if (header.wanted) {
-    // Nothing is left in the side panel's frame, which hides the frame and
-    // its icon on the rail (PanelDock.css, PanelRail.css). The buttons are
-    // their icons here; each one's name is in its tooltip.
+    // Only the IEC Explorer is left in the side panel's frame; with none
+    // there, the frame and its icon on the rail hide (PanelDock.css,
+    // PanelRail.css). The buttons are their icons here; each one's name is
+    // in its tooltip.
     if (!header.slot) return null;
     return createPortal(
       <div
@@ -223,8 +224,8 @@ function NavigationPanel({
     );
   }
 
-  // The IEC Explorer, the rest of the way to move between exams, is a panel
-  // of its own that curators can move apart from this one.
+  // The IEC Explorer, the rest of the way to move between exams, goes under
+  // this in the same card (components/RouteLayout).
   return (
     <div
       id="navigation-panel"

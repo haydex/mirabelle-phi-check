@@ -16,7 +16,7 @@ export const messages = {
     flaggedForMasking: "Flagged for masking",
   },
 
-  // The version card under the Tools panel: the Viewer setting, what loads
+  // The Mirabelle Info card (a side panel): the Viewer setting, what loads
   // and draws the exam on this page, and whether Cornerstone is loaded.
   appVersion: {
     // The coloured tag after a pane's name (RendererTag).
@@ -27,7 +27,10 @@ export const messages = {
       "Native renderer: Mirabelle's own engine draws this pane, no Cornerstone. Change it in Settings > Viewing > Viewer.",
     tagCornerstoneHint: (version) =>
       `Cornerstone ${version}: the earlier viewer draws this pane. Change it in Settings > Viewing > Viewer.`,
+    // The card's foldable title, like the other side panels' titles.
+    panelTitle: "Mirabelle Info",
     // Shown on the card whichever viewer is chosen.
+    mirabelleVersion: "Mirabelle version",
     cornerstoneVersion: "Cornerstone version",
     native: "Native renderer",
     cornerstone: "Cornerstone",

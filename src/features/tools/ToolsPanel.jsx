@@ -13,7 +13,6 @@ import { cornerstoneIfStarted } from "@/engine/cornerstoneLink";
 
 import MaterialButtonSet from "@/components/MaterialButtonSet";
 import MaterialIcon from "@/components/MaterialIcon";
-import AppVersion from "@/components/AppVersion";
 import DecimationNotice from "@/components/DecimationNotice";
 import { settingValue } from "@/features/settings/settingsStore";
 import {
@@ -712,11 +711,6 @@ export default function ToolsPanel({
           )}
           <MoreToolsToggle />
         </div>
-      </div>
-      {/* Its own card, but in Tools' dock frame, so it stays under Tools
-        wherever Tools is moved and is never moved on its own. */}
-      <div className="side-panel app-version-panel">
-        <AppVersion />
       </div>
     </>
   );

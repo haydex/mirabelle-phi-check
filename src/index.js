@@ -11,6 +11,7 @@ import { Provider } from "react-redux";
 
 import installGlobalErrorHandlers from "@/lib/installGlobalErrorHandlers";
 import installUnsavedWorkWarning from "@/features/mask/unsavedMaskWork";
+import installPanelScrollArrows from "@/lib/panelScrollArrows";
 import { initializeAppearance } from "@/lib/appearance";
 
 import EnableCornerstone from "@/components/EnableCornerstone";
@@ -258,6 +259,9 @@ installGlobalErrorHandlers();
 
 // Ask before a reload or closed tab throws away mask drafts that weren't accepted.
 installUnsavedWorkWarning();
+
+// A click on a side panel's up/down arrow jumps its list to the top/bottom.
+installPanelScrollArrows();
 
 if (
   typeof navigator !== "undefined" &&

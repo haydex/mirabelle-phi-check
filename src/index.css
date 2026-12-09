@@ -141,6 +141,10 @@
   );
   --ui-radius-panel: 16px;
   --ui-radius-control: 9px;
+  /* A box that holds controls: segment bars, lists, cards in a panel. */
+  --ui-radius-group: 12px;
+  /* Tags, chips and small swatches of UI. */
+  --ui-radius-small: 6px;
   --ui-action-bg: color-mix(
     in srgb,
     var(--ui-accent) var(--ui-action-strength),
@@ -320,11 +324,15 @@
 :root[data-corners="square"] {
   --ui-radius-panel: 2px;
   --ui-radius-control: 2px;
+  --ui-radius-group: 2px;
+  --ui-radius-small: 2px;
 }
 
 :root[data-corners="round"] {
   --ui-radius-panel: 24px;
   --ui-radius-control: 18px;
+  --ui-radius-group: 22px;
+  --ui-radius-small: 10px;
 }
 
 /* Respect the global shape choice even on controls with component pill styles.
@@ -339,7 +347,6 @@
   #app
   :is(
     .side-panel,
-    .material-button-set,
     .home-workflow-options,
     .home-workflow-detail,
     .appearance-popover,
@@ -347,6 +354,13 @@
     [role="dialog"]
   ) {
   border-radius: var(--ui-radius-panel) !important;
+}
+
+/* The tool tray holds buttons: a group, so its corners sit round them. */
+:root:is([data-corners="square"], [data-corners="round"])
+  #app
+  .material-button-set {
+  border-radius: var(--ui-radius-group) !important;
 }
 
 :root[data-theme="light"] {
@@ -1376,10 +1390,65 @@ body {
   scrollbar-width: none;
 }
 
+/* Scroll bars: Always (Appearance, data-scrollbars on <html>). macOS overlay
+   scroll bars hide at rest, so lists gave no sign that they scroll. Chrome and
+   Safari draw a bar that stays only through ::-webkit-scrollbar, and only when
+   the standard properties are auto, so this resets them on every scroll area
+   except those hidden by design (the page itself, .no-scrollbars, and the
+   slice strip, whose width is counted in its rows). The bar's own look uses
+   :where() so a component's ::-webkit-scrollbar rules (side panels) still win.
+   Firefox keeps its own bars. */
+@supports selector(::-webkit-scrollbar) {
+  :root[data-scrollbars="always"]
+    :not(html, body, .no-scrollbars, .viewport-slice-strip) {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+
+  :where(:root[data-scrollbars="always"])
+    :where(
+      :not(html, body, .no-scrollbars, .viewport-slice-strip)
+    )::-webkit-scrollbar {
+    width: calc(8px * var(--ui-scale, 1));
+    height: calc(8px * var(--ui-scale, 1));
+    background: transparent;
+  }
+
+  :where(:root[data-scrollbars="always"])
+    :where(
+      :not(html, body, .no-scrollbars, .viewport-slice-strip)
+    )::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  /* Mixed from the text colour, so it shows on any surface. */
+  :where(:root[data-scrollbars="always"])
+    :where(
+      :not(html, body, .no-scrollbars, .viewport-slice-strip)
+    )::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 8px;
+    background-color: color-mix(in srgb, var(--ui-text) 40%, transparent);
+    background-clip: padding-box;
+  }
+
+  :where(:root[data-scrollbars="always"])
+    :where(
+      :not(html, body, .no-scrollbars, .viewport-slice-strip)
+    )::-webkit-scrollbar-thumb:hover,
+  :where(:root[data-scrollbars="always"])
+    :where(
+      :not(html, body, .no-scrollbars, .viewport-slice-strip)
+    )::-webkit-scrollbar-thumb:active {
+    border-width: 1px;
+    background-color: color-mix(in srgb, var(--ui-text) 65%, transparent);
+  }
+}
+
 .button {
   padding: 10px 18px;
   border: 1px solid var(--ui-border);
-  border-radius: 6px;
+  border-radius: var(--ui-radius-control);
   background: var(--ui-action-bg);
   color: var(--ui-action-text);
   font-size: calc(13px * var(--ui-scale, 1));
@@ -1535,4 +1604,18 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   #app .side-panel select {
     font-size: 16px;
   }
+}
+
+/* Panel headlines: Plain (Appearance, data-panel-headlines on <html>). The
+   panels draw these lines in the accent color; Plain gives them the text
+   color back. */
+:root[data-panel-headlines="plain"]
+  :is(
+    .phi-summary-title,
+    .phi-card-title,
+    .auto-mask-count,
+    .engine-status-title,
+    .cache-exams-heading h3
+  ) {
+  color: var(--ui-text);
 }

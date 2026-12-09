@@ -97,48 +97,148 @@
   }
 }
 
+/* An up and a down chevron over the faded edges, shown only while there is
+   more that way. They hang on the panel (outside the fade's mask) and are
+   placed on the list's top and bottom edges by anchor positioning; the
+   list's scroll position drives them through a timeline shared with the
+   panel. A list that fits has no scroll range, so both stay hidden. */
+@keyframes panel-arrow-up {
+  from {
+    opacity: 0;
+    visibility: hidden;
+  }
+  to {
+    opacity: 1;
+    visibility: visible;
+  }
+}
+
+@keyframes panel-arrow-down {
+  from {
+    opacity: 1;
+    visibility: visible;
+  }
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@supports (animation-timeline: scroll()) and (anchor-name: --a) and
+  (timeline-scope: --a) {
+  .side-panel {
+    position: relative;
+    timeline-scope: --panel-scroll;
+  }
+
+  .side-panel .wrapper {
+    anchor-name: --panel-list;
+    scroll-timeline: --panel-scroll block;
+  }
+
+  .side-panel:has(.wrapper)::before,
+  .side-panel:has(.wrapper)::after {
+    --panel-arrow: calc(24px * var(--ui-scale, 1));
+    content: "";
+    position: absolute;
+    position-anchor: --panel-list;
+    /* The list runs on into the scrollbar's gutter, so its middle is half a
+       gutter right of the contents' middle. */
+    left: calc(
+      anchor(center) - var(--panel-arrow) / 2 - var(--panel-gutter, 0px) / 2
+    );
+    z-index: 2;
+    width: var(--panel-arrow);
+    height: var(--panel-arrow);
+    /* A round button in the accent (a tinted panel's own colour, see
+       PanelDock.css) with a solid black chevron on it (user's ask: black, not
+       see-through). A click on it
+       jumps the list to that end (lib/panelScrollArrows.js). It takes the
+       pointer only while it shows: the keyframes turn visibility on. */
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 10 8 5.5 12.5 10' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+        center / 62% no-repeat,
+      var(--ui-accent);
+    mask: radial-gradient(closest-side, #000 calc(100% - 0.5px), transparent);
+    opacity: 0;
+    visibility: hidden;
+    cursor: pointer;
+  }
+
+  .side-panel:has(.wrapper)::before {
+    top: anchor(top);
+    animation: panel-arrow-up linear both;
+    animation-timeline: --panel-scroll;
+    animation-range: 0 var(--panel-arrow);
+  }
+
+  .side-panel:has(.wrapper)::after {
+    top: calc(anchor(bottom) - var(--panel-arrow));
+    transform: rotate(180deg);
+    animation: panel-arrow-down linear both;
+    animation-timeline: --panel-scroll;
+    animation-range: calc(100% - var(--panel-arrow)) 100%;
+  }
+
+  .side-panel.is-folded::before,
+  .side-panel.is-folded::after {
+    display: none;
+  }
+}
+
 /* The scrollbar shows while the pointer is anywhere on the panel (its title
    too), and widens under
    the pointer to be easier to grab. Chrome and Safari draw these only when
    both standard properties are auto. The bar sits in the panel's right
    padding (gutter kept, margin given back), so contents keep today's width
-   whether or not the panel scrolls. */
+   whether or not the panel scrolls. The gutter is the whole padding and the
+   thumb's transparent border is even on both sides, so the 4px bar sits in
+   the middle between the contents and the panel's edge. */
 @supports selector(::-webkit-scrollbar) {
+  .side-panel {
+    --panel-gutter: calc(14px * var(--ui-scale, 1));
+  }
+
   .side-panel .wrapper {
-    margin-right: calc(-8px * var(--ui-scale, 1));
+    margin-right: calc(-1 * var(--panel-gutter));
     scrollbar-width: auto;
     scrollbar-color: auto;
     scrollbar-gutter: stable;
   }
 
   .side-panel .wrapper::-webkit-scrollbar {
-    width: calc(8px * var(--ui-scale, 1));
+    width: var(--panel-gutter);
     background: transparent;
   }
 
   .side-panel .wrapper::-webkit-scrollbar-thumb {
-    border: 2px solid transparent;
+    border: calc((var(--panel-gutter) - 4px) / 2) solid transparent;
     border-radius: 8px;
     background: transparent;
     background-clip: padding-box;
   }
 
-  /* Mixed from the text colour, so it stands out on any panel colour. */
+  /* In the accent: a tinted panel's own colour, the theme's elsewhere. With
+     Scroll bars: Always (Appearance) it shows at rest too. */
+  :where(:root[data-scrollbars="always"])
+    .side-panel
+    .wrapper::-webkit-scrollbar-thumb,
   .side-panel:hover .wrapper::-webkit-scrollbar-thumb {
-    background-color: color-mix(in srgb, var(--ui-text) 40%, transparent);
+    background-color: color-mix(in srgb, var(--ui-accent) 70%, transparent);
   }
 
   .side-panel .wrapper::-webkit-scrollbar-thumb:hover,
   .side-panel .wrapper::-webkit-scrollbar-thumb:active {
-    border-width: 1px;
-    background-color: color-mix(in srgb, var(--ui-text) 65%, transparent);
+    border-width: calc((var(--panel-gutter) - 6px) / 2);
+    background-color: var(--ui-accent);
   }
 }
 
 /* Firefox: the thin standard bar, coloured only under the pointer. */
 @supports not selector(::-webkit-scrollbar) {
+  :root[data-scrollbars="always"] .side-panel .wrapper,
   .side-panel:hover .wrapper {
-    scrollbar-color: color-mix(in srgb, var(--ui-text) 40%, transparent)
+    scrollbar-color: color-mix(in srgb, var(--ui-accent) 70%, transparent)
       transparent;
   }
 }
@@ -149,11 +249,12 @@
   gap: calc(8px * var(--ui-scale, 1));
   flex-shrink: 0;
   padding: 0 0 calc(4px * var(--ui-scale, 1));
-  color: var(--ui-text);
   font-size: calc(14px * var(--ui-scale, 1));
   font-weight: 600;
   line-height: 20px;
   text-align: left;
+  /* The panel's accent: a tinted panel's own colour (PanelDock.css). */
+  color: var(--ui-accent-ink);
 }
 
 .side-panel h2#title .material-symbols-rounded {
@@ -344,8 +445,13 @@
     z-index: 100;
     border: 0;
     border-radius: 0;
-    background: rgb(0 0 0 / 45%);
-    backdrop-filter: blur(3px);
+    background: color-mix(
+      in srgb,
+      var(--ui-modal-tint, #000000)
+        min(100%, calc(45% * var(--ui-modal-tint-scale, 1))),
+      transparent
+    );
+    backdrop-filter: blur(calc(3px * var(--ui-modal-blur-scale, 1)));
   }
   #main #left-panel,
   #main #right-panel {
@@ -360,7 +466,7 @@
     visibility: hidden;
     pointer-events: none;
     border: 1px solid var(--ui-border);
-    border-radius: 20px;
+    border-radius: var(--ui-radius-panel);
     background: var(--ui-bg);
     box-shadow: var(--ui-shadow);
   }
@@ -398,6 +504,8 @@
   }
   #main .side-panel .wrapper {
     overflow: visible;
+    /* No scrollbar here, so no gutter to give back. */
+    margin-right: 0;
   }
   #main #phi-panel {
     max-height: none;

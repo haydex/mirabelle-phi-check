@@ -335,7 +335,8 @@ function FindingGroups({ snapshot }) {
   // Just enough to show the selected card. scrollIntoView would also scroll the
   // overflow-hidden layout around the panel.
   useEffect(() => {
-    const list = listRef.current;
+    // The whole panel body scrolls (findings and the rows above them).
+    const list = listRef.current?.closest(".wrapper");
     if (!list) return;
     const card = selectedRef.current;
     if (!snapshot.selectedId || !card) {
@@ -352,7 +353,7 @@ function FindingGroups({ snapshot }) {
   }, [snapshot.selectedId, snapshot.selectionNonce]);
 
   return (
-    <div className="wrapper phi-list" ref={listRef}>
+    <div className="phi-list" ref={listRef}>
       {snapshot.groups.map((group) => (
         <section className="phi-group" key={group.source}>
           <h3>
@@ -420,17 +421,22 @@ export default function PhiPanel() {
           <MaterialIcon icon={marksVisible ? "visibility" : "visibility_off"} />
         </button>
       </h2>
+      {/* The ring and count stay in place (the curator's ask); everything
+          under them is one scrolling body, so a short panel can still reach
+          every row. */}
       <Summary snapshot={snapshot} />
-      <MaskBoxSummary snapshot={snapshot} />
-      <CoverageWarnings snapshot={snapshot} />
-      {snapshot.view3d && <View3dCheck view3d={snapshot.view3d} />}
-      <FindingGroups snapshot={snapshot} />
-      {findings.length > 0 && (
-        <>
-          <p className="phi-caveat">{status.caveat}</p>
-          <KeyHints />
-        </>
-      )}
+      <div className="wrapper phi-body">
+        <MaskBoxSummary snapshot={snapshot} />
+        <CoverageWarnings snapshot={snapshot} />
+        {snapshot.view3d && <View3dCheck view3d={snapshot.view3d} />}
+        <FindingGroups snapshot={snapshot} />
+        {findings.length > 0 && (
+          <>
+            <p className="phi-caveat">{status.caveat}</p>
+            <KeyHints />
+          </>
+        )}
+      </div>
     </div>
   );
 }

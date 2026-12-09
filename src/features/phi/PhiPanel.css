@@ -20,7 +20,7 @@
   margin: -3px -2px -3px auto;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--ui-radius-control);
   background: transparent;
   color: var(--ui-muted);
 }
@@ -84,7 +84,7 @@
 }
 
 .phi-ring-track {
-  stroke: var(--ui-border);
+  stroke: var(--ui-track, var(--ui-border));
 }
 
 .phi-ring-fill {
@@ -118,7 +118,7 @@
 }
 
 .phi-summary-title {
-  color: var(--ui-text);
+  color: var(--ui-accent-ink);
   font-size: calc(14px * var(--ui-scale, 1));
   font-weight: 650;
   line-height: 1.3;
@@ -146,7 +146,7 @@
   gap: calc(6px * var(--ui-scale, 1));
   padding: calc(7px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
   border: 1px solid color-mix(in srgb, var(--ui-warning) 35%, transparent);
-  border-radius: 7px;
+  border-radius: var(--ui-radius-group);
   background: color-mix(in srgb, var(--ui-warning) 10%, transparent);
   color: var(--ui-warning-ink);
   font-size: calc(11px * var(--ui-scale, 1));
@@ -162,10 +162,19 @@
 
 /* --- The list --------------------------------------------------------- */
 
-#phi-panel .phi-list {
+/* Everything under the title scrolls together. Positioned, so a card's
+   offsetTop is measured from here when the selected card is kept in view. */
+#phi-panel .phi-body {
   flex: 0 1 auto;
-  gap: calc(14px * var(--ui-scale, 1));
+  gap: calc(10px * var(--ui-scale, 1));
   position: relative;
+}
+
+#phi-panel .phi-list {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: calc(14px * var(--ui-scale, 1));
 }
 
 .phi-group {
@@ -197,7 +206,7 @@
   overflow: hidden;
   flex: none;
   border: 1px solid var(--ui-border);
-  border-radius: 8px;
+  border-radius: var(--ui-radius-group);
   background: var(--ui-panel-raised);
   transition:
     border-color 0.15s ease,
@@ -275,7 +284,7 @@
   overflow: hidden;
   flex: 1;
   min-width: 0;
-  color: var(--ui-text);
+  color: var(--ui-accent-ink);
   font-size: calc(12px * var(--ui-scale, 1));
   font-weight: 600;
   line-height: 1.35;
@@ -306,7 +315,7 @@
   flex: 1;
   min-width: 0;
   padding: calc(3px * var(--ui-scale, 1)) calc(6px * var(--ui-scale, 1));
-  border-radius: 5px;
+  border-radius: var(--ui-radius-small);
   background: var(--ui-input);
   color: var(--ui-text);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -373,7 +382,7 @@
   flex: 1;
   min-height: calc(28px * var(--ui-scale, 1));
   padding: 0 calc(8px * var(--ui-scale, 1));
-  border-radius: 6px;
+  border-radius: var(--ui-radius-control);
   font-size: calc(11px * var(--ui-scale, 1));
   font-weight: 600;
 }
@@ -526,7 +535,7 @@
   min-height: calc(24px * var(--ui-scale, 1));
   padding: 0 calc(3px * var(--ui-scale, 1));
   border: 1px solid var(--ui-border);
-  border-radius: 6px;
+  border-radius: var(--ui-radius-small);
   background: var(--ui-panel-raised);
   color: var(--ui-muted);
   font-size: calc(10.5px * var(--ui-scale, 1));

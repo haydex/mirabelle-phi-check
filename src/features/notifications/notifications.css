@@ -1,0 +1,219 @@
+/* notifications.css: the title bar's bell, its red count, and the list under it. */
+
+.notifications-button {
+  /* A plain red that reads on light and dark bars; the theme's danger colour
+     is a soft pink in dark mode. */
+  --notification-red: #d92d3a;
+  --notification-red-ink: #ffffff;
+
+  position: relative;
+  flex: none;
+  width: calc(32px * var(--ui-scale, 1));
+  height: calc(32px * var(--ui-scale, 1));
+  padding: 0;
+  border-color: var(--ui-border);
+  background: var(--ui-input);
+  box-shadow: var(--ui-control-shadow);
+}
+
+.notifications-button:hover,
+.notifications-button[aria-expanded="true"] {
+  background: var(--ui-selected);
+}
+
+.notifications-button .material-symbols-rounded {
+  font-size: calc(19px * var(--ui-scale, 1));
+}
+
+@media (pointer: coarse) {
+  .notifications-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* The unread count, on the bell's top right corner. */
+.notifications-badge {
+  position: absolute;
+  top: calc(-5px * var(--ui-scale, 1));
+  right: calc(-5px * var(--ui-scale, 1));
+  min-width: calc(17px * var(--ui-scale, 1));
+  height: calc(17px * var(--ui-scale, 1));
+  padding: 0 calc(4px * var(--ui-scale, 1));
+  border-radius: 999px;
+  background: var(--notification-red);
+  /* A ring of the bar's colour keeps it apart from the button's edge. */
+  box-shadow: 0 0 0 2px var(--ui-header-bg);
+  color: var(--notification-red-ink);
+  font-size: calc(10.5px * var(--ui-scale, 1));
+  font-weight: 700;
+  line-height: calc(17px * var(--ui-scale, 1));
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  animation: motion-pop-in var(--motion-base) var(--motion-ease-out) backwards;
+}
+
+/* ————— The list ————— */
+.notifications-panel {
+  position: fixed;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  width: calc(340px * var(--ui-scale, 1));
+  max-width: calc(100vw - 16px);
+  max-height: min(calc(480px * var(--ui-scale, 1)), calc(100vh - 96px));
+  border: 1px solid var(--ui-separator);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  box-shadow: var(--ui-shadow);
+  font-size: calc(13px * var(--ui-scale, 1));
+  line-height: 1.4;
+  animation: motion-pop-in var(--motion-base) var(--motion-ease-out) backwards;
+}
+
+.notifications-panel p {
+  margin: 0;
+}
+
+.notifications-panel__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(8px * var(--ui-scale, 1));
+  padding: calc(12px * var(--ui-scale, 1)) calc(14px * var(--ui-scale, 1));
+  border-bottom: 1px solid var(--ui-separator);
+}
+
+.notifications-panel__title {
+  margin: 0;
+  font-size: calc(14px * var(--ui-scale, 1));
+  font-weight: 600;
+}
+
+.notifications-panel__clear {
+  padding: calc(3px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ui-muted);
+  font-size: calc(12px * var(--ui-scale, 1));
+}
+
+.notifications-panel__clear:hover {
+  background: var(--ui-selected);
+  color: var(--ui-text);
+}
+
+.notifications-panel__empty {
+  padding: calc(22px * var(--ui-scale, 1)) calc(16px * var(--ui-scale, 1));
+  color: var(--ui-muted);
+  text-align: center;
+}
+
+.notifications-list {
+  margin: 0;
+  padding: calc(4px * var(--ui-scale, 1)) 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.notification {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: calc(10px * var(--ui-scale, 1));
+  padding: calc(9px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1))
+    calc(9px * var(--ui-scale, 1)) calc(18px * var(--ui-scale, 1));
+}
+
+.notification:hover {
+  background: var(--ui-selected);
+}
+
+/* New since the list was last opened: a red dot on the row's left edge. */
+.notification.is-unread::before {
+  position: absolute;
+  top: calc(15px * var(--ui-scale, 1));
+  left: calc(7px * var(--ui-scale, 1));
+  width: calc(6px * var(--ui-scale, 1));
+  height: calc(6px * var(--ui-scale, 1));
+  border-radius: 50%;
+  background: #d92d3a;
+  content: "";
+}
+
+.notification__icon {
+  flex: none;
+  margin-top: 1px;
+  font-size: calc(18px * var(--ui-scale, 1));
+}
+
+.notification--success .notification__icon {
+  color: var(--ui-success-ink);
+}
+
+.notification--info .notification__icon {
+  color: var(--ui-info-ink);
+}
+
+.notification--error .notification__icon {
+  color: var(--ui-danger-ink);
+}
+
+.notification__text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.notification.is-unread .notification__message {
+  font-weight: 600;
+}
+
+.notification__detail,
+.notification__time {
+  color: var(--ui-muted);
+  font-size: calc(12px * var(--ui-scale, 1));
+}
+
+.notification__time {
+  display: block;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.notification__remove {
+  flex: none;
+  width: calc(26px * var(--ui-scale, 1));
+  height: calc(26px * var(--ui-scale, 1));
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ui-muted);
+  opacity: 0;
+}
+
+.notification:hover .notification__remove,
+.notification__remove:focus-visible {
+  opacity: 1;
+}
+
+.notification__remove:hover {
+  background: var(--ui-input);
+  color: var(--ui-text);
+}
+
+.notification__remove .material-symbols-rounded {
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+
+/* Touch has no hover, so the delete button is always there. */
+@media (hover: none) {
+  .notification__remove {
+    opacity: 1;
+  }
+}

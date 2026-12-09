@@ -107,6 +107,7 @@ html[data-focus-mode="dock"] #main #middle-panel > #operations-panel {
       .safe-shot-trigger,
       .shortcuts-button,
       .settings-button,
+      .notifications-button,
       .appearance-trigger,
       .header-search:not(:focus-within) input
     ) {
@@ -124,6 +125,7 @@ html[data-focus-mode="dock"] #main #middle-panel > #operations-panel {
       .safe-shot-trigger,
       .shortcuts-button,
       .settings-button,
+      .notifications-button,
       .appearance-trigger,
       .header-search:not(:focus-within) input
     ):hover:not(:disabled) {
@@ -140,6 +142,7 @@ html[data-focus-mode="dock"] #main #middle-panel > #operations-panel {
       .safe-shot-trigger,
       .shortcuts-button,
       .settings-button,
+      .notifications-button,
       .appearance-trigger
     ):is([aria-pressed="true"], [aria-expanded="true"]) {
     background: var(--ui-accent-selected);

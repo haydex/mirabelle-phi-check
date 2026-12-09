@@ -19,6 +19,7 @@ import {
 } from "@/features/focus-mode/focusStore";
 import { ShortcutsButton } from "@/features/shortcuts";
 import { SettingsButton } from "@/features/settings";
+import { NotificationsButton } from "@/features/notifications";
 import ViewportPanesControl from "@/features/volume-view/ViewportPanesControl";
 import MaskReviewSwitch from "@/features/mask/MaskReviewSwitch";
 import { HEADER_FILTERS_SLOT } from "@/components/FilterPanel";
@@ -123,6 +124,7 @@ function Header() {
       <SettingsButton />
       <AppearanceControl />
       <CacheStatus />
+      <NotificationsButton />
       <AccountMenu />
       <ExplorerCloseButton />
     </header>

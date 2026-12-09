@@ -16,6 +16,7 @@ import toast from "react-hot-toast";
 import { problemOf, reportProblemOf } from "./connectionProblems";
 import { describeError } from "./describeError";
 import { messages } from "./messages";
+import { addNotification } from "./notificationLog";
 
 const DURATION = {
   success: 2500,
@@ -268,11 +269,13 @@ function raiseError(error, fallback, lasting) {
   if (isAlreadyKnown(entry)) return null;
   saveError(entry);
   showErrorToast(entry);
+  addNotification(message, { kind: "error", detail });
   return entry.toastId;
 }
 
 export const notify = {
   success(message, { keepPrevious, ...options } = {}) {
+    addNotification(message, { kind: "success" });
     return showInSlot(
       (id) =>
         toast.success(message, {
@@ -286,6 +289,7 @@ export const notify = {
   },
 
   info(message, { keepPrevious, ...options } = {}) {
+    addNotification(message, { kind: "info" });
     return showInSlot(
       (id) =>
         toast(message, {
@@ -299,6 +303,19 @@ export const notify = {
     );
   },
 
+  /**
+   * Put a message in the title bar's notification list without a toast, for
+   * news the curator can read when they get to it.
+   *
+   * @param {string} message
+   * @param {{ kind?: "success" | "info" | "error", detail?: string }} [options]
+   * @returns {number | null} the notification's id
+   */
+  add(message, options) {
+    return addNotification(message, options);
+  },
+
+  // Loading toasts stay out of the list: each is replaced by its outcome.
   loading(message, options) {
     return toast.loading(message, {
       className: "app-toast app-toast--loading",

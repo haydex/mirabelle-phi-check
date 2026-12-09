@@ -509,6 +509,17 @@ export const messages = {
     clearAllErrors: (n) => `Clear all ${count(n)} errors`,
   },
 
+  // The title bar's bell and its list (features/notifications).
+  notifications: {
+    title: "Notifications",
+    buttonLabel: (unread) =>
+      unread > 0 ? `Notifications, ${unread} unread` : "Notifications",
+    clearAll: "Clear all",
+    remove: "Delete notification",
+    empty: "No notifications. Saves, errors and other messages collect here.",
+    kind: { success: "Done", info: "Info", error: "Error" },
+  },
+
   // The sign-in screen (SignInDialog): Posda's own username and password,
   // asked for inside Mirabelle.
   signIn: {

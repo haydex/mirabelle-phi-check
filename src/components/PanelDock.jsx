@@ -10,6 +10,7 @@ import {
   setColumnWidth,
   setPanelHeights,
 } from "@/lib/panelLayout";
+import { usePanelTint } from "@/lib/panelTint";
 
 import "./PanelDock.css";
 
@@ -91,11 +92,16 @@ export function DockFrame({
   if (height) classes.push("has-height");
   if (dragging) classes.push("is-dragging");
   if (flownOut) classes.push("is-open");
+  const { style: tintStyle, ...tintAttributes } = usePanelTint(id) ?? {};
   return (
     <div
       className={classes.join(" ")}
       data-panel={id}
-      style={height ? { "--dock-weight": height } : undefined}
+      {...tintAttributes}
+      style={{
+        ...(height && { "--dock-weight": height }),
+        ...tintStyle,
+      }}
       onPointerDown={(event) => {
         if (isTitlePress(event.target)) dock.startMove(event, id);
       }}
@@ -435,12 +441,19 @@ function visibleFrames(column) {
   );
 }
 
-/** Those whose height can change: a folded card stays the height of its title. */
+/**
+ * Those whose height can change: a folded card stays the height of its title,
+ * and the Mirabelle Info card the height of its rows.
+ */
 function resizableFrames(column) {
   return visibleFrames(column).filter(
-    (frame) => !frame.querySelector(".side-panel.is-folded"),
+    (frame) =>
+      !frame.querySelector(".side-panel.is-folded") &&
+      !KEEPS_OWN_HEIGHT.has(frame.dataset.panel),
   );
 }
+
+const KEEPS_OWN_HEIGHT = new Set(["info"]);
 
 /**
  * The heights of the two panels either side of a line, and of every panel in

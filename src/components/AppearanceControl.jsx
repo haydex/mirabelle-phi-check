@@ -21,16 +21,30 @@ import {
   VIEWPORT_HIGHLIGHTS,
   IMAGE_FRAME_OUTLINES,
   NAVIGATION_COLORS,
+  PANEL_TINTS,
+  PANEL_TINT_ACCENTS,
+  PANEL_TINT_BORDERS,
+  PANEL_TINT_ITEMS,
+  PANEL_TINT_OUTLINES,
+  PANEL_TINT_STRENGTH,
+  PANEL_TINT_TITLES,
+  TINTED_PANELS,
+  panelTintKeys,
   PANE_RENDERER_TAGS,
   TEXT_COLORS,
   TEXT_WEIGHTS,
   IMAGE_FRAME_RADIUS_MAX,
+  MODAL_BLUR_MAX,
+  MODAL_TINT_MAX,
+  MODAL_TINT_COLORS,
   ACCENT_SATURATIONS,
   ACCENT_COLORS,
   ACCENT_BRIGHTNESSES,
   BACKGROUND_BRIGHTNESSES,
   INTERFACE_SIZES,
   INTERFACE_LAYOUTS,
+  SCROLLBAR_VISIBILITIES,
+  PANEL_HEADLINE_COLORS,
   getAppearance,
   getThemePreferences,
   resetAppearance,
@@ -88,6 +102,41 @@ const NAVIGATION_COLOR_NOTES = {
   accent: "The Navigation panel is filled with the accent color.",
   custom: "The Navigation panel is filled with this color.",
 };
+function panelTintNotes(label) {
+  return {
+    plain: `The ${label} panel looks like the other side panels.`,
+    info: `The ${label} panel is tinted blue.`,
+    accent: `The ${label} panel is tinted with the accent color.`,
+    custom: `The ${label} panel is tinted with this color.`,
+  };
+}
+const PANEL_TINT_ITEMS_NOTES = {
+  tinted:
+    "Rows, buttons, chips and fields sit in a deeper shade of the color, with lines and notes in it.",
+  plain: "Only the panel is tinted; what is inside keeps the theme's colors.",
+};
+const PANEL_TINT_OUTLINE_NOTES = {
+  none: "The panel has no edge line.",
+  plain: "The panel's edge keeps the theme's line.",
+  tinted: "The panel's edge takes a little of the color.",
+  strong: "The panel's edge is drawn in the color.",
+};
+const PANEL_TINT_ACCENTS_NOTES = {
+  panel:
+    "Checked chips, rings and the selected button are in the panel's color.",
+  theme:
+    "Checked chips, rings and the selected button keep the theme's accent.",
+};
+const PANEL_TINT_BORDERS_NOTES = {
+  none: "Cards, chips, fields and dividers inside have no lines; their shade sets them apart.",
+  shown:
+    "Cards, chips, fields and dividers inside keep a soft line in the color.",
+};
+const PANEL_TINT_TITLE_NOTES = {
+  bar: "The bar before the panel's name is in the color.",
+  icon: "The bar and the icon before the panel's name are in the color.",
+  all: "The panel's whole title is in the color.",
+};
 const PANE_RENDERER_TAG_NOTES = {
   renderer:
     "After each pane's name: green for the Native renderer, amber for Cornerstone with its version.",
@@ -103,7 +152,7 @@ const NAVIGATION_TEXT_NOTES = {
 const RENDERER_TEXT_NOTES = {
   auto: "Renderer tags keep their own text color.",
   custom:
-    "The text on the tags after pane names and on the Tools card chips uses this color.",
+    "The text on the tags after pane names and on the Mirabelle Info chips uses this color.",
 };
 const VIEWPORT_FRAME_NOTES = {
   theme: "The page color shows between and around the panes.",
@@ -190,6 +239,154 @@ function ViewportBackgroundField({
     </fieldset>
   );
 }
+// One choice among a few, as a row of segments with a note under it.
+function ChoiceField({ legend, name, value, options, notes, onChange }) {
+  return (
+    <fieldset className="appearance-viewport-background">
+      <legend>{legend}</legend>
+      <div className="appearance-mode-options">
+        {options.map((option) => (
+          <label key={option.id} className="appearance-mode">
+            <input
+              type="radio"
+              name={name}
+              value={option.id}
+              checked={value === option.id}
+              onChange={() => onChange(option.id)}
+            />
+            <span>{option.label}</span>
+          </label>
+        ))}
+      </div>
+      {notes && <p className="appearance-mode-note">{notes[value]}</p>}
+    </fieldset>
+  );
+}
+
+// Appearance > Panel colors: pick a side panel, then its tint and how far
+// the tint reaches (lib/panelTint draws it).
+// `searchedPanel` is the panel a Settings search names; it picks the tab.
+function PanelColorsField({ panelId, appearance, searchedPanel }) {
+  const [panel, setPanel] = useState(TINTED_PANELS[0]);
+  useEffect(() => {
+    const found = TINTED_PANELS.find(({ id }) => id === searchedPanel);
+    if (found) setPanel(found);
+  }, [searchedPanel]);
+  const keys = panelTintKeys(panel.id);
+  const tinted = appearance[keys.color] !== "plain";
+  const useForEveryPanel = () => {
+    const values = Object.fromEntries(
+      Object.entries(keys).map(([setting, key]) => [setting, appearance[key]]),
+    );
+    setAppearance(
+      Object.assign(
+        {},
+        ...TINTED_PANELS.map(({ id }) => {
+          const otherKeys = panelTintKeys(id);
+          return Object.fromEntries(
+            Object.entries(otherKeys).map(([setting, key]) => [
+              key,
+              values[setting],
+            ]),
+          );
+        }),
+      ),
+    );
+  };
+  return (
+    <fieldset className="appearance-panel-colors">
+      <legend>Panel colors</legend>
+      <ChoiceField
+        legend="Which panel"
+        name={`${panelId}-tint-panel`}
+        value={panel.id}
+        options={TINTED_PANELS}
+        onChange={(id) =>
+          setPanel(TINTED_PANELS.find((option) => option.id === id))
+        }
+      />
+      <ViewportBackgroundField
+        legend="Tint color"
+        panelId={panelId}
+        choiceKey={keys.color}
+        colorKey={keys.custom}
+        appearance={appearance}
+        notes={panelTintNotes(panel.label)}
+        options={PANEL_TINTS}
+      />
+      {tinted && (
+        <>
+          <fieldset className="appearance-viewport-background">
+            <legend>Tint strength</legend>
+            <label className="appearance-border-opacity">
+              <span>Tint</span>
+              <input
+                type="range"
+                min={PANEL_TINT_STRENGTH.min}
+                max={PANEL_TINT_STRENGTH.max}
+                step={1}
+                value={appearance[keys.strength]}
+                onChange={(event) =>
+                  setAppearance({ [keys.strength]: Number(event.target.value) })
+                }
+              />
+              <output>{appearance[keys.strength]}%</output>
+            </label>
+          </fieldset>
+          <ChoiceField
+            legend="Items inside"
+            name={`${panelId}-${keys.items}`}
+            value={appearance[keys.items]}
+            options={PANEL_TINT_ITEMS}
+            notes={PANEL_TINT_ITEMS_NOTES}
+            onChange={(id) => setAppearance({ [keys.items]: id })}
+          />
+          <ChoiceField
+            legend="Outline"
+            name={`${panelId}-${keys.outline}`}
+            value={appearance[keys.outline]}
+            options={PANEL_TINT_OUTLINES}
+            notes={PANEL_TINT_OUTLINE_NOTES}
+            onChange={(id) => setAppearance({ [keys.outline]: id })}
+          />
+          <ChoiceField
+            legend="Item borders"
+            name={`${panelId}-${keys.borders}`}
+            value={appearance[keys.borders]}
+            options={PANEL_TINT_BORDERS}
+            notes={PANEL_TINT_BORDERS_NOTES}
+            onChange={(id) => setAppearance({ [keys.borders]: id })}
+          />
+          <ChoiceField
+            legend="Title"
+            name={`${panelId}-${keys.title}`}
+            value={appearance[keys.title]}
+            options={PANEL_TINT_TITLES}
+            notes={PANEL_TINT_TITLE_NOTES}
+            onChange={(id) => setAppearance({ [keys.title]: id })}
+          />
+          <ChoiceField
+            legend="Accents"
+            name={`${panelId}-${keys.accents}`}
+            value={appearance[keys.accents]}
+            options={PANEL_TINT_ACCENTS}
+            notes={PANEL_TINT_ACCENTS_NOTES}
+            onChange={(id) => setAppearance({ [keys.accents]: id })}
+          />
+        </>
+      )}
+      <button
+        type="button"
+        className="appearance-panel-colors__all"
+        onClick={useForEveryPanel}
+      >
+        <MaterialIcon icon="select_all" />
+        Use for every panel
+      </button>
+    </fieldset>
+  );
+}
+
 // A text color (Auto | Custom) and a weight for one piece of the interface,
 // stored as <prefix>Text, <prefix>TextColor and <prefix>TextWeight.
 function TextStyleField({ legend, panelId, prefix, appearance, notes }) {
@@ -302,8 +499,9 @@ function ThemeOption({ palette, appearance, panelId }) {
 /**
  * The title bar's Appearance menu. `inline` shows its panel open, without the
  * button, for the Settings dialog (features/settings), which closes it.
+ * `searchedPanel` opens Panel colors on the panel a Settings search names.
  */
-export default function AppearanceControl({ inline = false }) {
+export default function AppearanceControl({ inline = false, searchedPanel }) {
   const appearance = useSyncExternalStore(
     subscribeAppearance,
     getAppearance,
@@ -484,6 +682,64 @@ export default function AppearanceControl({ inline = false }) {
                   }
                 </p>
               </fieldset>
+              <fieldset className="appearance-layouts">
+                <legend>Scroll bars</legend>
+                <div className="appearance-mode-options">
+                  {SCROLLBAR_VISIBILITIES.map((choice) => (
+                    <label key={choice.id} className="appearance-mode">
+                      <input
+                        type="radio"
+                        name={`${panelId}-scrollbars`}
+                        value={choice.id}
+                        checked={appearance.scrollbars === choice.id}
+                        onChange={() =>
+                          setAppearance({ scrollbars: choice.id })
+                        }
+                      />
+                      <span>
+                        <MaterialIcon icon={choice.icon} />
+                        {choice.label}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <p className="appearance-mode-note" aria-live="polite">
+                  {
+                    SCROLLBAR_VISIBILITIES.find(
+                      ({ id }) => id === appearance.scrollbars,
+                    )?.description
+                  }
+                </p>
+              </fieldset>
+              <fieldset className="appearance-layouts">
+                <legend>Panel headlines</legend>
+                <div className="appearance-mode-options">
+                  {PANEL_HEADLINE_COLORS.map((choice) => (
+                    <label key={choice.id} className="appearance-mode">
+                      <input
+                        type="radio"
+                        name={`${panelId}-panel-headlines`}
+                        value={choice.id}
+                        checked={appearance.panelHeadlines === choice.id}
+                        onChange={() =>
+                          setAppearance({ panelHeadlines: choice.id })
+                        }
+                      />
+                      <span>
+                        <MaterialIcon icon={choice.icon} />
+                        {choice.label}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <p className="appearance-mode-note" aria-live="polite">
+                  {
+                    PANEL_HEADLINE_COLORS.find(
+                      ({ id }) => id === appearance.panelHeadlines,
+                    )?.description
+                  }
+                </p>
+              </fieldset>
               <fieldset className="appearance-modes">
                 <legend>Display mode</legend>
                 <div className="appearance-mode-options">
@@ -613,6 +869,11 @@ export default function AppearanceControl({ inline = false }) {
                 appearance={appearance}
                 notes={NAVIGATION_TEXT_NOTES}
               />
+              <PanelColorsField
+                panelId={panelId}
+                appearance={appearance}
+                searchedPanel={searchedPanel}
+              />
               <ViewportBackgroundField
                 legend="Pane renderer tag"
                 panelId={panelId}
@@ -737,6 +998,75 @@ export default function AppearanceControl({ inline = false }) {
                       ({ id }) => id === appearance.borders,
                     )?.description
                   }
+                </p>
+              </fieldset>
+              <fieldset className="appearance-modal-blur">
+                <legend>Dialog background</legend>
+                <div className="appearance-mode-options">
+                  {MODAL_TINT_COLORS.map((option) => (
+                    <label key={option.id} className="appearance-mode">
+                      <input
+                        type="radio"
+                        name={`${panelId}-modalTintColor`}
+                        value={option.id}
+                        checked={appearance.modalTintColor === option.id}
+                        onChange={() =>
+                          setAppearance({ modalTintColor: option.id })
+                        }
+                      />
+                      <span>{option.label}</span>
+                    </label>
+                  ))}
+                </div>
+                {appearance.modalTintColor === "custom" && (
+                  <label className="appearance-viewport-color">
+                    <input
+                      type="color"
+                      className="appearance-color-picker"
+                      value={appearance.modalTintColorCustom}
+                      onChange={(event) =>
+                        setAppearance({
+                          modalTintColorCustom: event.target.value,
+                        })
+                      }
+                    />
+                    <span>Color</span>
+                    <output>{appearance.modalTintColorCustom}</output>
+                  </label>
+                )}
+                <label className="appearance-border-opacity">
+                  <span>Opacity</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={MODAL_TINT_MAX}
+                    step={10}
+                    value={appearance.modalTint}
+                    onChange={(event) =>
+                      setAppearance({ modalTint: Number(event.target.value) })
+                    }
+                  />
+                  <output>{appearance.modalTint}%</output>
+                </label>
+                <label className="appearance-border-opacity">
+                  <span>Blur</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={MODAL_BLUR_MAX}
+                    step={10}
+                    value={appearance.modalBlur}
+                    onChange={(event) =>
+                      setAppearance({ modalBlur: Number(event.target.value) })
+                    }
+                  />
+                  <output>{appearance.modalBlur}%</output>
+                </label>
+                <p className="appearance-mode-note">
+                  The colour over the page behind Settings, Details and other
+                  dialogs, how solid it is and how blurred the page is. Default
+                  keeps each dialog's own colour; 100% is each one's usual
+                  opacity and blur, 0% turns it off.
                 </p>
               </fieldset>
               <fieldset className="appearance-sizes">

@@ -115,6 +115,112 @@ export const NAVIGATION_COLORS = [
 // Where "Custom" starts: an amber, unlike any theme's accent, so picking it
 // shows a change at once.
 export const DEFAULT_NAVIGATION_COLOR = "#e0a43a";
+// The colour laid over the page behind a dialog. "default" keeps each
+// dialog's own: black behind Settings, the page background behind Details
+// and Sign-in.
+export const MODAL_TINT_COLORS = [
+  { id: "default", label: "Default" },
+  { id: "black", label: "Black" },
+  { id: "theme", label: "Theme" },
+  { id: "custom", label: "Custom" },
+];
+// Where "Custom" starts: a deep blue, so picking it shows a change at once.
+export const DEFAULT_MODAL_TINT_COLOR = "#1e2a44";
+// A tint over the Mirabelle Info side panel, so it reads apart from the
+// panels you work with (ToolsPanel.css). A tint, not a fill: its green and
+// amber renderer chips must still read on it.
+export const INFO_PANEL_COLORS = [
+  { id: "plain", label: "Plain" },
+  { id: "info", label: "Info blue" },
+  { id: "accent", label: "Accent" },
+  { id: "custom", label: "Custom" },
+];
+// Where "Custom" starts: a violet, unlike the info blue and most accents.
+export const DEFAULT_INFO_PANEL_COLOR = "#8b6cf0";
+// Appearance > Panel colors: a tint over each side panel but Navigation,
+// which has its own fill (lib/panelTint, PanelDock.css). Each panel keeps its
+// own settings under the keys panelTintKeys names; Mirabelle Info keeps the
+// keys it had, infoPanelColor and infoPanelColorCustom. Custom starts at a
+// different colour per panel, so two picked at once read apart.
+export const PANEL_TINTS = INFO_PANEL_COLORS;
+export const TINTED_PANELS = Object.freeze([
+  { id: "explorer", label: "IEC Explorer", customColor: "#3fa7c9" },
+  { id: "tools", label: "Tools", customColor: "#2a9d8f" },
+  { id: "phi", label: "PHI Check", customColor: "#d0567a" },
+  { id: "seg", label: "Segments", customColor: "#4caf50" },
+  { id: "details", label: "Details", customColor: "#e08a3a" },
+  {
+    id: "info",
+    label: "Mirabelle Info",
+    customColor: DEFAULT_INFO_PANEL_COLOR,
+  },
+]);
+// How much of the colour goes into the panel, in percent.
+export const PANEL_TINT_STRENGTH = Object.freeze({
+  min: 4,
+  max: 40,
+  default: 18,
+});
+// Whether the rows, buttons, chips and fields inside take the tint too.
+export const PANEL_TINT_ITEMS = [
+  { id: "tinted", label: "Tinted" },
+  { id: "plain", label: "Plain" },
+];
+export const PANEL_TINT_OUTLINES = [
+  { id: "none", label: "None" },
+  { id: "plain", label: "Plain" },
+  { id: "tinted", label: "Tinted" },
+  { id: "strong", label: "Strong" },
+];
+// Whether the cards, chips, fields and dividers inside keep their lines.
+// None by default: the deeper wells already set them apart, as on the
+// Navigation panel.
+export const PANEL_TINT_BORDERS = [
+  { id: "none", label: "None" },
+  { id: "shown", label: "Shown" },
+];
+// What of the title is drawn in the colour: the bar before it, the icon too,
+// or the words as well.
+export const PANEL_TINT_TITLES = [
+  { id: "bar", label: "Bar" },
+  { id: "icon", label: "Bar and icon" },
+  { id: "all", label: "Whole title" },
+];
+// What the panel's own accents are drawn in: checked chips, rings, the
+// selected segment and links. "panel" draws them in the panel's colour, as
+// the Navigation panel's Play button is in its green.
+export const PANEL_TINT_ACCENTS = [
+  { id: "panel", label: "Panel color" },
+  { id: "theme", label: "Theme" },
+];
+
+/** The preference keys behind one panel's tint. */
+export function panelTintKeys(id) {
+  return {
+    color: `${id}PanelColor`,
+    custom: `${id}PanelColorCustom`,
+    strength: `${id}PanelTintStrength`,
+    items: `${id}PanelTintItems`,
+    outline: `${id}PanelOutline`,
+    borders: `${id}PanelBorders`,
+    title: `${id}PanelTitle`,
+    accents: `${id}PanelAccents`,
+  };
+}
+
+function panelTintDefaults({ id, customColor }) {
+  const keys = panelTintKeys(id);
+  return {
+    [keys.color]: "plain",
+    [keys.custom]: customColor,
+    [keys.strength]: PANEL_TINT_STRENGTH.default,
+    [keys.items]: "tinted",
+    [keys.outline]: "none",
+    [keys.borders]: "none",
+    [keys.title]: "bar",
+    [keys.accents]: "panel",
+  };
+}
 // The tag after each pane's name saying what draws it, Native or Cornerstone
 // with its version (RendererTag.jsx, ViewportLabel.css). "renderer" colours
 // each renderer its own way, as the Tools card does.
@@ -155,6 +261,43 @@ export const INTERFACE_LAYOUTS = [
     icon: "space_dashboard",
     description:
       "The controls used on every exam. The rest is under More tools, and a pane's buttons show when you point at it.",
+  },
+];
+// When scroll areas show their scroll bar. "always" draws every bar at rest
+// (Chrome and Safari), so a curator sees which lists go on; "hover" shows a
+// side panel's bar only under the pointer and leaves the rest to the system.
+// See the Scroll bars block in index.css.
+export const SCROLLBAR_VISIBILITIES = [
+  {
+    id: "always",
+    label: "Always",
+    icon: "view_column_2",
+    description: "Every list that scrolls shows its scroll bar.",
+  },
+  {
+    id: "hover",
+    label: "On hover",
+    icon: "ads_click",
+    description:
+      "A side panel shows its scroll bar when you point at it; other lists follow your system setting.",
+  },
+];
+// The colour of the bold status lines in side panels (PHI summary and
+// finding titles, mask box count, Mirabelle Info status, Memory heading).
+// "plain" is the panel's text colour. See the Panel headlines rule in
+// index.css.
+export const PANEL_HEADLINE_COLORS = [
+  {
+    id: "accent",
+    label: "Accent",
+    icon: "palette",
+    description: "Status lines in the side panels use the accent color.",
+  },
+  {
+    id: "plain",
+    label: "Plain",
+    icon: "format_color_text",
+    description: "Status lines in the side panels use the text color.",
   },
 ];
 export const APPEARANCE_CONTRASTS = [
@@ -553,6 +696,14 @@ const DEFAULT_PREFERENCES = {
   viewportFrameColor: DEFAULT_VIEWPORT_COLOR,
   navigationColor: "plain",
   navigationColorCustom: DEFAULT_NAVIGATION_COLOR,
+  infoPanelColor: "plain",
+  infoPanelColorCustom: DEFAULT_INFO_PANEL_COLOR,
+  // Marks preferences saved since Plain became the Mirabelle Info default.
+  // Ones saved before hold the old default, Info blue, as if chosen.
+  infoPanelPlainDefault: true,
+  ...Object.assign({}, ...TINTED_PANELS.map(panelTintDefaults)),
+  // Marks preferences saved since None became the panel outline default.
+  panelOutlineNoneDefault: true,
   paneRendererTag: "renderer",
   paneRendererTagColor: DEFAULT_PANE_RENDERER_TAG_COLOR,
   navigationText: "auto",
@@ -562,7 +713,13 @@ const DEFAULT_PREFERENCES = {
   rendererTextColor: DEFAULT_TEXT_COLOR,
   rendererTextWeight: "default",
   imageFrameRadius: 6,
+  modalBlur: 100,
+  modalTint: 100,
+  modalTintColor: "default",
+  modalTintColorCustom: DEFAULT_MODAL_TINT_COLOR,
   layout: "standard",
+  scrollbars: "always",
+  panelHeadlines: "accent",
 };
 
 function isViewportBackground(value) {
@@ -594,6 +751,71 @@ function readTextPreferences(parsed, prefix) {
       DEFAULT_PREFERENCES[weightKey],
     ),
   };
+}
+
+function readTintStrength(value) {
+  const { min, max } = PANEL_TINT_STRENGTH;
+  return Number.isInteger(value) && value >= min && value <= max
+    ? value
+    : PANEL_TINT_STRENGTH.default;
+}
+
+function readPanelTint(parsed, id) {
+  const keys = panelTintKeys(id);
+  return {
+    [keys.color]: readChoice(
+      PANEL_TINTS,
+      parsed?.[keys.color],
+      DEFAULT_PREFERENCES[keys.color],
+    ),
+    [keys.custom]:
+      normalizeHexColor(parsed?.[keys.custom]) ??
+      DEFAULT_PREFERENCES[keys.custom],
+    [keys.strength]: readTintStrength(parsed?.[keys.strength]),
+    [keys.items]: readChoice(
+      PANEL_TINT_ITEMS,
+      parsed?.[keys.items],
+      DEFAULT_PREFERENCES[keys.items],
+    ),
+    // Saved before None was the default, Tinted was kept as if chosen.
+    [keys.outline]: parsed?.panelOutlineNoneDefault
+      ? readChoice(
+          PANEL_TINT_OUTLINES,
+          parsed[keys.outline],
+          DEFAULT_PREFERENCES[keys.outline],
+        )
+      : DEFAULT_PREFERENCES[keys.outline],
+    [keys.borders]: readChoice(
+      PANEL_TINT_BORDERS,
+      parsed?.[keys.borders],
+      DEFAULT_PREFERENCES[keys.borders],
+    ),
+    [keys.title]: readChoice(
+      PANEL_TINT_TITLES,
+      parsed?.[keys.title],
+      DEFAULT_PREFERENCES[keys.title],
+    ),
+    [keys.accents]: readChoice(
+      PANEL_TINT_ACCENTS,
+      parsed?.[keys.accents],
+      DEFAULT_PREFERENCES[keys.accents],
+    ),
+  };
+}
+
+function readPanelTints(parsed) {
+  return Object.assign(
+    {},
+    ...TINTED_PANELS.map(({ id }) => readPanelTint(parsed, id)),
+  );
+}
+
+function panelTintsChanged(preferences, snapshot) {
+  return TINTED_PANELS.some(({ id }) =>
+    Object.values(panelTintKeys(id)).some(
+      (key) => preferences[key] !== snapshot[key],
+    ),
+  );
 }
 
 // data-<prefix>-text, data-<prefix>-text-weight and --ui-<prefix>-text, read
@@ -651,6 +873,28 @@ export const IMAGE_FRAME_RADIUS_MAX = 24;
 function readImageFrameRadius(value) {
   if (!Number.isFinite(value)) return DEFAULT_PREFERENCES.imageFrameRadius;
   return Math.min(IMAGE_FRAME_RADIUS_MAX, Math.max(0, Math.round(value)));
+}
+
+// How strongly the page blurs behind a dialog, as a percentage of each
+// dialog's own blur (Settings 3px, Details 10px, ...). 0 turns blur off.
+export const MODAL_BLUR_MAX = 300;
+// How dense the colour laid over the page behind a dialog is, as a
+// percentage of each dialog's own (Settings 45%, Details 78%), never past
+// solid. 0 leaves the page's colours as they are.
+export const MODAL_TINT_MAX = 200;
+
+// The colour --ui-modal-tint holds, as CSS; null keeps each dialog's own.
+function modalTintValue(choice, customColor) {
+  if (choice === "black") return "#000000";
+  if (choice === "theme") return "var(--ui-bg)";
+  if (choice === "custom") return customColor;
+  return null;
+}
+
+/** Whole percent from 0 to `max`; anything else falls back to `fallback`. */
+function readPercent(value, max, fallback) {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(0, Math.round(value)));
 }
 
 /** Selecting a calm preset also restores its intended quiet presentation. */
@@ -814,6 +1058,21 @@ function readPreferences(value) {
       navigationColorCustom:
         normalizeHexColor(parsed?.navigationColorCustom) ??
         DEFAULT_PREFERENCES.navigationColorCustom,
+      ...readPanelTints(parsed),
+      panelOutlineNoneDefault: true,
+      // Preferences saved before Plain was the default go back to Plain once;
+      // a choice made since is kept. After readPanelTints, so this one wins.
+      infoPanelColor: parsed?.infoPanelPlainDefault
+        ? readChoice(
+            INFO_PANEL_COLORS,
+            parsed.infoPanelColor,
+            DEFAULT_PREFERENCES.infoPanelColor,
+          )
+        : DEFAULT_PREFERENCES.infoPanelColor,
+      infoPanelPlainDefault: true,
+      infoPanelColorCustom:
+        normalizeHexColor(parsed?.infoPanelColorCustom) ??
+        DEFAULT_PREFERENCES.infoPanelColorCustom,
       paneRendererTag: readChoice(
         PANE_RENDERER_TAGS,
         parsed?.paneRendererTag,
@@ -825,9 +1084,37 @@ function readPreferences(value) {
       ...readTextPreferences(parsed, "navigation"),
       ...readTextPreferences(parsed, "renderer"),
       imageFrameRadius: readImageFrameRadius(parsed?.imageFrameRadius),
+      modalBlur: readPercent(
+        parsed?.modalBlur,
+        MODAL_BLUR_MAX,
+        DEFAULT_PREFERENCES.modalBlur,
+      ),
+      modalTint: readPercent(
+        parsed?.modalTint,
+        MODAL_TINT_MAX,
+        DEFAULT_PREFERENCES.modalTint,
+      ),
+      modalTintColor: readChoice(
+        MODAL_TINT_COLORS,
+        parsed?.modalTintColor,
+        DEFAULT_PREFERENCES.modalTintColor,
+      ),
+      modalTintColorCustom:
+        normalizeHexColor(parsed?.modalTintColorCustom) ??
+        DEFAULT_PREFERENCES.modalTintColorCustom,
       layout: INTERFACE_LAYOUTS.some(({ id }) => id === parsed?.layout)
         ? parsed.layout
         : DEFAULT_PREFERENCES.layout,
+      scrollbars: readChoice(
+        SCROLLBAR_VISIBILITIES,
+        parsed?.scrollbars,
+        DEFAULT_PREFERENCES.scrollbars,
+      ),
+      panelHeadlines: readChoice(
+        PANEL_HEADLINE_COLORS,
+        parsed?.panelHeadlines,
+        DEFAULT_PREFERENCES.panelHeadlines,
+      ),
     };
   } catch {
     return { ...DEFAULT_PREFERENCES };
@@ -892,6 +1179,9 @@ export function createAppearanceStore({
       preferences.viewportFrameColor !== snapshot.viewportFrameColor ||
       preferences.navigationColor !== snapshot.navigationColor ||
       preferences.navigationColorCustom !== snapshot.navigationColorCustom ||
+      preferences.infoPanelColor !== snapshot.infoPanelColor ||
+      preferences.infoPanelColorCustom !== snapshot.infoPanelColorCustom ||
+      panelTintsChanged(preferences, snapshot) ||
       preferences.paneRendererTag !== snapshot.paneRendererTag ||
       preferences.paneRendererTagColor !== snapshot.paneRendererTagColor ||
       preferences.navigationText !== snapshot.navigationText ||
@@ -901,7 +1191,13 @@ export function createAppearanceStore({
       preferences.rendererTextColor !== snapshot.rendererTextColor ||
       preferences.rendererTextWeight !== snapshot.rendererTextWeight ||
       preferences.imageFrameRadius !== snapshot.imageFrameRadius ||
+      preferences.modalBlur !== snapshot.modalBlur ||
+      preferences.modalTint !== snapshot.modalTint ||
+      preferences.modalTintColor !== snapshot.modalTintColor ||
+      preferences.modalTintColorCustom !== snapshot.modalTintColorCustom ||
       preferences.layout !== snapshot.layout ||
+      preferences.scrollbars !== snapshot.scrollbars ||
+      preferences.panelHeadlines !== snapshot.panelHeadlines ||
       JSON.stringify(preferences.customColors) !==
         JSON.stringify(snapshot.customColors) ||
       resolvedTheme !== snapshot.resolvedTheme;
@@ -996,6 +1292,7 @@ export function createAppearanceStore({
         "--ui-navigation-custom-ink",
         readableInkOn(preferences.navigationColorCustom),
       );
+      // Panel tints are drawn by each panel's frame (lib/panelTint).
       root.dataset.paneRendererTag = preferences.paneRendererTag;
       root.style.setProperty(
         "--ui-pane-renderer-tag-custom",
@@ -1012,7 +1309,25 @@ export function createAppearanceStore({
         "--ui-image-frame-radius",
         `${preferences.imageFrameRadius}px`,
       );
+      // Multiply the blur and colour behind every dialog (SettingsDialog.css
+      // etc.).
+      root.style.setProperty(
+        "--ui-modal-blur-scale",
+        `${preferences.modalBlur / 100}`,
+      );
+      root.style.setProperty(
+        "--ui-modal-tint-scale",
+        `${preferences.modalTint / 100}`,
+      );
+      const modalTint = modalTintValue(
+        preferences.modalTintColor,
+        preferences.modalTintColorCustom,
+      );
+      if (modalTint) root.style.setProperty("--ui-modal-tint", modalTint);
+      else root.style.removeProperty("--ui-modal-tint");
       root.dataset.uiLayout = preferences.layout;
+      root.dataset.scrollbars = preferences.scrollbars;
+      root.dataset.panelHeadlines = preferences.panelHeadlines;
       const theme = APPEARANCE_THEMES.find(
         ({ id }) => id === preferences.palette,
       );

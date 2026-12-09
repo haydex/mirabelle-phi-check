@@ -28,10 +28,6 @@
     display: none;
   }
 
-  .dock-frame[data-panel="navigation"] {
-    flex: none;
-  }
-
   /* The PHI check takes the room its flags need, Segments the room its
      list needs, and each leaves the rest of the column to the others. */
   .dock-frame[data-panel="phi"] {
@@ -54,8 +50,15 @@
     min-height: calc(52px * var(--ui-scale, 1));
   }
 
-  /* The explorer keeps room for a row of thumbnails. */
-  .dock-frame[data-panel="explorer"] {
+  /* Navigation fills only with the IEC Explorer open under its buttons, and
+     then keeps room for a row of thumbnails. Without the explorer it is the
+     height of its buttons. */
+  .dock-frame[data-panel="navigation"]:not(:has(> .iec-explorer)) {
+    flex: none;
+    min-height: 0;
+  }
+
+  .dock-frame[data-panel="navigation"]:has(> .iec-explorer:not(.is-folded)) {
     min-height: min(12rem, 35%);
   }
 
@@ -69,6 +72,11 @@
     flex: 1 1 auto;
     min-height: 0;
     max-height: none;
+  }
+
+  /* In the Navigation card the explorer takes the height, not the buttons. */
+  #main .dock-frame > #navigation-panel {
+    flex: none;
   }
 
   .dock-frame.is-dragging {
@@ -255,4 +263,167 @@ body[data-panel-drag="rows"] * {
 body[data-panel-drag="columns"],
 body[data-panel-drag="columns"] * {
   cursor: col-resize !important;
+}
+
+/* ————— Appearance > Panel colors —————
+   A panel with a colour has data-tint on its frame and the colour and its
+   strengths in --pt-* (lib/panelTint). It follows the Navigation panel's
+   look: the panel is a shade of the colour; what sits on it (rows, cards,
+   buttons, chips, fields) is a deeper shade of the same colour, with soft
+   lines and notes in the colour; and the title and the panel's accents are
+   a bright version of it, solid where the theme's accent would be. Inside a
+   tinted panel the theme's colours are redefined from the untinted copies
+   taken below, so every panel's own CSS follows without a rule of its own.
+   The Navigation card's tint is the IEC Explorer's: it fills the card around
+   the explorer, and Navigation's own box keeps its colour. */
+:root {
+  --ui-panel-tint-info: #3f7fe0;
+  /* Wells go darker in a dark theme and lighter in a light one. */
+  --tint-depth: #fff;
+  --tint-depth-mix: 45%;
+  --tint-on: #fff;
+  --untinted-panel: var(--ui-panel);
+  --untinted-panel-raised: var(--ui-panel-raised);
+  --untinted-input: var(--ui-input);
+  --untinted-border: var(--ui-border);
+  --untinted-border-strong: var(--ui-border-strong);
+  --untinted-separator: var(--ui-separator);
+  --untinted-text: var(--ui-text);
+  --untinted-muted: var(--ui-muted);
+}
+
+:root[data-theme="dark"] {
+  --ui-panel-tint-info: #6aa5ff;
+  --tint-depth: #000;
+  --tint-depth-mix: 22%;
+  --tint-on: #14161a;
+}
+
+#main .dock-frame[data-tint] > .side-panel:not(#navigation-panel) {
+  /* The panel's own shade, and a version of the colour that reads as ink
+     on it in either theme, even when the colour picked is a dark one. */
+  --pt-surface: color-mix(
+    in srgb,
+    var(--pt) var(--pt-strength),
+    var(--untinted-panel)
+  );
+  --pt-bright: color-mix(in oklab, var(--pt) 72%, var(--untinted-text));
+  /* Tracks (the PHI ring, the Segments switch, the explorer's progress) are
+     not borders: they keep a line of the colour when borders are off. */
+  --ui-track: color-mix(in srgb, var(--pt-bright) 30%, transparent);
+  --ui-panel: var(--pt-surface);
+}
+
+/* :not(#navigation-panel) also lifts these over the dock's own panel rules;
+   in the Navigation card the explorer stays see-through (IecExplorer.css). */
+#main .dock-frame[data-tint] > .side-panel:not(#navigation-panel),
+#main
+  .dock-frame[data-tint]:has(> #navigation-panel.side-panel + .iec-explorer) {
+  border-color: color-mix(
+    in srgb,
+    var(--pt) var(--pt-line),
+    var(--untinted-separator)
+  );
+  background: color-mix(
+    in srgb,
+    var(--pt) var(--pt-strength),
+    var(--untinted-panel)
+  );
+}
+
+/* Items inside: wells a deeper shade of the panel, lines and notes in the
+   colour. */
+#main
+  .dock-frame[data-tint][data-tint-items="tinted"]
+  > .side-panel:not(#navigation-panel) {
+  --ui-panel-raised: color-mix(
+    in srgb,
+    var(--pt-surface) calc(100% - var(--tint-depth-mix)),
+    var(--tint-depth)
+  );
+  --ui-input: color-mix(
+    in srgb,
+    var(--pt-surface) calc(100% - var(--tint-depth-mix) * 1.3),
+    var(--tint-depth)
+  );
+  --ui-selected: color-mix(in srgb, var(--pt-bright) 16%, var(--pt-surface));
+  --ui-border: color-mix(in srgb, var(--pt-bright) 20%, transparent);
+  --ui-border-strong: color-mix(in srgb, var(--pt-bright) 38%, transparent);
+  --ui-separator: color-mix(in srgb, var(--pt-bright) 14%, transparent);
+  --ui-muted: color-mix(in oklab, var(--pt-bright) 35%, var(--untinted-muted));
+}
+
+/* Item borders: None (the default) takes the lines off the cards, chips,
+   fields and dividers inside; their deeper shade sets them apart, as on the
+   Navigation panel. A selected chip keeps its accent edge. */
+#main
+  .dock-frame[data-tint][data-tint-borders="none"]
+  > .side-panel:not(#navigation-panel) {
+  --ui-border: transparent;
+  --ui-border-strong: transparent;
+  --ui-separator: transparent;
+}
+
+/* Outline: None (the default) leaves the panel without an edge line. */
+#main
+  .dock-frame[data-tint][data-tint-outline="none"]
+  > .side-panel:not(#navigation-panel),
+#main
+  .dock-frame[data-tint][data-tint-outline="none"]:has(
+    > #navigation-panel.side-panel + .iec-explorer
+  ) {
+  border-color: transparent;
+}
+
+/* Accents in the panel's colour: solid where the theme's accent is solid,
+   with the ink that reads on it, as the Navigation panel's Play button. */
+#main
+  .dock-frame[data-tint][data-tint-accents="panel"]
+  > .side-panel:not(#navigation-panel) {
+  --ui-accent: var(--pt-bright);
+  --ui-accent-hover: color-mix(
+    in oklab,
+    var(--pt-bright) 85%,
+    var(--untinted-text)
+  );
+  --ui-accent-ink: var(--pt-bright);
+  --ui-on-accent: var(--tint-on);
+  --ui-accent-soft: color-mix(in srgb, var(--pt-bright) 14%, transparent);
+  --ui-accent-border: color-mix(in srgb, var(--pt-bright) 55%, transparent);
+  --ui-accent-selected: color-mix(in srgb, var(--pt-bright) 20%, transparent);
+  --ui-action-text: var(--tint-on);
+  --ui-active-button-bg: var(--pt-bright);
+  --ui-active-button-text: var(--tint-on);
+  --ui-active-button-border: var(--pt-bright);
+}
+
+:root[data-selected-buttons="subtle"]
+  #main
+  .dock-frame[data-tint][data-tint-accents="panel"]
+  > .side-panel:not(#navigation-panel) {
+  --ui-active-button-bg: var(--ui-accent-selected);
+  --ui-active-button-text: var(--pt-bright);
+  --ui-active-button-border: var(--ui-accent-border);
+}
+
+#main
+  .dock-frame[data-tint]
+  > .side-panel:not(#navigation-panel)
+  h2#title::before {
+  background: var(--pt-bright);
+}
+
+#main
+  .dock-frame[data-tint]:is([data-tint-title="icon"], [data-tint-title="all"])
+  > .side-panel:not(#navigation-panel)
+  h2#title
+  .material-symbols-rounded {
+  color: var(--pt-bright);
+}
+
+#main
+  .dock-frame[data-tint][data-tint-title="all"]
+  > .side-panel:not(#navigation-panel)
+  h2#title {
+  color: var(--pt-bright);
 }

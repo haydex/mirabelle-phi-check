@@ -22,7 +22,7 @@
   margin: 0;
   overflow: hidden;
   border: 1px solid var(--ui-separator);
-  border-radius: 12px;
+  border-radius: var(--ui-radius-group);
   background: color-mix(in srgb, var(--ui-input) 65%, transparent);
 }
 
@@ -86,7 +86,7 @@
   max-width: 100%;
   padding: calc(2px * var(--ui-scale, 1)) calc(7px * var(--ui-scale, 1));
   border: 1px solid var(--ui-separator);
-  border-radius: 6px;
+  border-radius: var(--ui-radius-small);
   color: var(--ui-text);
   background: var(--ui-selected);
   font-size: calc(10px * var(--ui-scale, 1));
@@ -116,7 +116,7 @@
   height: 25px;
   padding: calc(3px * var(--ui-scale, 1));
   border: 1px solid var(--ui-border);
-  border-radius: 7px;
+  border-radius: var(--ui-radius-control);
   background: var(--ui-selected);
 }
 

@@ -34,7 +34,6 @@ html[data-focus-mode] #header #logo {
 }
 
 .focus-mode-controls button[aria-pressed="true"] {
-  border-color: var(--ui-accent);
   background: var(--ui-accent-selected);
   color: var(--ui-accent-ink);
 }
@@ -49,7 +48,7 @@ html[data-focus-mode] #header #logo {
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--ui-separator);
-  border-radius: var(--ui-radius-control);
+  border-radius: var(--ui-radius-group);
 }
 
 .focus-mode-controls .focus-mode-styles button {
@@ -61,7 +60,6 @@ html[data-focus-mode] #header #logo {
 }
 
 .focus-mode-controls .focus-mode-styles button[aria-pressed="true"] {
-  border-color: var(--ui-accent);
   background: var(--ui-accent-selected);
 }
 
@@ -401,7 +399,6 @@ html[data-focus-overlay] .rail-icon:hover {
 }
 
 html[data-focus-overlay] .rail-icon[aria-expanded="true"] {
-  border-color: var(--ui-accent);
   background: var(--ui-accent-selected);
   color: var(--ui-accent-ink);
 }

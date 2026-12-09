@@ -111,7 +111,6 @@ html[data-focus-mode="icons"] #header .header-filters {
 }
 
 .filter-fold-button[aria-expanded="true"] {
-  border-color: var(--ui-accent);
   background: var(--ui-accent-selected);
 }
 

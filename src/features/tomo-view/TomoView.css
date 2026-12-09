@@ -53,8 +53,9 @@
 }
 
 .tomo-montage-turn {
-  @apply inline-flex items-center justify-center w-8 h-8 shrink-0 p-0 rounded-lg cursor-pointer;
+  @apply inline-flex items-center justify-center w-8 h-8 shrink-0 p-0 cursor-pointer;
   border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
   background: var(--ui-panel-raised);
   color: var(--ui-text);
 }

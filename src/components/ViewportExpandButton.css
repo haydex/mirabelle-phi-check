@@ -22,7 +22,7 @@
   height: var(--corner-button-size);
   padding: 0;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--ui-radius-control);
   background: rgba(15, 23, 42, 0.55);
   color: rgba(226, 232, 240, 0.9);
   cursor: pointer;

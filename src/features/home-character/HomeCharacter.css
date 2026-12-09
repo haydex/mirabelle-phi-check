@@ -98,7 +98,7 @@
   margin: 0 auto;
   padding: 5px;
   border: 1px solid color-mix(in srgb, #6beaf1 16%, var(--ui-border));
-  border-radius: 999px;
+  border-radius: var(--ui-radius-group);
   background: color-mix(in srgb, var(--ui-panel) 90%, transparent);
   box-shadow: 0 12px 32px #00000021;
 }
@@ -117,7 +117,6 @@
 
 #app #home .home-character-toolbar button:not(:disabled):hover,
 #app #home .home-character-toolbar button[aria-pressed="true"] {
-  border-color: var(--ui-accent-border);
   background: var(--ui-accent-selected);
   color: var(--ui-accent-ink);
 }

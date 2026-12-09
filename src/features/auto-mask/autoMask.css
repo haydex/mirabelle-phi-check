@@ -98,12 +98,12 @@
   gap: calc(4px * var(--ui-scale, 1));
   padding: calc(8px * var(--ui-scale, 1));
   border: 1px solid var(--ui-border);
-  border-radius: 7px;
+  border-radius: var(--ui-radius-group);
   white-space: normal;
 }
 
 .auto-mask-count {
-  color: var(--ui-text);
+  color: var(--ui-accent-ink);
   font-size: calc(13px * var(--ui-scale, 1));
   font-weight: 650;
 }
@@ -184,7 +184,7 @@
   height: 100%;
   padding: 0 calc(4px * var(--ui-scale, 1));
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: var(--ui-radius-control);
   background: transparent;
   color: var(--ui-text);
   font: inherit;
@@ -214,7 +214,7 @@
   min-width: 0;
   min-height: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--ui-radius-control);
   background: transparent;
   color: var(--ui-muted);
   font-size: calc(11px * var(--ui-scale, 1));
@@ -259,12 +259,12 @@
   flex: none;
   width: calc(10px * var(--ui-scale, 1));
   height: calc(10px * var(--ui-scale, 1));
-  border-radius: 3px;
+  border-radius: var(--ui-radius-small);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-text) 30%, transparent);
 }
 
 #operations-panel button.auto-mask-toggle[aria-pressed="true"] {
-  border-color: var(--ui-accent-ink);
+  background: var(--ui-accent-selected);
   color: var(--ui-accent-ink);
 }
 
@@ -298,6 +298,6 @@
 /* Above its neighbour, whose border it overlaps by the pixel they share. */
 #operations-panel .mask-mode-switch button[aria-pressed="true"] {
   z-index: 1;
-  border-color: var(--ui-accent-ink);
+  background: var(--ui-accent-selected);
   color: var(--ui-accent-ink);
 }

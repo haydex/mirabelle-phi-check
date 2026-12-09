@@ -105,7 +105,7 @@
   place-items: center;
   width: 16px;
   height: 16px;
-  border-radius: 4px;
+  border-radius: var(--ui-radius-small);
   background: var(--ui-accent);
   color: var(--ui-on-accent);
   font-size: 15px;

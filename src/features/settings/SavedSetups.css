@@ -12,7 +12,7 @@
   flex-direction: column;
   gap: calc(10px * var(--ui-scale, 1));
   padding: calc(14px * var(--ui-scale, 1));
-  border-radius: 12px;
+  border-radius: var(--ui-radius-group);
   background: var(--ui-panel-raised);
 }
 
@@ -94,7 +94,7 @@
   align-items: flex-start;
   gap: calc(9px * var(--ui-scale, 1));
   padding: calc(7px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
-  border-radius: 8px;
+  border-radius: var(--ui-radius-control);
   cursor: pointer;
 }
 
@@ -232,7 +232,7 @@
   align-items: center;
   gap: calc(8px * var(--ui-scale, 1));
   padding: calc(8px * var(--ui-scale, 1)) calc(10px * var(--ui-scale, 1));
-  border-radius: 8px;
+  border-radius: var(--ui-radius-control);
   background: var(--ui-selected);
   font-size: calc(11.5px * var(--ui-scale, 1));
 }

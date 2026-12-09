@@ -77,7 +77,7 @@
 
 .header-title-row {
   /* The Mask | Review switch (features/mask) and the view chip share it. */
-  --header-chip-height: calc(24px * var(--ui-scale, 1));
+  --header-chip-height: calc(32px * var(--ui-scale, 1));
   display: flex;
   align-items: center;
   gap: calc(6px * var(--ui-scale, 1));
@@ -108,7 +108,7 @@
   height: var(--header-chip-height);
   padding: 0 calc(9px * var(--ui-scale, 1));
   box-sizing: border-box;
-  border-radius: 7px;
+  border-radius: var(--ui-radius-control);
   background: var(--ui-input);
   color: var(--ui-muted);
   font-size: calc(12px * var(--ui-scale, 1));

@@ -31,7 +31,7 @@
   max-width: calc(100vw - 24px);
   overflow: hidden;
   border: 1px solid var(--ui-border-strong);
-  border-radius: 14px;
+  border-radius: var(--ui-radius-panel);
   background: var(--ui-panel);
   color: var(--ui-text);
   box-shadow:
@@ -89,7 +89,7 @@
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-control);
+  border-radius: var(--ui-radius-group);
   background: var(--ui-input);
 }
 
@@ -107,7 +107,7 @@
   align-items: center;
   height: calc(26px * var(--ui-scale, 1));
   padding: 0 6px;
-  border-radius: calc(var(--ui-radius-control) - 2px);
+  border-radius: var(--ui-radius-control);
   color: var(--ui-muted);
   white-space: nowrap;
   cursor: pointer;
@@ -191,7 +191,6 @@
 
 .safe-shot-tool.is-active,
 .safe-shot-tool.is-active:hover:not(:disabled) {
-  border-color: var(--ui-accent);
   background: var(--ui-accent-selected);
   color: var(--ui-accent-ink);
   font-weight: 600;
@@ -208,7 +207,7 @@
   height: 22px;
   padding: 0;
   border: 1px solid var(--ui-border);
-  border-radius: 4px;
+  border-radius: var(--ui-radius-small);
   background: none;
   cursor: pointer;
 }
@@ -400,7 +399,7 @@ html[data-safe-shot-capturing] .safe-shot-box {
   max-height: 100%;
   padding: 14px;
   border: 1px solid var(--ui-border-strong);
-  border-radius: 14px;
+  border-radius: var(--ui-radius-panel);
   background: var(--ui-panel);
   color: var(--ui-text);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
@@ -424,7 +423,7 @@ html[data-safe-shot-capturing] .safe-shot-box {
   gap: 8px;
   padding: 4px 4px 4px 10px;
   border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-control);
+  border-radius: var(--ui-radius-group);
   background: var(--ui-input);
 }
 

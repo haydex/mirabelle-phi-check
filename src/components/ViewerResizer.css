@@ -25,7 +25,7 @@
   height: calc(36px * var(--ui-scale, 1));
   padding: 0;
   border: 1px solid var(--ui-separator);
-  border-radius: 10px;
+  border-radius: var(--ui-radius-control);
   background: var(--ui-selected);
   box-shadow: var(--ui-control-shadow);
   color: var(--ui-muted);

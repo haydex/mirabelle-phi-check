@@ -153,27 +153,42 @@ export function RatingChip({ rating, label, icon }) {
 /** A speed's or response time's rating, as RatingChip takes it. */
 export const chipOf = ({ id, label, icon }) => ({ rating: id, label, icon });
 
-function SpeedRing({ mbps }) {
-  const [number, unit] =
-    mbps === null ? ["–", "Mbps"] : splitReading(formatSpeed(mbps));
+function speedTone(mbps, measuring) {
+  if (mbps !== null) return toneOfRating(rateSpeed(mbps).id, "network");
+  return measuring ? "network" : "none";
+}
+
+function SpeedRing({ mbps, measuring }) {
+  const label =
+    mbps === null
+      ? `Download speed ${measuring ? "being measured" : "not measured"}`
+      : `Download speed ${formatSpeed(mbps)}`;
   return (
     <RingGauge
       className="cache-net-ring"
       share={mbps === null ? null : speedShare(mbps)}
-      tone={
-        mbps === null ? "none" : toneOfRating(rateSpeed(mbps).id, "network")
-      }
+      tone={speedTone(mbps, measuring)}
+      busy={measuring}
       thickness={9}
       ticks={[1 / 3, 2 / 3]}
-      label={
-        mbps === null
-          ? "Download speed not measured"
-          : `Download speed ${formatSpeed(mbps)}`
-      }
+      label={label}
     >
+      {mbps === null ? (
+        <MaterialIcon icon="network_check" />
+      ) : (
+        <SpeedReading mbps={mbps} />
+      )}
+    </RingGauge>
+  );
+}
+
+function SpeedReading({ mbps }) {
+  const [number, unit] = splitReading(formatSpeed(mbps));
+  return (
+    <>
       <strong>{number}</strong>
       <small>{unit}</small>
-    </RingGauge>
+    </>
   );
 }
 
@@ -205,15 +220,15 @@ function ResponseRing({ responseMs }) {
 }
 
 function Gauges({ network }) {
-  const { mbps, responseMs } = network;
+  const { mbps, responseMs, measuring } = network;
   return (
     <div className="cache-net-gauges">
       <div className="cache-net-gauge">
-        <SpeedRing mbps={mbps} />
+        <SpeedRing mbps={mbps} measuring={measuring} />
         <div>
           <h3>Download</h3>
           {mbps === null ? (
-            <p>Measured as exams download</p>
+            <p>{measuring ? "Measuring…" : "Measured as exams download"}</p>
           ) : (
             <RatingChip {...chipOf(rateSpeed(mbps))} />
           )}

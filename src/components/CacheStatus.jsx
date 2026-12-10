@@ -98,7 +98,7 @@ function useFrameMs() {
  * over its name beside it. On narrow headers the name and full number go and
  * a small number under the ring takes their place (CachePanel.css).
  */
-function ButtonMeasure({ icon, name, value, short, share, tone }) {
+function ButtonMeasure({ icon, name, value, short, share, tone, busy }) {
   return (
     <span className="cache-usage-measure">
       <span className="cache-usage-stack">
@@ -106,6 +106,7 @@ function ButtonMeasure({ icon, name, value, short, share, tone }) {
           className="cache-usage-gauge"
           share={share}
           tone={tone}
+          busy={busy}
           thickness={14}
         >
           <MaterialIcon icon={icon} />
@@ -123,8 +124,10 @@ function ButtonMeasure({ icon, name, value, short, share, tone }) {
   );
 }
 
-// A card measure's centre as the button's value: "5 ms", "145 kbps", "–".
+// A card measure's centre as the button's value: "5 ms", "145 kbps",
+// "Measuring…", "–".
 function valueOf({ centre }) {
+  if (centre.text) return centre.text;
   return centre.number === undefined
     ? "–"
     : `${centre.number} ${centre.unit}`.trim();
@@ -143,6 +146,7 @@ const SHORT_UNITS = { kbps: "kb", Mbps: "Mb", Gbps: "Gb" };
 
 // A card measure's centre as the small number under the button's ring.
 function shortOf({ centre }) {
+  if (centre.text) return { number: "…", unit: "" };
   if (centre.number === undefined || centre.number === "–") {
     return { number: "–", unit: "" };
   }
@@ -299,6 +303,7 @@ function CacheStatus() {
             short={shortOf(net)}
             share={net.share}
             tone={net.tone}
+            busy={net.busy}
           />
         </span>
         {/* Marks it as a menu, like the Viewports and Appearance buttons. */}

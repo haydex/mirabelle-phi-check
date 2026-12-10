@@ -22,11 +22,16 @@
  * the request leaving to the first byte back): the network's round trip plus
  * Posda's own work. The typical one (the median) over RESPONSE_WINDOW_MS.
  *
+ * Nothing is measured while nothing downloads. `measuring` says a download
+ * is under way (an exam loading, or image files still arriving), so the
+ * header can show the speed being taken rather than an empty measure.
+ *
  * Numbers only: no address or exam is kept, only sizes and times.
  */
 import { useSyncExternalStore } from "react";
 
 import { problemOf } from "@/lib/connectionProblems";
+import store from "@/store";
 
 const ONE_SECOND_MS = 1000;
 // One reading for the history every this long, and how many are kept: the
@@ -35,6 +40,9 @@ const SAMPLE_MS = 2000;
 const HISTORY_LENGTH = 60;
 const SPEED_WINDOW_MS = 20_000;
 const RESPONSE_WINDOW_MS = 60_000;
+// Image files that finished this recently mean more are still arriving: a
+// little over one reading, so the measuring look holds between files.
+const STILL_ARRIVING_MS = SAMPLE_MS + 500;
 // Smaller answers are mostly waiting, so they would only drag the speed down.
 const LEAST_BYTES_FOR_SPEED = 32 * 1024;
 // Less time than this spent downloading says nothing about the speed.
@@ -137,6 +145,8 @@ let checking = false;
 let lastCheck = null;
 // The last download speed measured, shown while nothing is downloading.
 let lastMbps = null;
+// When the last image file finished, on the page's clock.
+let lastFileEnd = -Infinity;
 
 /**
  * @typedef {object} NetworkSample
@@ -183,6 +193,7 @@ function record(entries) {
   fresh.forEach((transfer) => {
     totalBytes += transfer.bytes;
     totalRequests += 1;
+    if (transfer.isFile) lastFileEnd = Math.max(lastFileEnd, transfer.end);
   });
   transfers = [...transfers, ...fresh].filter((each) => each.end >= oldest);
 }
@@ -236,6 +247,15 @@ function browserEstimate() {
   };
 }
 
+// An exam loading (the app's loading indicator is up) or image files still
+// arriving: the speed is being taken.
+function isDownloading(now) {
+  return (
+    Boolean(store.getState().options.loading) ||
+    now - lastFileEnd < STILL_ARRIVING_MS
+  );
+}
+
 function readNetwork() {
   const now = typeof performance === "undefined" ? 0 : performance.now();
   const lastMinute = transfers.filter(
@@ -246,6 +266,7 @@ function readNetwork() {
     .filter((ms) => ms !== null);
   return {
     mbps: lastMbps,
+    measuring: isDownloading(now),
     responseMs: median(waits),
     requestsLastMinute: lastMinute.length,
     failedLastMinute: lastMinute.filter((each) => each.failed).length,
@@ -292,6 +313,15 @@ export function watchNetwork() {
   }
   window.addEventListener("online", publish);
   window.addEventListener("offline", publish);
+  // The measuring look starts as an exam starts loading, not at the next
+  // reading.
+  let wasLoading = store.getState().options.loading;
+  store.subscribe(() => {
+    const { loading } = store.getState().options;
+    if (loading === wasLoading) return;
+    wasLoading = loading;
+    publish();
+  });
   setInterval(takeSample, SAMPLE_MS);
   takeSample();
 }

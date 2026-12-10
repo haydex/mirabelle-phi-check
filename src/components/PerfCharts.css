@@ -164,6 +164,29 @@
   }
 }
 
+/* A measure being taken (RingGauge `busy`): with no reading yet a short arc
+   spins; with one, the arc pulses. Motion off, both simply stand. */
+.perf-ring[data-busy="spin"] > svg {
+  animation: perf-spin calc(1100ms * var(--motion-scale, 1)) linear infinite;
+}
+
+.perf-ring[data-busy="pulse"] .perf-ring-arc {
+  animation: perf-pulse calc(1400ms * var(--motion-scale, 1)) ease-in-out
+    infinite;
+}
+
+@keyframes perf-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes perf-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
 /* Parts meet end to end, so their ends are square. */
 .perf-ring-part {
   stroke-linecap: butt;

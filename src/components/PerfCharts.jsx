@@ -23,6 +23,8 @@ const MARGIN = 4;
 // A part of a ring this short or shorter is drawn without a gap after it.
 const SMALLEST_GAPPED_SHARE = 0.03;
 const GAP_SHARE = 0.012;
+// The arc a busy ring with no reading yet spins.
+const BUSY_SHARE = 0.25;
 
 const radiusFor = (thickness) => CENTRE - MARGIN - thickness / 2;
 const clampShare = (share) => Math.min(Math.max(share, 0), 1);
@@ -41,6 +43,8 @@ function GradientStops({ id }) {
  *
  * @param {object} props
  * @param {number | null} props.share 0 to 1, or null for an empty ring
+ * @param {boolean} [props.busy] its measure is being taken: an empty ring
+ *   turns a short arc round and round, a filled one pulses
  * @param {string} props.tone the colour pair: memory, graphics, network,
  *   slow, heavy or none
  * @param {number} [props.thickness] the ring's width, in a 100-wide box
@@ -52,6 +56,7 @@ function GradientStops({ id }) {
 export function RingGauge({
   share,
   tone,
+  busy = false,
   thickness = 10,
   ticks = [],
   label,
@@ -60,12 +65,17 @@ export function RingGauge({
 }) {
   const gradientId = useId();
   const radius = radiusFor(thickness);
-  const filled = share === null ? 0 : clampShare(share) * 100;
+  // Busy with nothing to show yet: a quarter of the ring, which spins.
+  const shown = share === null && busy ? BUSY_SHARE : share;
+  const filled = shown === null ? 0 : clampShare(shown) * 100;
+  let busyLook;
+  if (busy) busyLook = share === null ? "spin" : "pulse";
 
   return (
     <span
       className={`perf-ring ${className}`}
       data-tone={tone}
+      data-busy={busyLook}
       role={label ? "img" : undefined}
       aria-label={label}
     >
@@ -91,7 +101,7 @@ export function RingGauge({
             transform={`rotate(${tick * 360} ${CENTRE} ${CENTRE})`}
           />
         ))}
-        {share !== null && (
+        {shown !== null && (
           <circle
             className="perf-ring-arc"
             cx={CENTRE}

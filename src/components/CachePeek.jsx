@@ -205,33 +205,69 @@ function networkLines(network) {
   ].filter(Boolean);
 }
 
+// What the Network ring shows in its middle, never an empty "–": the speed;
+// while the first one is being taken, "Measuring…"; before any download,
+// how quickly Posda answers (its own measure, from the app's requests).
+function networkCentre({ health, isCut, mbps, measuring, responseMs }) {
+  if (isCut) return { icon: health.icon };
+  if (mbps !== null) {
+    const [number, unit] = splitReading(formatSpeed(mbps));
+    return { number, unit };
+  }
+  if (measuring) return { icon: "network_check", text: "Measuring…" };
+  if (responseMs !== null) {
+    const [number, unit] = splitReading(formatDuration(responseMs));
+    return { number, unit, isResponse: true };
+  }
+  return { icon: "network_check", text: "Not yet" };
+}
+
+function networkLabel(health, centre, mbps) {
+  if (mbps !== null) return `Network: ${health.label}, ${formatSpeed(mbps)}`;
+  if (centre.isResponse) {
+    return `Network: ${health.label}, Posda answers in ${centre.number} ${centre.unit}`;
+  }
+  return centre.text ? `Network: ${centre.text}` : `Network: ${health.label}`;
+}
+
 export function networkMeasure({ network, notice, now }) {
   const health = describeHealth(network, notice);
   // While Posda can't be reached, the speed it last came at says nothing.
   const isCut = Boolean(health.isProblem) && health.rating === "heavy";
   const mbps = isCut ? null : network.mbps;
-  const [number, unit] =
-    mbps === null ? ["–", "Mbps"] : splitReading(formatSpeed(mbps));
+  const measuring = !isCut && network.measuring;
+  const centre = networkCentre({
+    health,
+    isCut,
+    mbps,
+    measuring,
+    responseMs: network.responseMs,
+  });
   const lines = health.isProblem ? [health.note] : networkLines(network);
+  const tone = toneOfRating(health.rating, "network");
   return {
     id: "network",
     tab: "network",
     name: "Network",
     icon: "network_check",
-    tone: toneOfRating(health.rating, "network"),
+    // A ring being measured takes the network's colours, even unrated.
+    tone: measuring && tone === "none" ? "network" : tone,
+    busy: measuring,
     needsLook: NEEDS_A_LOOK.has(health.rating),
     share: mbps === null ? null : speedShare(mbps),
     ticks: SPEED_TICKS,
-    centre: isCut ? { icon: health.icon } : { number, unit },
-    caption: (
+    centre,
+    caption: centre.text ? (
+      <span className="cache-peek-of">{centre.text}</span>
+    ) : (
       <RatingChip
         rating={health.rating}
         label={health.short ?? health.label}
         icon={health.icon}
       />
     ),
-    label: `Network: ${health.label}${mbps === null ? "" : `, ${formatSpeed(mbps)}`}`,
-    qualifier: "download",
+    label: networkLabel(health, centre, mbps),
+    qualifier: centre.isResponse ? "response time" : "download",
     lines: lines.length ? lines : [health.note],
     history: {
       points: network.history.map((sample) => ({
@@ -268,6 +304,7 @@ function MeasureRing({ measure, isActive, onPoint, onOpen }) {
       <RingGauge
         share={measure.share}
         tone={measure.tone}
+        busy={measure.busy}
         ticks={measure.ticks}
         thickness={9}
         label={measure.label}

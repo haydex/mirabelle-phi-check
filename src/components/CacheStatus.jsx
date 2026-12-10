@@ -1,9 +1,15 @@
 /**
- * The header's memory readout, and the button that opens the Memory panel.
+ * The header's memory, graphics and network readout, and the button that
+ * opens the Memory panel.
  *
- * Shows the memory counted against the curator's limit, with a small bar, so
- * it's visible at a glance how full it is (see makeRoom in utilities.js, the
- * limit in lib/cacheSizing, and what is counted in lib/examMemory). With the
+ * Shows the three measures side by side, each a small ring like the card's
+ * (same fill, same colours) with its number and name beside it: memory
+ * against the curator's limit, the 3D view's time over a frame, and the
+ * download speed (the card's own graphicsMeasure and networkMeasure, so the
+ * two agree). On narrow headers only the rings show.
+ *
+ * The memory is what is counted against the curator's limit (see makeRoom
+ * in utilities.js, the limit in lib/cacheSizing, and what is counted in lib/examMemory). With the
  * whole app counted (lib/appMemory), that's everything the app holds in its
  * tab; otherwise the cached exams alone. A full cache is normal: the oldest
  * exams make way for new ones. Only an exam larger than the limit by itself
@@ -27,13 +33,16 @@ import React, {
 } from "react";
 
 import MaterialIcon from "@/components/MaterialIcon";
+import { frameSpeed } from "@/engine/volume3d/paneSpeed";
 import { appBytesCounted, isWholeAppCounted } from "@/lib/appMemory";
 import { getMemoryLimit, subscribeMemoryLimit } from "@/lib/cacheSizing";
+import { useConnectionNotice } from "@/lib/connectionProblems";
 import { examMemoryInUse } from "@/lib/examMemory";
-import { watchNetwork } from "@/lib/networkSpeed";
+import { useNetwork, watchNetwork } from "@/lib/networkSpeed";
 
 import CachePanel, { formatMemory } from "./CachePanel";
-import CachePeek from "./CachePeek";
+import CachePeek, { graphicsMeasure, networkMeasure } from "./CachePeek";
+import { RingGauge, splitReading } from "./PerfCharts";
 
 const POLL_MS = 1000;
 const ONE_GB = 1024 ** 3;
@@ -68,6 +77,79 @@ function useMemoryInUse() {
     return () => clearInterval(timer);
   }, []);
   return usedBytes;
+}
+
+// The 3D view's typical time over a frame, null until it has drawn. A number,
+// so an unchanged reading doesn't re-render the button.
+function useFrameMs() {
+  const [frameMs, setFrameMs] = useState(null);
+  useEffect(() => {
+    const readFrame = () => setFrameMs(frameSpeed()?.frameMs ?? null);
+    readFrame();
+    const timer = setInterval(readFrame, POLL_MS);
+    return () => clearInterval(timer);
+  }, []);
+  return frameMs;
+}
+
+/**
+ * One measure in the button: a small ring, filled as far round as the card's
+ * ring and in its colours, with the measure's icon inside, and its number
+ * over its name beside it. On narrow headers the name and full number go and
+ * a small number under the ring takes their place (CachePanel.css).
+ */
+function ButtonMeasure({ icon, name, value, short, share, tone }) {
+  return (
+    <span className="cache-usage-measure">
+      <span className="cache-usage-stack">
+        <RingGauge
+          className="cache-usage-gauge"
+          share={share}
+          tone={tone}
+          thickness={14}
+        >
+          <MaterialIcon icon={icon} />
+        </RingGauge>
+        <span className="cache-usage-short" aria-hidden="true">
+          {short.number}
+          <small>{short.unit}</small>
+        </span>
+      </span>
+      <span className="cache-usage-label">
+        <span className="cache-usage-value">{value}</span>
+        <span className="cache-usage-name">{name}</span>
+      </span>
+    </span>
+  );
+}
+
+// A card measure's centre as the button's value: "5 ms", "145 kbps", "–".
+function valueOf({ centre }) {
+  return centre.number === undefined
+    ? "–"
+    : `${centre.number} ${centre.unit}`.trim();
+}
+
+// The memory in use as the small number: "820 MB", "1.2 GB" ("under 1 MB"
+// reads "0 MB", which fits).
+function memoryShort(usedBytes) {
+  if (usedBytes < ONE_GB / 2048) return { number: "0", unit: "MB" };
+  const [number, unit] = splitReading(formatMemory(usedBytes));
+  return { number, unit };
+}
+
+// Speed units cut to fit under a 26 px ring: "12 Mbps" reads "12Mb".
+const SHORT_UNITS = { kbps: "kb", Mbps: "Mb", Gbps: "Gb" };
+
+// A card measure's centre as the small number under the button's ring.
+function shortOf({ centre }) {
+  if (centre.number === undefined || centre.number === "–") {
+    return { number: "–", unit: "" };
+  }
+  return {
+    number: centre.number,
+    unit: SHORT_UNITS[centre.unit] ?? centre.unit,
+  };
 }
 
 // Closes on a press outside the button and the panel, and on Escape, which
@@ -147,6 +229,9 @@ function CacheStatus() {
     getMemoryLimit,
   );
   const usedBytes = useMemoryInUse();
+  const frameMs = useFrameMs();
+  const network = useNetwork();
+  const notice = useConnectionNotice();
   // The panel's tab when the card opened it; null for the one it had last.
   const [open, setOpen] = useState(false);
   const [openedTab, setOpenedTab] = useState(null);
@@ -164,6 +249,13 @@ function CacheStatus() {
   const isOver = usedBytes > limitBytes;
   const summary = `${formatMemory(usedBytes)} of ${limitGb} GB`;
   const counted = isWholeAppCounted() ? "by the whole tab" : "by the exams";
+  const now = Date.now();
+  const graphics = graphicsMeasure({
+    speed: frameMs === null ? null : { frameMs },
+    lastShowing: null,
+    now,
+  });
+  const net = networkMeasure({ network, notice, now });
 
   return (
     <>
@@ -172,7 +264,7 @@ function CacheStatus() {
         id="cache-status"
         className={isOver ? "is-over" : undefined}
         ref={buttonRef}
-        aria-label={`Memory: ${summary} used ${counted}`}
+        aria-label={`Memory: ${summary} used ${counted}. ${graphics.label}. ${net.label}`}
         aria-describedby={peekShown ? peekId : undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -184,19 +276,30 @@ function CacheStatus() {
         {...peekHandlers}
       >
         <span className="cache-usage-readout">
-          <MaterialIcon icon="memory" className="cache-usage-icon" />
-          <span className="cache-usage-label">
-            <span>Memory</span>
-            <span className="cache-usage-value">
-              {(usedBytes / ONE_GB).toFixed(1)} / {limitGb} GB
-            </span>
-          </span>
-          <span className="cache-usage-track">
-            <span
-              className="cache-usage-fill"
-              style={{ width: `${fraction * 100}%` }}
-            />
-          </span>
+          <ButtonMeasure
+            icon="memory"
+            name="Memory"
+            value={`${(usedBytes / ONE_GB).toFixed(1)} / ${limitGb} GB`}
+            short={memoryShort(usedBytes)}
+            share={fraction}
+            tone={isOver ? "slow" : "memory"}
+          />
+          <ButtonMeasure
+            icon={graphics.icon}
+            name={graphics.name}
+            value={valueOf(graphics)}
+            short={shortOf(graphics)}
+            share={graphics.share}
+            tone={graphics.tone}
+          />
+          <ButtonMeasure
+            icon={net.icon}
+            name={net.name}
+            value={valueOf(net)}
+            short={shortOf(net)}
+            share={net.share}
+            tone={net.tone}
+          />
         </span>
         {/* Marks it as a menu, like the Viewports and Appearance buttons. */}
         <MaterialIcon

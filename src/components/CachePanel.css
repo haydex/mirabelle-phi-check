@@ -16,7 +16,7 @@
   flex: none;
   align-items: center;
   gap: calc(4px * var(--ui-scale, 1));
-  width: calc(144px * var(--ui-scale, 1));
+  width: auto;
   padding: calc(6px * var(--ui-scale, 1)) calc(6px * var(--ui-scale, 1))
     calc(6px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
   border: 1px solid transparent;
@@ -36,11 +36,45 @@
   color: var(--ui-text);
 }
 
-/* The words, or the icon, over the bar; the chevron sits beside them. */
+/* Memory, graphics and network side by side, each a small ring (its icon
+   inside) with its number over its name beside it; the chevron sits after. */
 .cache-usage-readout {
-  display: block;
+  display: flex;
   flex: 1 1 auto;
+  align-items: center;
+  gap: calc(12px * var(--ui-scale, 1));
   min-width: 0;
+}
+
+.cache-usage-measure {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale, 1));
+}
+
+/* The ring with its small number under it; the number shows only where the
+   label beside the ring is hidden (narrow headers, below and HeaderFit.css). */
+.cache-usage-stack {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+}
+
+.cache-usage-short {
+  display: none;
+  color: var(--ui-text);
+  font-size: calc(9px * var(--ui-scale, 1));
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.cache-usage-short small {
+  margin-left: 1px;
+  color: var(--ui-muted);
+  font-size: calc(7.5px * var(--ui-scale, 1));
+  font-weight: 500;
 }
 
 .cache-usage-chevron {
@@ -49,52 +83,55 @@
   font-size: calc(18px * var(--ui-scale, 1));
 }
 
+/* The card's ring (PerfCharts.css), small: the fill shows how far along the
+   measure is, the colour how it is doing. */
+.cache-usage-gauge.perf-ring {
+  --perf-size: calc(26px * var(--ui-scale, 1));
+}
+
+.cache-usage-gauge .perf-ring-centre .material-symbols-rounded {
+  color: var(--perf-b);
+  font-size: calc(13px * var(--ui-scale, 1));
+}
+
+.cache-usage-gauge[data-tone="none"]
+  .perf-ring-centre
+  .material-symbols-rounded {
+  color: var(--ui-muted);
+}
+
 .cache-usage-label {
-  display: flex;
-  justify-content: space-between;
-  gap: calc(8px * var(--ui-scale, 1));
-  margin-bottom: 5px;
+  display: grid;
+  gap: 2px;
   line-height: 1;
+  text-align: left;
   white-space: nowrap;
 }
 
-.cache-usage-icon {
-  display: none;
-  font-size: calc(18px * var(--ui-scale, 1));
+.cache-usage-value {
+  color: var(--ui-text);
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-weight: 600;
 }
 
-.cache-usage-track {
-  display: block;
-  height: 3px;
-  overflow: hidden;
-  border-radius: 3px;
-  background: var(--ui-separator);
+.cache-usage-name {
+  font-size: calc(9px * var(--ui-scale, 1));
 }
 
-.cache-usage-fill {
-  display: block;
-  height: 100%;
-  border-radius: 3px;
-  background: var(--ui-accent);
-}
-
-#cache-status.is-over .cache-usage-fill {
-  background: var(--ui-warning);
-}
-
-/* Narrower windows keep the button, as an icon over its bar. */
+/* Narrower windows keep the button, as its three rings. */
 @media (max-width: 1260px) {
   #cache-status {
     width: auto;
     min-width: calc(34px * var(--ui-scale, 1));
-    text-align: center;
+  }
+  .cache-usage-readout {
+    gap: calc(6px * var(--ui-scale, 1));
   }
   .cache-usage-label {
     display: none;
   }
-  .cache-usage-icon {
+  .cache-usage-short {
     display: block;
-    margin-bottom: 3px;
   }
 }
 

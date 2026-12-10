@@ -146,7 +146,9 @@ function memoryMeasure({ usedBytes, limit, keptExams, memoryHistory, now }) {
   };
 }
 
-function graphicsMeasure({ speed, lastShowing, now }) {
+// The header button (CacheStatus) shows this and networkMeasure too, so the
+// button and the card always agree.
+export function graphicsMeasure({ speed, lastShowing, now }) {
   const rating = speed ? rateFrame(speed.frameMs) : null;
   const [number, unit] = speed
     ? splitReading(formatDuration(speed.frameMs))
@@ -203,7 +205,7 @@ function networkLines(network) {
   ].filter(Boolean);
 }
 
-function networkMeasure({ network, notice, now }) {
+export function networkMeasure({ network, notice, now }) {
   const health = describeHealth(network, notice);
   // While Posda can't be reached, the speed it last came at says nothing.
   const isCut = Boolean(health.isProblem) && health.rating === "heavy";

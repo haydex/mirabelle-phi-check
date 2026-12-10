@@ -8,10 +8,15 @@
  * long they took. No request is made to measure, besides the small account
  * request behind "Check now" (checkNow), the same one the app makes at start.
  *
- * Download speed is the bytes that arrived over the last SPEED_WINDOW_MS,
- * divided by the time anything was arriving. Cornerstone downloads several
- * files at once, so a single file's speed would say far less than the link
- * gives; the time the downloads overlap is counted once.
+ * Download speed is the bytes of exam image files (FILE_PATH) that came over the
+ * last SPEED_WINDOW_MS, divided by the time any of them was under way, from
+ * asking to the last byte. Cornerstone downloads several files at once, so a
+ * single file's speed would say far less than the link gives; the time the
+ * downloads overlap is counted once. The wait for the first byte is counted
+ * too: a file that waits 10 s and then comes in a burst (the dev proxy can
+ * bunch bytes) came slowly, whatever the burst's own pace. /papi answers are
+ * left out, as their time is mostly Posda working. Between downloads the last
+ * speed measured is shown; the history keeps only live readings.
  *
  * Response time is how long Posda takes to start answering a request (from
  * the request leaving to the first byte back): the network's round trip plus
@@ -32,12 +37,18 @@ const SPEED_WINDOW_MS = 20_000;
 const RESPONSE_WINDOW_MS = 60_000;
 // Smaller answers are mostly waiting, so they would only drag the speed down.
 const LEAST_BYTES_FOR_SPEED = 32 * 1024;
-// Less time than this spent arriving says nothing about the speed.
-const LEAST_ARRIVING_MS = 40;
+// Less time than this spent downloading says nothing about the speed.
+const LEAST_BUSY_MS = 40;
 // What a review CT holds as files: 300 slices of 512 × 512 at 16 bits.
 export const TYPICAL_CT_BYTES = 150 * 1024 ** 2;
 // Posda's requests: the API and its image files.
 const POSDA_PATHS = /^\/(papi|files)\//;
+// The exam image files, the only requests the download speed is taken from:
+// DICOM slices (/files), a NIfTI review's files (/papi/v1/files/<id>/…) and
+// Mask Review's files (/papi/v1/masking/<iec>/reviewfiles/download). Without
+// the last two, those reviews never had a speed to show.
+const FILE_PATH =
+  /^\/(files\/|papi\/v1\/files\/|papi\/v1\/masking\/[^/]+\/reviewfiles\/download$)/;
 
 /** What a download speed means, from the fastest (megabits a second). */
 export const SPEED_RATINGS = Object.freeze([
@@ -104,11 +115,12 @@ export function timeToDownload(bytes, mbps) {
 
 /**
  * @typedef {object} Transfer
- * @property {number} start   when the first byte came, on the page's clock
+ * @property {number} start   when it was asked for, on the page's clock
  * @property {number} end     when the last byte came
  * @property {number} bytes   the body's size as sent
  * @property {number | null} waitMs  from asking to the first byte
  * @property {boolean} failed the answer was an error
+ * @property {boolean} isFile an exam image file, not a /papi answer
  */
 
 // A body with no bytes sent for it came from the browser's own cache, which
@@ -123,6 +135,8 @@ let totalRequests = 0;
 let watching = false;
 let checking = false;
 let lastCheck = null;
+// The last download speed measured, shown while nothing is downloading.
+let lastMbps = null;
 
 /**
  * @typedef {object} NetworkSample
@@ -152,11 +166,12 @@ function transferOf(entry) {
   const asked = entry.requestStart > 0 ? entry.requestStart : entry.fetchStart;
   const status = entry.responseStatus ?? 0;
   return {
-    start: entry.responseStart,
+    start: asked,
     end: entry.responseEnd,
     bytes: entry.encodedBodySize || entry.transferSize || 0,
     waitMs: entry.responseStart > asked ? entry.responseStart - asked : null,
     failed: status >= 400,
+    isFile: FILE_PATH.test(new URL(entry.name, window.location.href).pathname),
   };
 }
 
@@ -172,8 +187,8 @@ function record(entries) {
   transfers = [...transfers, ...fresh].filter((each) => each.end >= oldest);
 }
 
-// The time anything was arriving, with overlapping downloads counted once.
-function arrivingMs(spans) {
+// The time any download was under way, with overlapping ones counted once.
+function busyMs(spans) {
   const sorted = [...spans].sort((a, b) => a.start - b.start);
   let total = 0;
   let reach = -Infinity;
@@ -188,12 +203,13 @@ function arrivingMs(spans) {
 function speedNow(now) {
   const recent = transfers.filter(
     (each) =>
+      each.isFile &&
       each.end >= now - SPEED_WINDOW_MS &&
       each.bytes >= LEAST_BYTES_FOR_SPEED &&
       !each.failed,
   );
-  const ms = arrivingMs(recent);
-  if (ms < LEAST_ARRIVING_MS) return null;
+  const ms = busyMs(recent);
+  if (ms < LEAST_BUSY_MS) return null;
   const bytes = recent.reduce((sum, each) => sum + each.bytes, 0);
   return (bytes * 8) / (ms / ONE_SECOND_MS) / 1e6;
 }
@@ -229,7 +245,7 @@ function readNetwork() {
     .map((each) => each.waitMs)
     .filter((ms) => ms !== null);
   return {
-    mbps: speedNow(now),
+    mbps: lastMbps,
     responseMs: median(waits),
     requestsLastMinute: lastMinute.length,
     failedLastMinute: lastMinute.filter((each) => each.failed).length,
@@ -249,7 +265,9 @@ function publish() {
 }
 
 function takeSample() {
-  const { mbps, responseMs } = readNetwork();
+  const mbps = speedNow(performance.now());
+  if (mbps !== null) lastMbps = mbps;
+  const { responseMs } = readNetwork();
   history = [...history, { at: Date.now(), mbps, responseMs }].slice(
     -HISTORY_LENGTH,
   );

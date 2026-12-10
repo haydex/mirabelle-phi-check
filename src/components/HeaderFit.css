@@ -30,16 +30,18 @@
 #header[data-fit~="2"] #cache-status {
   width: auto;
   min-width: calc(34px * var(--ui-scale, 1));
-  text-align: center;
+}
+
+#header[data-fit~="2"] .cache-usage-readout {
+  gap: calc(6px * var(--ui-scale, 1));
 }
 
 #header[data-fit~="2"] .cache-usage-label {
   display: none;
 }
 
-#header[data-fit~="2"] .cache-usage-icon {
+#header[data-fit~="2"] .cache-usage-short {
   display: block;
-  margin-bottom: 3px;
 }
 
 /* 3: a shorter search box, no view chip beside the title, closer spacing. */

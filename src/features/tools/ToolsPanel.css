@@ -391,13 +391,19 @@
   display: none;
 }
 
-/* The card is never given a height: a line dragged above it moves the
-   panels above instead (PanelDock resizableFrames), and a height saved for
-   it before is ignored, so no empty room opens under its rows. */
+/* The card is as tall as its rows. The line above it gives it a height of
+   its own, which PanelDock caps at its rows' height; it keeps that height
+   instead of growing into spare room, so no empty room opens under its rows.
+   It still shrinks when the column runs short. */
 #main .dock-frame[data-panel="info"] {
   flex: 0 1 auto;
   min-height: 0;
   max-height: none;
+}
+
+#main .dock-frame[data-panel="info"].has-height {
+  flex: 0 1 calc(var(--dock-weight) * 1px);
+  min-height: calc(52px * var(--ui-scale, 1));
 }
 
 /* Folded, the card is only its title and icon row: neither the panel nor

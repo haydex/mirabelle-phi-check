@@ -441,19 +441,15 @@ function visibleFrames(column) {
   );
 }
 
-/**
- * Those whose height can change: a folded card stays the height of its title,
- * and the Mirabelle Info card the height of its rows.
- */
+/** Those whose height can change: a folded card stays the height of its title. */
 function resizableFrames(column) {
   return visibleFrames(column).filter(
-    (frame) =>
-      !frame.querySelector(".side-panel.is-folded") &&
-      !KEEPS_OWN_HEIGHT.has(frame.dataset.panel),
+    (frame) => !frame.querySelector(".side-panel.is-folded"),
   );
 }
 
-const KEEPS_OWN_HEIGHT = new Set(["info"]);
+// Panels that never grow past their rows, so no empty room opens under them.
+const NO_TALLER_THAN_ROWS = new Set(["info"]);
 
 /**
  * The heights of the two panels either side of a line, and of every panel in
@@ -470,14 +466,16 @@ function measureHeights(column, upper, lower) {
   return heights;
 }
 
-/** Moves the line between two panels by `delta` px, within their minimums. */
+/** Moves the line between two panels by `delta` px, within their limits. */
 function splitHeights(heights, upper, lower, delta) {
   const upperId = upper.dataset.panel;
   const lowerId = lower.dataset.panel;
   const total = heights[upperId] + heights[lowerId];
+  const lowest = Math.max(minHeight(upper), total - maxHeight(lower));
+  const highest = Math.min(total - minHeight(lower), maxHeight(upper));
   const upperHeight = Math.min(
-    total - minHeight(lower),
-    Math.max(minHeight(upper), heights[upperId] + delta),
+    highest,
+    Math.max(lowest, heights[upperId] + delta),
   );
   return {
     ...heights,
@@ -524,6 +522,15 @@ function sharesSpareHeight(frame) {
 function minHeight(frame) {
   const { minHeight: value } = getComputedStyle(frame);
   return value.endsWith("px") ? parseFloat(value) : 0;
+}
+
+// The height that shows all of a panel's rows: today's height plus what its
+// scrolling body hides.
+function maxHeight(frame) {
+  if (!NO_TALLER_THAN_ROWS.has(frame.dataset.panel)) return Infinity;
+  const body = frame.querySelector(".side-panel .wrapper");
+  const hidden = body ? body.scrollHeight - body.clientHeight : 0;
+  return frame.getBoundingClientRect().height + hidden;
 }
 
 function uiScale(element) {

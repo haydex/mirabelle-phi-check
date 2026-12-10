@@ -390,7 +390,6 @@ html[data-safe-shot]:not([data-safe-shot="everything"])
   :is(
     #phi-panel,
     .phi-chip,
-    .phi-action-hint,
     .phi-pane-notes,
     .phi-scrollbar-ticks,
     .slice-thumbnail-phi,

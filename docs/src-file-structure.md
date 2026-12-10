@@ -414,13 +414,10 @@ features/
 │   └── niftiViewWindow.js           # The window a NIfTI shows in each view mode
 │
 ├── phi/                             # The PHI check; see docs/phi-check.md
-│   ├── PhiActionHint.jsx            # Open flags, beside the review buttons
 │   ├── PhiCrop.jsx                  # The flagged part of a slice
 │   ├── PhiPaneNote.jsx              # "A face could be visible", over the 3D pane
 │   ├── PhiPanel.css
 │   ├── PhiPanel.jsx                 # The list of flags to check
-│   ├── PhiStatusChip.css
-│   ├── PhiStatusChip.jsx            # The exam's state, in the header
 │   ├── PhiValue.jsx                 # A value with its suspicious parts marked
 │   ├── burnedInText.js              # Finds text-like regions in an image's pixels
 │   ├── burnedInText.worker.js       # Runs that off the main thread

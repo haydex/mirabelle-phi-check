@@ -8,7 +8,6 @@ import {
   getFocusStyle,
   subscribeFocusStyle,
 } from "@/features/focus-mode/focusStore";
-import { PhiActionHint } from "@/features/phi";
 import { shortcutProps } from "@/features/shortcuts/shortcuts";
 import useFitLevel, { childrenStickOut } from "@/hooks/useFitLevel";
 
@@ -158,7 +157,6 @@ function OperationsPanel({ onAction, canUndo = false, canRedo = false }) {
         <MaterialIcon icon={masker.accept ? "crop_free" : "fact_check"} />
         <span>{masker.accept ? "Mask selection" : "Review image"}</span>
       </div>
-      <PhiActionHint />
       {masker.accept && <MaskModeSwitch />}
       {masker.accept && <AutoMaskToggle />}
       {actions

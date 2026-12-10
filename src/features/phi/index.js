@@ -1,6 +1,4 @@
 export { default as PhiPanel } from "./PhiPanel";
-export { default as PhiStatusChip } from "./PhiStatusChip";
-export { default as PhiActionHint } from "./PhiActionHint";
 export { default as PhiPaneNote } from "./PhiPaneNote";
 export { default as PhiValue } from "./PhiValue";
 export { usePhiCheck } from "./usePhiCheck";

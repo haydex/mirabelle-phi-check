@@ -8,7 +8,6 @@ import MaterialIcon from "@/components/MaterialIcon";
 import CacheStatus from "./CacheStatus";
 import AccountMenu from "./AccountMenu";
 import AppearanceControl from "@/components/AppearanceControl";
-import { PhiStatusChip } from "@/features/phi";
 import { SafeScreenshot } from "@/features/safe-screenshot";
 import { ExplorerCloseButton } from "@/features/explorer";
 import { FocusModeToggle } from "@/features/focus-mode";
@@ -64,15 +63,6 @@ function Header() {
   // On the homepage the header wears the page's palette so the two match.
   const homePalette = useHomePalette();
   const onHome = pathname === "/";
-  const phiPlaceholder = (
-    <span
-      className="phi-chip phi-chip--clear"
-      title="Open an exam to run PHI Check"
-    >
-      <MaterialIcon icon="shield" />
-      <span className="phi-chip-label">PHI Check</span>
-    </span>
-  );
 
   useEffect(() => {
     // Browser tabs/history get the same authored labels, never exam text.
@@ -110,13 +100,6 @@ function Header() {
           (components/NavigationPanel). */}
       <div id={HEADER_NAVIGATION_SLOT} className="header-navigation" />
       <HeaderSearch />
-      <div className="header-status">
-        {page.examSelected ? (
-          <PhiStatusChip fallback={phiPlaceholder} />
-        ) : (
-          phiPlaceholder
-        )}
-      </div>
       <ViewportPanesControl available={page.showsImages} />
       <FocusModeToggle available={page.showsImages} />
       <SafeScreenshot />

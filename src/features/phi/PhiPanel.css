@@ -95,6 +95,24 @@
     stroke 0.25s ease;
 }
 
+/* Before the scan has a percentage, a short arc spins, as a loader does. */
+.phi-ring.is-spinning svg {
+  animation: phi-ring-spin 0.9s linear infinite;
+}
+
+.phi-ring.is-spinning .phi-ring-fill {
+  transition: none;
+}
+
+@keyframes phi-ring-spin {
+  from {
+    transform: rotate(-90deg);
+  }
+  to {
+    transform: rotate(270deg);
+  }
+}
+
 .phi-ring-text {
   position: absolute;
   inset: 0;
@@ -497,6 +515,10 @@
   .phi-card-sensitive,
   .phi-ring-fill {
     transition: none;
+  }
+
+  .phi-ring.is-spinning svg {
+    animation: none;
   }
 }
 

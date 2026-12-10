@@ -198,21 +198,6 @@
     "opsz" 20;
 }
 
-/* In the review bar, beside the decision. */
-#operations-panel button.phi-action-hint {
-  min-height: 30px;
-  padding: 0 10px 0 7px;
-  border-color: color-mix(in srgb, var(--ui-danger) 40%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--ui-danger) 10%, transparent);
-  color: var(--ui-danger);
-  font-weight: 600;
-}
-
-#operations-panel button.phi-action-hint:hover {
-  border-color: var(--ui-danger);
-}
-
 /* A details row with something flagged in it. */
 #details-panel .detail-item.has-phi dt,
 #details-panel .detail-item.has-phi p#key {

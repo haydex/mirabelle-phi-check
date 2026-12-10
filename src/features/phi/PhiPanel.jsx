@@ -31,20 +31,30 @@ const SEVERITY_LABELS = {
 const RING_RADIUS = 19;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
-// What the ring fills with: flags dealt with, or slices scanned until there are
-// flags to deal with.
+// The part of the ring a spinning arc takes, before the scan has a percentage.
+const SPINNER_SHARE = 0.25;
+
+// Before this load's scan has a percentage, the ring spins: the slices counted
+// until then can be an earlier load's, and a full ring reads as done.
+const isRingSpinning = (snapshot) =>
+  snapshot.phase === "reading" || snapshot.phase === "waiting";
+
+// What the ring fills with: slices scanned while the check runs, like a loader,
+// then the flags dealt with once it has finished.
 function ringShare(snapshot) {
+  if (isRingSpinning(snapshot)) return SPINNER_SHARE;
+  if (isCheckRunning(snapshot)) {
+    return snapshot.total > 0 ? snapshot.scanned / snapshot.total : 0;
+  }
   if (snapshot.checkableCount > 0) {
     return snapshot.decidedCount / snapshot.checkableCount;
   }
-  // Like the chip, no percentage before this load's scan has one: the slices
-  // counted until then can be an earlier load's, and a full ring reads as done.
-  if (snapshot.phase === "reading" || snapshot.phase === "waiting") return 0;
   return snapshot.total > 0 ? snapshot.scanned / snapshot.total : 0;
 }
 
 function ringText(snapshot) {
-  if (snapshot.checkableCount > 0) {
+  if (isRingSpinning(snapshot)) return "";
+  if (!isCheckRunning(snapshot) && snapshot.checkableCount > 0) {
     return `${snapshot.decidedCount}/${snapshot.checkableCount}`;
   }
   return `${Math.floor(ringShare(snapshot) * 100)}%`;
@@ -52,8 +62,9 @@ function ringText(snapshot) {
 
 function ProgressRing({ snapshot, tone }) {
   const share = ringShare(snapshot);
+  const spinning = isRingSpinning(snapshot) ? " is-spinning" : "";
   return (
-    <div className={`phi-ring phi-ring--${tone}`} aria-hidden="true">
+    <div className={`phi-ring phi-ring--${tone}${spinning}`} aria-hidden="true">
       <svg viewBox="0 0 44 44" width="44" height="44">
         <circle className="phi-ring-track" cx="22" cy="22" r={RING_RADIUS} />
         <circle

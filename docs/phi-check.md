@@ -35,7 +35,7 @@ and, with numbers only, on public TCIA scans; not on UAMS's own exams either.
 | [phiDecisions.js](../src/features/phi/phiDecisions.js) | Saves the curator's decisions in this browser |
 | [usePhiCheck.js](../src/features/phi/usePhiCheck.js) | A route's connection to all this; keyboard shortcuts |
 | [PhiPanel.jsx](../src/features/phi/PhiPanel.jsx), [PhiCrop.jsx](../src/features/phi/PhiCrop.jsx), [PhiValue.jsx](../src/features/phi/PhiValue.jsx) | The panel, its image crops and marked-up values |
-| [PhiStatusChip.jsx](../src/features/phi/PhiStatusChip.jsx), [PhiActionHint.jsx](../src/features/phi/PhiActionHint.jsx), [PhiPaneNote.jsx](../src/features/phi/PhiPaneNote.jsx) | Header chip, review bar hint, note over the 3D pane |
+| [PhiPaneNote.jsx](../src/features/phi/PhiPaneNote.jsx) | Note over the 3D pane |
 | [phiViewportMarks.js](../src/features/phi/phiViewportMarks.js) | Brackets on 2D panes; ticks on the slice scrollbar |
 | [phi3dMarks.js](../src/features/phi/phi3dMarks.js) | Boxes on the 3D pane that turn with the view; checks what's on screen |
 | [volumeProjections.js](../src/features/phi/volumeProjections.js) | Flattens a volume into views from the front, the side and the top, and a CT's outer layer from the front |

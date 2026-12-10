@@ -512,14 +512,14 @@ export const messages = {
     clearAllErrors: (n) => `Clear all ${count(n)} errors`,
   },
 
-  // The title bar's bell and its list (features/notifications).
+  // The title bar's activity log button and its list (features/notifications).
   notifications: {
-    title: "Notifications",
+    title: "Activity log",
     buttonLabel: (unread) =>
-      unread > 0 ? `Notifications, ${unread} unread` : "Notifications",
-    clearAll: "Clear all",
-    remove: "Delete notification",
-    empty: "No notifications. Saves, errors and other messages collect here.",
+      unread > 0 ? `Activity log, ${unread} new` : "Activity log",
+    clearAll: "Clear log",
+    remove: "Delete entry",
+    empty: "Nothing logged yet. Saves, errors and other messages collect here.",
     kind: { success: "Done", info: "Info", error: "Error" },
   },
 

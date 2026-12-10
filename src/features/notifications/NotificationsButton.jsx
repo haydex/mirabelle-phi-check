@@ -59,7 +59,7 @@ export default function NotificationsButton() {
         aria-controls={open ? panelId : undefined}
         onClick={toggle}
       >
-        <MaterialIcon icon="notifications" />
+        <MaterialIcon icon="receipt_long" />
         {unread > 0 && <UnreadBadge count={unread} />}
       </button>
       {open && (

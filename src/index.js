@@ -3,6 +3,10 @@
  */
 console.warn("Current commit:", __COMMIT_HASH__);
 
+// First: fills this browser's unset choices from the default setup before any
+// store reads them.
+import "@/features/settings/seedDefaultSetup";
+
 import React from "react";
 import ReactDOM from "react-dom/client";
 

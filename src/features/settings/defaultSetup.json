@@ -1,0 +1,205 @@
+{
+  "kind": "mirabelle-setup",
+  "version": 1,
+  "name": "Mirabelle default",
+  "savedAt": "2026-12-09T00:00:00.000Z",
+  "parts": ["theme", "layout", "settings"],
+  "values": {
+    "mirabelle.appearance": {
+      "mode": "dark",
+      "palette": "gray",
+      "size": "standard",
+      "contrast": "low",
+      "saturation": "electric",
+      "accentColor": "theme",
+      "brightness": "natural",
+      "shadows": "off",
+      "borders": "standard",
+      "borderOpacity": 0,
+      "selectedButtons": "bright",
+      "backgroundBrightness": "darker",
+      "customColors": {},
+      "font": "system",
+      "corners": "round",
+      "motion": "full",
+      "viewportBackground": "custom",
+      "viewportBackgroundColor": "#000000",
+      "viewport3dBackground": "custom",
+      "viewport3dBackgroundColor": "#000000",
+      "viewportBorder": "custom",
+      "viewportBorderColor": "#000000",
+      "viewerBorder": "custom",
+      "viewerBorderColor": "#282828",
+      "viewportBorderWidth": 1,
+      "viewerBorderWidth": 1,
+      "viewportHighlight": "accent",
+      "viewportHighlightColor": "#ffffff",
+      "viewportHighlightWidth": 1,
+      "imageFrameOutline": "custom",
+      "imageFrameOutlineColor": "#292929",
+      "imageFrameOutlineWidth": 1,
+      "viewportFrame": "custom",
+      "viewportFrameColor": "#282828",
+      "navigationColor": "custom",
+      "navigationColorCustom": "#09442a",
+      "explorerPanelColor": "custom",
+      "explorerPanelColorCustom": "#1fff99",
+      "explorerPanelTintStrength": 6,
+      "explorerPanelTintItems": "tinted",
+      "explorerPanelOutline": "none",
+      "explorerPanelBorders": "none",
+      "explorerPanelTitle": "bar",
+      "explorerPanelAccents": "panel",
+      "toolsPanelColor": "plain",
+      "toolsPanelColorCustom": "#2a9d8f",
+      "toolsPanelTintStrength": 13,
+      "toolsPanelTintItems": "tinted",
+      "toolsPanelOutline": "none",
+      "toolsPanelBorders": "none",
+      "toolsPanelTitle": "bar",
+      "toolsPanelAccents": "panel",
+      "phiPanelColor": "custom",
+      "phiPanelColorCustom": "#ff0040",
+      "phiPanelTintStrength": 13,
+      "phiPanelTintItems": "tinted",
+      "phiPanelOutline": "none",
+      "phiPanelBorders": "none",
+      "phiPanelTitle": "bar",
+      "phiPanelAccents": "panel",
+      "segPanelColor": "plain",
+      "segPanelColorCustom": "#4caf50",
+      "segPanelTintStrength": 13,
+      "segPanelTintItems": "tinted",
+      "segPanelOutline": "none",
+      "segPanelBorders": "none",
+      "segPanelTitle": "bar",
+      "segPanelAccents": "panel",
+      "detailsPanelColor": "plain",
+      "detailsPanelColorCustom": "#e08a3a",
+      "detailsPanelTintStrength": 13,
+      "detailsPanelTintItems": "tinted",
+      "detailsPanelOutline": "none",
+      "detailsPanelBorders": "none",
+      "detailsPanelTitle": "bar",
+      "detailsPanelAccents": "panel",
+      "infoPanelColor": "plain",
+      "infoPanelColorCustom": "#3c00ff",
+      "infoPanelTintStrength": 13,
+      "infoPanelTintItems": "tinted",
+      "infoPanelOutline": "none",
+      "infoPanelBorders": "none",
+      "infoPanelTitle": "bar",
+      "infoPanelAccents": "panel",
+      "panelOutlineNoneDefault": true,
+      "infoPanelPlainDefault": true,
+      "paneRendererTag": "renderer",
+      "paneRendererTagColor": "#7c5cff",
+      "navigationText": "custom",
+      "navigationTextColor": "#1fff99",
+      "navigationTextWeight": "default",
+      "rendererText": "auto",
+      "rendererTextColor": "#ffffff",
+      "rendererTextWeight": "default",
+      "imageFrameRadius": 15,
+      "modalBlur": 0,
+      "modalTint": 0,
+      "modalTintColor": "default",
+      "modalTintColorCustom": "#1e2a44",
+      "layout": "standard",
+      "navigationLayout": "search-first",
+      "ringColors": {
+        "memory": null,
+        "graphics": null,
+        "network": null
+      },
+      "scrollbars": "always",
+      "panelHeadlines": "accent"
+    },
+    "mirabelle.panelLayout": {
+      "columns": {
+        "left": ["navigation", "tools"],
+        "right": ["phi", "seg", "details", "info"]
+      },
+      "heights": {
+        "navigation": 407,
+        "tools": 438,
+        "phi": 323,
+        "details": 398
+      },
+      "widths": {}
+    },
+    "mirabelle.viewportPanes": [
+      "axial2d",
+      "coronal3d",
+      "coronal2d",
+      "sagittal2d"
+    ],
+    "mirabelle.viewportArrangement": {
+      "split": "column",
+      "children": [
+        {
+          "split": "row",
+          "children": [
+            {
+              "pane": "axial2d"
+            },
+            {
+              "pane": "coronal3d"
+            }
+          ],
+          "sizes": [0.28549129667003026, 0.7145087033299697]
+        },
+        {
+          "split": "row",
+          "children": [
+            {
+              "pane": "coronal2d"
+            },
+            {
+              "pane": "sagittal2d"
+            }
+          ],
+          "sizes": [0.7420061806256306, 0.2579938193743694]
+        }
+      ],
+      "sizes": [0.5262462404705708, 0.4737537595294292]
+    },
+    "mirabelle.toolsFolded": [],
+    "mirabelle.focusControls": "dock",
+    "mirabelle.sliceStripWidth": 197,
+    "mirabelle.iecExplorer.folded": 1,
+    "mirabelle.iecExplorer.tileSize": "medium",
+    "mirabelle.explorerPage.tileSize": "large",
+    "mirabelle.explorerPreviewWide": 1,
+    "mirabelle.explorerKeysHidden": null,
+    "mirabelle.assistantHidden": null,
+    "mirabelle.settings": {
+      "values": {
+        "maskMode": "single",
+        "autoMask": false,
+        "function": "mask",
+        "slideshowSeconds": 6,
+        "slideshowWhileLoading": true
+      },
+      "scopes": {}
+    },
+    "mirabelle.cacheGB": "auto",
+    "mirabelle.savingOptions": {
+      "dropFiles": true,
+      "restAnimations": true,
+      "turnAt30": true,
+      "countWholeApp": true
+    },
+    "mirabelle.mask.mode": "multi",
+    "mirabelle.mask.autoMask": true,
+    "mirabelle.mask.autoMaskWaitsForMulti": false,
+    "mirabelle.phi.marksVisible": true,
+    "mirabelle.phi.everydayTextLabeled": true,
+    "mirabelle.explorerPreview": {
+      "view": "3d",
+      "look": "surface",
+      "palette": "natural",
+      "turning": true
+    }
+  }
+}

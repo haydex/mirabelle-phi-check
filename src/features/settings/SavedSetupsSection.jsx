@@ -179,10 +179,12 @@ function ConfirmRow({ setup, action, onClose, onStatus }) {
 }
 
 function SetupItem({ setup, asking, onAsk, onStatus }) {
-  const savedAt = new Date(setup.savedAt).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  const savedAt = setup.builtIn
+    ? "Built in"
+    : new Date(setup.savedAt).toLocaleString(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      });
   return (
     <li className="setups-item">
       <div className="setups-item-row">
@@ -210,16 +212,18 @@ function SetupItem({ setup, asking, onAsk, onStatus }) {
           >
             Export
           </button>
-          <button
-            type="button"
-            className="setups-icon-button"
-            aria-label={`Delete ${setup.name}`}
-            data-tip="Delete"
-            aria-pressed={asking === "delete"}
-            onClick={() => onAsk("delete")}
-          >
-            <MaterialIcon icon="delete" />
-          </button>
+          {!setup.builtIn && (
+            <button
+              type="button"
+              className="setups-icon-button"
+              aria-label={`Delete ${setup.name}`}
+              data-tip="Delete"
+              aria-pressed={asking === "delete"}
+              onClick={() => onAsk("delete")}
+            >
+              <MaterialIcon icon="delete" />
+            </button>
+          )}
         </div>
       </div>
       {asking && (

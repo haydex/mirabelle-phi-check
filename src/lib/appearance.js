@@ -15,6 +15,7 @@ import {
   sanitizeCustomColors,
   resolveAppearanceColors,
 } from "./appearanceCustomization";
+import { DEFAULT_THEME } from "@/features/settings/defaultSetup";
 
 export {
   ACCENT_SATURATIONS,
@@ -1430,8 +1431,10 @@ export function createAppearanceStore({
     }
   }
 
+  // Back to Mirabelle's default setup's theme (defaultSetup.json), with the
+  // built-in values for any choice it doesn't name.
   function resetAppearance() {
-    setAppearance(DEFAULT_PREFERENCES);
+    setAppearance({ ...DEFAULT_PREFERENCES, ...DEFAULT_THEME });
   }
 
   function subscribe(listener) {

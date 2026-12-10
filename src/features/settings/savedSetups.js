@@ -26,6 +26,13 @@ import {
 } from "@/lib/appearance";
 import { describeError } from "@/lib/describeError";
 
+import {
+  DEFAULT_SETUP_ID,
+  DEFAULT_SETUP_NAME,
+  DEFAULT_SETUP_PARTS,
+  DEFAULT_SETUP_VALUES,
+} from "./defaultSetup";
+
 const STORAGE_KEY = "mirabelle.savedSetups";
 const FILE_KIND = "mirabelle-setup";
 const FILE_VERSION = 1;
@@ -92,6 +99,25 @@ const PART_OF_KEY = new Map(
   SETUP_PARTS.flatMap(({ id, keys }) => keys.map((key) => [key, id])),
 );
 
+/**
+ * "Mirabelle default" (defaultSetup.json): always last in the list, never
+ * stored with the curator's setups, so it can't be deleted or replaced.
+ */
+const BUILT_IN_SETUP = Object.freeze({
+  id: DEFAULT_SETUP_ID,
+  name: DEFAULT_SETUP_NAME,
+  savedAt: null,
+  builtIn: true,
+  parts: ALL_PART_IDS.filter((id) => DEFAULT_SETUP_PARTS.includes(id)),
+  values: Object.freeze(
+    Object.fromEntries(
+      SETUP_PARTS.filter(({ id }) => DEFAULT_SETUP_PARTS.includes(id))
+        .flatMap(({ keys }) => keys)
+        .map((key) => [key, DEFAULT_SETUP_VALUES[key] ?? null]),
+    ),
+  ),
+});
+
 /** Something a curator can fix: the message is shown to them as it is. */
 export class SetupError extends Error {
   constructor(message, options) {
@@ -125,13 +151,14 @@ function readSetups() {
 }
 
 function getSetups() {
-  setups ??= readSetups();
+  setups ??= Object.freeze([...readSetups(), BUILT_IN_SETUP]);
   return setups;
 }
 
 function writeSetups(next) {
+  const stored = next.filter((setup) => !setup.builtIn);
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
   } catch (error) {
     console.warn(
       "[savedSetups] couldn't save the setups:",
@@ -142,7 +169,7 @@ function writeSetups(next) {
       { cause: error },
     );
   }
-  setups = Object.freeze(next);
+  setups = Object.freeze([...stored, BUILT_IN_SETUP]);
   tellListeners();
 }
 
@@ -171,7 +198,12 @@ function cleanSavedSetup(stored) {
   if (!stored || typeof stored !== "object") return null;
   const name = cleanName(stored.name);
   const parts = knownParts(stored.parts);
-  if (typeof stored.id !== "string" || !name || parts.length === 0) {
+  if (
+    typeof stored.id !== "string" ||
+    stored.id === DEFAULT_SETUP_ID ||
+    !name ||
+    parts.length === 0
+  ) {
     return null;
   }
   const values = {};
@@ -283,6 +315,11 @@ function currentSetup(name, partIds) {
 export function saveSetup(name, partIds) {
   if (!cleanName(name)) throw new SetupError("Give the setup a name.");
   const existing = findSetupByName(name);
+  if (existing?.builtIn) {
+    throw new SetupError(
+      `“${existing.name}” is built in and can't be replaced. Pick another name.`,
+    );
+  }
   const setup = Object.freeze({
     ...currentSetup(name, partIds),
     id: existing?.id ?? newId(),
@@ -420,17 +457,19 @@ function download(fileName, text) {
  * file's name.
  */
 export function exportSetup(setup) {
+  // The built-in setup has no save date: its file is dated today.
+  const savedAt = setup.savedAt ?? new Date().toISOString();
   const file = {
     kind: FILE_KIND,
     version: FILE_VERSION,
     name: setup.name,
-    savedAt: setup.savedAt,
+    savedAt,
     parts: setup.parts,
     values: Object.fromEntries(
       Object.entries(setup.values).map(([key, raw]) => [key, decodeValue(raw)]),
     ),
   };
-  const fileName = fileNameFor(setup);
+  const fileName = fileNameFor({ ...setup, savedAt });
   download(fileName, `${JSON.stringify(file, null, 2)}\n`);
   return fileName;
 }

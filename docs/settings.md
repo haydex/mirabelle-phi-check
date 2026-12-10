@@ -106,6 +106,25 @@ default.
 When a store gets a new key, or a new preference is saved, add its key to
 `SETUP_PARTS`.
 
+### Mirabelle default
+
+`defaultSetup.json` is a setup file (an Export of the chosen theme, layout and
+settings) that Mirabelle starts from. `defaultSetup.js` reads it:
+
+- **New browsers:** `seedDefaultSetup.js`, the first import in `index.js`,
+  writes the file's value for every key the browser has nothing stored for,
+  before any store reads its key. Keys already stored are left alone, so a
+  curator's own choices stay.
+- **Appearance's Reset** goes back to the file's theme (`DEFAULT_THEME`), with
+  the built-in values for any choice it doesn't name. Other resets, such as
+  Tools > Reset everything, still go back to each store's built-in values.
+- **Saved setups** always lists it last as "Mirabelle default", marked Built
+  in. It can be applied and exported, not deleted, and no saved setup can take
+  its name.
+
+To change the default, export a setup with all three parts and replace
+`defaultSetup.json` with it (set `name` to "Mirabelle default").
+
 ## Adding a setting
 
 Add an entry to `SETTINGS` in `settingsCatalog.js` (section, label, type,

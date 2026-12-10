@@ -44,6 +44,8 @@ import {
   BACKGROUND_BRIGHTNESSES,
   INTERFACE_SIZES,
   INTERFACE_LAYOUTS,
+  INTERFACE_STYLES,
+  GLASS_PANEL_PLACES,
   NAVIGATION_LAYOUTS,
   SCROLLBAR_VISIBILITIES,
   PANEL_HEADLINE_COLORS,
@@ -268,6 +270,64 @@ function ChoiceField({ legend, name, value, options, notes, onChange }) {
 // Appearance > Panel colors: pick a side panel, then its tint and how far
 // the tint reaches (lib/panelTint draws it).
 // `searchedPanel` is the panel a Settings search names; it picks the tab.
+/**
+ * A Presets choice drawn as icon tiles, with the chosen one's description
+ * under them (the same look as Layout and Scroll bars).
+ */
+function IconChoiceField({ legend, name, options, value, onChange }) {
+  return (
+    <fieldset className="appearance-layouts">
+      <legend>{legend}</legend>
+      <div className="appearance-mode-options">
+        {options.map((choice) => (
+          <label key={choice.id} className="appearance-mode">
+            <input
+              type="radio"
+              name={name}
+              value={choice.id}
+              checked={value === choice.id}
+              onChange={() => onChange(choice.id)}
+            />
+            <span>
+              <MaterialIcon icon={choice.icon} />
+              {choice.label}
+            </span>
+          </label>
+        ))}
+      </div>
+      <p className="appearance-mode-note" aria-live="polite">
+        {options.find(({ id }) => id === value)?.description}
+      </p>
+    </fieldset>
+  );
+}
+
+/**
+ * Style: Standard or Glass and, under Glass, where the side panels go.
+ */
+function InterfaceStyleFields({ panelId, appearance }) {
+  return (
+    <>
+      <IconChoiceField
+        legend="Style"
+        name={`${panelId}-ui-style`}
+        options={INTERFACE_STYLES}
+        value={appearance.uiStyle}
+        onChange={(uiStyle) => setAppearance({ uiStyle })}
+      />
+      {appearance.uiStyle === "glass" && (
+        <IconChoiceField
+          legend="Side panels"
+          name={`${panelId}-glass-panels`}
+          options={GLASS_PANEL_PLACES}
+          value={appearance.glassPanels}
+          onChange={(glassPanels) => setAppearance({ glassPanels })}
+        />
+      )}
+    </>
+  );
+}
+
 function PanelColorsField({ panelId, appearance, searchedPanel }) {
   const [panel, setPanel] = useState(TINTED_PANELS[0]);
   useEffect(() => {
@@ -701,6 +761,7 @@ export default function AppearanceControl({ inline = false, searchedPanel }) {
               aria-labelledby={panelId + "-tab-presets"}
               hidden={activeTab !== "presets"}
             >
+              <InterfaceStyleFields panelId={panelId} appearance={appearance} />
               <fieldset className="appearance-layouts">
                 <legend>Layout</legend>
                 <div className="appearance-mode-options">

@@ -99,6 +99,11 @@ const SECTIONS = Object.freeze([
     note: "The title bar's Appearance menu. Changes show at once.",
     words: "look theme",
     topics: [
+      {
+        label: "Style",
+        words:
+          "glass apple mac macos ios ipad iphone frosted blur translucent menus side panels",
+      },
       { label: "Layout", words: "simple" },
       {
         label: "Navigation layout",

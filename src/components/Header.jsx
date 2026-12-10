@@ -25,6 +25,7 @@ import { HEADER_FILTERS_SLOT } from "@/components/FilterPanel";
 import { HEADER_NAVIGATION_SLOT } from "@/components/NavigationPanel";
 import { HeaderSearch } from "@/features/search";
 import { useHomePalette } from "@/lib/homePalette";
+import { useGlassStyle } from "@/lib/glassStyle";
 import useFitLevel, { childrenStickOut } from "@/hooks/useFitLevel";
 
 import "./Header.css";
@@ -35,6 +36,10 @@ const FIT_LEVELS = 7;
 // Where Full screen's Dock style starts the bar: search, Appearance,
 // Viewports, Memory and the account are their icons.
 const DOCK_FIT_LEVEL = 4;
+// Where Glass starts it: a toolbar of icons, as in Apple's apps (Appearance,
+// Viewports, Memory and the account), each opening its own menu. The search
+// field keeps its width.
+const GLASS_FIT_LEVEL = 2;
 
 /**
  * The bar is too full when a control runs off its end, or when the page
@@ -51,11 +56,15 @@ function headerIsCramped(header) {
 function Header() {
   const headerRef = useRef(null);
   const focusStyle = useSyncExternalStore(subscribeFocusStyle, getFocusStyle);
+  const glass = useGlassStyle();
   useFitLevel(
     headerRef,
     FIT_LEVELS,
     headerIsCramped,
-    dockFitLevel(focusStyle, DOCK_FIT_LEVEL),
+    Math.max(
+      dockFitLevel(focusStyle, DOCK_FIT_LEVEL),
+      glass ? GLASS_FIT_LEVEL : 0,
+    ),
   );
   const { pathname } = useLocation();
   const view = useSelector((state) => state.options.view);

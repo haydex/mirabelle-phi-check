@@ -1,0 +1,557 @@
+/* glassStyle.css: Appearance > Style: Glass (lib/appearance writes
+   data-ui-style="glass" on <html>, and data-glass-panels for where the side
+   panels go; lib/glassStyle lays the page out for "menus").
+
+   An Apple-style look: surfaces of frosted glass over a soft wash of the
+   theme's own colours, a floating title bar, rounder corners that nest
+   (an inner corner is the outer one less the gap), and borderless controls
+   with a quiet fill. Every rule is keyed on the attribute, so the Standard
+   style is untouched.
+
+   What it never does:
+   - Change the images, the panes, the frame behind them, masks or PHI marks,
+     or round an image or thumbnail further: a corner of a picture can hold
+     burned-in text.
+   - Blur behind a surface that holds fixed-position menus (a blur makes the
+     surface their containing block and clips them). Surfaces beside the
+     images only lie on the wash, where a blur would look the same, so they
+     are see-through without one. A panel opened from its icon lies over
+     the images: its frame carries the blur on a layer of its own.
+   - Use a colour token inside a token on :root (a tinted panel redefines
+     --ui-panel on itself, so each rule mixes var(--ui-panel) in place).
+
+   The system's Reduce transparency setting makes every surface solid. */
+
+/* ————— Tokens ————— */
+:root[data-ui-style="glass"] {
+  /* How much of a surface's own colour shows; the rest is what is behind. */
+  --glass-alpha: 64%;
+  /* Over the images, and menus that open over anything. */
+  --glass-alpha-over: 80%;
+  /* Menus that open over anything and can't blur what is behind them (the
+     title bar's, whose bar already blurs). */
+  --glass-alpha-menu: 94%;
+  /* Dialogs: their backdrop blurs the page, unless Dialog background's blur
+     is turned down, so they stay mostly solid. */
+  --glass-alpha-dialog: 88%;
+  --glass-blur: blur(28px) saturate(170%);
+  /* The lit top edge and the fine rim that make a pane of glass read as one
+     piece, then its shadow. */
+  --glass-rim:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.1),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+  --glass-drop: 0 10px 30px rgba(0, 0, 0, 0.26), 0 1px 3px rgba(0, 0, 0, 0.2);
+  /* A control's own fill: gray glass in the text colour. */
+  --glass-fill-rest: 8%;
+  --glass-fill-hover: 13%;
+  --glass-fill-press: 19%;
+  /* The wash behind it all, from the theme's accent and second colour. */
+  --glass-wash-a: 24%;
+  --glass-wash-b: 16%;
+  /* How far the floating title bar sits from the window's edges. */
+  --glass-inset: calc(10px * var(--ui-scale, 1));
+}
+
+:root[data-ui-style="glass"][data-theme="light"] {
+  --glass-alpha: 60%;
+  --glass-alpha-over: 82%;
+  --glass-rim:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.9),
+    inset 0 0 0 0.5px rgba(20, 24, 40, 0.07);
+  --glass-drop:
+    0 10px 30px rgba(22, 27, 45, 0.1), 0 1px 3px rgba(22, 27, 45, 0.08);
+  --glass-fill-rest: 6%;
+  --glass-fill-hover: 10%;
+  --glass-fill-press: 15%;
+  --glass-wash-a: 18%;
+  --glass-wash-b: 14%;
+}
+
+/* Rounder, nesting corners, unless the curator chose Square or Round (Round
+   is already this shape). Controls keep their own corner: some are image
+   thumbnails. */
+:root[data-ui-style="glass"][data-corners="soft"] {
+  --ui-radius-panel: 22px;
+  --ui-radius-group: 16px;
+  --ui-radius-small: 8px;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-ui-style="glass"] {
+    --glass-alpha: 100%;
+    --glass-alpha-over: 100%;
+    --glass-alpha-menu: 100%;
+    --glass-alpha-dialog: 100%;
+    --glass-blur: none;
+  }
+}
+
+/* ————— The wash —————
+   Soft light from two corners in the theme's colours, for the glass to take
+   up. The frame behind the panes keeps its own colour. */
+:root[data-ui-style="glass"] #app {
+  background:
+    radial-gradient(
+      70% 60% at 6% -8%,
+      color-mix(in srgb, var(--ui-accent) var(--glass-wash-a), transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      60% 55% at 104% 108%,
+      color-mix(in srgb, var(--ui-secondary) var(--glass-wash-b), transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      40% 40% at 96% -4%,
+      color-mix(
+        in srgb,
+        var(--ui-accent) calc(var(--glass-wash-a) / 2),
+        transparent
+      ),
+      transparent 70%
+    ),
+    var(--ui-bg);
+}
+
+/* ————— Title bar —————
+   A floating bar of glass with round ends. Full screen lays the bar out its
+   own way, and the homepage's bar keeps the home page's own colour (they
+   were matched on purpose: lib/homePalette). */
+:root[data-ui-style="glass"]:not([data-focus-mode]) #header:not(.home-palette) {
+  background: color-mix(
+    in srgb,
+    var(--ui-header-bg) var(--glass-alpha),
+    transparent
+  );
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  min-height: calc(54px * var(--ui-scale, 1) + env(safe-area-inset-top, 0px));
+  margin: var(--glass-inset) var(--glass-inset) 0;
+  padding-right: max(
+    calc(12px * var(--ui-scale, 1)),
+    env(safe-area-inset-right, 0px)
+  );
+  padding-left: max(
+    calc(16px * var(--ui-scale, 1)),
+    env(safe-area-inset-left, 0px)
+  );
+  border-bottom: 0;
+  border-radius: calc(var(--ui-radius-panel) + 6px);
+  box-shadow: var(--glass-rim), var(--glass-drop);
+}
+
+/* The page under a floating bar starts a little closer to it. */
+:root[data-ui-style="glass"]:not([data-focus-mode]) #main {
+  padding-top: var(--glass-inset);
+}
+
+/* Previous and Next, in the bar while the side panels are in menus: round
+   buttons in a group of their own. */
+:root[data-ui-style="glass"] #navigation-panel.in-header .material-button-set {
+  padding: calc(2px * var(--ui-scale, 1));
+  border-radius: 999px;
+  background: color-mix(
+    in srgb,
+    var(--ui-text) var(--glass-fill-rest),
+    transparent
+  );
+}
+
+:root[data-ui-style="glass"]
+  #navigation-panel.in-header
+  .material-button-set
+  button {
+  border-radius: 999px;
+}
+
+:root[data-ui-style="glass"]
+  #navigation-panel.in-header
+  .material-button-set
+  button:hover {
+  background: color-mix(
+    in srgb,
+    var(--ui-text) var(--glass-fill-hover),
+    transparent
+  );
+}
+
+/* ————— Side panels —————
+   Glass cards. A tinted panel (Appearance > Panel colors) sets --ui-panel
+   on itself, so its glass takes the tint, and its own outline rules win. */
+:root[data-ui-style="glass"] .side-panel {
+  border-color: transparent;
+  background: color-mix(
+    in srgb,
+    var(--ui-panel) var(--glass-alpha),
+    transparent
+  );
+  box-shadow: var(--glass-rim), var(--glass-drop);
+}
+
+/* The Navigation card, when the IEC Explorer shares it, is the card. */
+:root[data-ui-style="glass"]
+  .dock-frame:has(> #navigation-panel.side-panel + .iec-explorer) {
+  border-color: transparent;
+  background: color-mix(
+    in srgb,
+    var(--ui-panel) var(--glass-alpha),
+    transparent
+  );
+  box-shadow: var(--glass-rim), var(--glass-drop);
+}
+
+:root[data-ui-style="glass"]
+  #main
+  .dock-frame
+  > #navigation-panel.side-panel:has(+ .iec-explorer) {
+  box-shadow: none;
+}
+
+/* ————— Icon rails —————
+   A column folded into icons is a capsule of glass as tall as its icons
+   (in menus, both columns are), and each icon opens its panel as a menu. */
+@media (min-width: 1101px) {
+  :root[data-ui-style="glass"] .is-rail > .panel-rail {
+    flex: none;
+    height: auto;
+    max-height: 100%;
+    padding: calc(6px * var(--ui-scale, 1)) 0;
+    border-color: transparent;
+    border-radius: 999px;
+    background: color-mix(
+      in srgb,
+      var(--ui-panel) var(--glass-alpha),
+      transparent
+    );
+    box-shadow: var(--glass-rim), var(--glass-drop);
+  }
+
+  :root[data-ui-style="glass"] .is-rail .rail-icon {
+    border-color: transparent;
+    border-radius: 999px;
+  }
+
+  :root[data-ui-style="glass"] .is-rail .rail-icon:hover {
+    border-color: transparent;
+    background: color-mix(
+      in srgb,
+      var(--ui-text) var(--glass-fill-hover),
+      transparent
+    );
+  }
+
+  /* A panel opened from its icon lies over the images: more of its own
+     colour, and a blur on a layer behind it (the frame's, so menus inside
+     the panel still place themselves on the page). */
+  :root[data-ui-style="glass"] #main .is-rail .dock-frame.is-open {
+    border-radius: var(--ui-radius-panel);
+  }
+
+  :root[data-ui-style="glass"] #main .is-rail .dock-frame.is-open::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: var(--ui-radius-panel);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    pointer-events: none;
+  }
+
+  /* Navigation keeps the fill it may have of its own (Appearance >
+     Navigation panel color); plain, it is glass like the others. */
+  :root[data-ui-style="glass"]
+    #main
+    .is-rail
+    .dock-frame.is-open
+    > .side-panel:not(#navigation-panel),
+  :root[data-ui-style="glass"]:not(
+      [data-navigation-color="accent"],
+      [data-navigation-color="custom"]
+    )
+    #main
+    .is-rail
+    .dock-frame.is-open
+    > #navigation-panel.side-panel:not(:has(+ .iec-explorer)),
+  :root[data-ui-style="glass"]
+    #main
+    .is-rail
+    .dock-frame.is-open:has(> #navigation-panel.side-panel + .iec-explorer) {
+    background: color-mix(
+      in srgb,
+      var(--ui-panel) var(--glass-alpha-over),
+      transparent
+    );
+    box-shadow: var(--glass-rim), var(--ui-shadow);
+  }
+}
+
+/* In the shared Navigation card the card is the glass: a plain Navigation
+   panel inside it lets the card through, as the explorer under it does. */
+:root[data-ui-style="glass"]:not(
+    [data-navigation-color="accent"],
+    [data-navigation-color="custom"]
+  )
+  .dock-frame
+  > #navigation-panel.side-panel:has(+ .iec-explorer) {
+  background: transparent;
+}
+
+/* ————— Review actions —————
+   The bar under the images: glass, with capsule buttons inside it. Full
+   screen's docks keep their own look. */
+:root[data-ui-style="glass"]:not([data-focus-mode]) #operations-panel {
+  border-color: transparent;
+  border-radius: calc(var(--ui-radius-panel) + 4px);
+  background: color-mix(
+    in srgb,
+    var(--ui-panel) var(--glass-alpha),
+    transparent
+  );
+  box-shadow: var(--glass-rim), var(--glass-drop);
+}
+
+:root[data-ui-style="glass"] #operations-panel button {
+  border-radius: 999px;
+}
+
+/* The decisions but the main one: no outline, a fill of gray glass; Bad's
+   fill takes its red. The main decision keeps its solid accent. */
+:root[data-ui-style="glass"]:not([data-focus-mode])
+  #operations-panel
+  button:not(.operation-primary) {
+  border-color: transparent;
+  background: color-mix(
+    in srgb,
+    var(--ui-text) var(--glass-fill-rest),
+    transparent
+  );
+  box-shadow: none;
+}
+
+:root[data-ui-style="glass"]:not([data-focus-mode])
+  #operations-panel
+  button:not(.operation-primary):hover {
+  border-color: transparent;
+  background: color-mix(
+    in srgb,
+    var(--ui-text) var(--glass-fill-hover),
+    transparent
+  );
+}
+
+:root[data-ui-style="glass"]:not([data-focus-mode])
+  #operations-panel
+  button.operation-danger {
+  background: color-mix(in srgb, var(--ui-danger) 14%, transparent);
+}
+
+:root[data-ui-style="glass"]:not([data-focus-mode])
+  #operations-panel
+  button.operation-danger:hover {
+  background: color-mix(in srgb, var(--ui-danger) 22%, transparent);
+}
+
+:root[data-ui-style="glass"]:not([data-focus-mode])
+  #operations-panel
+  button.operation-primary {
+  border-color: transparent;
+}
+
+/* ————— Title bar buttons —————
+   Round, no outline, a fill of gray glass; an open menu's button is filled
+   in the accent. The PHI chip keeps its outline and the Mask | Review
+   switch its own look (neither is in this list). */
+:root[data-ui-style="glass"]:not([data-focus-mode])
+  #header:not(.home-palette)
+  :is(
+    .filter-fold-button,
+    .viewport-layout-trigger,
+    .focus-mode-toggle,
+    .safe-shot-trigger,
+    .shortcuts-button,
+    .settings-button,
+    .appearance-trigger,
+    #cache-status,
+    .notifications-button,
+    #username
+  ) {
+  border-color: transparent;
+  border-radius: 999px;
+  background: color-mix(
+    in srgb,
+    var(--ui-text) var(--glass-fill-rest),
+    transparent
+  );
+  box-shadow: none;
+}
+
+:root[data-ui-style="glass"]:not([data-focus-mode])
+  #header:not(.home-palette)
+  :is(
+    .filter-fold-button,
+    .viewport-layout-trigger,
+    .focus-mode-toggle,
+    .safe-shot-trigger,
+    .shortcuts-button,
+    .settings-button,
+    .appearance-trigger,
+    #cache-status,
+    .notifications-button,
+    #username
+  ):hover {
+  border-color: transparent;
+  background: color-mix(
+    in srgb,
+    var(--ui-text) var(--glass-fill-hover),
+    transparent
+  );
+}
+
+:root[data-ui-style="glass"]:not([data-focus-mode])
+  #header:not(.home-palette)
+  :is(
+    .filter-fold-button,
+    .viewport-layout-trigger,
+    .focus-mode-toggle,
+    .safe-shot-trigger,
+    .shortcuts-button,
+    .settings-button,
+    .appearance-trigger,
+    #cache-status,
+    .notifications-button,
+    #username
+  )[aria-expanded="true"] {
+  border-color: transparent;
+  background: var(--ui-accent-selected);
+  color: var(--ui-accent-ink);
+}
+
+/* The search field: a capsule of gray glass, as in Apple's toolbars. */
+:root[data-ui-style="glass"]:not([data-focus-mode])
+  #header:not(.home-palette)
+  .header-search
+  input {
+  border-color: transparent;
+  border-radius: 999px;
+  background: color-mix(
+    in srgb,
+    var(--ui-text) var(--glass-fill-rest),
+    transparent
+  );
+  box-shadow: none;
+}
+
+/* ————— Menus and pop-overs —————
+   The title bar's own menus open inside a bar that already blurs, so they
+   can't blur the page themselves: they are nearly solid. */
+:root[data-ui-style="glass"]
+  :is(
+    .appearance-popover,
+    .account-panel,
+    .cache-panel,
+    .cache-peek,
+    .notifications-panel,
+    .header-search-results,
+    .viewport-layout-menu,
+    .iec-explorer__menu
+  ) {
+  border-color: transparent;
+  background: color-mix(
+    in srgb,
+    var(--ui-panel) var(--glass-alpha-menu),
+    transparent
+  );
+  box-shadow: var(--glass-rim), var(--ui-shadow);
+}
+
+/* Dialogs open on a page their backdrop already blurs, so the dialog itself
+   only needs to let some of it through. */
+:root[data-ui-style="glass"]
+  :is(.settings-dialog, .shortcut-sheet, .dump-dialog) {
+  border-color: transparent;
+  background: color-mix(
+    in srgb,
+    var(--ui-panel) var(--glass-alpha-dialog),
+    transparent
+  );
+  box-shadow: var(--glass-rim), var(--ui-shadow);
+}
+
+/* Notifications float over anything, with a blur of their own. */
+:root[data-ui-style="glass"] {
+  --toast-bg: color-mix(
+    in srgb,
+    var(--ui-panel-raised) var(--glass-alpha-over),
+    transparent
+  );
+}
+
+:root[data-ui-style="glass"]
+  .app-toaster
+  div:has(> :is([role="status"], [role="alert"])) {
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+/* ————— Controls —————
+   Borderless, with a fill of gray glass. :where() keeps these as weak as the
+   base rules in index.css, so a control's own look still wins. */
+:where(:root[data-ui-style="glass"]) button {
+  border-color: transparent;
+  background: color-mix(
+    in srgb,
+    var(--ui-text) var(--glass-fill-rest),
+    transparent
+  );
+}
+
+:where(:root[data-ui-style="glass"]) button:hover {
+  border-color: transparent;
+  background: color-mix(
+    in srgb,
+    var(--ui-text) var(--glass-fill-hover),
+    transparent
+  );
+}
+
+:where(:root[data-ui-style="glass"]) button:active:not(:disabled) {
+  background: color-mix(
+    in srgb,
+    var(--ui-text) var(--glass-fill-press),
+    transparent
+  );
+}
+
+/* Segmented bars: a well of gray glass, the chosen one a fill that slides
+   (MaterialButtonSet), corners nested inside the well's. */
+:root[data-ui-style="glass"] .material-button-set {
+  border-color: transparent;
+  background: color-mix(
+    in srgb,
+    var(--ui-text) var(--glass-fill-rest),
+    transparent
+  );
+}
+
+:root[data-ui-style="glass"] .material-button-set button,
+:root[data-ui-style="glass"] .material-button-set[data-marker]::before {
+  border-radius: max(
+    calc(var(--ui-radius-group) - 3px * var(--ui-scale, 1)),
+    4px
+  );
+}
+
+:root[data-ui-style="glass"] .material-button-set button:hover:not(.active) {
+  border-color: transparent;
+  background: color-mix(
+    in srgb,
+    var(--ui-text) var(--glass-fill-hover),
+    transparent
+  );
+}
+
+:root[data-ui-style="glass"] .material-button-set button.active,
+:root[data-ui-style="glass"] .material-button-set[data-marker]::before {
+  border-color: transparent;
+}

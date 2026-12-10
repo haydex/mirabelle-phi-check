@@ -285,6 +285,44 @@ export const INTERFACE_LAYOUTS = [
       "The controls used on every exam. The rest is under More tools, and a pane's buttons show when you point at it.",
   },
 ];
+// The look of the whole interface. "glass" is an Apple-style look: frosted,
+// see-through panels over a soft wash of the theme's colours, a floating
+// title bar and rounder shapes (glassStyle.css). It never changes the images,
+// masks or PHI marks.
+export const INTERFACE_STYLES = [
+  {
+    id: "standard",
+    label: "Standard",
+    icon: "rectangle",
+    description: "Solid panels, with the title bar across the top.",
+  },
+  {
+    id: "glass",
+    label: "Glass",
+    icon: "blur_on",
+    description:
+      "Frosted glass, rounder shapes and a floating title bar, like Apple's apps. The images look the same.",
+  },
+];
+// Where the side panels go while the style is Glass. "menus" folds both
+// columns into their icons, each opening its panel as a pop-over, and puts
+// Previous and Next in the title bar (lib/glassStyle, RouteLayout,
+// NavigationPanel). Shortcuts work either way.
+export const GLASS_PANEL_PLACES = [
+  {
+    id: "menus",
+    label: "In menus",
+    icon: "menu_open",
+    description:
+      "Each side panel opens from its icon, so the images get the room. Previous and Next sit in the title bar.",
+  },
+  {
+    id: "columns",
+    label: "Beside the images",
+    icon: "view_sidebar",
+    description: "The side panels open and close as they do in Standard.",
+  },
+];
 // How the Navigation card lays out its parts when the IEC Explorer is in it.
 // "search-first" puts the explorer's search (holding the open exam's id)
 // above the buttons, and its position and filters under them, all in
@@ -760,6 +798,8 @@ const DEFAULT_PREFERENCES = {
   modalTintColor: "default",
   modalTintColorCustom: DEFAULT_MODAL_TINT_COLOR,
   layout: "standard",
+  uiStyle: "standard",
+  glassPanels: "menus",
   navigationLayout: "classic",
   ringColors: { memory: null, graphics: null, network: null },
   scrollbars: "always",
@@ -1173,6 +1213,16 @@ function readPreferences(value) {
       layout: INTERFACE_LAYOUTS.some(({ id }) => id === parsed?.layout)
         ? parsed.layout
         : DEFAULT_PREFERENCES.layout,
+      uiStyle: readChoice(
+        INTERFACE_STYLES,
+        parsed?.uiStyle,
+        DEFAULT_PREFERENCES.uiStyle,
+      ),
+      glassPanels: readChoice(
+        GLASS_PANEL_PLACES,
+        parsed?.glassPanels,
+        DEFAULT_PREFERENCES.glassPanels,
+      ),
       navigationLayout: readChoice(
         NAVIGATION_LAYOUTS,
         parsed?.navigationLayout,
@@ -1270,6 +1320,8 @@ export function createAppearanceStore({
       preferences.modalTintColor !== snapshot.modalTintColor ||
       preferences.modalTintColorCustom !== snapshot.modalTintColorCustom ||
       preferences.layout !== snapshot.layout ||
+      preferences.uiStyle !== snapshot.uiStyle ||
+      preferences.glassPanels !== snapshot.glassPanels ||
       preferences.navigationLayout !== snapshot.navigationLayout ||
       JSON.stringify(preferences.ringColors) !==
         JSON.stringify(snapshot.ringColors) ||
@@ -1403,6 +1455,9 @@ export function createAppearanceStore({
       if (modalTint) root.style.setProperty("--ui-modal-tint", modalTint);
       else root.style.removeProperty("--ui-modal-tint");
       root.dataset.uiLayout = preferences.layout;
+      // glassStyle.css draws the Glass look from these two.
+      root.dataset.uiStyle = preferences.uiStyle;
+      root.dataset.glassPanels = preferences.glassPanels;
       root.dataset.navigationLayout = preferences.navigationLayout;
       applyRingColors(root, preferences.ringColors);
       root.dataset.scrollbars = preferences.scrollbars;

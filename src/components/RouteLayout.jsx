@@ -24,6 +24,7 @@ import useOpenPart from "@/features/focus-mode/useOpenPart";
 import { PhiPanel } from "@/features/phi";
 import { setCompactPanel } from "@/features/presentationSlice";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import { useGlassPanelMenus } from "@/lib/glassStyle";
 import { ExamSearchSource } from "@/features/search";
 import {
   DEFAULT_COLUMNS,
@@ -72,11 +73,13 @@ export default function RouteLayout({
   const leftOpen = compact ? activePanel === "left" : showLeftPanel;
   const rightOpen = compact ? activePanel === "right" : showRightPanel;
 
-  // On wide screens a hidden column folds into a rail of icons, and two of
-  // Full screen's styles fold both. A panel then opens from its icon.
+  // On wide screens a hidden column folds into a rail of icons, and so do
+  // both columns in three of Full screen's styles and under Glass with its
+  // panels in menus. A panel then opens from its icon.
   const focusStyle = useSyncExternalStore(subscribeFocusStyle, getFocusStyle);
+  const glassMenus = useGlassPanelMenus();
   const openPart = useOpenPart(!compact);
-  const foldsAll = RAIL_STYLES.has(focusStyle);
+  const foldsAll = RAIL_STYLES.has(focusStyle) || glassMenus;
   const isRail = {
     left: !compact && (foldsAll || !leftOpen),
     right: !compact && (foldsAll || !rightOpen),

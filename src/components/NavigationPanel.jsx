@@ -16,6 +16,7 @@ import {
 import { setCompactPanel } from "@/features/presentationSlice";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import { useExamSlideshow } from "@/lib/examSlideshow";
+import { useGlassPanelMenus } from "@/lib/glassStyle";
 import {
   SEARCH_FIRST,
   navigationSlotRef,
@@ -28,15 +29,17 @@ import "./NavigationPanel.css";
 export const HEADER_NAVIGATION_SLOT = "header-navigation";
 
 /**
- * The title bar's slot while Full screen is on, and null otherwise. Full
- * screen folds the side panels away, and moving between exams is too common
- * to sit behind an icon, so the buttons go to the bar that stays on screen.
- * A narrow screen's title bar has no room for them; they stay in the drawer.
+ * The title bar's slot while Full screen is on, or Glass keeps the side panels
+ * in menus, and null otherwise. Both fold the side panels away, and moving
+ * between exams is too common to sit behind an icon, so the buttons go to the
+ * bar that stays on screen. A narrow screen's title bar has no room for them;
+ * they stay in the drawer.
  */
 function useHeaderSlot() {
   const focusStyle = useSyncExternalStore(subscribeFocusStyle, getFocusStyle);
+  const glassMenus = useGlassPanelMenus();
   const narrow = useMediaQuery("(max-width: 1100px)");
-  const wanted = focusStyle !== null && !narrow;
+  const wanted = (focusStyle !== null || glassMenus) && !narrow;
   const [slot, setSlot] = useState(null);
   useLayoutEffect(() => {
     setSlot(wanted ? document.getElementById(HEADER_NAVIGATION_SLOT) : null);

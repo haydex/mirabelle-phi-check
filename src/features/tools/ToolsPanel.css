@@ -284,7 +284,7 @@
   border-radius: var(--ui-radius-control);
   background: var(--ui-panel-raised);
   color: var(--ui-text);
-  box-shadow: var(--ui-control-shadow);
+  box-shadow: var(--ui-shadow);
   font-size: calc(11px * var(--ui-scale, 1));
   line-height: 1.4;
   white-space: nowrap;

@@ -6,7 +6,8 @@ import { useSettings, settingValue } from "@/features/settings/settingsStore";
 
 /**
  * The slideshow of a visual review: Next by itself, a few seconds after each
- * exam has loaded, and from the last exam back to the first, until the
+ * exam has loaded (or has opened, with the setting "Move on while loading"),
+ * and from the last exam back to the first, until the
  * curator pauses it. Paused until the curator presses Play.
  *
  * Whether it is playing is kept here and not in the Navigation panel, which
@@ -81,8 +82,11 @@ export function useExamSlideshow({ examId, hasNext, onNext, onRestart }) {
   const loading = useSelector((state) => state.options.loading);
   const hidden = useTabHidden();
   const seconds = settingValue("slideshowSeconds");
+  // Off by default: a slow exam keeps its full seconds once it shows.
+  const waitsForLoad = !settingValue("slideshowWhileLoading");
 
-  const counting = playing && examId != null && !loading && !hidden;
+  const counting =
+    playing && examId != null && !(waitsForLoad && loading) && !hidden;
   // The last exam gets its seconds too, then the list starts over. A list of
   // one exam has nowhere to go, so the slideshow stops there.
   const advance = () => {

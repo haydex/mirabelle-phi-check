@@ -455,13 +455,29 @@ export const SETTINGS = Object.freeze([
     id: "slideshowSeconds",
     section: "reviews",
     label: "Slideshow speed",
-    hint: "How long each exam stays up, once it has loaded.",
+    hint: "How long each exam stays up.",
     type: "range",
     min: 1,
     max: 30,
     step: 1,
     format: seconds,
     builtIn: 5,
+  },
+  {
+    id: "slideshowWhileLoading",
+    section: "reviews",
+    label: "Slideshow and slow exams",
+    hint: "Whether the seconds start before an exam has finished loading.",
+    type: "choice",
+    options: [
+      {
+        value: false,
+        label: "Wait until it has loaded",
+        icon: "hourglass_top",
+      },
+      { value: true, label: "Move on while loading", icon: "fast_forward" },
+    ],
+    builtIn: false,
   },
 ]);
 

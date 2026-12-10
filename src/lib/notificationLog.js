@@ -1,17 +1,23 @@
 /**
  * The notification list behind the title bar's bell (NotificationsButton).
  *
- * notify.js adds every success, info and error toast here as it shows, and
- * notify.add() adds one without a toast. The curator reads them in the bell's
+ * notify.js adds every success, info, error and loading toast here as it
+ * shows, and notify.add() adds one without a toast. Connection problems come
+ * from connectionProblems.js, and notes and error pages from
+ * useNotifyWhenShown. The curator reads them in the bell's
  * list and deletes them one at a time or all at once.
  *
  * In memory only, like the per-image errors in notify.js: a refresh starts an
  * empty list, so nothing an exam put on screen is kept in the browser.
  */
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 // Oldest entries drop off past this, so a long session can't grow it forever.
 const MAX_ENTRIES = 100;
+
+// The same message again this soon is one event seen twice (one note per
+// pane, say), so it's left out.
+const REPEAT_WINDOW_MS = 2000;
 
 /**
  * @typedef {"success" | "info" | "error"} NotificationKind
@@ -65,8 +71,37 @@ export function addNotification(
     time: Date.now(),
     read: false,
   };
+  if (repeatsNewest(entry)) return null;
   setEntries([entry, ...entries].slice(0, MAX_ENTRIES));
   return entry.id;
+}
+
+function repeatsNewest(entry) {
+  const newest = entries[0];
+  return (
+    newest !== undefined &&
+    newest.kind === entry.kind &&
+    newest.message === entry.message &&
+    newest.detail === entry.detail &&
+    entry.time - newest.time < REPEAT_WINDOW_MS
+  );
+}
+
+/**
+ * Add `message` to the list each time it comes up on screen outside a toast:
+ * a note in a pane, an error page, a problem in a dialog. Pass null while
+ * nothing is showing.
+ *
+ * @param {string | null | undefined} message
+ * @param {{ kind?: NotificationKind, detail?: string | null }} [options]
+ */
+export function useNotifyWhenShown(
+  message,
+  { kind = "error", detail = null } = {},
+) {
+  useEffect(() => {
+    if (message) addNotification(message, { kind, detail });
+  }, [message, kind, detail]);
 }
 
 /** Delete one notification. */

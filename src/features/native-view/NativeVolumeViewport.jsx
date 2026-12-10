@@ -30,6 +30,7 @@ import { subscribeAppearance } from "@/lib/appearance";
 import { describeError } from "@/lib/describeError";
 import { SELECTION_EDGE_COLOR } from "@/lib/maskBox";
 import { messages } from "@/lib/messages";
+import { useNotifyWhenShown } from "@/lib/notificationLog";
 import { attachSliceScrollbar } from "@/lib/sliceScrollbar";
 import { getViewportBackground } from "@/lib/viewportBackground";
 import { attachDataFrame } from "@/lib/viewportFrame";
@@ -113,6 +114,7 @@ function NativeVolumeViewport({
   const elementRef = useRef(null);
   const paneRef = useRef(null);
   const [failed, setFailed] = useState(false);
+  useNotifyWhenShown(failed ? messages.engine.paneFailed : null);
   const [readyVolumeId, setReadyVolumeId] = useState(null);
   const [expanded, setExpanded] = useState(false);
 

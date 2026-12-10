@@ -24,6 +24,7 @@ import { subscribeAppearance } from "@/lib/appearance";
 import { describeError } from "@/lib/describeError";
 import { SELECTION_EDGE_COLOR } from "@/lib/maskBox";
 import { messages } from "@/lib/messages";
+import { useNotifyWhenShown } from "@/lib/notificationLog";
 import { attachSliceCounter, attachSliceScrollbar } from "@/lib/sliceScrollbar";
 import { getViewportBackground } from "@/lib/viewportBackground";
 import { attachDataFrame } from "@/lib/viewportFrame";
@@ -104,6 +105,7 @@ function NativeStackViewport({
   const elementRef = useRef(null);
   const paneRef = useRef(null);
   const [failed, setFailed] = useState(false);
+  useNotifyWhenShown(failed ? messages.engine.paneFailed : null);
   const activeViewport = useSelector((state) => state.options.viewport);
 
   // The pane's controls read the choices as they are at each press.

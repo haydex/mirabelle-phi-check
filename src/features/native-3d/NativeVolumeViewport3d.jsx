@@ -32,6 +32,7 @@ import { currentExamKey } from "@/features/volume-view/viewportPanes";
 import { subscribeAppearance } from "@/lib/appearance";
 import { describeError } from "@/lib/describeError";
 import { messages } from "@/lib/messages";
+import { useNotifyWhenShown } from "@/lib/notificationLog";
 import { getViewportBackground } from "@/lib/viewportBackground";
 import { attachViewMemory } from "@/lib/viewportMemory";
 import { toggleViewportExpanded } from "@/lib/viewportView";
@@ -76,6 +77,11 @@ function NativeVolumeViewport3d({
   // A colour exam has no 3D view (engine/volume3d/volumeFeed): its 2D panes
   // show it, and this one says why it is empty.
   const [isColourExam, setIsColourExam] = useState(false);
+  useNotifyWhenShown(failed ? FAILED_NOTE : null);
+  useNotifyWhenShown(
+    isColourExam && !failed ? messages.engine.no3dForColour : null,
+    { kind: "info" },
+  );
   // Counts the times the browser took the graphics context and gave it back:
   // the volume and its look have to be sent again each time.
   const [contextCount, setContextCount] = useState(0);

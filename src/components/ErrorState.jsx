@@ -2,6 +2,7 @@ import React from "react";
 
 import MaterialIcon from "@/components/MaterialIcon";
 import { messages } from "@/lib/messages";
+import { useNotifyWhenShown } from "@/lib/notificationLog";
 import "./ErrorState.css";
 
 // A plain link rather than the router's: these pages also show where there's
@@ -115,8 +116,16 @@ function ErrorAction({ action, primary }) {
   );
 }
 
+// The pages below go in the bell's list too. Not ErrorState itself: the
+// connection page uses it, and connectionProblems.js lists those problems.
+function useNotifyPage({ title, message }, detail = null) {
+  const shownDetail = [message, detail].filter(Boolean).join(" · ");
+  useNotifyWhenShown(title, { detail: shownDetail });
+}
+
 /** The address matches no page. */
 export function NotFoundState() {
+  useNotifyPage(messages.pages.notFound);
   return (
     <ErrorState
       icon="travel_explore"
@@ -134,10 +143,12 @@ export function NotFoundState() {
  * @param {string | null} [props.detail] the HTTP status, if a request failed
  */
 export function CrashState({ message, detail }) {
+  const shownMessage = message ?? messages.pages.crash.message;
+  useNotifyPage({ ...messages.pages.crash, message: shownMessage }, detail);
   return (
     <ErrorState
       {...messages.pages.crash}
-      message={message ?? messages.pages.crash.message}
+      message={shownMessage}
       actions={[RELOAD, HOME]}
       detail={detail}
     />
@@ -146,6 +157,7 @@ export function CrashState({ message, detail }) {
 
 /** The image viewer (Cornerstone) couldn't start, so no page can show images. */
 export function ViewerFailedState() {
+  useNotifyPage(messages.pages.viewerFailed);
   return (
     <ErrorState
       icon="broken_image"

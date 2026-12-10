@@ -16,6 +16,9 @@
 
 import { useSyncExternalStore } from "react";
 
+import { messages } from "./messages";
+import { addNotification } from "./notificationLog";
+
 /** @typedef {"signedOut" | "unreachable" | "offline" | "serverDown"} Problem */
 
 // 401: no sign-in, or an expired one. 403: a sign-in Posda won't accept.
@@ -164,8 +167,22 @@ function update(changes) {
   // Once there's nothing to show, a closed banner comes back for what's next.
   if (shownKind(next) === null) next.hidden = null;
   if (asksForSignIn(notice, next)) next.signInOpen = true;
+  addToNotificationsIfNew(notice, next);
   notice = next;
   listeners.forEach((listener) => listener());
+}
+
+// The bell's list gets each problem as it starts, whether the banner or the
+// whole page (ConnectionPage) shows it, or the curator has closed the banner.
+function addToNotificationsIfNew(before, after) {
+  const kind = shownKind(after);
+  if (kind === null || kind === shownKind(before)) return;
+  const copy = messages.connection[kind];
+  const lostChange = after.changeFailed && copy.bodyAfterChange;
+  addNotification(copy.title, {
+    kind: kind === "slow" ? "info" : "error",
+    detail: lostChange ? copy.bodyAfterChange : copy.body,
+  });
 }
 
 // The sign-in screen comes up by itself when a request first finds the curator

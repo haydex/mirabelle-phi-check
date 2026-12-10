@@ -22,6 +22,7 @@ import {
 } from "@/lib/connectionProblems";
 import { describeError } from "@/lib/describeError";
 import { messages } from "@/lib/messages";
+import { useNotifyWhenShown } from "@/lib/notificationLog";
 import { notify } from "@/lib/notify";
 import {
   loadAccount,
@@ -139,6 +140,7 @@ function SignInForm({ notice }) {
 function useSignIn(notice) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(null);
+  useNotifyWhenShown(error);
 
   const submit = async (event) => {
     event.preventDefault();

@@ -315,8 +315,8 @@ export const notify = {
     return addNotification(message, options);
   },
 
-  // Loading toasts stay out of the list: each is replaced by its outcome.
   loading(message, options) {
+    addNotification(message, { kind: "info" });
     return toast.loading(message, {
       className: "app-toast app-toast--loading",
       ...options,

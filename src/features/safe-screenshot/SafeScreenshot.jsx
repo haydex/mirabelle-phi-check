@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import MaterialIcon from "@/components/MaterialIcon";
 import { setBlackingOut, usePhiSnapshot } from "@/features/phi";
 import { messages } from "@/lib/messages";
+import { useNotifyWhenShown } from "@/lib/notificationLog";
 import { notify } from "@/lib/notify";
 
 import { HANDLES } from "./boxGeometry";
@@ -232,6 +233,7 @@ function ReviewDialog({ picture, boxColor, boxesRef, onBack, onDone }) {
   const [confirmed, setConfirmed] = useState(!needsConfirmation);
   const [wasAskedToConfirm, setWasAskedToConfirm] = useState(false);
   const [problem, setProblem] = useState(note ?? null);
+  useNotifyWhenShown(problem);
   const boxes = usePictureBoxes(picture.blob, boxColor, (error) => {
     console.error("[SafeScreenshot] couldn't open the picture", error);
     setProblem(text.pictureFailed);
@@ -447,6 +449,7 @@ function SafeShotMode({ onExit }) {
   const [chosenColor, setChosenColor] = useState(null);
   const boxColor = chosenColor ?? themeColor;
   const [problem, setProblem] = useState(null);
+  useNotifyWhenShown(problem);
   // "asking" while the browser asks, which can be left. "capturing" from its yes
   // until the picture's taken, when nothing can change or close.
   const [capture, setCapture] = useState("idle");

@@ -16,6 +16,11 @@ import {
 import { setCompactPanel } from "@/features/presentationSlice";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import { useExamSlideshow } from "@/lib/examSlideshow";
+import {
+  SEARCH_FIRST,
+  navigationSlotRef,
+  useNavigationLayout,
+} from "./navigationLayout";
 
 import "./NavigationPanel.css";
 
@@ -118,6 +123,7 @@ function NavigationPanel({
   const dispatch = useDispatch();
   const ends = useListEnds();
   const header = useHeaderSlot();
+  const searchFirst = useNavigationLayout() === SEARCH_FIRST;
   const slideshow = useExamSlideshow({
     examId: currentId,
     hasNext,
@@ -225,11 +231,14 @@ function NavigationPanel({
   }
 
   // The IEC Explorer, the rest of the way to move between exams, goes under
-  // this in the same card (components/RouteLayout).
+  // this in the same card (components/RouteLayout). Laid out search first,
+  // it puts its search in the slot above the buttons.
   return (
     <div
       id="navigation-panel"
-      className={`side-panel${ends ? " has-list-ends" : ""}${playingClass}`}
+      className={`side-panel${ends ? " has-list-ends" : ""}${playingClass}${
+        searchFirst ? " is-search-first" : ""
+      }`}
       data-curator-target="navigation"
     >
       <h2 id="title">
@@ -237,6 +246,12 @@ function NavigationPanel({
         <span>Navigation</span>
         {examId}
       </h2>
+      {searchFirst && (
+        <div
+          ref={navigationSlotRef("search")}
+          className="navigation-slot navigation-slot--search"
+        />
+      )}
       <MaterialButtonSet
         buttonConfig={navButtons}
         noRemember={true}

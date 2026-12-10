@@ -13,11 +13,13 @@
   pointer-events: auto;
 }
 
+/* Centred on the 12px gap between the side column and the viewer:
+   half the gap plus half the button's width. */
 #viewer-resizer .left-btn {
-  left: -15px;
+  left: calc(-18px * var(--ui-scale, 1));
 }
 #viewer-resizer .right-btn {
-  right: -15px;
+  right: calc(-18px * var(--ui-scale, 1));
 }
 
 #viewer-resizer button {
@@ -53,9 +55,9 @@
     min-height: 44px;
   }
   #viewer-resizer .left-btn {
-    left: -10px;
+    left: calc(-6px * var(--ui-scale, 1) - 22px);
   }
   #viewer-resizer .right-btn {
-    right: -10px;
+    right: calc(-6px * var(--ui-scale, 1) - 22px);
   }
 }

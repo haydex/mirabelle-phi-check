@@ -178,6 +178,29 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Ring colors: a picker row per ring with its Default button after it. */
+.appearance-ring-color {
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale, 1));
+}
+
+.appearance-ring-color .appearance-viewport-color {
+  flex: 1 1 auto;
+}
+
+.appearance-ring-color .material-symbols-rounded {
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+
+.appearance-ring-color__default {
+  flex: none;
+  margin-top: calc(8px * var(--ui-scale, 1));
+  min-height: 26px;
+  padding: 3px 9px;
+  font-size: calc(11px * var(--ui-scale, 1));
+}
+
 .appearance-shadow-options {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }

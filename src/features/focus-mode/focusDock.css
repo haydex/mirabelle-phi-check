@@ -217,20 +217,11 @@ html[data-focus-mode="dock"] #main #middle-panel > #operations-panel {
   padding-block: calc(6px * var(--ui-scale, 1));
 }
 
-/* How many PHI flags are open is said in words here as everywhere: it is
-   what the decision beside it waits on. */
-html[data-focus-mode="dock"]
-  #operations-panel[data-fit]
-  button.phi-action-hint
-  .operation-label {
-  display: inline;
-}
-
 /* The actions drop their outlines too. The main decision keeps its filled
    button and the PHI count its red pill, so those two are what stands out. */
 html[data-focus-mode="dock"]
   #operations-panel
-  button:not(.operation-primary, .phi-action-hint) {
+  button:not(.operation-primary) {
   border-color: transparent;
   background: transparent;
   box-shadow: none;
@@ -238,13 +229,13 @@ html[data-focus-mode="dock"]
 
 html[data-focus-mode="dock"]
   #operations-panel
-  button:not(.operation-primary, .phi-action-hint):hover:not(:disabled) {
+  button:not(.operation-primary):hover:not(:disabled) {
   background: var(--dock-wash);
 }
 
 html[data-focus-mode="dock"]
   #operations-panel
-  button[aria-pressed="true"]:not(.operation-primary, .phi-action-hint) {
+  button[aria-pressed="true"]:not(.operation-primary) {
   border-color: transparent;
   background: var(--ui-accent-selected);
   color: var(--ui-accent-ink);

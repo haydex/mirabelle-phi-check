@@ -9,14 +9,17 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
+import { createPortal } from "react-dom";
 import { useDispatch, useSelector } from "react-redux";
 
 import ExplorerFilterMenu, {
   MenuSection,
 } from "@/components/ExplorerFilterMenu";
+import ExamListTrack from "@/components/ExamListTrack";
 import { IecExplorerContext } from "@/components/IecExplorerContext";
 import MaterialIcon from "@/components/MaterialIcon";
 import ModalityChip from "@/components/ModalityChip";
+import { useNavigationSlot } from "@/components/navigationLayout";
 import useGridKeys from "@/components/useGridKeys";
 import { getExamSummary, usePhiSnapshot } from "@/features/phi/phiStore";
 import { setCompactPanel } from "@/features/presentationSlice";
@@ -355,6 +358,112 @@ function SkeletonTiles({ columns }) {
  * as they come into view; clicking one opens that exam. The route sets what
  * it shows through IecExplorerContext.
  */
+/** Each status's count with its colour, as a key to the bar's colours. */
+function StatusCounts({ counts }) {
+  const shown = ["done", "skipped", "pending"].filter(
+    (status) => status === "done" || counts[status] > 0,
+  );
+  return (
+    <span className="iec-explorer__position-counts">
+      {shown.map((status) => (
+        <span key={status} className="iec-explorer__position-count">
+          <span className={`iec-explorer__dot is-${status}`} />
+          {`${counts[status]} ${status}`}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** How many exams have each status, and how many have one at all. */
+function countStatuses(ids, statusOf) {
+  const result = { pending: 0, done: 0, skipped: 0, known: 0 };
+  ids.forEach((id) => {
+    const status = statusOf(id);
+    if (!status) return;
+    result.known += 1;
+    result[status] += 1;
+  });
+  return result;
+}
+
+/**
+ * The position text. While a search or filter is on (`matching`), the list
+ * is its matches, so the text counts those.
+ */
+function positionLabel({ at, total, matching }) {
+  if (!matching) {
+    return at > 0 ? `Exam ${at} of ${total}` : `${total} in this list`;
+  }
+  const matches = `${total} ${total === 1 ? "match" : "matches"}`;
+  if (total === 0) return "No matches";
+  return at > 0 ? `Exam ${at} of ${matches}` : `Not in the ${matches}`;
+}
+
+/**
+ * Where the open exam is in the list, and each exam's status, as a bar to
+ * scrub through the list with (ExamListTrack). While the pointer is on the
+ * bar, the text names the exam under it. In Navigation's box when it's laid
+ * out search first.
+ */
+function ListPosition({
+  ids,
+  current,
+  counts,
+  hasStatuses,
+  statusOf,
+  onPick,
+  matching = false,
+}) {
+  const total = ids.length;
+  const at = ids.indexOf(current) + 1;
+  const [previewed, setPreviewed] = useState(null);
+  const previewStatus = previewed != null && statusOf(ids[previewed]);
+  const label =
+    previewed != null
+      ? `${matching ? "Match" : "Exam"} ${previewed + 1} of ${total}${
+          previewStatus ? ` · ${STATUS_LABELS[previewStatus]}` : ""
+        }`
+      : positionLabel({ at, total, matching });
+  return (
+    <div className="iec-explorer__position">
+      <div className="iec-explorer__position-text">
+        <span className={previewed != null ? "is-preview" : undefined}>
+          {label}
+        </span>
+        {hasStatuses && <StatusCounts counts={counts} />}
+      </div>
+      <ExamListTrack
+        ids={ids}
+        current={current}
+        statusOf={statusOf}
+        onPick={onPick}
+        onPreview={setPreviewed}
+      />
+    </div>
+  );
+}
+
+/** One button that steps through the tile sizes, showing the one in use. */
+function TileSizeCycle({ tileSize, onChoose }) {
+  const sizes = Object.keys(TILE_SIZES);
+  const next = sizes[(sizes.indexOf(tileSize) + 1) % sizes.length];
+  const label = `${TILE_SIZES[tileSize].label}. Press for ${TILE_SIZES[
+    next
+  ].label.toLowerCase()}`;
+  return (
+    <button
+      type="button"
+      className="iec-explorer__icon-button"
+      title={label}
+      aria-label={label}
+      onClick={() => onChoose(next)}
+    >
+      <MaterialIcon icon={TILE_SIZES[tileSize].icon} />
+    </button>
+  );
+}
+
 export default function IecExplorer() {
   const explorer = useContext(IecExplorerContext);
   if (!explorer?.kind) return null;
@@ -400,7 +509,11 @@ export function ExplorerCard({
     const stored = readPreference(tileSizeKey, "medium");
     return TILE_SIZES[stored] ? stored : "medium";
   });
+  // Set when typing a search opened the thumbnails, so clearing it folds
+  // them again. Opening or folding by hand clears it.
+  const openedBySearchRef = useRef(false);
   const toggleFolded = () => {
+    openedBySearchRef.current = false;
     setFolded((wasFolded) => {
       writePreference(FOLDED_KEY, wasFolded ? "0" : "1");
       return !wasFolded;
@@ -415,6 +528,20 @@ export function ExplorerCard({
   // remembered from earlier sessions (peekRowInfo).
   const [infos, setInfos] = useState({});
   const [query, setQuery] = useRememberedState(memoryKey, "query", "");
+  // A search shows its results: typing opens folded thumbnails for the
+  // while, and not as the saved choice.
+  const changeQuery = (value) => {
+    setQuery(value);
+    if (isPage) return;
+    const searching = value.trim() !== "";
+    if (searching && foldChosen) {
+      openedBySearchRef.current = true;
+      setFolded(false);
+    } else if (!searching && openedBySearchRef.current) {
+      openedBySearchRef.current = false;
+      setFolded(true);
+    }
+  };
   const [statusFilter, setStatusFilter] = useRememberedState(
     memoryKey,
     "status",
@@ -561,16 +688,7 @@ export function ExplorerCard({
     [kind, infoFor],
   );
 
-  const counts = useMemo(() => {
-    const result = { pending: 0, done: 0, skipped: 0, known: 0 };
-    ids.forEach((id) => {
-      const status = statusOf(id);
-      if (!status) return;
-      result.known += 1;
-      result[status] += 1;
-    });
-    return result;
-  }, [ids, statusOf]);
+  const counts = useMemo(() => countStatuses(ids, statusOf), [ids, statusOf]);
   // No statuses (NIfTI): no dots, status filter or progress bar.
   const hasStatuses = counts.known > 0;
   const finished = counts.done + counts.skipped;
@@ -691,8 +809,12 @@ export function ExplorerCard({
     typeFilter !== "all" ||
     loadedFilter ||
     phiFilter;
+  const matchCounts = useMemo(
+    () => (filtered ? countStatuses(visibleIds, statusOf) : counts),
+    [filtered, visibleIds, statusOf, counts],
+  );
   const clearFilters = () => {
-    setQuery("");
+    changeQuery("");
     setStatusFilter("all");
     setTypeFilter("all");
     setLoadedFilter(false);
@@ -844,9 +966,23 @@ export function ExplorerCard({
     setTypeFilter((active) => (active === type ? "all" : type));
   const currentShown = current != null && visibleIds.includes(current);
 
+  // Appearance > Navigation layout "Search first": the search goes above
+  // Navigation's buttons (components/navigationLayout.js). Here stay where
+  // the open exam is in the list, the filters, and the grid.
+  const searchSlot = useNavigationSlot("search");
+  const inNavigation = !isPage && Boolean(searchSlot);
+
   // The filters that are on, each with its way off. In a side panel they
   // show as chips under the search, and their number on the Filters button.
+  // A search in Navigation's box is far from them, so it is one too.
+  const searchText = query.trim();
   const activeFilters = [
+    inNavigation &&
+      searchText !== "" && {
+        key: "search",
+        label: `“${searchText}”`,
+        clear: () => changeQuery(""),
+      },
     statusFilter !== "all" && {
       key: "status",
       label:
@@ -881,7 +1017,7 @@ export function ExplorerCard({
         placeholder={`${idLabel} or series`}
         aria-label={`Search ${idLabel} or series`}
         value={query}
-        onChange={(event) => setQuery(event.target.value)}
+        onChange={(event) => changeQuery(event.target.value)}
         onKeyDown={isPage ? leaveSearch : undefined}
       />
     </div>
@@ -1020,6 +1156,50 @@ export function ExplorerCard({
     </div>
   );
 
+  const filterMenuSections = (
+    <>
+      {statusControl && (
+        <MenuSection title="Status">{statusControl}</MenuSection>
+      )}
+      {showControl && (
+        <MenuSection title="Show only">{showControl}</MenuSection>
+      )}
+      <MenuSection title="Tile size" className="is-sizes">
+        {sizeControl}
+      </MenuSection>
+    </>
+  );
+
+  const filterChips = activeFilters.length > 0 && (
+    <div className="iec-explorer__chips" aria-label="Filters that are on">
+      {activeFilters.map(({ key, label, clear }) => (
+        <button
+          key={key}
+          type="button"
+          className="iec-explorer__chip"
+          title={`Stop filtering by ${label}`}
+          onClick={clear}
+        >
+          {label}
+          <MaterialIcon icon="close" />
+        </button>
+      ))}
+    </div>
+  );
+
+  const locateButton = (
+    <button
+      type="button"
+      className="iec-explorer__icon-button"
+      title={`Scroll to the open ${idLabel}`}
+      aria-label={`Scroll to the open ${idLabel}`}
+      disabled={!currentShown}
+      onClick={() => scrollToCurrent("center")}
+    >
+      <MaterialIcon icon="my_location" />
+    </button>
+  );
+
   // As a page there is room for every control in view. A side panel shows
   // the search, and the rest in the Filters menu beside it.
   const controls = isPage ? (
@@ -1035,45 +1215,69 @@ export function ExplorerCard({
     <div className="iec-explorer__controls">
       <div className="iec-explorer__toolbar">
         {search}
-        <button
-          type="button"
-          className="iec-explorer__icon-button"
-          title={`Scroll to the open ${idLabel}`}
-          aria-label={`Scroll to the open ${idLabel}`}
-          disabled={!currentShown}
-          onClick={() => scrollToCurrent("center")}
-        >
-          <MaterialIcon icon="my_location" />
-        </button>
+        {locateButton}
         <ExplorerFilterMenu activeCount={activeFilters.length}>
-          {statusControl && (
-            <MenuSection title="Status">{statusControl}</MenuSection>
-          )}
-          {showControl && (
-            <MenuSection title="Show only">{showControl}</MenuSection>
-          )}
-          <MenuSection title="Tile size" className="is-sizes">
-            {sizeControl}
-          </MenuSection>
+          {filterMenuSections}
         </ExplorerFilterMenu>
       </div>
-      {activeFilters.length > 0 && (
-        <div className="iec-explorer__chips" aria-label="Filters that are on">
-          {activeFilters.map(({ key, label, clear }) => (
-            <button
-              key={key}
-              type="button"
-              className="iec-explorer__chip"
-              title={`Stop filtering by ${label}`}
-              onClick={clear}
-            >
-              {label}
-              <MaterialIcon icon="close" />
-            </button>
-          ))}
-        </div>
-      )}
+      {filterChips}
     </div>
+  );
+
+  const navigationParts = inNavigation && (
+    <>
+      {createPortal(
+        <div className="iec-explorer__search is-in-navigation">
+          <MaterialIcon icon="search" />
+          <input
+            ref={searchRef}
+            type="search"
+            placeholder="Search"
+            aria-label={`Search ${idLabel} or series`}
+            value={query}
+            onChange={(event) => changeQuery(event.target.value)}
+          />
+        </div>,
+        searchSlot,
+      )}
+      <div className="iec-explorer__nav-tools">
+        {!listLoading && (
+          <ListPosition
+            ids={filtered ? visibleIds : ids}
+            matching={filtered}
+            current={current}
+            counts={matchCounts}
+            hasStatuses={hasStatuses}
+            statusOf={statusOf}
+            onPick={selectExam}
+          />
+        )}
+        <div className="iec-explorer__nav-row">
+          <div className="iec-explorer__filter-bar">
+            <ExplorerFilterMenu activeCount={activeFilters.length} withText>
+              {filterMenuSections}
+            </ExplorerFilterMenu>
+            <TileSizeCycle tileSize={tileSize} onChoose={chooseTileSize} />
+            {locateButton}
+          </div>
+          <button
+            type="button"
+            className="iec-explorer__nav-fold"
+            aria-expanded={!folded}
+            aria-controls="iec-explorer-body"
+            title={folded ? "Show the thumbnails" : "Hide the thumbnails"}
+            aria-label={folded ? "Show the thumbnails" : "Hide the thumbnails"}
+            onClick={toggleFolded}
+          >
+            <MaterialIcon
+              icon="expand_more"
+              className="iec-explorer__chevron"
+            />
+          </button>
+        </div>
+        {filterChips}
+      </div>
+    </>
   );
 
   return (
@@ -1081,36 +1285,42 @@ export function ExplorerCard({
       id="iec-explorer"
       className={`${isPage ? "iec-explorer--page" : "side-panel"} iec-explorer${
         folded ? " is-folded" : ""
-      }`}
+      }${inNavigation ? " is-in-navigation" : ""}`}
       data-curator-target="explorer"
     >
-      <h2 id="title" className="iec-explorer__title">
-        <button
-          type="button"
-          className="iec-explorer__fold"
-          aria-expanded={!folded}
-          aria-controls="iec-explorer-body"
-          title={folded ? "Show the explorer" : "Fold the explorer"}
-          onClick={toggleFolded}
-        >
-          <MaterialIcon icon="photo_library" />
-          <span className="iec-explorer__name">{idLabel} Explorer</span>
-          {!listLoading && (
-            <span
-              className="iec-explorer__count"
-              title={
-                hasStatuses
-                  ? `${finished} of ${ids.length} done`
-                  : `${ids.length} in this list`
-              }
-            >
-              {hasStatuses ? `${finished}/${ids.length}` : ids.length}
-            </span>
-          )}
-          <MaterialIcon icon="expand_more" className="iec-explorer__chevron" />
-        </button>
-      </h2>
-      {hasStatuses && (
+      {navigationParts}
+      {!inNavigation && (
+        <h2 id="title" className="iec-explorer__title">
+          <button
+            type="button"
+            className="iec-explorer__fold"
+            aria-expanded={!folded}
+            aria-controls="iec-explorer-body"
+            title={folded ? "Show the explorer" : "Fold the explorer"}
+            onClick={toggleFolded}
+          >
+            <MaterialIcon icon="photo_library" />
+            <span className="iec-explorer__name">{idLabel} Explorer</span>
+            {!listLoading && (
+              <span
+                className="iec-explorer__count"
+                title={
+                  hasStatuses
+                    ? `${finished} of ${ids.length} done`
+                    : `${ids.length} in this list`
+                }
+              >
+                {hasStatuses ? `${finished}/${ids.length}` : ids.length}
+              </span>
+            )}
+            <MaterialIcon
+              icon="expand_more"
+              className="iec-explorer__chevron"
+            />
+          </button>
+        </h2>
+      )}
+      {!inNavigation && hasStatuses && (
         <div className="iec-explorer__progress" aria-hidden="true">
           <div
             style={{
@@ -1124,7 +1334,7 @@ export function ExplorerCard({
         className="iec-explorer__body"
         hidden={folded}
       >
-        {controls}
+        {!inNavigation && controls}
         <div
           ref={listRef}
           className={`wrapper iec-explorer__list is-${tileSize}`}

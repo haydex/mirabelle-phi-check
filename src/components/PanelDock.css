@@ -185,24 +185,50 @@
     background: var(--ui-accent);
   }
 
-  /* A column's inner edge, inside the column so that its overflow doesn't
-     clip it. */
+  /* A column's width handle fills the gap between it and the images, with
+     its line down the middle. The column clips its panels at its edges, but
+     lets its inner side draw on over the gap so the handle shows. */
+  /* The same as #main's gap (RouteLayout.css). */
+  #main {
+    --dock-column-gap: calc(12px * var(--ui-scale, 1));
+  }
+
+  @media (max-width: 1200px) {
+    #main {
+      --dock-column-gap: calc(10px * var(--ui-scale, 1));
+    }
+  }
+
+  html[data-focus-mode="clear"] #app > #main {
+    --dock-column-gap: calc(8px * var(--ui-scale, 1));
+  }
+
+  #main #left-panel:not(.collapsed, .is-rail):has(.side-panel) {
+    overflow: visible;
+    clip-path: inset(0 calc(-1 * var(--dock-column-gap)) 0 0);
+  }
+
+  #main #right-panel:not(.collapsed, .is-rail):has(.side-panel) {
+    overflow: visible;
+    clip-path: inset(0 0 0 calc(-1 * var(--dock-column-gap)));
+  }
+
   .dock-width-handle {
     position: absolute;
     top: 0;
     bottom: 0;
     z-index: 3;
-    width: 8px;
+    width: var(--dock-column-gap);
     cursor: col-resize;
     touch-action: none;
   }
 
   #left-panel > .dock-width-handle {
-    right: 0;
+    right: calc(-1 * var(--dock-column-gap));
   }
 
   #right-panel > .dock-width-handle {
-    left: 0;
+    left: calc(-1 * var(--dock-column-gap));
   }
 
   .dock-width-handle::before {
@@ -210,18 +236,12 @@
     position: absolute;
     top: 0;
     bottom: 0;
+    left: 50%;
     width: 2px;
     border-radius: 2px;
     background: transparent;
+    transform: translateX(-50%);
     transition: background 0.15s ease;
-  }
-
-  #left-panel > .dock-width-handle::before {
-    right: 0;
-  }
-
-  #right-panel > .dock-width-handle::before {
-    left: 0;
   }
 
   .dock-width-handle:hover::before,

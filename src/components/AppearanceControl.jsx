@@ -37,12 +37,14 @@ import {
   MODAL_BLUR_MAX,
   MODAL_TINT_MAX,
   MODAL_TINT_COLORS,
+  MEASURE_RINGS,
   ACCENT_SATURATIONS,
   ACCENT_COLORS,
   ACCENT_BRIGHTNESSES,
   BACKGROUND_BRIGHTNESSES,
   INTERFACE_SIZES,
   INTERFACE_LAYOUTS,
+  NAVIGATION_LAYOUTS,
   SCROLLBAR_VISIBILITIES,
   PANEL_HEADLINE_COLORS,
   getAppearance,
@@ -501,6 +503,49 @@ function ThemeOption({ palette, appearance, panelId }) {
  * button, for the Settings dialog (features/settings), which closes it.
  * `searchedPanel` opens Panel colors on the panel a Settings search names.
  */
+// The Memory, Graphics and Network rings' colours: a picker per ring and a
+// Default button that brings back its built-in pair.
+function RingColors({ ringColors, setAppearance }) {
+  const setRingColor = (id, color) =>
+    setAppearance({ ringColors: { ...ringColors, [id]: color } });
+  return (
+    <fieldset className="appearance-ring-colors">
+      <legend>Ring colors</legend>
+      {MEASURE_RINGS.map((ring) => {
+        const color = ringColors[ring.id];
+        return (
+          <div key={ring.id} className="appearance-ring-color">
+            <label className="appearance-viewport-color">
+              <input
+                type="color"
+                className="appearance-color-picker"
+                value={color ?? ring.defaultColor}
+                onChange={(event) => setRingColor(ring.id, event.target.value)}
+              />
+              <MaterialIcon icon={ring.icon} />
+              <span>{ring.label}</span>
+              <output>{color ?? "Default"}</output>
+            </label>
+            <button
+              type="button"
+              className="appearance-ring-color__default"
+              disabled={!color}
+              onClick={() => setRingColor(ring.id, null)}
+            >
+              Default
+            </button>
+          </div>
+        );
+      })}
+      <p className="appearance-mode-note">
+        The rings of the Memory button in the title bar, its hover card and the
+        Memory panel. A ring still turns amber or red when its measure needs a
+        look.
+      </p>
+    </fieldset>
+  );
+}
+
 export default function AppearanceControl({ inline = false, searchedPanel }) {
   const appearance = useSyncExternalStore(
     subscribeAppearance,
@@ -679,6 +724,35 @@ export default function AppearanceControl({ inline = false, searchedPanel }) {
                   {
                     INTERFACE_LAYOUTS.find(({ id }) => id === appearance.layout)
                       ?.description
+                  }
+                </p>
+              </fieldset>
+              <fieldset className="appearance-layouts">
+                <legend>Navigation layout</legend>
+                <div className="appearance-mode-options">
+                  {NAVIGATION_LAYOUTS.map((choice) => (
+                    <label key={choice.id} className="appearance-mode">
+                      <input
+                        type="radio"
+                        name={`${panelId}-navigation-layout`}
+                        value={choice.id}
+                        checked={appearance.navigationLayout === choice.id}
+                        onChange={() =>
+                          setAppearance({ navigationLayout: choice.id })
+                        }
+                      />
+                      <span>
+                        <MaterialIcon icon={choice.icon} />
+                        {choice.label}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <p className="appearance-mode-note" aria-live="polite">
+                  {
+                    NAVIGATION_LAYOUTS.find(
+                      ({ id }) => id === appearance.navigationLayout,
+                    )?.description
                   }
                 </p>
               </fieldset>
@@ -1069,6 +1143,10 @@ export default function AppearanceControl({ inline = false, searchedPanel }) {
                   opacity and blur, 0% turns it off.
                 </p>
               </fieldset>
+              <RingColors
+                ringColors={appearance.ringColors}
+                setAppearance={setAppearance}
+              />
               <fieldset className="appearance-sizes">
                 <legend>Interface size</legend>
                 <div className="appearance-mode-options">
@@ -1175,8 +1253,8 @@ export default function AppearanceControl({ inline = false, searchedPanel }) {
                   </div>
                   <p className="appearance-mode-note">
                     {appearance.shadows === "off"
-                      ? "Flat controls, panels, and menus."
-                      : "Subtle depth on controls, panels, and menus."}
+                      ? "Flat controls and panels. Menus and dialogs keep their shadow."
+                      : "Subtle depth on controls and panels."}
                   </p>
                 </fieldset>
                 <fieldset className="appearance-accent-colors">

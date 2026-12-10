@@ -101,6 +101,10 @@ const SECTIONS = Object.freeze([
     topics: [
       { label: "Layout", words: "simple" },
       {
+        label: "Navigation layout",
+        words: "search first classic explorer iec filters position",
+      },
+      {
         label: "Scroll bars",
         words: "scrollbar always hover hidden list panel",
       },
@@ -171,6 +175,11 @@ const SECTIONS = Object.freeze([
         label: "Dialog background",
         words:
           "modal backdrop blur frosted behind overlay strength colour color tint dim shade transparency transparent opacity",
+      },
+      {
+        label: "Ring colors",
+        words:
+          "colour memory graphics network ring rings gauge speed title bar button card",
       },
       { label: "Interface size", words: "text font scale bigger smaller" },
       { label: "Background brightness" },

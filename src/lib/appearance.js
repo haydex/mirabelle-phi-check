@@ -127,6 +127,27 @@ export const MODAL_TINT_COLORS = [
 ];
 // Where "Custom" starts: a deep blue, so picking it shows a change at once.
 export const DEFAULT_MODAL_TINT_COLOR = "#1e2a44";
+// The Memory, Graphics and Network rings (the header button, its card and the
+// Memory panel; PerfCharts.css). Each ring runs between two colours; a chosen
+// colour becomes its deeper end and the lighter end is mixed from it toward
+// the text colour, so it holds on dark and light themes alike. No colour
+// keeps the built-in pair. `defaultColor` is the dark theme's deeper end,
+// where the picker starts.
+export const MEASURE_RINGS = [
+  { id: "memory", label: "Memory", icon: "memory", defaultColor: "#7d7bff" },
+  {
+    id: "graphics",
+    label: "Graphics",
+    icon: "speed",
+    defaultColor: "#ff7eb8",
+  },
+  {
+    id: "network",
+    label: "Network",
+    icon: "network_check",
+    defaultColor: "#2fb6ff",
+  },
+];
 // A tint over the Mirabelle Info side panel, so it reads apart from the
 // panels you work with (ToolsPanel.css). A tint, not a fill: its green and
 // amber renderer chips must still read on it.
@@ -262,6 +283,26 @@ export const INTERFACE_LAYOUTS = [
     icon: "space_dashboard",
     description:
       "The controls used on every exam. The rest is under More tools, and a pane's buttons show when you point at it.",
+  },
+];
+// How the Navigation card lays out its parts when the IEC Explorer is in it.
+// "search-first" puts the explorer's search (holding the open exam's id)
+// above the buttons, and its position and filters under them, all in
+// Navigation's box (components/navigationLayout.js, IecExplorer.css).
+export const NAVIGATION_LAYOUTS = [
+  {
+    id: "classic",
+    label: "Classic",
+    icon: "view_agenda",
+    description:
+      "The buttons, then the IEC Explorer under its own title with its search and filters.",
+  },
+  {
+    id: "search-first",
+    label: "Search first",
+    icon: "manage_search",
+    description:
+      "Search with the open exam's id, then the buttons, where you are in the list, and the filters.",
   },
 ];
 // When scroll areas show their scroll bar. "always" draws every bar at rest
@@ -719,6 +760,8 @@ const DEFAULT_PREFERENCES = {
   modalTintColor: "default",
   modalTintColorCustom: DEFAULT_MODAL_TINT_COLOR,
   layout: "standard",
+  navigationLayout: "classic",
+  ringColors: { memory: null, graphics: null, network: null },
   scrollbars: "always",
   panelHeadlines: "accent",
 };
@@ -890,6 +933,30 @@ function modalTintValue(choice, customColor) {
   if (choice === "theme") return "var(--ui-bg)";
   if (choice === "custom") return customColor;
   return null;
+}
+
+/** Each ring's stored colour as #rrggbb, or null for the built-in pair. */
+function readRingColors(value) {
+  return Object.fromEntries(
+    MEASURE_RINGS.map(({ id }) => [id, normalizeHexColor(value?.[id]) ?? null]),
+  );
+}
+
+// --perf-<ring>-a/-b on <html>, over PerfCharts.css's own pairs.
+function applyRingColors(root, ringColors) {
+  for (const { id } of MEASURE_RINGS) {
+    const color = ringColors[id];
+    if (color) {
+      root.style.setProperty(
+        `--perf-${id}-a`,
+        `color-mix(in srgb, ${color} 62%, var(--ui-text))`,
+      );
+      root.style.setProperty(`--perf-${id}-b`, color);
+    } else {
+      root.style.removeProperty(`--perf-${id}-a`);
+      root.style.removeProperty(`--perf-${id}-b`);
+    }
+  }
 }
 
 /** Whole percent from 0 to `max`; anything else falls back to `fallback`. */
@@ -1106,6 +1173,12 @@ function readPreferences(value) {
       layout: INTERFACE_LAYOUTS.some(({ id }) => id === parsed?.layout)
         ? parsed.layout
         : DEFAULT_PREFERENCES.layout,
+      navigationLayout: readChoice(
+        NAVIGATION_LAYOUTS,
+        parsed?.navigationLayout,
+        DEFAULT_PREFERENCES.navigationLayout,
+      ),
+      ringColors: readRingColors(parsed?.ringColors),
       scrollbars: readChoice(
         SCROLLBAR_VISIBILITIES,
         parsed?.scrollbars,
@@ -1197,6 +1270,9 @@ export function createAppearanceStore({
       preferences.modalTintColor !== snapshot.modalTintColor ||
       preferences.modalTintColorCustom !== snapshot.modalTintColorCustom ||
       preferences.layout !== snapshot.layout ||
+      preferences.navigationLayout !== snapshot.navigationLayout ||
+      JSON.stringify(preferences.ringColors) !==
+        JSON.stringify(snapshot.ringColors) ||
       preferences.scrollbars !== snapshot.scrollbars ||
       preferences.panelHeadlines !== snapshot.panelHeadlines ||
       JSON.stringify(preferences.customColors) !==
@@ -1327,6 +1403,8 @@ export function createAppearanceStore({
       if (modalTint) root.style.setProperty("--ui-modal-tint", modalTint);
       else root.style.removeProperty("--ui-modal-tint");
       root.dataset.uiLayout = preferences.layout;
+      root.dataset.navigationLayout = preferences.navigationLayout;
+      applyRingColors(root, preferences.ringColors);
       root.dataset.scrollbars = preferences.scrollbars;
       root.dataset.panelHeadlines = preferences.panelHeadlines;
       const theme = APPEARANCE_THEMES.find(

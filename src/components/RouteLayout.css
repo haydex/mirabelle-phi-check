@@ -184,6 +184,53 @@
   .side-panel.is-folded::after {
     display: none;
   }
+
+  /* The same arrows on a list that scrolls on its own inside a panel (the
+     Masks list): wrap the list in .scroll-arrows. The wrapper is the list's
+     own box, so the arrows sit on its edges without anchors. A click on one
+     targets the wrapper (lib/panelScrollArrows.js). */
+  .scroll-arrows {
+    position: relative;
+    timeline-scope: --list-scroll;
+  }
+
+  .scroll-arrows > :first-child {
+    scroll-timeline: --list-scroll block;
+  }
+
+  .scroll-arrows::before,
+  .scroll-arrows::after {
+    --panel-arrow: calc(24px * var(--ui-scale, 1));
+    content: "";
+    position: absolute;
+    left: calc(50% - var(--panel-arrow) / 2);
+    z-index: 2;
+    width: var(--panel-arrow);
+    height: var(--panel-arrow);
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 10 8 5.5 12.5 10' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+        center / 62% no-repeat,
+      var(--ui-accent);
+    mask: radial-gradient(closest-side, #000 calc(100% - 0.5px), transparent);
+    opacity: 0;
+    visibility: hidden;
+    cursor: pointer;
+  }
+
+  .scroll-arrows::before {
+    top: 0;
+    animation: panel-arrow-up linear both;
+    animation-timeline: --list-scroll;
+    animation-range: 0 var(--panel-arrow);
+  }
+
+  .scroll-arrows::after {
+    bottom: 0;
+    transform: rotate(180deg);
+    animation: panel-arrow-down linear both;
+    animation-timeline: --list-scroll;
+    animation-range: calc(100% - var(--panel-arrow)) 100%;
+  }
 }
 
 /* The scrollbar shows while the pointer is anywhere on the panel (its title

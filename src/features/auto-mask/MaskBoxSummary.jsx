@@ -200,11 +200,15 @@ function AddedBoxList({ added }) {
           {autoMask.removeAll}
         </button>
       </div>
-      <ul className="auto-mask-added-rows">
-        {added.map((box) => (
-          <AddedBoxRow key={box.id} box={box} reorder={reorder} />
-        ))}
-      </ul>
+      {/* Its own scroll area inside the panel, so it carries its own round
+          up/down arrows (RouteLayout.css, .scroll-arrows). */}
+      <div className="scroll-arrows">
+        <ul className="auto-mask-added-rows">
+          {added.map((box) => (
+            <AddedBoxRow key={box.id} box={box} reorder={reorder} />
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }

@@ -51,13 +51,25 @@ function scrollListTo(list, end) {
   });
 }
 
+/**
+ * The list an arrow belongs to: a side panel's anchored list, or the first
+ * child of a `.scroll-arrows` wrapper (a list scrolling inside a panel).
+ * @param {Element} target
+ * @returns {HTMLElement | null}
+ */
+function findArrowList(target) {
+  if (target.classList.contains("side-panel")) return findAnchoredList(target);
+  if (target.classList.contains("scroll-arrows")) {
+    return target.firstElementChild;
+  }
+  return null;
+}
+
 /** @param {MouseEvent} event */
 function handlePanelClick(event) {
-  const panel = event.target;
-  if (!(panel instanceof Element) || !panel.classList.contains("side-panel")) {
-    return;
-  }
-  const list = findAnchoredList(panel);
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const list = findArrowList(target);
   if (!list) return;
   const rect = list.getBoundingClientRect();
   if (!rectContains(rect, event.clientX, event.clientY)) return;

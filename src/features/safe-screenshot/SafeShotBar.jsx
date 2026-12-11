@@ -1,7 +1,13 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import MaterialIcon from "@/components/MaterialIcon";
 import { messages } from "@/lib/messages";
+import {
+  isBoolean,
+  readSavedChoice,
+  saveChoice,
+  useSavedChoice,
+} from "@/lib/savedChoice";
 
 const text = messages.safeScreenshot;
 
@@ -10,15 +16,43 @@ const MODES = [
   { id: "blurred", icon: "blur_on" },
   { id: "everything", icon: "visibility" },
 ];
+export const MODE_IDS = Object.freeze(MODES.map(({ id }) => id));
 const TOOL_ICONS = { draw: "rectangle", edit: "edit" };
 const SCREEN_GAP_PX = 8;
+// Where the bar was dragged to, and whether its hints are shown, kept for
+// this browser.
+const OFFSET_STORAGE_KEY = "mirabelle.safeScreenshot.barOffset";
+const HINTS_STORAGE_KEY = "mirabelle.safeScreenshot.hintsOpen";
 
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 
+const isOffset = (value) =>
+  Boolean(value) && Number.isFinite(value.x) && Number.isFinite(value.y);
+
+/** How far the span `start`–`end` must move to sit inside 0–`size`. */
+function shiftInside(start, end, size) {
+  if (end > size - SCREEN_GAP_PX) {
+    // Too big to fit: its start stays in view.
+    return Math.max(size - SCREEN_GAP_PX - end, SCREEN_GAP_PX - start);
+  }
+  return start < SCREEN_GAP_PX ? SCREEN_GAP_PX - start : 0;
+}
+
 // The bar sits on top of the page, so it can be dragged off what's under it.
 function useMovableBar(barRef) {
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [offset, setOffset] = useState(() =>
+    readSavedChoice(OFFSET_STORAGE_KEY, { x: 0, y: 0 }, isOffset),
+  );
   const pressRef = useRef(null);
+
+  // Back inside the window, where it was left in a larger one.
+  useLayoutEffect(() => {
+    const bar = barRef.current?.getBoundingClientRect();
+    if (!bar) return;
+    const dx = shiftInside(bar.left, bar.right, window.innerWidth);
+    const dy = shiftInside(bar.top, bar.bottom, window.innerHeight);
+    if (dx || dy) setOffset((was) => ({ x: was.x + dx, y: was.y + dy }));
+  }, [barRef]);
 
   const onPointerDown = (event) => {
     if (event.button !== 0) return;
@@ -44,7 +78,12 @@ function useMovableBar(barRef) {
   };
 
   const letGo = () => {
+    if (!pressRef.current) return;
     pressRef.current = null;
+    setOffset((latest) => {
+      saveChoice(OFFSET_STORAGE_KEY, latest);
+      return latest;
+    });
   };
 
   return {
@@ -180,7 +219,11 @@ export default function SafeShotBar({
   const barRef = useRef(null);
   const takeRef = useRef(null);
   const { offset, gripHandlers } = useMovableBar(barRef);
-  const [hintsOpen, setHintsOpen] = useState(false);
+  const [hintsOpen, setHintsOpen] = useSavedChoice(
+    HINTS_STORAGE_KEY,
+    false,
+    isBoolean,
+  );
   const isEverything = mode === "everything";
   const hasHints = notes.some(({ isHint }) => isHint);
   const shownNotes = hintsOpen ? notes : notes.filter(({ isHint }) => !isHint);

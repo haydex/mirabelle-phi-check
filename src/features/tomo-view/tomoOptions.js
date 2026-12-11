@@ -31,6 +31,31 @@ export const DEFAULT_TOMO_SETTINGS = Object.freeze({
   linkedScroll: true,
 });
 
+const isWholeNumberFrom = (min) => (value) =>
+  Number.isInteger(value) && value >= min;
+const isBoolean = (value) => typeof value === "boolean";
+
+const IS_VALID_TOMO_CHOICE = Object.freeze({
+  layout: (value) => Object.values(TomoLayout).includes(value),
+  slabMode: (value) => Object.values(SlabMode).includes(value),
+  slabSlices: isWholeNumberFrom(2),
+  overview: isBoolean,
+  montageTiles: isWholeNumberFrom(1),
+  linkedScroll: isBoolean,
+});
+
+/** Tomo choices as saved, with the default for any that is missing or odd. */
+export function readTomoSettings(saved) {
+  return Object.freeze(
+    Object.fromEntries(
+      Object.entries(DEFAULT_TOMO_SETTINGS).map(([key, fallback]) => [
+        key,
+        IS_VALID_TOMO_CHOICE[key](saved?.[key]) ? saved[key] : fallback,
+      ]),
+    ),
+  );
+}
+
 /**
  * Whether an exam gets the Tomo view: a DICOM stack of mammography slices. A
  * single-slice MG is a plain mammogram, and DBT's own storage classes also use

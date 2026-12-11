@@ -31,7 +31,7 @@ export default function DicomDumpDialog({ files, startIndex, onClose }) {
   const pressedOnBackdrop = useRef(false);
   const [chosenIndex, setIndex] = useState(startIndex);
   useShownAsModal(dialogRef);
-  const { dragProps, gripProps } = useMovableDialog(dialogRef);
+  const { dragProps, gripProps } = useMovableDialog(dialogRef, "dicomDump");
   // The slideshow can move to a shorter exam while this is open.
   const index = Math.min(chosenIndex, files.length - 1);
   const { fileId } = files[index];

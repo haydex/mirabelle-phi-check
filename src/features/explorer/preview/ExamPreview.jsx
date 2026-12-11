@@ -28,7 +28,13 @@ const DEFAULT_PREFERENCES = {
   look: "auto",
   palette: "natural",
   turning: false,
+  // A CT's threshold holds from one CT to the next (the units are the same);
+  // null until the curator sets one. Both are shares of the slider's range.
+  ctThreshold: null,
+  brightness: 0.5,
 };
+
+const isShare = (value) => Number.isFinite(value) && value >= 0 && value <= 1;
 
 // CT thresholds, as shares of its fixed range (-1024 to 2048 HU).
 const CT_SKIN = 0.236; // about -300 HU
@@ -38,7 +44,14 @@ const STEPS = 1000;
 function readPreferences() {
   try {
     const stored = JSON.parse(localStorage.getItem(PREFERENCES_KEY) ?? "{}");
-    return { ...DEFAULT_PREFERENCES, ...stored };
+    const preferences = { ...DEFAULT_PREFERENCES, ...stored };
+    if (preferences.ctThreshold !== null && !isShare(preferences.ctThreshold)) {
+      preferences.ctThreshold = DEFAULT_PREFERENCES.ctThreshold;
+    }
+    if (!isShare(preferences.brightness)) {
+      preferences.brightness = DEFAULT_PREFERENCES.brightness;
+    }
+    return preferences;
   } catch (error) {
     console.warn(
       "[ExamPreview] couldn't read the saved choices:",
@@ -300,10 +313,12 @@ export default function ExamPreview({
 
   const { volume, version, failure, loading } = usePreviewVolume(kind, id);
   // The threshold the curator set, by the scale it is on: a CT's holds from
-  // one CT to the next (the units are the same); anything else's is its own.
-  const [ctThreshold, setCtThreshold] = useState(null);
+  // one CT to the next, and is kept with the other choices; anything else's
+  // is its own.
+  const { ctThreshold, brightness } = preferences;
+  const setCtThreshold = (value) => choose({ ctThreshold: value });
+  const setBrightness = (value) => choose({ brightness: value });
   const [ownThreshold, setOwnThreshold] = useState(null);
-  const [brightness, setBrightness] = useState(0.5);
   const [slice, setSlice] = useState(null);
   useEffect(() => {
     setOwnThreshold(null);

@@ -6,6 +6,7 @@ import { setBlackingOut, usePhiSnapshot } from "@/features/phi";
 import { messages } from "@/lib/messages";
 import { useNotifyWhenShown } from "@/lib/notificationLog";
 import { notify } from "@/lib/notify";
+import { isOneOf, useSavedChoice } from "@/lib/savedChoice";
 
 import { HANDLES } from "./boxGeometry";
 import {
@@ -15,7 +16,7 @@ import {
 } from "./captureThisTab";
 import { holdScrollPositions } from "./holdScrollPositions";
 import { usePageTextScan } from "./pageTextScan";
-import SafeShotBar from "./SafeShotBar";
+import SafeShotBar, { MODE_IDS } from "./SafeShotBar";
 import { useBlackoutRemoval } from "./useBlackoutRemoval";
 import { usePageBoxes } from "./usePageBoxes";
 import { usePictureBoxes } from "./usePictureBoxes";
@@ -24,6 +25,14 @@ import "./safeScreenshotMasks.css";
 import "./SafeScreenshot.css";
 
 const KEY_EVENTS = ["keydown", "keypress", "keyup"];
+// The mode and box colour chosen last, kept for this browser. A colour of
+// null follows the theme.
+const MODE_STORAGE_KEY = "mirabelle.safeScreenshot.mode";
+const BOX_COLOR_STORAGE_KEY = "mirabelle.safeScreenshot.boxColor";
+
+const isBoxColor = (value) =>
+  value === null ||
+  (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value));
 // Headers saying an exam's images are a photograph, a document or show the patient.
 // Black-outs are for labels on scans, not for these.
 const IMAGES_THAT_STAY_BLURRED = new Set([
@@ -443,10 +452,18 @@ function PageBoxes({
 function SafeShotMode({ onExit }) {
   const snapshot = usePhiSnapshot();
   usePageTextScan(snapshot.findings);
-  const [mode, setMode] = useState("everything");
+  const [mode, setMode] = useSavedChoice(
+    MODE_STORAGE_KEY,
+    "everything",
+    isOneOf(MODE_IDS),
+  );
   const [boxesHidden, setBoxesHidden] = useState(false);
   const [themeColor] = useState(themeBoxColor);
-  const [chosenColor, setChosenColor] = useState(null);
+  const [chosenColor, setChosenColor] = useSavedChoice(
+    BOX_COLOR_STORAGE_KEY,
+    null,
+    isBoxColor,
+  );
   const boxColor = chosenColor ?? themeColor;
   const [problem, setProblem] = useState(null);
   useNotifyWhenShown(problem);

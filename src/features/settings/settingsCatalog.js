@@ -397,7 +397,7 @@ export const SETTINGS = Object.freeze([
     id: "autoTurn3d",
     section: "3d",
     label: "3D view turning",
-    hint: "Whether the 3D pane turns by itself when an exam opens. Its corner button still stops and starts it.",
+    hint: "Whether the 3D pane turns by itself when an exam opens. Its corner button stops and starts it, and sets this too.",
     type: "choice",
     options: [
       {

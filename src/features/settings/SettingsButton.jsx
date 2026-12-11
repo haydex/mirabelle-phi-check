@@ -5,9 +5,10 @@
 import React, { useEffect, useState } from "react";
 
 import MaterialIcon from "@/components/MaterialIcon";
+import { isOneOf, useSavedChoice } from "@/lib/savedChoice";
 
 import { OPEN_SETTINGS_EVENT, openSettings } from "./openSettings";
-import SettingsDialog from "./SettingsDialog";
+import SettingsDialog, { SECTION_IDS } from "./SettingsDialog";
 
 import "./SettingsDialog.css";
 
@@ -15,7 +16,12 @@ export { openSettings };
 
 export default function SettingsButton() {
   const [open, setOpen] = useState(false);
-  const [section, setSection] = useState("masking");
+  // The section it was last left on, kept in this browser.
+  const [section, setSection] = useSavedChoice(
+    "mirabelle.settingsSection",
+    "masking",
+    isOneOf(SECTION_IDS),
+  );
 
   useEffect(() => {
     const onOpen = (event) => {
@@ -24,7 +30,7 @@ export default function SettingsButton() {
     };
     window.addEventListener(OPEN_SETTINGS_EVENT, onOpen);
     return () => window.removeEventListener(OPEN_SETTINGS_EVENT, onOpen);
-  }, []);
+  }, [setSection]);
 
   return (
     <>

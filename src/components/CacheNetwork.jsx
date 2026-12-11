@@ -5,7 +5,7 @@
  *
  * Numbers only: no exam or address is named here.
  */
-import React, { useState } from "react";
+import React from "react";
 
 import MaterialIcon from "@/components/MaterialIcon";
 import { shownKind, useConnectionNotice } from "@/lib/connectionProblems";
@@ -21,6 +21,7 @@ import {
   useNetwork,
 } from "@/lib/networkSpeed";
 import { loadAccount } from "@/lib/posdaSession";
+import { isOneOf, useSavedChoice } from "@/lib/savedChoice";
 
 import { formatMemory } from "./CachePanel";
 import { formatDuration } from "./CacheSpeed";
@@ -268,9 +269,14 @@ const CHARTS = Object.freeze([
   },
 ]);
 
-// The last two minutes of either measure, with a switch between them.
+// The last two minutes of either measure, with a switch between them, which
+// is kept in this browser.
 function History({ history, now }) {
-  const [chartId, setChartId] = useState(CHARTS[0].id);
+  const [chartId, setChartId] = useSavedChoice(
+    "mirabelle.networkChart",
+    CHARTS[0].id,
+    isOneOf(CHARTS.map(({ id }) => id)),
+  );
   const chart = CHARTS.find((each) => each.id === chartId);
   const points = history.map((sample) => ({
     at: sample.at,

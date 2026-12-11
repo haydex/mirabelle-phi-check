@@ -20,10 +20,16 @@
  * still look the way the curator left it.
  */
 
+import { readTabMemory, saveTabMemory } from "@/lib/tabMemory";
+
 const views = new Map();
 // The view last recorded on any exam, for the Settings dialog's "Whole
-// review", which starts a new exam at it.
-let lastView = null;
+// review", which starts a new exam at it. Unlike the exams' own views, kept
+// in this tab through a reload: it holds no exam id.
+const LAST_VIEW_KEY = "mirabelle.review.lastMaskView";
+const storedLastView = readTabMemory(LAST_VIEW_KEY, null);
+let lastView =
+  storedLastView && typeof storedLastView === "object" ? storedLastView : null;
 
 // The auto-mask mode is a way of working through a queue, so unlike the rest of
 // this file it's the curator's choice for every exam, kept across a reload.
@@ -107,6 +113,7 @@ export function rememberMaskView(iec, view) {
     prevVisible: view.prevVisible,
   };
   views.set(String(iec), lastView);
+  saveTabMemory(LAST_VIEW_KEY, lastView);
 }
 
 /** The view last recorded on any exam, or null before the first. */

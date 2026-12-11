@@ -42,7 +42,7 @@ export default function SignInDialog({ notice }) {
   const dialogRef = useRef(null);
   const titleId = useId();
   useShownAsModal(dialogRef);
-  const { dragProps, gripProps } = useMovableDialog(dialogRef);
+  const { dragProps, gripProps } = useMovableDialog(dialogRef, "signIn");
 
   // In <body>, so no page layout (Focus mode hides the banner's row) can
   // hide it.

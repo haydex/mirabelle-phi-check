@@ -10,11 +10,45 @@ import skeletonPoster from "@/assets/home-skeleton-poster.png";
 import { getAppearance, subscribeAppearance } from "@/lib/appearance";
 import { describeError } from "@/lib/describeError";
 import {
+  defaultChoice,
+  isBoolean,
+  readSavedChoice,
+  saveChoice,
+  useSavedChoice,
+} from "@/lib/savedChoice";
+import {
   characterKeyAction,
+  constrainCharacterView,
   DEFAULT_CHARACTER_VIEW,
   moveCharacterView,
 } from "./characterInteraction";
 import "./HomeCharacter.css";
+
+// Whether it turns by itself, whether its mask outline shows, and how near
+// it is, kept for this browser. Only the Rotate button and Space change the
+// first: a grab stops the turning for this visit only.
+const ROTATE_STORAGE_KEY = "mirabelle.homeCharacter.rotate";
+const MASK_STORAGE_KEY = "mirabelle.homeCharacter.mask";
+const ZOOM_STORAGE_KEY = "mirabelle.homeCharacter.zoom";
+
+function startingView() {
+  const zoom = readSavedChoice(
+    ZOOM_STORAGE_KEY,
+    DEFAULT_CHARACTER_VIEW.zoom,
+    Number.isFinite,
+  );
+  return constrainCharacterView({ ...DEFAULT_CHARACTER_VIEW, zoom });
+}
+
+/** Reset's view, as near as Mirabelle's default setup has it. */
+function homeView() {
+  const zoom = defaultChoice(
+    ZOOM_STORAGE_KEY,
+    DEFAULT_CHARACTER_VIEW.zoom,
+    Number.isFinite,
+  );
+  return constrainCharacterView({ ...DEFAULT_CHARACTER_VIEW, zoom });
+}
 
 const modelCreditsUrl = new URL(
   "../../assets/home-skeleton.LICENSE.md",
@@ -31,7 +65,8 @@ export default function HomeCharacter() {
   const canvasRef = useRef(null);
   const sceneRef = useRef(null);
   const pointers = useRef(new Map());
-  const viewRef = useRef({ ...DEFAULT_CHARACTER_VIEW });
+  const [startView] = useState(startingView);
+  const viewRef = useRef(startView);
   const instructionsId = useId();
   const [status, setStatus] = useState("loading");
   const [visible, setVisible] = useState(true);
@@ -39,9 +74,15 @@ export default function HomeCharacter() {
     !globalThis.IntersectionObserver,
   );
   const [pageVisible, setPageVisible] = useState(!document.hidden);
-  const [wantsRotation, setRotating] = useState(true);
-  const [maskVisible, setMaskVisible] = useState(true);
-  const [zoom, setZoom] = useState(1);
+  const [wantsRotation, setRotating] = useState(() =>
+    readSavedChoice(ROTATE_STORAGE_KEY, true, isBoolean),
+  );
+  const [maskVisible, setMaskVisible] = useSavedChoice(
+    MASK_STORAGE_KEY,
+    true,
+    isBoolean,
+  );
+  const [zoom, setZoom] = useState(startView.zoom);
   const [systemReducedMotion, setSystemReducedMotion] = useState(
     () =>
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
@@ -52,7 +93,13 @@ export default function HomeCharacter() {
   const rotating = wantsRotation && !reducedMotion;
 
   const move = useCallback((action) => {
-    const next = moveCharacterView(viewRef.current, action);
+    const next =
+      action === "reset"
+        ? homeView()
+        : moveCharacterView(viewRef.current, action);
+    if (next.zoom !== viewRef.current.zoom) {
+      saveChoice(ZOOM_STORAGE_KEY, next.zoom);
+    }
     viewRef.current = next;
     sceneRef.current?.setView(next);
     setZoom(next.zoom);
@@ -180,6 +227,13 @@ export default function HomeCharacter() {
     move(action);
   }
 
+  function toggleRotation() {
+    setRotating((value) => {
+      saveChoice(ROTATE_STORAGE_KEY, !value);
+      return !value;
+    });
+  }
+
   function releasePointer(event) {
     pointers.current.delete(event.pointerId);
     if (event.currentTarget.hasPointerCapture?.(event.pointerId))
@@ -202,7 +256,7 @@ export default function HomeCharacter() {
           if (!action) return;
           event.preventDefault();
           if (action === "rotate") {
-            if (!reducedMotion) setRotating((value) => !value);
+            if (!reducedMotion) toggleRotation();
           } else manualMove(action);
         }}
         onPointerDown={(event) => {
@@ -296,7 +350,7 @@ export default function HomeCharacter() {
         <span className="home-character-divider" aria-hidden="true" />
         <button
           type="button"
-          onClick={() => setRotating((value) => !value)}
+          onClick={toggleRotation}
           disabled={!ready || reducedMotion}
           aria-pressed={rotating}
           title={

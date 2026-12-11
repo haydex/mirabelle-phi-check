@@ -96,7 +96,7 @@ export default function ShortcutSheet({ open, onClose }) {
   const dialogRef = useRef(null);
   const searchRef = useRef(null);
   const groups = useListedGroups(open, query);
-  const { dragProps, gripProps } = useMovableDialog(dialogRef);
+  const { dragProps, gripProps } = useMovableDialog(dialogRef, "shortcuts");
 
   useEffect(() => {
     if (!open) return undefined;

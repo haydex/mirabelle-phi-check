@@ -59,7 +59,7 @@ masks off, as on the Mask page.
 | View on volume exams | the four exam viewers' load (`examStartVolumeView`); choices recorded in `toolsConfig` |
 | Viewports | `VolumeView` → `openExamLayout(examKey, () => examStartPanes(...))` |
 | 3D presets | `VolumeViewport3d` → `presetForModality` |
-| 3D view turning | `useAutoTurn3d` → `defaultTurning` |
+| 3D view turning | `useAutoTurn3d` → `defaultTurning`; the pane's turn button sets it too |
 | Resume a review | `lastExamPath` in `lib/lastExamInVr.js` |
 
 Tools > Reset everything goes back to these defaults.
@@ -76,14 +76,16 @@ listed in `SETUP_PARTS`:
 
 | Part | Keys |
 | --- | --- |
-| Theme | `mirabelle.appearance` |
-| Screen layout | panel layout, viewport panes + arrangement, folded Tools sections, Full screen style, slice strip width, explorer tile sizes and folds, assistant hidden |
-| Settings | `mirabelle.settings`, Memory limit + switches, Mask mode + Auto PHI masks, PHI Check marks + everyday labels, explorer preview choices |
+| Theme | `mirabelle.appearance`: every Appearance choice in use, including ones this browser never changed |
+| Screen layout | panel layout, side panels open (`sidePanelsOpen`), viewport panes + arrangement, folded Tools sections, More tools, folded Mirabelle Info card, Full screen style, slice strip and slice column widths, explorer tile sizes, folds, library format/list (`explorerLibrary`), dialog places and sizes (`dialogs`, by dialog name), assistant hidden, place, size and chat window, last tab in the Memory panel, Network chart, Settings section and Appearance menu (tab, panel picked), Safe Screenshot bar place and hints |
+| Settings | `mirabelle.settings`, Memory limit + switches, Mask mode + Auto PHI masks, PHI Check marks + everyday labels, explorer preview choices (CT threshold and brightness included), IEC Explorer filters, slice playback speed + PHI filter, `tomo`, `decimation` (the value only while Persistent is on), Segments look + body, Safe Screenshot mode + box color, home 3D figure (turning, mask, zoom) |
 
 Only those keys are read, written or exported. Keys that hold exam or review
 ids, PHI Check decisions or cached exam lists (`lastExamInVr`,
-`phi.decisions.v1`, `iecExplorer.v1`, `explorer.*`) are never part of a setup,
-so a setup file carries no patient data. A key with nothing stored is kept as
+`phi.decisions.v1`, `iecExplorer.v1`, `explorer.recent`, `explorer.return`,
+`explorer.reviewActivities`) are never part of a setup, so a setup file carries
+no patient data. Nor is anything typed into a search: the explorer library's
+and IEC Explorer's search text stays in memory for the visit. A key with nothing stored is kept as
 `null`, and applying it removes the key, so that choice goes back to its
 default.
 
@@ -104,7 +106,14 @@ default.
   it.
 
 When a store gets a new key, or a new preference is saved, add its key to
-`SETUP_PARTS`.
+`SETUP_PARTS`. Small choices (a fold, a tab, a size) use `lib/savedChoice.js`:
+`readSavedChoice` / `saveChoice` / `useSavedChoice`, stored as JSON, falling
+back to the default setup's value (`defaultChoice`) and then the code's.
+`keepSavedFromStore` does the same for Redux state (`store.js`).
+
+The "Whole review" carry-over (`settingsStore` `lastChoices`, the mask view in
+`maskViewPrefs`) is kept in sessionStorage through a reload (`lib/tabMemory.js`,
+`mirabelle.review.*`) and is not part of a setup: it isn't a setting.
 
 ### Mirabelle default
 
@@ -126,6 +135,8 @@ settings) that Mirabelle starts from. `defaultSetup.js` reads it:
   | Viewports > Reset to default | `settingsStore.js` `resetArrangement` | `defaultSetupArrangement` while the default layout is "Last used" |
   | Settings: a row, a section, Reset all defaults; Tools > Reset everything | `settingsStore.js` | `defaultValue`, `defaultScope` |
   | Memory > Reset to defaults | `cacheSizing.js`, `savingOptions.js` | `DEFAULT_CHOICE`, `SAVING_DEFAULTS` |
+  | Assistant: Home/Escape (place), its reset button (size) | `AssistantLauncher.jsx` | `homePosition`, `homeSize` (`defaultChoice`) |
+  | Home 3D figure > Reset | `HomeCharacter.jsx` | `homeView` (zoom from `defaultChoice`) |
 
   Settings stored with the default's value are not counted as changed
   (`changesOnly`). The other stores have no Reset, so the seed is how they get

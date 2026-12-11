@@ -1,4 +1,6 @@
-import { useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
+
+import { readSavedChoice, saveChoice } from "@/lib/savedChoice";
 
 /**
  * Lets a dialog be dragged by its header and made a bit smaller or larger
@@ -7,9 +9,14 @@ import { useRef } from "react";
  * The move goes in the dialog's inline `translate`, apart from `transform`, so
  * its own centring and pop-in animation keep working. Everything is written
  * straight onto the element, not through React state, so a drag doesn't
- * re-render the dialog's contents. The dialogs mount afresh on every open, so
- * each opens where and how big its CSS says.
+ * re-render the dialog's contents. Where each dialog was left and the size it
+ * was given are kept in this browser by the dialog's name, so it opens there
+ * again, pulled back inside the window if that has shrunk.
  */
+
+// { [dialog name]: { x, y, width, height } }: the move in px from where its
+// CSS puts it, and its CSS width and height once resized (null before).
+const PLACES_KEY = "mirabelle.dialogs";
 
 const SCREEN_GAP_PX = 8;
 // "A bit" resizable: no smaller than this share of the size it opened at.
@@ -106,10 +113,67 @@ function keepTopLeft(dialog, press) {
   });
 }
 
-/** Pointer handlers that follow one press with `onStart` and `onMove`. */
-function usePress(dialogRef, onStart, onMove, canStart = () => true) {
+const isPlaces = (value) =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+function savePlace(name, dialog) {
+  const { x, y } = readTranslate(dialog);
+  saveChoice(PLACES_KEY, {
+    ...readSavedChoice(PLACES_KEY, {}, isPlaces),
+    [name]: {
+      x,
+      y,
+      width: parseFloat(dialog.style.width) || null,
+      height: parseFloat(dialog.style.height) || null,
+    },
+  });
+}
+
+/** Moves `dialog` back inside the window where it sticks out. */
+function keepInWindow(dialog) {
+  const rect = dialog.getBoundingClientRect();
+  let dx = 0;
+  let dy = 0;
+  if (rect.right > window.innerWidth - SCREEN_GAP_PX) {
+    dx = window.innerWidth - SCREEN_GAP_PX - rect.right;
+  }
+  if (rect.left + dx < SCREEN_GAP_PX) dx = SCREEN_GAP_PX - rect.left;
+  if (rect.bottom > window.innerHeight - SCREEN_GAP_PX) {
+    dy = window.innerHeight - SCREEN_GAP_PX - rect.bottom;
+  }
+  if (rect.top + dy < SCREEN_GAP_PX) dy = SCREEN_GAP_PX - rect.top;
+  const { x, y } = readTranslate(dialog);
+  writeTranslate(dialog, { x: x + dx, y: y + dy });
+}
+
+/** Puts `dialog` where it was left, at the size it was given. */
+function restorePlace(dialog, place) {
+  const { x, y, width, height } = place;
+  if (Number.isFinite(width) && Number.isFinite(height)) {
+    // A bit smaller or larger than the size it opens at, as on a resize.
+    openSizes.set(dialog, {
+      width: dialog.offsetWidth,
+      height: dialog.offsetHeight,
+    });
+    dialog.style.maxWidth = "none";
+    dialog.style.maxHeight = "none";
+    dialog.style.width = `${Math.min(width, window.innerWidth - 2 * SCREEN_GAP_PX)}px`;
+    dialog.style.height = `${Math.min(height, window.innerHeight - 2 * SCREEN_GAP_PX)}px`;
+  }
+  if (Number.isFinite(x) && Number.isFinite(y)) {
+    writeTranslate(dialog, { x, y });
+  }
+  keepInWindow(dialog);
+}
+
+/**
+ * Pointer handlers that follow one press with `onStart` and `onMove`, and
+ * call `onEnd` when it is let go.
+ */
+function usePress(dialogRef, onStart, onMove, onEnd, canStart = () => true) {
   const pressRef = useRef(null);
   const letGo = () => {
+    if (pressRef.current) onEnd(dialogRef.current);
     pressRef.current = null;
   };
   return {
@@ -132,14 +196,38 @@ const isOnControl = (event) => Boolean(event.target.closest(CONTROLS));
 
 /**
  * @param {React.RefObject<HTMLElement>} dialogRef
+ * @param {string} name what its place is kept under, one name per dialog
  * @returns {{ dragProps: object, gripProps: object }} `dragProps` go on the
  *   header the dialog is dragged by; `gripProps` on its DialogResizeGrip.
  */
-export default function useMovableDialog(dialogRef) {
+export default function useMovableDialog(dialogRef, name) {
+  const placedRef = useRef(null);
+  const placeOnce = () => {
+    const dialog = dialogRef.current;
+    if (!dialog || dialog === placedRef.current) return;
+    // Not laid out yet: a <dialog> is once its own effect has shown it.
+    if (dialog.getClientRects().length === 0) return;
+    placedRef.current = dialog;
+    const place = readSavedChoice(PLACES_KEY, {}, isPlaces)[name];
+    if (place) restorePlace(dialog, place);
+  };
+  // After every render, as some dialogs come and go inside a component that
+  // stays mounted. Before paint where it can be, else just after.
+  useLayoutEffect(() => {
+    placeOnce();
+  });
+  useEffect(() => {
+    placeOnce();
+  });
+
+  const remember = (dialog) => {
+    if (dialog) savePlace(name, dialog);
+  };
   const drag = usePress(
     dialogRef,
     startMove,
     applyMove,
+    remember,
     (event) => !isOnControl(event),
   );
   const grip = usePress(
@@ -153,6 +241,7 @@ export default function useMovableDialog(dialogRef) {
       return startResize(dialog, event, openSizes.get(dialog));
     },
     applyResize,
+    remember,
   );
 
   return {

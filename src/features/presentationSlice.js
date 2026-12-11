@@ -1,5 +1,12 @@
 import { createSlice } from "@reduxjs/toolkit";
 import { VOLUME_PRESETS } from "@/lib/volumePresets";
+import { isBoolean, readSavedChoice } from "@/lib/savedChoice";
+
+// Whether each side column is open or folded to icons, kept in this browser
+// (store.js saves it): one choice for every exam page.
+export const SIDE_PANELS_OPEN_KEY = "mirabelle.sidePanelsOpen";
+const isPanelsOpen = (value) =>
+  isBoolean(value?.left) && isBoolean(value?.right);
 
 export const Enums = {
   ViewOptions: Object.freeze({
@@ -46,10 +53,12 @@ const presentationSlice = createSlice({
         navigation: false,
         search: false,
       },
-      open: {
-        left: false,
-        right: false,
-      },
+      // Left as the curator last left it: the exam pages don't reopen them.
+      open: readSavedChoice(
+        SIDE_PANELS_OPEN_KEY,
+        { left: true, right: true },
+        isPanelsOpen,
+      ),
     },
     // Tools Configuration
     toolsConfig: {
@@ -257,10 +266,6 @@ const presentationSlice = createSlice({
       state.panelConfig.visibility.left = true;
       state.panelConfig.visibility.right = true;
 
-      // Set open state for left and right panels
-      state.panelConfig.open.left = true;
-      state.panelConfig.open.right = true;
-
       state.toolsConfig.functionToolGroup.visible = true;
       state.toolsConfig.formToolGroup.visible = true;
       state.toolsConfig.filterToolGroup.visible = true;
@@ -312,10 +317,6 @@ const presentationSlice = createSlice({
       state.panelConfig.visibility.left = true;
       state.panelConfig.visibility.right = true;
 
-      // Set open state for left and right panels
-      state.panelConfig.open.left = true;
-      state.panelConfig.open.right = true;
-
       state.toolsConfig.leftClickToolGroup.visible = true;
       state.toolsConfig.leftClickToolGroup.defaultValue =
         Enums.LeftClickOptions.WINDOW_LEVEL;
@@ -349,10 +350,6 @@ const presentationSlice = createSlice({
       // Set visibility for left and right panels
       state.panelConfig.visibility.left = true;
       state.panelConfig.visibility.right = true;
-
-      // Set open state for left and right panels
-      state.panelConfig.open.left = true;
-      state.panelConfig.open.right = true;
 
       state.toolsConfig.leftClickToolGroup.visible = true;
       state.toolsConfig.leftClickToolGroup.defaultValue =
@@ -444,10 +441,6 @@ const presentationSlice = createSlice({
       // Set visibility for left and right panels
       state.panelConfig.visibility.left = true;
       state.panelConfig.visibility.right = true;
-
-      // Set open state for left and right panels
-      state.panelConfig.open.left = true;
-      state.panelConfig.open.right = true;
 
       state.filterConfig.visibility.iec = false;
       state.filterConfig.visibility.file = true;

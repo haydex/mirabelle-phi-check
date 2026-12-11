@@ -51,6 +51,12 @@ import {
 } from "@/lib/loadedExams";
 import { getMaskDraftIds, subscribeMaskDrafts } from "@/lib/maskDrafts";
 import {
+  isBoolean,
+  isOneOf,
+  readSavedChoice,
+  saveChoice,
+} from "@/lib/savedChoice";
+import {
   getTileFindingsVersion,
   phiExamKey,
   subscribeTileFindings,
@@ -113,15 +119,41 @@ function columnsThatFit(width, tileWidth, gap) {
 // when the curator comes back to it from the viewer. This session only.
 const rememberedFilters = new Map();
 
-// useState, remembered under `memoryKey` when there is one.
+// The filters last chosen on any list, kept for this browser: a list not
+// seen yet this session starts with them. Never the search text, which can be
+// a patient's name or number, and nothing by review.
+const FILTERS_STORAGE_KEY = "mirabelle.iecExplorer.filters";
+
+const isFilterRecord = (value) =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+function readKeptFilters() {
+  return readSavedChoice(FILTERS_STORAGE_KEY, {}, isFilterRecord);
+}
+
+/** The kept value of filter `name`, or `fallback`. */
+function keptFilter(name, fallback) {
+  const value = readKeptFilters()[name];
+  return KEPT_FILTERS[name](value) ? value : fallback;
+}
+
+function keepFilter(name, value) {
+  saveChoice(FILTERS_STORAGE_KEY, { ...readKeptFilters(), [name]: value });
+}
+
+// useState, remembered under `memoryKey` when there is one. A filter is also
+// kept for this browser.
 function useRememberedState(memoryKey, name, fallback) {
   const key = memoryKey ? `${memoryKey}:${name}` : null;
-  const [value, setValue] = useState(() =>
-    key && rememberedFilters.has(key) ? rememberedFilters.get(key) : fallback,
-  );
+  const isKept = Object.hasOwn(KEPT_FILTERS, name);
+  const [value, setValue] = useState(() => {
+    if (key && rememberedFilters.has(key)) return rememberedFilters.get(key);
+    return isKept ? keptFilter(name, fallback) : fallback;
+  });
   useEffect(() => {
     if (key) rememberedFilters.set(key, value);
-  }, [key, value]);
+    if (isKept) keepFilter(name, value);
+  }, [key, isKept, name, value]);
   return [value, setValue];
 }
 
@@ -136,6 +168,14 @@ const STATUS_LABELS = {
   pending: "Pending",
   done: "Done",
   skipped: "Skipped",
+};
+
+// The filters kept for this browser, and the values each may take.
+const KEPT_FILTERS = {
+  status: isOneOf([...STATUS_FILTERS.map(({ key }) => key), DRAFT_FILTER]),
+  type: isOneOf(["all", "volume", "stack"]),
+  loaded: isBoolean,
+  phi: isBoolean,
 };
 
 // A tile whose thumbnail has only markers or captions on it. Its PHI flags,

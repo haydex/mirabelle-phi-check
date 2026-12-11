@@ -16,6 +16,12 @@ import { cache } from "@/engine";
 import { stockSegmentColour } from "@/engine/labels/segmentColours";
 
 import { describeError } from "@/lib/describeError";
+import {
+  isBoolean,
+  isNumberBetween,
+  readSavedChoice,
+  saveChoice,
+} from "@/lib/savedChoice";
 
 import {
   colorSegmentInPanes,
@@ -62,8 +68,24 @@ const NO_SHAPES = Object.freeze({
   missing: [],
 });
 
-// Kept from one exam to the next, until the page is reloaded.
-let look = { fillOpacity: 0.5, outline: true, shownIn3d: true };
+// How segments are drawn and how the body around them shows in 3D: the same
+// for every exam, and kept in this browser.
+const LOOK_KEY = "mirabelle.seg.look";
+const BODY_KEY = "mirabelle.seg.body";
+const DEFAULT_LOOK = Object.freeze({
+  fillOpacity: 0.5,
+  outline: true,
+  shownIn3d: true,
+});
+const isLook = (value) =>
+  isNumberBetween(0, 1)(value?.fillOpacity) &&
+  isBoolean(value.outline) &&
+  isBoolean(value.shownIn3d);
+
+let look = readSavedChoice(LOOK_KEY, DEFAULT_LOOK, isLook);
+let body = readSavedChoice(BODY_KEY, BODY.FADED, (value) =>
+  Object.values(BODY).includes(value),
+);
 
 const closedState = () => ({
   open: false,
@@ -72,7 +94,7 @@ const closedState = () => ({
   segments: [],
   // Where each segment is in the patient, by segment index.
   centers: {},
-  body: BODY.FADED,
+  body,
   shapes: NO_SHAPES,
   look,
 });
@@ -366,12 +388,15 @@ export function setSegmentColor(index, color) {
 /** @param {{fillOpacity?: number, outline?: boolean, shownIn3d?: boolean}} change */
 export function setSegmentLook(change) {
   look = { ...look, ...change };
+  saveChoice(LOOK_KEY, look);
   setState({ look });
   styleSegmentations(state.segmentationIds, look);
   buildShapesIfWanted();
 }
 
-export function setBody(body) {
+export function setBody(chosen) {
+  body = chosen;
+  saveChoice(BODY_KEY, body);
   setState({ body });
 }
 

@@ -39,6 +39,7 @@ import {
 } from "@/lib/appMemory";
 import { examMemoryInUse } from "@/lib/examMemory";
 import { pruneLoadedExams } from "@/lib/loadedExams";
+import { isOneOf, readSavedChoice, saveChoice } from "@/lib/savedChoice";
 import {
   areSavingDefaults,
   getSavingOptions,
@@ -79,9 +80,14 @@ const TABS = Object.freeze([
     note: "Download speed from Posda, and the connection's health.",
   },
 ]);
-// The tab the panel was on when it was last closed, for as long as the page
-// is open: a curator watching the graphics numbers comes back to them.
-let lastTabId = TABS[0].id;
+// The tab the panel was on when it was last closed, kept in this browser: a
+// curator watching the graphics numbers comes back to them.
+const LAST_TAB_KEY = "mirabelle.memoryPanel.tab";
+let lastTabId = readSavedChoice(
+  LAST_TAB_KEY,
+  TABS[0].id,
+  isOneOf(TABS.map(({ id }) => id)),
+);
 const TAB_KEYS = Object.freeze({
   ArrowLeft: -1,
   ArrowRight: 1,
@@ -514,12 +520,16 @@ export default function CachePanel({ id, panelRef, tabId: openOn, onClose }) {
   );
   const [{ usage, exams, now }, refresh] = useCache();
   const [tabId, setTabId] = useState(() => {
-    if (openOn) lastTabId = openOn;
+    if (openOn) {
+      lastTabId = openOn;
+      saveChoice(LAST_TAB_KEY, lastTabId);
+    }
     return lastTabId;
   });
   const tab = TABS.find((each) => each.id === tabId);
   const chooseTab = (chosen) => {
     lastTabId = chosen;
+    saveChoice(LAST_TAB_KEY, lastTabId);
     setTabId(chosen);
   };
   const isAllDefault = limit.isDefault && areSavingDefaults(savingOptions);

@@ -22,6 +22,7 @@ import {
   readArrangement,
 } from "@/features/volume-view/viewportPanes";
 import { describeError } from "@/lib/describeError";
+import { readTabMemory, saveTabMemory } from "@/lib/tabMemory";
 
 import { DEFAULT_SETUP_VALUES } from "./defaultSetup";
 import {
@@ -44,8 +45,12 @@ let setupDefaults = null;
 
 // Defaults changed in this tab that no exam has opened with yet.
 const pending = new Set();
-// The last value picked on the page, per setting, for "Whole review".
-const lastChoices = new Map();
+// The last value picked on the page, per setting, for "Whole review". Kept
+// in this tab through a reload; no setup file carries it.
+const LAST_CHOICES_KEY = "mirabelle.review.lastChoices";
+const lastChoices = new Map(
+  Object.entries(knownEntries(readTabMemory(LAST_CHOICES_KEY, {}), () => true)),
+);
 
 function knownEntries(record, isValid) {
   return Object.fromEntries(
@@ -242,6 +247,7 @@ export function resetSettings(ids) {
 /** A value the curator picked on the page, for settings kept for the review. */
 export function rememberChoice(id, value) {
   lastChoices.set(id, value);
+  saveTabMemory(LAST_CHOICES_KEY, Object.fromEntries(lastChoices));
 }
 
 /**

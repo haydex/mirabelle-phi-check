@@ -6,6 +6,13 @@ import React, {
   useRef,
   useState,
 } from "react";
+import {
+  defaultChoice,
+  forgetChoice,
+  readSavedChoice,
+  saveChoice,
+} from "@/lib/savedChoice";
+
 import LauncherGlyph from "./LauncherGlyph";
 import MirabellePlum from "./MirabellePlum";
 
@@ -35,6 +42,10 @@ const GLIDE_SAMPLE_MS = 90;
 const GLIDE_SAMPLES = 8;
 // Whether the curator has hidden the assistant, kept for this browser.
 const STOWED_STORAGE_KEY = "mirabelle.assistantHidden";
+// Where the curator left the plum ({ x, y } in px) and its size, kept for
+// this browser too. The place is pulled back inside the window when read.
+const POSITION_STORAGE_KEY = "mirabelle.assistant.position";
+const SIZE_STORAGE_KEY = "mirabelle.assistant.size";
 
 function contain(point, size = DEFAULT_SIZE) {
   return {
@@ -50,6 +61,35 @@ function initialPosition(size = DEFAULT_SIZE) {
       y: window.innerHeight - size - 48,
     },
     size,
+  );
+}
+
+const isPoint = (value) =>
+  Boolean(value) && Number.isFinite(value.x) && Number.isFinite(value.y);
+
+function readPlace() {
+  const size = clampSize(
+    readSavedChoice(SIZE_STORAGE_KEY, DEFAULT_SIZE, Number.isFinite),
+  );
+  const saved = readSavedChoice(POSITION_STORAGE_KEY, null, isPoint);
+  return {
+    size,
+    position: saved ? contain(saved, size) : initialPosition(size),
+    // Until a place is chosen, the plum keeps to the window's corner, worked
+    // out again on each visit.
+    chosen: Boolean(saved),
+  };
+}
+
+/** Where Reset puts it: the default setup's place, else the bottom right. */
+function homePosition(size) {
+  const home = defaultChoice(POSITION_STORAGE_KEY, null, isPoint);
+  return home ? contain(home, size) : initialPosition(size);
+}
+
+function homeSize() {
+  return clampSize(
+    defaultChoice(SIZE_STORAGE_KEY, DEFAULT_SIZE, Number.isFinite),
   );
 }
 
@@ -111,8 +151,9 @@ export default function AssistantLauncher({
   onGeometryChange,
   movementRef,
 }) {
-  const [position, setPosition] = useState(initialPosition);
-  const [size, setSize] = useState(DEFAULT_SIZE);
+  const [startPlace] = useState(readPlace);
+  const [position, setPosition] = useState(startPlace.position);
+  const [size, setSize] = useState(startPlace.size);
   const [dragging, setDragging] = useState(false);
   const [resizing, setResizing] = useState(false);
   const [rotating, setRotating] = useState(false);
@@ -122,7 +163,10 @@ export default function AssistantLauncher({
   const wheelRemainder = useRef(0);
   // The size as last set, which several wheel steps within one frame build on
   // before the next render brings `size` up to date.
-  const latestSize = useRef(DEFAULT_SIZE);
+  const latestSize = useRef(startPlace.size);
+  // Whether the curator has placed or sized the plum, so it is kept.
+  const placeChosen = useRef(startPlace.chosen);
+  const sizeChosen = useRef(false);
   const suppressClick = useRef(false);
   const descriptionId = useId();
 
@@ -130,6 +174,7 @@ export default function AssistantLauncher({
     movementRef,
     () => ({
       moveTo(point) {
+        placeChosen.current = true;
         setPosition(contain(point, size));
       },
     }),
@@ -140,10 +185,20 @@ export default function AssistantLauncher({
     onGeometryChange?.({ x: position.x, y: position.y, size });
   }, [position.x, position.y, size, onGeometryChange]);
 
+  // Kept once a move or resize has ended, not on every step of it.
+  useEffect(() => {
+    if (placeChosen.current && !dragging) {
+      saveChoice(POSITION_STORAGE_KEY, position);
+    }
+  }, [position, dragging]);
+  useEffect(() => {
+    if (sizeChosen.current && !resizing) saveChoice(SIZE_STORAGE_KEY, size);
+  }, [size, resizing]);
+
   useEffect(() => {
     function keepInView() {
       // Viewport bounds, position, and size stay in this local UI component.
-      // None becomes help-engine input or persisted state.
+      // None becomes help-engine input; only the place and size are kept.
       setPosition((previous) => contain(previous, size));
     }
     window.addEventListener("resize", keepInView);
@@ -186,7 +241,9 @@ export default function AssistantLauncher({
   });
 
   function resetPosition() {
-    setPosition(initialPosition(size));
+    placeChosen.current = false;
+    forgetChoice(POSITION_STORAGE_KEY);
+    setPosition(homePosition(size));
     plum.current?.resetOrientation();
     launcherRef.current?.focus({ preventScroll: true });
   }
@@ -194,7 +251,7 @@ export default function AssistantLauncher({
   /** Back to the resting pose and the starting size, where it stands. */
   function resetView() {
     plum.current?.resetOrientation();
-    changeSizeAboutCenter(DEFAULT_SIZE);
+    changeSizeAboutCenter(homeSize());
   }
 
   function toggleStowed() {
@@ -204,6 +261,7 @@ export default function AssistantLauncher({
 
   function changeSize(candidate) {
     const next = clampSize(candidate);
+    sizeChosen.current = true;
     latestSize.current = next;
     setSize(next);
     setPosition((previous) => contain(previous, next));
@@ -212,6 +270,7 @@ export default function AssistantLauncher({
   /** Grow or shrink in place, where the corner handle keeps the top left. */
   function changeSizeAboutCenter(candidate) {
     const next = clampSize(candidate);
+    sizeChosen.current = true;
     const shift = (latestSize.current - next) / 2;
     latestSize.current = next;
     setSize(next);
@@ -282,6 +341,7 @@ export default function AssistantLauncher({
       changeSize(gesture.initialSize + (dx + dy) / 2);
     } else {
       setDragging(true);
+      placeChosen.current = true;
       setPosition(
         contain({ x: gesture.origin.x + dx, y: gesture.origin.y + dy }, size),
       );
@@ -319,6 +379,7 @@ export default function AssistantLauncher({
       event.preventDefault();
       const [dx, dy] = ARROW_DIRECTIONS[event.key];
       if (event.altKey) {
+        placeChosen.current = true;
         setPosition((previous) =>
           contain({ x: previous.x + dx * 20, y: previous.y + dy * 20 }, size),
         );

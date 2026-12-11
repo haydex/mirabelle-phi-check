@@ -3,15 +3,18 @@
  * on every exam and keeps the rest of the Tools panel behind this button.
  * The Standard layout shows everything and has no button (simpleLayout.css).
  *
- * The choice lasts while the page is open and carries from exam to exam (the
- * panel is mounted again for each one), but a reload starts simple again.
+ * The choice carries from exam to exam (the panel is mounted again for each
+ * one) and is kept in this browser.
  */
 import React, { useSyncExternalStore } from "react";
 
 import MaterialIcon from "@/components/MaterialIcon";
+import { isBoolean, readSavedChoice, saveChoice } from "@/lib/savedChoice";
+
+const SHOWS_ALL_KEY = "mirabelle.moreTools";
 
 const listeners = new Set();
-let showsAll = false;
+let showsAll = readSavedChoice(SHOWS_ALL_KEY, false, isBoolean);
 
 function subscribe(listener) {
   listeners.add(listener);
@@ -20,6 +23,7 @@ function subscribe(listener) {
 
 function toggleShowsAll() {
   showsAll = !showsAll;
+  saveChoice(SHOWS_ALL_KEY, showsAll);
   listeners.forEach((listener) => listener());
 }
 

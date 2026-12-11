@@ -247,6 +247,8 @@ const settingsIn = (sectionId) =>
 
 const sectionById = (sectionId) => SECTIONS.find(({ id }) => id === sectionId);
 
+export const SECTION_IDS = Object.freeze(SECTIONS.map(({ id }) => id));
+
 /** Radio buttons drawn as one segmented control. */
 function Choice({ name, labelId, options, value, onChange }) {
   return (
@@ -1093,7 +1095,7 @@ export default function SettingsDialog({ section, onSection, onClose }) {
   const [query, setQuery] = useState("");
   useModalKeys(dialogRef, searchRef, onClose);
   useSearchHighlight(contentRef, query);
-  const { dragProps, gripProps } = useMovableDialog(dialogRef);
+  const { dragProps, gripProps } = useMovableDialog(dialogRef, "settings");
   const anyChanged = SETTINGS.some(({ id }) => isCustomized(id));
   const words = searchWords(query);
   const finds = words.length > 0 ? searchFinds(words) : null;

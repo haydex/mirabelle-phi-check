@@ -1,6 +1,7 @@
 import { createSlice } from "@reduxjs/toolkit";
 import { Enums } from "@/features/presentationSlice";
-import { DEFAULT_TOMO_SETTINGS } from "@/features/tomo-view/tomoOptions";
+import { readTomoSettings } from "@/features/tomo-view/tomoOptions";
+import { isBoolean, readSavedChoice } from "@/lib/savedChoice";
 import { SETTINGS_BY_OPTION } from "@/features/settings/settingsCatalog";
 import {
   defaultArrangement,
@@ -15,6 +16,23 @@ import { THRESHOLD_OFF } from "@/lib/volumePresets";
 const maskViewDefaults = defaultMaskView();
 // And for the viewports a volume exam opens with.
 const startArrangement = defaultArrangement();
+
+// Options kept in this browser: read here, saved by store.js as they change.
+export const SAVED_OPTION_KEYS = Object.freeze({
+  sliceBrowserWidth: "mirabelle.sliceBrowserWidth",
+  tomo: "mirabelle.tomo",
+  // The decimate count and whether it is pinned (`persistent`).
+  decimation: "mirabelle.decimation",
+});
+
+const savedDecimation = readSavedChoice(
+  SAVED_OPTION_KEYS.decimation,
+  null,
+  (value) =>
+    Number.isInteger(value?.decimate) &&
+    value.decimate >= 0 &&
+    isBoolean(value.persistent),
+);
 
 const initialState = {
   left: false,
@@ -81,12 +99,16 @@ const initialState = {
   titleDetail: null,
   // Width of the stack's slice browser in px once dragged. Null until then,
   // which leaves it at the stylesheet's default.
-  sliceBrowserWidth: null,
+  sliceBrowserWidth: readSavedChoice(
+    SAVED_OPTION_KEYS.sliceBrowserWidth,
+    null,
+    (width) => width === null || (Number.isFinite(width) && width > 0),
+  ),
   // Whether the curator last chose the Tomo view over the Stack view, so the next
   // DBT exam in the queue opens the same way.
   tomoPreferred: false,
   // The Tomo view's layout, slab and overview choices.
-  tomo: DEFAULT_TOMO_SETTINGS,
+  tomo: readTomoSettings(readSavedChoice(SAVED_OPTION_KEYS.tomo, null)),
   // The series shown beside the exam on screen in the Tomo view's linked layout.
   tomoLinkedIec: null,
   // How a volume exam's viewports are arranged (see
@@ -148,9 +170,16 @@ function readDecimateFromUrl() {
 
 const optionSlice = createSlice({
   name: "options",
-  // Only the store's starting value comes from the URL. `initialState` itself
-  // keeps 0, so a non-persistent reset still means "no decimation".
-  initialState: { ...initialState, decimate: readDecimateFromUrl() },
+  // Only the store's starting value comes from the URL, or else from the
+  // count this browser kept pinned. `initialState` itself keeps 0, so a
+  // non-persistent reset still means "no decimation".
+  initialState: {
+    ...initialState,
+    decimate:
+      readDecimateFromUrl() ||
+      (savedDecimation?.persistent ? savedDecimation.decimate : 0),
+    persistent: savedDecimation?.persistent ?? initialState.persistent,
+  },
   reducers: {
     setOption: (state, action) => {
       const { key, value } = action.payload;

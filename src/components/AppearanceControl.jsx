@@ -63,6 +63,7 @@ import {
   resetPanelLayout,
   subscribePanelLayout,
 } from "@/lib/panelLayout";
+import { isOneOf, useSavedChoice } from "@/lib/savedChoice";
 
 import AppearanceCustomization from "./AppearanceCustomization";
 
@@ -329,12 +330,24 @@ function InterfaceStyleFields({ panelId, appearance }) {
   );
 }
 
+// The menu's tab and the panel last picked under Panel colors, kept for this
+// browser.
+const TAB_STORAGE_KEY = "mirabelle.appearanceMenu.tab";
+const TABS = ["presets", "customize"];
+const TINT_PANEL_STORAGE_KEY = "mirabelle.appearanceMenu.panel";
+const TINTED_PANEL_IDS = TINTED_PANELS.map(({ id }) => id);
+
 function PanelColorsField({ panelId, appearance, searchedPanel }) {
-  const [panel, setPanel] = useState(TINTED_PANELS[0]);
+  const [chosenPanel, setPanelId] = useSavedChoice(
+    TINT_PANEL_STORAGE_KEY,
+    TINTED_PANEL_IDS[0],
+    isOneOf(TINTED_PANEL_IDS),
+  );
+  const panel =
+    TINTED_PANELS.find(({ id }) => id === chosenPanel) ?? TINTED_PANELS[0];
   useEffect(() => {
-    const found = TINTED_PANELS.find(({ id }) => id === searchedPanel);
-    if (found) setPanel(found);
-  }, [searchedPanel]);
+    if (TINTED_PANEL_IDS.includes(searchedPanel)) setPanelId(searchedPanel);
+  }, [searchedPanel, setPanelId]);
   const keys = panelTintKeys(panel.id);
   const tinted = appearance[keys.color] !== "plain";
   const useForEveryPanel = () => {
@@ -364,9 +377,7 @@ function PanelColorsField({ panelId, appearance, searchedPanel }) {
         name={`${panelId}-tint-panel`}
         value={panel.id}
         options={TINTED_PANELS}
-        onChange={(id) =>
-          setPanel(TINTED_PANELS.find((option) => option.id === id))
-        }
+        onChange={setPanelId}
       />
       <ViewportBackgroundField
         legend="Tint color"
@@ -619,7 +630,11 @@ export default function AppearanceControl({ inline = false, searchedPanel }) {
     getPanelLayout,
   );
   const [open, setOpen] = useState(inline);
-  const [activeTab, setActiveTab] = useState("presets");
+  const [activeTab, setActiveTab] = useSavedChoice(
+    TAB_STORAGE_KEY,
+    TABS[0],
+    isOneOf(TABS),
+  );
   const containerRef = useRef(null);
   const triggerRef = useRef(null);
   const panelRef = useRef(null);
@@ -721,7 +736,7 @@ export default function AppearanceControl({ inline = false, searchedPanel }) {
             role="tablist"
             aria-label="Appearance sections"
           >
-            {["presets", "customize"].map((tab) => (
+            {TABS.map((tab) => (
               <button
                 key={tab}
                 type="button"

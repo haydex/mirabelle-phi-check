@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import plumPoster from "@/assets/mirabelle-plum-poster.png";
 import MaterialIcon from "@/components/MaterialIcon";
 import { pinPart } from "@/features/focus-mode/revealOnHover";
+import { readSavedChoice, saveChoice } from "@/lib/savedChoice";
 import {
   ASSISTANT_TOPICS,
   getAssistantTopic,
@@ -32,6 +33,34 @@ const WORKFLOWS = [
 ];
 const FOCUSABLE =
   'button:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]';
+// The chat window's size, and where its title bar last put it beside the
+// plum, kept for this browser. A place that no longer fits the window gives
+// way to one that does (getAssistantWindowRect).
+const WINDOW_STORAGE_KEY = "mirabelle.assistant.window";
+const PLACEMENTS = ["left", "right", "above", "below"];
+
+const isWindowSize = (value) =>
+  Boolean(value) &&
+  Number.isFinite(value.width) &&
+  Number.isFinite(value.height);
+
+const isAttachment = (value) =>
+  value === null ||
+  (isWindowSize(value) &&
+    Number.isFinite(value.x) &&
+    Number.isFinite(value.y) &&
+    PLACEMENTS.includes(value.placement));
+
+const isSavedWindow = (value) =>
+  Boolean(value) && isWindowSize(value.size) && isAttachment(value.attachment);
+
+function readSavedWindow() {
+  return readSavedChoice(
+    WINDOW_STORAGE_KEY,
+    { size: DEFAULT_WINDOW_SIZE, attachment: null },
+    isSavedWindow,
+  );
+}
 
 function stopKey(event) {
   // The worklist uses Tab/arrows and decision letters at document level.
@@ -302,8 +331,11 @@ export default function CuratorAssistant() {
   const [guide, setGuide] = useState(null);
   const [safeShot, setSafeShot] = useState(false);
   const [logoGeometry, setLogoGeometry] = useState(null);
-  const [windowSize, setWindowSize] = useState(DEFAULT_WINDOW_SIZE);
-  const [windowAttachment, setWindowAttachment] = useState(null);
+  const [savedWindow] = useState(readSavedWindow);
+  const [windowSize, setWindowSize] = useState(savedWindow.size);
+  const [windowAttachment, setWindowAttachment] = useState(
+    savedWindow.attachment,
+  );
   const [movingWindow, setMovingWindow] = useState(false);
   const [viewport, setViewport] = useState(() => ({
     width: window.innerWidth,
@@ -401,6 +433,13 @@ export default function CuratorAssistant() {
     if (gesture.node.hasPointerCapture?.(gesture.pointerId))
       gesture.node.releasePointerCapture(gesture.pointerId);
   }
+
+  useEffect(() => {
+    saveChoice(WINDOW_STORAGE_KEY, {
+      size: windowSize,
+      attachment: windowAttachment,
+    });
+  }, [windowSize, windowAttachment]);
 
   useEffect(() => {
     const update = () =>

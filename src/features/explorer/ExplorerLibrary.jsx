@@ -5,6 +5,7 @@ import MaterialIcon from "@/components/MaterialIcon";
 import { WORKFLOWS } from "@/features/home-workflows/workflows";
 import { shortcutProps, useShortcut } from "@/features/shortcuts";
 import { describeError } from "@/lib/describeError";
+import { readSavedChoice, saveChoice } from "@/lib/savedChoice";
 
 import ExplorerGlyph from "./ExplorerGlyph";
 import ExplorerIntro from "./ExplorerIntro";
@@ -75,15 +76,43 @@ const EXAMPLE_PLACES = uniquePlaces(
   ).filter(Boolean),
 );
 
-// What the search box, the format buttons and the list chosen were set to,
-// and which sections were folded, so they are still so when the curator
-// comes back from a review. This session only.
+// The format and the list chosen, and which sections are folded, kept for
+// this browser. What was typed in the search box is kept for this visit
+// only, so no patient name or number can end up in a setup file.
+const CHOICES_STORAGE_KEY = "mirabelle.explorerLibrary";
+const FORMAT_KEYS = FORMATS.map(({ key }) => key);
+const SOURCE_KEYS = SOURCES.map(({ key }) => key);
+const SECTION_IDS = ["lookup", "open", "recent", "examples"];
+
+const isLibraryChoices = (value) =>
+  Boolean(value) &&
+  FORMAT_KEYS.includes(value.format) &&
+  SOURCE_KEYS.includes(value.source) &&
+  Array.isArray(value.folded) &&
+  value.folded.every((id) => SECTION_IDS.includes(id));
+
+const savedChoices = readSavedChoice(
+  CHOICES_STORAGE_KEY,
+  { format: "all", source: "all", folded: [] },
+  isLibraryChoices,
+);
+
+// As the curator left them, so they are still so when they come back from a
+// review.
 const remembered = {
   query: "",
-  format: "all",
-  source: "all",
-  folded: new Set(),
+  format: savedChoices.format,
+  source: savedChoices.source,
+  folded: new Set(savedChoices.folded),
 };
+
+function saveLibraryChoices() {
+  saveChoice(CHOICES_STORAGE_KEY, {
+    format: remembered.format,
+    source: remembered.source,
+    folded: [...remembered.folded],
+  });
+}
 
 function dicomReview(id) {
   return { scope: "vr", format: "dicom", workflow: "review", id };
@@ -203,6 +232,7 @@ function useFolded(id) {
     setFolded((was) => {
       if (was) remembered.folded.delete(id);
       else remembered.folded.add(id);
+      saveLibraryChoices();
       return !was;
     });
   };
@@ -375,8 +405,12 @@ export default function ExplorerLibrary() {
   const [format, setFormat] = useState(remembered.format);
   const [source, setSource] = useState(remembered.source);
   useEffect(() => {
-    Object.assign(remembered, { query, format, source });
-  }, [query, format, source]);
+    remembered.query = query;
+  }, [query]);
+  useEffect(() => {
+    Object.assign(remembered, { format, source });
+    saveLibraryChoices();
+  }, [format, source]);
 
   const recent = useRecentPlaces();
   const open = useOpenReviews();

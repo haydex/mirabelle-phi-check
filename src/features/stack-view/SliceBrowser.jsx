@@ -31,6 +31,7 @@ import { checkStage, isCheckRunning } from "@/features/phi/phiStatus";
 import { describeError } from "@/lib/describeError";
 import { messages } from "@/lib/messages";
 import { renderImageToCanvas } from "@/lib/renderImageToCanvas";
+import { isBoolean, isOneOf, useSavedChoice } from "@/lib/savedChoice";
 import { playStackClip } from "@/lib/stackClip";
 
 import "./SliceBrowser.css";
@@ -130,9 +131,17 @@ export default function SliceBrowser({
   const activeIndexRef = useRef(activeIndex);
   const [thumbnailLayout, setThumbnailLayout] = useState("");
   const [isPlaying, setIsPlaying] = useState(false);
-  const [framesPerSecond, setFramesPerSecond] = useState(DEFAULT_CINE_SPEED);
+  const [framesPerSecond, setFramesPerSecond] = useSavedChoice(
+    "mirabelle.sliceBrowser.cineSpeed",
+    DEFAULT_CINE_SPEED,
+    isOneOf(CINE_SPEEDS),
+  );
   // Whether the list shows only the slices with possible PHI.
-  const [phiOnly, setPhiOnly] = useState(false);
+  const [phiOnly, setPhiOnly] = useSavedChoice(
+    "mirabelle.sliceBrowser.phiOnly",
+    false,
+    isBoolean,
+  );
   const snapshot = usePhiSnapshot();
   const { sliceFlags, sliceOfImage, marksVisible, maskBoxes } = snapshot;
   const boxesBySlice = useMemo(() => marksBySlice(snapshot), [snapshot]);
@@ -147,11 +156,10 @@ export default function SliceBrowser({
     [frames, phiSlices, sliceOfImage],
   );
 
-  // When the last one is ruled out the button greys out, so the filter has to
-  // come off rather than leave an empty list.
-  useEffect(() => {
-    if (phiOnly && phiSliceCount === 0) setPhiOnly(false);
-  }, [phiOnly, phiSliceCount]);
+  // When the last one is ruled out the button greys out, so the filter comes
+  // off rather than leave an empty list. The saved choice stays: the next
+  // exam with flagged slices filters again.
+  const filtersPhi = phiOnly && phiSliceCount > 0;
 
   // Follow the slice on screen, whatever changed it.
   useEffect(() => {
@@ -168,7 +176,7 @@ export default function SliceBrowser({
     activeIndexRef.current = activeIndex;
     const list = listRef.current;
     keepInView(list, list?.children[activeIndex]);
-  }, [activeIndex, phiOnly]);
+  }, [activeIndex, filtersPhi]);
 
   // Orientation changes switch between a side column and a bottom filmstrip.
   // Keep the selected slice visible and, once the size settles, redraw canvases
@@ -304,8 +312,8 @@ export default function SliceBrowser({
         >
           <button
             type="button"
-            className={`slice-browser-phi-filter${phiOnly ? " is-active" : ""}`}
-            aria-pressed={phiOnly}
+            className={`slice-browser-phi-filter${filtersPhi ? " is-active" : ""}`}
+            aria-pressed={filtersPhi}
             disabled={phiSliceCount === 0}
             title={filterTitle(phiSliceCount, snapshot)}
             onClick={() => setPhiOnly((on) => !on)}
@@ -334,7 +342,7 @@ export default function SliceBrowser({
               listRef={listRef}
               columnWidth={`${width}:${thumbnailLayout}`}
               onSelect={showSlice}
-              hidden={phiOnly && !phiSlices.has(sliceOfImage.get(imageId))}
+              hidden={filtersPhi && !phiSlices.has(sliceOfImage.get(imageId))}
               phiFlag={
                 marksVisible
                   ? sliceFlags.get(sliceOfImage.get(imageId))

@@ -8,6 +8,8 @@
  * previews): the layout then lasts until the page is closed.
  */
 
+import { DEFAULT_SETUP_VALUES } from "@/features/settings/defaultSetup";
+
 const STORAGE_KEY = "mirabelle.panelLayout";
 
 export const SIDES = Object.freeze(["left", "right"]);
@@ -41,8 +43,9 @@ export const PANEL_ICONS = Object.freeze({
 });
 
 /**
- * Where the panels sit until a curator moves them. Narrow screens always use
- * it, because their two drawers are named Tools and Details.
+ * Mirabelle's own columns: where the panels sit when the default setup has no
+ * layout, and where a panel new to a saved layout goes. Narrow screens always
+ * use them, because their two drawers are named Tools and Details.
  */
 export const DEFAULT_COLUMNS = Object.freeze({
   left: Object.freeze(["navigation", "tools"]),
@@ -59,7 +62,7 @@ export const FILL_PANELS = new Set(["navigation", "tools", "details"]);
 /** How wide a column can be dragged, in px at the default interface size. */
 export const COLUMN_WIDTH_LIMITS = Object.freeze({ min: 200, max: 520 });
 
-const DEFAULT_LAYOUT = Object.freeze({
+const BUILT_IN_LAYOUT = Object.freeze({
   columns: DEFAULT_COLUMNS,
   // A panel's height once a curator has dragged it, in px at the time. Each
   // sized panel grows in proportion to it, so a column keeps the proportions
@@ -67,6 +70,12 @@ const DEFAULT_LAYOUT = Object.freeze({
   heights: Object.freeze({}),
   widths: Object.freeze({}),
 });
+
+/**
+ * The layout until a curator changes it, and what "Reset panel layout" goes
+ * back to: the default setup's (defaultSetup.json), with its sizes.
+ */
+const DEFAULT_LAYOUT = Object.freeze(defaultSetupLayout() ?? BUILT_IN_LAYOUT);
 
 const listeners = new Set();
 let layout = readLayout();
@@ -83,10 +92,19 @@ export function subscribePanelLayout(listener) {
 export function isDefaultPanelLayout(current) {
   return (
     SIDES.every(
-      (side) => current.columns[side].join() === DEFAULT_COLUMNS[side].join(),
+      (side) =>
+        current.columns[side].join() === DEFAULT_LAYOUT.columns[side].join(),
     ) &&
-    Object.keys(current.heights).length === 0 &&
-    Object.keys(current.widths).length === 0
+    sameSizes(current.heights, DEFAULT_LAYOUT.heights) &&
+    sameSizes(current.widths, DEFAULT_LAYOUT.widths)
+  );
+}
+
+function sameSizes(sizes, others) {
+  const ids = Object.keys(sizes);
+  return (
+    ids.length === Object.keys(others).length &&
+    ids.every((id) => sizes[id] === others[id])
   );
 }
 
@@ -192,6 +210,20 @@ function readLayout() {
   return saved && typeof saved === "object"
     ? normalizeLayout(saved)
     : DEFAULT_LAYOUT;
+}
+
+/** The default setup's layout (defaultSetup.json), or null when it has none. */
+function defaultSetupLayout() {
+  try {
+    const saved = JSON.parse(DEFAULT_SETUP_VALUES[STORAGE_KEY] ?? "null");
+    return saved && typeof saved === "object" ? normalizeLayout(saved) : null;
+  } catch (error) {
+    console.warn(
+      "[panelLayout] Ignoring the default setup's panel layout:",
+      error,
+    );
+    return null;
+  }
 }
 
 /**

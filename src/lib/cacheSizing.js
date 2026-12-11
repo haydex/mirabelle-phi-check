@@ -16,12 +16,14 @@
  * RAM, between 1 and 8 GB, and 2 GB where the API is missing (Firefox/Safari).
  *
  * The choice is saved in localStorage["mirabelle.cacheGB"]: a number of GB,
- * or "auto". Nothing saved means the default. Curators set it in the header's
- * Memory panel (components/CachePanel).
+ * or "auto". Nothing saved means the default: the default setup's choice
+ * (defaultSetup.json), or Low when it has none. Curators set it in the
+ * header's Memory panel (components/CachePanel).
  */
 
 import { cornerstonePackagesIfLoaded } from "@/engine/cornerstoneLink";
 
+import { DEFAULT_SETUP_VALUES } from "@/features/settings/defaultSetup";
 import { describeError } from "@/lib/describeError";
 
 const ONE_GB = 1024 ** 3;
@@ -43,7 +45,7 @@ export const AUTO_LIMIT = "auto";
 
 /**
  * The limits offered in the Memory panel, besides Auto. The first, the least
- * memory, is the default.
+ * memory, is the default when the default setup names none.
  */
 export const MEMORY_LEVELS = Object.freeze([
   Object.freeze({ id: "low", label: "Low", gb: 1 }),
@@ -51,8 +53,6 @@ export const MEMORY_LEVELS = Object.freeze([
   Object.freeze({ id: "high", label: "High", gb: 4 }),
   Object.freeze({ id: "max", label: "Max", gb: 8 }),
 ]);
-
-const DEFAULT_GB = MEMORY_LEVELS[0].gb;
 
 const listeners = new Set();
 // Replaced only when the choice changes, so useSyncExternalStore's snapshot
@@ -69,6 +69,22 @@ function isValidChoice(choice) {
   return choice === AUTO_LIMIT || isValidLimitGb(choice);
 }
 
+// "auto" or a number of GB, from the text it is stored as; null for none.
+function choiceFrom(raw) {
+  if (!raw) return null;
+  if (raw === AUTO_LIMIT) return AUTO_LIMIT;
+  const gb = Number.parseFloat(raw);
+  if (!isValidLimitGb(gb)) {
+    console.warn(`[cacheSizing] ignoring invalid ${STORAGE_KEY}:`, raw);
+    return null;
+  }
+  return gb;
+}
+
+// The limit while nothing is saved, and what "Reset to defaults" goes back to.
+const DEFAULT_CHOICE =
+  choiceFrom(DEFAULT_SETUP_VALUES[STORAGE_KEY]) ?? MEMORY_LEVELS[0].gb;
+
 // "auto", a number of GB, or null for nothing saved.
 function readSavedChoice() {
   let raw;
@@ -82,14 +98,7 @@ function readSavedChoice() {
     );
     return null;
   }
-  if (!raw) return null;
-  if (raw === AUTO_LIMIT) return AUTO_LIMIT;
-  const gb = Number.parseFloat(raw);
-  if (!isValidLimitGb(gb)) {
-    console.warn(`[cacheSizing] ignoring invalid ${STORAGE_KEY}:`, raw);
-    return null;
-  }
-  return gb;
+  return choiceFrom(raw);
 }
 
 function saveChoice(choice) {
@@ -121,13 +130,13 @@ function pixelCeilingGb(limitGb) {
 
 function buildSnapshot(savedChoice) {
   const autoGb = autoLimitGb();
-  const choice = savedChoice ?? DEFAULT_GB;
+  const choice = savedChoice ?? DEFAULT_CHOICE;
   const limitGb = choice === AUTO_LIMIT ? autoGb : choice;
   return Object.freeze({
     // "auto" or a number of GB: the curator's choice, or the default's.
     choice,
-    // Whether nothing is saved, so the default is in force.
-    isDefault: savedChoice === null,
+    // Whether the default is in force: nothing saved, or the same choice.
+    isDefault: choice === DEFAULT_CHOICE,
     autoGb,
     // Whether Auto could go by the computer's memory (see autoLimitGb).
     autoKnowsMemory: Boolean(navigator.deviceMemory),

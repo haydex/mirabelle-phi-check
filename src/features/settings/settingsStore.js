@@ -3,8 +3,10 @@
  * from them.
  *
  * Saved for this browser in localStorage["mirabelle.settings"], holding only
- * what the curator changed: everything else is the catalog's built-in value
- * (settingsCatalog), which is how the app behaved before there were settings.
+ * what the curator changed. Everything else is at its default: the default
+ * setup's value (defaultSetup.json), or where it names none the catalog's
+ * built-in value (settingsCatalog), which is how the app behaved before there
+ * were settings.
  *
  * A changed default never touches the exam on screen. It's applied by the
  * next exam that opens, even for a setting whose changes carry across the
@@ -16,10 +18,12 @@ import { useSyncExternalStore } from "react";
 import {
   GRID_ORDER,
   automaticArrangement,
+  defaultSetupArrangement,
   readArrangement,
 } from "@/features/volume-view/viewportPanes";
 import { describeError } from "@/lib/describeError";
 
+import { DEFAULT_SETUP_VALUES } from "./defaultSetup";
 import {
   ENGINES,
   LAST_USED,
@@ -35,6 +39,8 @@ const EMPTY = Object.freeze({ values: {}, scopes: {} });
 
 const listeners = new Set();
 let saved = null;
+// The default setup's values and scopes, read on first use.
+let setupDefaults = null;
 
 // Defaults changed in this tab that no exam has opened with yet.
 const pending = new Set();
@@ -56,14 +62,52 @@ function isKnownScope(id, scope) {
   );
 }
 
+/** The known values and scopes in `raw`, settings as stored (JSON text). */
+function settingsIn(raw) {
+  const stored = JSON.parse(raw ?? "null");
+  if (!stored || typeof stored !== "object") return EMPTY;
+  return Object.freeze({
+    values: knownEntries(stored.values, () => true),
+    scopes: knownEntries(stored.scopes, isKnownScope),
+  });
+}
+
+function getSetupDefaults() {
+  if (setupDefaults) return setupDefaults;
+  try {
+    setupDefaults = settingsIn(DEFAULT_SETUP_VALUES[STORAGE_KEY]);
+  } catch (error) {
+    console.warn(
+      "[settings] couldn't read the default setup's settings:",
+      describeError(error),
+    );
+    setupDefaults = EMPTY;
+  }
+  return setupDefaults;
+}
+
+/** The value `id` has until the curator picks another: its default. */
+function defaultValue(id) {
+  const { values } = getSetupDefaults();
+  return id in values ? values[id] : SETTINGS_BY_ID[id].builtIn;
+}
+
+function defaultScope(id) {
+  return getSetupDefaults().scopes[id] ?? SETTINGS_BY_ID[id].scope;
+}
+
+// Only what differs from the defaults is a change: a new browser starts with
+// the default setup's settings stored (seedDefaultSetup).
+function changesOnly({ values, scopes }) {
+  return Object.freeze({
+    values: knownEntries(values, (id, value) => value !== defaultValue(id)),
+    scopes: knownEntries(scopes, (id, scope) => scope !== defaultScope(id)),
+  });
+}
+
 function readSaved() {
   try {
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
-    if (!stored || typeof stored !== "object") return EMPTY;
-    return Object.freeze({
-      values: knownEntries(stored.values, () => true),
-      scopes: knownEntries(stored.scopes, isKnownScope),
-    });
+    return changesOnly(settingsIn(localStorage.getItem(STORAGE_KEY)));
   } catch (error) {
     console.warn(
       "[settings] couldn't read the defaults:",
@@ -129,7 +173,7 @@ export function useSettings() {
 /** The value picked in the dialog, which can be LAST_USED. */
 export function chosenValue(id) {
   const values = getSaved().values;
-  return id in values ? values[id] : SETTINGS_BY_ID[id].builtIn;
+  return id in values ? values[id] : defaultValue(id);
 }
 
 /** The default as a value the app can use: "Last used" is looked up. */
@@ -141,7 +185,7 @@ export function settingValue(id) {
 
 /** "exam" or "review", or undefined for a setting without a scope. */
 export function settingScope(id) {
-  return getSaved().scopes[id] ?? SETTINGS_BY_ID[id].scope;
+  return getSaved().scopes[id] ?? defaultScope(id);
 }
 
 export function isCustomized(id) {
@@ -162,7 +206,7 @@ export function setSettingValue(id, value) {
   const nextValues = { ...values };
   Object.entries({ [id]: value, ...linkedValues(id, value) }).forEach(
     ([changedId, changedValue]) => {
-      if (changedValue === SETTINGS_BY_ID[changedId].builtIn) {
+      if (changedValue === defaultValue(changedId)) {
         delete nextValues[changedId];
       } else {
         nextValues[changedId] = changedValue;
@@ -176,7 +220,7 @@ export function setSettingValue(id, value) {
 export function setSettingScope(id, scope) {
   const { values, scopes } = getSaved();
   const nextScopes = { ...scopes };
-  if (scope === SETTINGS_BY_ID[id].scope) delete nextScopes[id];
+  if (scope === defaultScope(id)) delete nextScopes[id];
   else nextScopes[id] = scope;
   write({ values, scopes: nextScopes });
 }
@@ -260,10 +304,13 @@ export function defaultArrangement() {
 /**
  * The arrangement "Reset to default" goes back to: the default layout's grid.
  * While the default is "Last used" that would be the very arrangement being
- * reset, so it is all four viewports in their grid.
+ * reset, so it is the default setup's arrangement (defaultSetup.json), or all
+ * four viewports in their grid when it has none.
  */
 export function resetArrangement() {
-  return automaticArrangement(defaultLayoutPanes() ?? GRID_ORDER);
+  const panes = defaultLayoutPanes();
+  if (panes) return automaticArrangement(panes);
+  return defaultSetupArrangement() ?? automaticArrangement(GRID_ORDER);
 }
 
 /** The arrangement an exam not opened yet in this tab starts with. */

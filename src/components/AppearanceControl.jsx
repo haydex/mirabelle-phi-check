@@ -51,6 +51,7 @@ import {
   PANEL_HEADLINE_COLORS,
   getAppearance,
   getThemePreferences,
+  getThemeResetPreferences,
   resetAppearance,
   setAppearance,
   subscribeAppearance,
@@ -1466,22 +1467,7 @@ export default function AppearanceControl({ inline = false, searchedPanel }) {
               <button
                 type="button"
                 onClick={() =>
-                  setAppearance({
-                    customColors: {},
-                    font: "system",
-                    corners: "soft",
-                    motion: "system",
-                    contrast: "low",
-                    saturation: "vivid",
-                    accentColor: "theme",
-                    brightness: "bright",
-                    shadows: "off",
-                    borders: "standard",
-                    borderOpacity: 100,
-                    selectedButtons: "bright",
-                    backgroundBrightness: "default",
-                    ...getThemePreferences(selectedTheme),
-                  })
+                  setAppearance(getThemeResetPreferences(selectedTheme))
                 }
               >
                 Reset to theme

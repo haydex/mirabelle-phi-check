@@ -619,7 +619,7 @@ export default function CachePanel({ id, panelRef, tabId: openOn, onClose }) {
                 type="button"
                 className="cache-reset"
                 disabled={isAllDefault}
-                title="The Low limit and every switch on: the least memory and work"
+                title="Back to Mirabelle's default limit and switches"
                 onClick={resetToDefaults}
               >
                 Reset to defaults

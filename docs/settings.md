@@ -115,9 +115,22 @@ settings) that Mirabelle starts from. `defaultSetup.js` reads it:
   writes the file's value for every key the browser has nothing stored for,
   before any store reads its key. Keys already stored are left alone, so a
   curator's own choices stay.
-- **Appearance's Reset** goes back to the file's theme (`DEFAULT_THEME`), with
-  the built-in values for any choice it doesn't name. Other resets, such as
-  Tools > Reset everything, still go back to each store's built-in values.
+- **Resets** go back to the file, because each store with a Reset takes its
+  defaults from it, with its built-in value only for what the file doesn't
+  name:
+
+  | Reset | Store | Default from the file |
+  | --- | --- | --- |
+  | Appearance > Reset all, Reset to theme | `appearance.js` | `DEFAULT_PREFERENCES` (Reset to theme: `getThemeResetPreferences`) |
+  | Appearance > Reset panel layout | `panelLayout.js` | `DEFAULT_LAYOUT`, sizes included |
+  | Viewports > Reset to default | `settingsStore.js` `resetArrangement` | `defaultSetupArrangement` while the default layout is "Last used" |
+  | Settings: a row, a section, Reset all defaults; Tools > Reset everything | `settingsStore.js` | `defaultValue`, `defaultScope` |
+  | Memory > Reset to defaults | `cacheSizing.js`, `savingOptions.js` | `DEFAULT_CHOICE`, `SAVING_DEFAULTS` |
+
+  Settings stored with the default's value are not counted as changed
+  (`changesOnly`). The other stores have no Reset, so the seed is how they get
+  the file's values; their built-in values show only when the browser blocks
+  storage.
 - **Saved setups** always lists it last as "Mirabelle default", marked Built
   in. It can be applied and exported, not deleted, and no saved setup can take
   its name.

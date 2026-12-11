@@ -1,6 +1,6 @@
 /**
  * The Memory panel's switches that make Mirabelle lighter on the computer
- * (components/CachePanel). All are on until the curator turns one off:
+ * (components/CachePanel). Mirabelle's own defaults are all on:
  *
  * - dropFiles: once a DICOM image is decoded, keep only its file's header
  *   (lib/fileTrimming). The file's pixel data is a second copy of the image,
@@ -14,21 +14,52 @@
  *   not only the cached exams (lib/appMemory), so fewer exams stay cached and
  *   the tab stays near the limit. Only where the browser can measure it.
  *
- * Saved for this browser in localStorage["mirabelle.savingOptions"].
+ * Saved for this browser in localStorage["mirabelle.savingOptions"]. The
+ * defaults are the default setup's switches (defaultSetup.json).
  */
 
+import { DEFAULT_SETUP_VALUES } from "@/features/settings/defaultSetup";
 import { describeError } from "@/lib/describeError";
 
 const STORAGE_KEY = "mirabelle.savingOptions";
 // The page's attribute the assistant button's styles read.
 const REST_ANIMATIONS_ATTRIBUTE = "data-rest-animations";
 
-export const SAVING_DEFAULTS = Object.freeze({
+// Mirabelle's own, for a switch the default setup doesn't name.
+const BUILT_IN_SWITCHES = Object.freeze({
   dropFiles: true,
   restAnimations: true,
   turnAt30: true,
   countWholeApp: true,
 });
+
+/** The switches stored as `raw` (JSON text) that are known and on or off. */
+function switchesIn(raw) {
+  const saved = JSON.parse(raw ?? "{}");
+  return Object.fromEntries(
+    Object.keys(BUILT_IN_SWITCHES)
+      .filter((key) => typeof saved?.[key] === "boolean")
+      .map((key) => [key, saved[key]]),
+  );
+}
+
+function defaultSwitches() {
+  try {
+    return {
+      ...BUILT_IN_SWITCHES,
+      ...switchesIn(DEFAULT_SETUP_VALUES[STORAGE_KEY]),
+    };
+  } catch (error) {
+    console.warn(
+      "[savingOptions] couldn't read the default setup's switches:",
+      describeError(error),
+    );
+    return BUILT_IN_SWITCHES;
+  }
+}
+
+/** The switches until the curator changes one, and what Reset goes back to. */
+export const SAVING_DEFAULTS = Object.freeze(defaultSwitches());
 
 const listeners = new Set();
 // Replaced only when a switch changes, so useSyncExternalStore's snapshot
@@ -37,12 +68,7 @@ let options = null;
 
 function readOptions() {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
-    const chosen = Object.fromEntries(
-      Object.keys(SAVING_DEFAULTS)
-        .filter((key) => typeof saved?.[key] === "boolean")
-        .map((key) => [key, saved[key]]),
-    );
+    const chosen = switchesIn(localStorage.getItem(STORAGE_KEY));
     return Object.freeze({ ...SAVING_DEFAULTS, ...chosen });
   } catch (error) {
     // Unreadable or unavailable storage: the defaults, the lightest.
@@ -110,13 +136,13 @@ export function setSavingOption(key, isOn) {
   changed();
 }
 
-/** Every switch back on, as at first. */
+/** Every switch back to its default. */
 export function resetSavingOptions() {
   options = SAVING_DEFAULTS;
   changed();
 }
 
-/** Whether every switch is as it was at first. */
+/** Whether every switch is at its default. */
 export function areSavingDefaults(current = getSavingOptions()) {
   return Object.entries(SAVING_DEFAULTS).every(
     ([key, value]) => current[key] === value,

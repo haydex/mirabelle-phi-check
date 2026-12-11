@@ -740,7 +740,8 @@ export const APPEARANCE_THEMES = [
 ];
 export const APPEARANCE_PALETTES = APPEARANCE_THEMES.map(({ id }) => id);
 
-const DEFAULT_PREFERENCES = {
+// Mirabelle's own choices, for any the default setup's theme doesn't name.
+const BUILT_IN_PREFERENCES = {
   mode: "system",
   palette: "graphite",
   size: "standard",
@@ -806,6 +807,11 @@ const DEFAULT_PREFERENCES = {
   scrollbars: "always",
   panelHeadlines: "accent",
 };
+
+// What Appearance starts from and resets to: the default setup's theme
+// (defaultSetup.json, an Export), with the built-in choice for anything it
+// doesn't name.
+const DEFAULT_PREFERENCES = { ...BUILT_IN_PREFERENCES, ...DEFAULT_THEME };
 
 function isViewportBackground(value) {
   return VIEWPORT_BACKGROUNDS.some(({ id }) => id === value);
@@ -1029,6 +1035,36 @@ export function getThemePreferences(themeOrId) {
           motion: "reduced",
         }
       : {}),
+  };
+}
+
+// The finer choices "Reset to theme" puts back to their defaults.
+const THEME_TUNING_KEYS = Object.freeze([
+  "font",
+  "corners",
+  "motion",
+  "contrast",
+  "saturation",
+  "accentColor",
+  "brightness",
+  "shadows",
+  "borders",
+  "borderOpacity",
+  "selectedButtons",
+  "backgroundBrightness",
+]);
+
+/**
+ * A theme with its own colors and the finer choices (font, corners, accent,
+ * borders, ...) at their defaults: what Appearance's "Reset to theme" applies.
+ */
+export function getThemeResetPreferences(themeOrId) {
+  return {
+    ...Object.fromEntries(
+      THEME_TUNING_KEYS.map((key) => [key, DEFAULT_PREFERENCES[key]]),
+    ),
+    customColors: {},
+    ...getThemePreferences(themeOrId),
   };
 }
 
@@ -1568,7 +1604,7 @@ export function createAppearanceStore({
   // Back to Mirabelle's default setup's theme (defaultSetup.json), with the
   // built-in values for any choice it doesn't name.
   function resetAppearance() {
-    setAppearance({ ...DEFAULT_PREFERENCES, ...DEFAULT_THEME });
+    setAppearance(DEFAULT_PREFERENCES);
   }
 
   function subscribe(listener) {

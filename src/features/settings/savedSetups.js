@@ -21,6 +21,7 @@ import { useSyncExternalStore } from "react";
 import { hasUnsavedMaskWork } from "@/features/mask/unsavedMaskWork";
 import {
   APPEARANCE_STORAGE_KEY,
+  getAppearance,
   resetAppearance,
   setAppearance,
 } from "@/lib/appearance";
@@ -64,6 +65,7 @@ export const SETUP_PARTS = Object.freeze([
       "mirabelle.viewportPanes",
       "mirabelle.viewportArrangement",
       "mirabelle.toolsFolded",
+      "mirabelle.appInfo.folded",
       "mirabelle.focusControls",
       "mirabelle.sliceStripWidth",
       "mirabelle.iecExplorer.folded",
@@ -276,11 +278,28 @@ function unusedName(name) {
   }
 }
 
+/**
+ * Every Appearance choice in use now, as stored text. Not just what this
+ * browser stored: choices added to Appearance since it last saved are there
+ * too, so a setup holds the whole theme.
+ */
+function currentTheme() {
+  const preferences = { ...getAppearance() };
+  // Worked out from `mode` and the system's light or dark, not a choice.
+  delete preferences.resolvedTheme;
+  return JSON.stringify(preferences);
+}
+
 /** What this browser holds now for `partIds`: null where nothing is saved. */
 function currentValues(partIds) {
   try {
     return Object.fromEntries(
-      keysOf(partIds).map((key) => [key, localStorage.getItem(key)]),
+      keysOf(partIds).map((key) => [
+        key,
+        key === APPEARANCE_STORAGE_KEY
+          ? currentTheme()
+          : localStorage.getItem(key),
+      ]),
     );
   } catch (error) {
     console.warn(

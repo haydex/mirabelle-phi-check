@@ -10,6 +10,8 @@
  * previews): the choice then lasts until the page is closed.
  */
 
+import { DEFAULT_SETUP_VALUES } from "@/features/settings/defaultSetup";
+
 import {
   arrangementFromPanes,
   panesIn,
@@ -129,6 +131,25 @@ function readSavedArrangement() {
     );
   } catch (error) {
     console.warn("[viewportPanes] couldn't read the arrangement", error);
+    return null;
+  }
+}
+
+/**
+ * The default setup's arrangement (defaultSetup.json): its panes and their
+ * sizes. Null when it has none, or none this build can lay out.
+ */
+export function defaultSetupArrangement() {
+  try {
+    return readableArrangement(
+      JSON.parse(DEFAULT_SETUP_VALUES[ARRANGEMENT_KEY] ?? "null"),
+      ALL_PANE_IDS,
+    );
+  } catch (error) {
+    console.warn(
+      "[viewportPanes] couldn't read the default setup's arrangement",
+      error,
+    );
     return null;
   }
 }

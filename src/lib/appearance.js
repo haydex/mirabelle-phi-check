@@ -168,6 +168,7 @@ export const PANEL_TINTS = INFO_PANEL_COLORS;
 export const TINTED_PANELS = Object.freeze([
   { id: "explorer", label: "IEC Explorer", customColor: "#3fa7c9" },
   { id: "tools", label: "Tools", customColor: "#2a9d8f" },
+  { id: "masks", label: "Masks", customColor: "#d9a62e" },
   { id: "phi", label: "PHI Check", customColor: "#d0567a" },
   { id: "seg", label: "Segments", customColor: "#4caf50" },
   { id: "details", label: "Details", customColor: "#e08a3a" },

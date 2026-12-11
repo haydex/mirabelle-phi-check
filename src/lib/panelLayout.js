@@ -19,6 +19,7 @@ export const SIDES = Object.freeze(["left", "right"]);
 export const PANEL_TITLES = Object.freeze({
   navigation: "Navigation",
   tools: "Tools",
+  masks: "Masks",
   phi: "PHI Check",
   seg: "Segments",
   details: "Details",
@@ -29,6 +30,8 @@ export const PANEL_TITLES = Object.freeze({
 export const PANEL_ICONS = Object.freeze({
   navigation: "folder_open",
   tools: "tune",
+  // The Multi mode's own icon (MaskModeSwitch): the panel is its boxes.
+  masks: "library_add",
   phi: "shield",
   seg: "segment",
   details: "info",
@@ -43,7 +46,7 @@ export const PANEL_ICONS = Object.freeze({
  */
 export const DEFAULT_COLUMNS = Object.freeze({
   left: Object.freeze(["navigation", "tools"]),
-  right: Object.freeze(["phi", "seg", "details", "info"]),
+  right: Object.freeze(["phi", "masks", "seg", "details", "info"]),
 });
 
 /**
@@ -192,8 +195,18 @@ function readLayout() {
 }
 
 /**
+ * Where a panel new to a saved layout goes in its column: before the first of
+ * the panels that follow it by default, or last when none of them is there.
+ */
+function newPanelSpot(column, followers) {
+  const index = column.findIndex((id) => followers.includes(id));
+  return index === -1 ? column.length : index;
+}
+
+/**
  * Keeps what a saved layout says about panels that still exist, and puts a
- * panel it doesn't mention (one added since) in its default column.
+ * panel it doesn't mention (one added since) in its default column, at its
+ * default place among the panels already there.
  */
 function normalizeLayout(saved) {
   const placed = new Set();
@@ -208,8 +221,10 @@ function normalizeLayout(saved) {
     }
   }
   for (const side of SIDES) {
-    for (const id of DEFAULT_COLUMNS[side]) {
-      if (!placed.has(id)) columns[side].push(id);
+    for (const [index, id] of DEFAULT_COLUMNS[side].entries()) {
+      if (placed.has(id)) continue;
+      const followers = DEFAULT_COLUMNS[side].slice(index + 1);
+      columns[side].splice(newPanelSpot(columns[side], followers), 0, id);
     }
   }
   const widths = positiveNumbers(saved.widths, SIDES);

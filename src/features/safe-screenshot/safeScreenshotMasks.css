@@ -81,6 +81,8 @@ html[data-safe-shot="everything"]
   :where(
     #phi-panel,
     #phi-panel *,
+    #mask-boxes-panel,
+    #mask-boxes-panel *,
     #username,
     #username *,
     #cache-status,
@@ -389,6 +391,7 @@ html[data-safe-shot] .phi-card-value {
 html[data-safe-shot]:not([data-safe-shot="everything"])
   :is(
     #phi-panel,
+    #mask-boxes-panel,
     .phi-chip,
     .phi-pane-notes,
     .phi-scrollbar-ticks,

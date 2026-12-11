@@ -1,7 +1,6 @@
 import React, { useEffect, useRef } from "react";
 
 import MaterialIcon from "@/components/MaterialIcon";
-import MaskBoxSummary from "@/features/auto-mask/MaskBoxSummary";
 import useShownPanes from "@/features/volume-view/useShownPanes";
 import { PANE_3D } from "@/features/volume-view/viewportPanes";
 import { messages } from "@/lib/messages";
@@ -434,10 +433,9 @@ export default function PhiPanel() {
       </h2>
       {/* The ring and count stay in place (the curator's ask); everything
           under them is one scrolling body, so a short panel can still reach
-          every row. */}
+          every row. Mask boxes have a panel of their own (auto-mask). */}
       <Summary snapshot={snapshot} />
       <div className="wrapper phi-body">
-        <MaskBoxSummary snapshot={snapshot} />
         <CoverageWarnings snapshot={snapshot} />
         {snapshot.view3d && <View3dCheck view3d={snapshot.view3d} />}
         <FindingGroups snapshot={snapshot} />

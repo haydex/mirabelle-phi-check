@@ -21,6 +21,9 @@ import {
   subscribeFocusStyle,
 } from "@/features/focus-mode/focusStore";
 import useOpenPart from "@/features/focus-mode/useOpenPart";
+import MaskBoxPanel, {
+  useMaskBoxPanelShown,
+} from "@/features/auto-mask/MaskBoxPanel";
 import { PhiPanel } from "@/features/phi";
 import { setCompactPanel } from "@/features/presentationSlice";
 import useMediaQuery from "@/hooks/useMediaQuery";
@@ -41,6 +44,7 @@ import "./SidePanelFit.css";
 // Made once, so a re-render of the layout (a drag updates it at every
 // pointer move) doesn't re-render the panel.
 const PHI_PANEL = <PhiPanel />;
+const MASK_BOX_PANEL = <MaskBoxPanel />;
 // The Mirabelle Info card: on every page, in the right column until moved.
 const INFO_PANEL = (
   <div className="side-panel app-version-panel">
@@ -52,7 +56,8 @@ const INFO_PANEL = (
  * The page around the viewer. `panels` maps the side panels this page has to
  * their ids in lib/panelLayout (navigation, tools, seg, details) or to
  * `explorer`, which goes in the Navigation card, and the layout adds the PHI
- * check and the Mirabelle Info card. Where each one sits is the curator's
+ * check, the Masks panel while there are mask boxes to list, and the Mirabelle
+ * Info card. Where each one sits is the curator's
  * layout; a falsy entry is a panel this page doesn't show yet.
  */
 export default function RouteLayout({
@@ -86,6 +91,7 @@ export default function RouteLayout({
   };
 
   const layout = useSyncExternalStore(subscribePanelLayout, getPanelLayout);
+  const showsMaskBoxes = useMaskBoxPanelShown();
   const nodeFor = usePanelNodes();
   const dock = usePanelDock({
     compact,
@@ -95,6 +101,7 @@ export default function RouteLayout({
   // move between the review's exams, and a page has both or neither.
   const { explorer, ...pagePanels } = panels ?? {};
   const panelElements = {
+    masks: showsMaskBoxes && MASK_BOX_PANEL,
     phi: PHI_PANEL,
     info: INFO_PANEL,
     ...pagePanels,

@@ -220,9 +220,9 @@ function boxesHint(snapshot, savesMasks, detects) {
 }
 
 /**
- * The boxes' standing in the PHI panel, in the Multi mode: how many there are,
- * and the ones the curator drew. Detected boxes (Auto PHI masks) are checked on
- * the flags' own cards below it, which show what was found.
+ * The boxes' standing in the Masks panel (MaskBoxPanel), in the Multi mode: how
+ * many there are, and the ones the curator drew. Detected boxes (Auto PHI masks)
+ * are checked on the flags' own cards in the PHI panel, which show what was found.
  */
 export default function MaskBoxSummary({ snapshot }) {
   // The page with Accept Selection is the one that saves a mask.

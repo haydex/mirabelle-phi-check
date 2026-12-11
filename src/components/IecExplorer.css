@@ -842,6 +842,7 @@
 #navigation-panel.is-search-first,
 .side-panel.iec-explorer.is-in-navigation {
   --nav-tray: var(--ui-panel-raised);
+  --nav-search: var(--nav-tray);
   --nav-tray-ink: var(--ui-text);
   --nav-tray-muted: var(--ui-muted);
   --nav-line: var(--ui-separator);
@@ -850,11 +851,13 @@
   --nav-pending: var(--ui-warning);
 }
 
-/* On a coloured Navigation, the search's tray is the buttons' deeper shade
-   of the fill, and its words take the ink (NavigationPanel.css). */
+/* On a coloured Navigation, the tray is the buttons' deeper shade of the
+   fill (NavigationPanel.css), the search a shade deeper still, and its words
+   take the ink. */
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
   #navigation-panel.is-search-first {
   --nav-tray: color-mix(in srgb, var(--navigation-fill) 82%, #000);
+  --nav-search: color-mix(in srgb, var(--navigation-fill) 64%, #000);
   --nav-tray-ink: var(--navigation-ink);
   --nav-tray-muted: color-mix(in srgb, var(--navigation-ink) 72%, transparent);
 }
@@ -885,7 +888,7 @@
   height: calc(36px * var(--ui-scale, 1));
   padding: 0 calc(4px * var(--ui-scale, 1)) 0 calc(12px * var(--ui-scale, 1));
   border-radius: 9999px;
-  background: var(--nav-tray);
+  background: var(--nav-search);
   color: var(--nav-tray-ink);
 }
 

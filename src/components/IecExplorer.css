@@ -1048,6 +1048,37 @@
   background: color-mix(in srgb, var(--nav-tray-ink) 70%, transparent);
 }
 
+/* The picture of the exam under the pointer, under the bar (placed in JS).
+   The pointer passes through it, so the bar keeps the hover and the drag. */
+.exam-track__preview {
+  position: fixed;
+  inset: auto;
+  width: calc(132px * var(--ui-scale, 1));
+  margin: 0;
+  padding: calc(4px * var(--ui-scale, 1));
+  overflow: visible;
+  border: 0;
+  border-radius: var(--ui-radius-group);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  box-shadow: var(--ui-shadow);
+  pointer-events: none;
+}
+
+.exam-track__preview:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: calc(3px * var(--ui-scale, 1));
+}
+
+.exam-track__preview-id {
+  padding: 0 calc(2px * var(--ui-scale, 1)) calc(1px * var(--ui-scale, 1));
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .iec-explorer__nav-row {
   display: flex;
   align-items: center;

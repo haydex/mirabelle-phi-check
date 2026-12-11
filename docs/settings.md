@@ -33,7 +33,7 @@ Saved in `localStorage["mirabelle.settings"]`, holding only what was changed.
 | Viewing | Viewports, view on volume exams (Volume / MIP / MinIP), Stack or Tomo for tomosynthesis, Full screen style |
 | 3D | Volume opacity, Threshold, 3D view turning, 3D preset per modality (CT, MR, PET, other) |
 | PHI Check | Marks on the images, everyday text labels |
-| Reviews | Resume a review at its last exam, or start at the first |
+| Reviews | Resume a review at its last exam, or start at the first; how long the pointer stays on an exam while dragging the exam bar before it opens (0 = no delay, the default) |
 | Appearance | The title bar's Appearance panel, laid in |
 | Memory | The title bar's Memory panel, laid in |
 | Saved setups | Save the theme, screen layout and settings by name; apply, export, import (below) |

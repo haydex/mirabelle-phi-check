@@ -72,6 +72,7 @@ const percent = (value) => `${Math.round(value * 100)}%`;
 const threshold = (value) => (value <= THRESHOLD_OFF ? "Off" : `${value}`);
 const plain = (value) => `${value}`;
 const seconds = (value) => `${value} s`;
+const milliseconds = (value) => (value === 0 ? "No delay" : `${value} ms`);
 
 // `current` says what the last choice is, read when the dialog shows it.
 const lastUsed = (current) =>
@@ -478,6 +479,18 @@ export const SETTINGS = Object.freeze([
       { value: true, label: "Move on while loading", icon: "fast_forward" },
     ],
     builtIn: false,
+  },
+  {
+    id: "examBarDragDelayMs",
+    section: "reviews",
+    label: "Dragging the exam bar",
+    hint: "How long the pointer stays on an exam before the viewer opens it. At 0, every exam passed opens.",
+    type: "range",
+    min: 0,
+    max: 1000,
+    step: 50,
+    format: milliseconds,
+    builtIn: 0,
   },
 ]);
 

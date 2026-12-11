@@ -23,6 +23,7 @@ import { useNavigationSlot } from "@/components/navigationLayout";
 import useGridKeys from "@/components/useGridKeys";
 import { getExamSummary, usePhiSnapshot } from "@/features/phi/phiStore";
 import { setCompactPanel } from "@/features/presentationSlice";
+import { settingValue, useSettings } from "@/features/settings/settingsStore";
 import { describeError } from "@/lib/describeError";
 import {
   getCachedSizeEstimate,
@@ -190,6 +191,129 @@ function phiBadgeIcons(face, text) {
   return icons.length > 0 ? icons : ["priority_high"];
 }
 
+/**
+ * An exam's thumbnail, asked for once it has been wanted for `delayMs`. A
+ * change of `retryKey` asks again. The exam can change under the same
+ * component (the list bar's picture), so an answer counts only for the exam
+ * it was asked for.
+ */
+function useExamThumbnail(
+  kind,
+  id,
+  { retryKey, delayMs = THUMBNAIL_DELAY_MS } = {},
+) {
+  const key = `${kind}:${id}`;
+  // The last answer, and which exam it was for.
+  const [answer, setAnswer] = useState(null);
+  const own = answer?.key === key ? answer : null;
+  const src = own?.src ?? getCachedThumbnail(kind, id);
+  const failure = src ? null : (own?.failure ?? getThumbnailFailure(kind, id));
+
+  useEffect(() => {
+    if (getCachedThumbnail(kind, id)) return undefined;
+    let release = null;
+    const timer = setTimeout(() => {
+      release = requestThumbnail(kind, id, (dataUrl, reason) => {
+        if (dataUrl || reason) {
+          setAnswer({ key: `${kind}:${id}`, src: dataUrl, failure: reason });
+        }
+      });
+    }, delayMs);
+    return () => {
+      clearTimeout(timer);
+      release?.();
+    };
+  }, [kind, id, retryKey, delayMs]);
+
+  return { src, failure };
+}
+
+// The list bar asks for the thumbnails of this many exams nearest the
+// pointer, so a drag finds them drawn.
+const TRACK_WARM_EXAMS = 100;
+
+// The warm-up's requests want no answer: the drawn thumbnail is cached.
+function warmedThumbnail() {}
+
+/** List positions from `index` outwards: index, index+1, index-1, ... */
+function positionsNearest(total, index, count) {
+  const order = [index];
+  const wanted = Math.min(count, total);
+  for (let step = 1; order.length < wanted && step < total; step += 1) {
+    if (index + step < total) order.push(index + step);
+    if (index - step >= 0 && order.length < wanted) order.push(index - step);
+  }
+  return order;
+}
+
+/**
+ * Once the pointer is on the list's bar, asks for the thumbnails of the
+ * TRACK_WARM_EXAMS exams nearest it, nearest last: the queue draws the
+ * newest request first, so the exam under the pointer goes next and its
+ * neighbours after. Each move asks again in the new order and lets go of
+ * exams that are no longer near. The requests are kept after the pointer
+ * leaves, so the list goes on filling in, until the card goes.
+ */
+function useWarmTrackThumbnails(kind, ids, pointerIndex) {
+  const heldRef = useRef(new Map()); // id -> release
+
+  useEffect(() => {
+    const held = heldRef.current;
+    return () => {
+      held.forEach((release) => release());
+      held.clear();
+    };
+  }, [kind]);
+
+  useEffect(() => {
+    if (pointerIndex == null || pointerIndex >= ids.length) return;
+    const held = heldRef.current;
+    const near = positionsNearest(ids.length, pointerIndex, TRACK_WARM_EXAMS);
+    const nearIds = near.map((index) => ids[index]);
+    const nearSet = new Set(nearIds);
+    held.forEach((release, id) => {
+      if (nearSet.has(id)) return;
+      release();
+      held.delete(id);
+    });
+    for (let index = nearIds.length - 1; index >= 0; index -= 1) {
+      const id = nearIds[index];
+      held.set(id, requestThumbnail(kind, id, warmedThumbnail));
+    }
+  }, [kind, ids, pointerIndex]);
+}
+
+/**
+ * The picture of the exam under the pointer on the list's bar
+ * (ExamListTrack). Its id is the same as a tile's, so Safe Screenshot hides it
+ * the same way. The one picture stays while the exam changes, so a drag over
+ * drawn exams swaps pictures without a blank between them.
+ *
+ * Asked for at once: a delay would start over on every exam passed. The
+ * warm-up (useWarmTrackThumbnails) has usually drawn it already.
+ */
+function TrackPreviewPicture({ kind, id }) {
+  const { src, failure } = useExamThumbnail(kind, id, { delayMs: 0 });
+  return (
+    <>
+      <span className="iec-tile__image">
+        {src ? (
+          <img src={src} alt="" draggable={false} />
+        ) : (
+          <span
+            className={`iec-tile__placeholder${
+              failure ? " is-failed" : " is-loading"
+            }`}
+          >
+            <MaterialIcon icon={failure ? "broken_image" : "image"} />
+          </span>
+        )}
+      </span>
+      <span className="exam-track__preview-id iec-tile__id">{id}</span>
+    </>
+  );
+}
+
 const ExplorerTile = memo(function ExplorerTile({
   kind,
   id,
@@ -208,25 +332,9 @@ const ExplorerTile = memo(function ExplorerTile({
   onSelect,
   onOpen,
 }) {
-  const [src, setSrc] = useState(() => getCachedThumbnail(kind, id));
-  const [failure, setFailure] = useState(() => getThumbnailFailure(kind, id));
-
   // `loaded` asks again once the exam is in the cache: a frame of an exam
   // opened earlier is only drawn once that exam has it.
-  useEffect(() => {
-    if (src) return undefined;
-    let release = null;
-    const timer = setTimeout(() => {
-      release = requestThumbnail(kind, id, (dataUrl, reason) => {
-        if (dataUrl) setSrc(dataUrl);
-        else if (reason) setFailure(reason);
-      });
-    }, THUMBNAIL_DELAY_MS);
-    return () => {
-      clearTimeout(timer);
-      release?.();
-    };
-  }, [kind, id, src, loaded]);
+  const { src, failure } = useExamThumbnail(kind, id, { retryKey: loaded });
 
   const series = info?.secondary;
   return (
@@ -403,21 +511,28 @@ function positionLabel({ at, total, matching }) {
 /**
  * Where the open exam is in the list, and each exam's status, as a bar to
  * scrub through the list with (ExamListTrack). While the pointer is on the
- * bar, the text names the exam under it. In Navigation's box when it's laid
- * out search first.
+ * bar, the text names the exam under it and its picture shows under the
+ * bar; dragging opens the exam the pointer rests on (`onDragOpen`). In
+ * Navigation's box when it's laid out search first.
  */
 function ListPosition({
+  kind,
   ids,
   current,
   counts,
   hasStatuses,
   statusOf,
   onPick,
+  onDragOpen,
   matching = false,
 }) {
   const total = ids.length;
   const at = ids.indexOf(current) + 1;
   const [previewed, setPreviewed] = useState(null);
+  useWarmTrackThumbnails(kind, ids, previewed);
+  // Settings > Reviews: the pause before a drag opens an exam.
+  useSettings();
+  const dragOpenDelayMs = settingValue("examBarDragDelayMs");
   const previewStatus = previewed != null && statusOf(ids[previewed]);
   const label =
     previewed != null
@@ -439,6 +554,9 @@ function ListPosition({
         statusOf={statusOf}
         onPick={onPick}
         onPreview={setPreviewed}
+        renderPreview={(id) => <TrackPreviewPicture kind={kind} id={id} />}
+        onDragOpen={onDragOpen}
+        dragOpenDelayMs={dragOpenDelayMs}
       />
     </div>
   );
@@ -936,6 +1054,9 @@ export function ExplorerCard({
     },
     [dispatch],
   );
+  // The list bar opens exams during a drag; a narrow screen's drawer stays
+  // open under the pointer until it lets go (selectExam then).
+  const openWhileDragging = useCallback((id) => onSelectRef.current?.(id), []);
   const onOpenRef = useRef(onOpen);
   onOpenRef.current = onOpen;
   const openExam = useCallback((id) => onOpenRef.current?.(id), []);
@@ -1243,6 +1364,7 @@ export function ExplorerCard({
       <div className="iec-explorer__nav-tools">
         {!listLoading && (
           <ListPosition
+            kind={kind}
             ids={filtered ? visibleIds : ids}
             matching={filtered}
             current={current}
@@ -1250,6 +1372,7 @@ export function ExplorerCard({
             hasStatuses={hasStatuses}
             statusOf={statusOf}
             onPick={selectExam}
+            onDragOpen={openWhileDragging}
           />
         )}
         <div className="iec-explorer__nav-row">

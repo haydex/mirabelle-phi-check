@@ -1,6 +1,6 @@
 {
   "name": "Mirabelle",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "description": "Web tool for viewing DICOM/NIfTI image volumes and applying masks to remove PHI from medical images.",
   "private": true,
   "scripts": {

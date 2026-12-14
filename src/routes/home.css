@@ -136,9 +136,9 @@
 #app #home .home-primary-button {
   display: inline-flex;
   align-items: center;
-  gap: 38px;
+  gap: 12px;
   min-height: 52px;
-  padding: 15px 23px;
+  padding: 15px 24px 15px 20px;
   border: 1px solid var(--ui-accent);
   border-radius: 999px;
   background: var(--ui-accent);
@@ -146,6 +146,7 @@
   font-size: 0.8125rem;
   font-weight: 550;
   line-height: 1.5;
+  text-decoration: none;
   box-shadow: var(--ui-control-shadow);
   transition:
     background 160ms ease,
@@ -158,8 +159,8 @@
   background: var(--home-blue-hover);
 }
 
-/* The Explorer's way in, beside the main button and the same size, but
-   outlined: it's the second way to start. */
+/* The workflows' way in, beside the Explorer's button and the same size,
+   but outlined: it's the second way to start. */
 .home-hero-actions {
   display: flex;
   flex-wrap: wrap;
@@ -170,11 +171,14 @@
 #app #home .home-secondary-button {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 38px;
   min-height: 52px;
-  padding: 15px 24px 15px 20px;
+  padding: 15px 23px;
   border: 1px solid var(--ui-accent-border);
   border-radius: 999px;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
   color: var(--home-text);
   font-size: 0.8125rem;
   font-weight: 550;

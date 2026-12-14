@@ -10,6 +10,15 @@
   padding: 56px 0 72px;
 }
 
+/* The Explorer's tile, first on the page (HomeExplorer). The tile is
+   styled as it was under the four. */
+.home-explorer {
+  --tile-h: clamp(340px, 29vw, 430px);
+  position: relative;
+  z-index: 2;
+  padding-top: 56px;
+}
+
 .home-section-heading {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr);
@@ -273,7 +282,8 @@
 }
 
 @media (max-width: 1100px) {
-  .home-workflows {
+  .home-workflows,
+  .home-explorer {
     --tile-h: 330px;
   }
 
@@ -286,7 +296,8 @@
 }
 
 @media (max-width: 760px) {
-  .home-workflows {
+  .home-workflows,
+  .home-explorer {
     padding-top: 40px;
   }
 
@@ -323,4 +334,354 @@
   #home .home-tile-copy > p {
     max-width: 19ch;
   }
+}
+
+/* A tile's recent images (WorkflowRecent): small pictures with their
+   numbers, just above its buttons and left of its picture. */
+.home-tile-recent {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: auto;
+}
+
+.home-tile-recent__title {
+  display: block;
+  margin-bottom: 10px;
+  color: var(--tile-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+/* Equal columns, as wide as the longest number, so the pictures sit evenly
+   apart. */
+.home-tile-recent__row > ul {
+  display: grid;
+  grid-auto-columns: minmax(56px, 1fr);
+  grid-auto-flow: column;
+  gap: 12px;
+  width: max-content;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#home .home-tile-recent__item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--tile-muted);
+  font-size: 0.6875rem;
+  text-decoration: none;
+}
+
+.home-tile-recent__picture {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border: 1px solid #ffffff1f;
+  border-radius: var(--ui-radius-control);
+  background: #000;
+  transition: border-color 200ms ease;
+}
+
+.home-tile-recent__picture > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+}
+
+.home-tile-recent__picture .material-symbols-rounded {
+  color: #ffffff40;
+  font-size: 20px;
+}
+
+.home-tile-recent__name {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-tile-recent__name > strong {
+  color: var(--tile-ink);
+  font-weight: 600;
+}
+
+/* Who last touched it and when, cut short only past a long username (the
+   whole line is the link's tooltip). */
+.home-tile-recent__who {
+  max-width: 7.5rem;
+  margin-top: -3px;
+  overflow: hidden;
+  font-size: 0.625rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#home .home-tile-recent__item:hover {
+  color: var(--tile-ink);
+}
+
+#home .home-tile-recent__item:hover .home-tile-recent__picture {
+  border-color: var(--tile-glow);
+}
+
+/* The Explorer's tile holds, under its words and picture, recent images,
+   recent VRs and the reviews in progress (HomeExplorer).
+
+   Its top (.home-explorer-top) is the tile as it was: the same box, height
+   and padding, with the picture, the glow and the fade that keeps the words
+   readable placed in it, not over the whole, taller tile. */
+.home-tile--explore {
+  --tile-pad: clamp(22px, 2.2vw, 32px);
+  /* The glow, centred on the top's picture as on the tile it was. */
+  background:
+    radial-gradient(
+      70% calc(var(--tile-h) * 0.78 * 0.9) at var(--art-focus)
+        calc(var(--tile-h) * 0.78 * 0.46),
+      #123a44 0,
+      #0b1c23 46%,
+      transparent 78%
+    ),
+    var(--tile-bg);
+}
+
+.home-tile--explore::after {
+  content: none;
+}
+
+/* The top's own bottom padding already parts it from the lists. */
+.home-tile--explore {
+  gap: 0;
+}
+
+.home-explorer-top {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 28px;
+  min-height: calc(var(--tile-h) * 0.78);
+  margin: calc(var(--tile-pad) * -1) calc(var(--tile-pad) * -1) 0;
+  padding: var(--tile-pad);
+}
+
+.home-explorer-top::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    var(--tile-bg) 0,
+    color-mix(in srgb, var(--tile-bg) 94%, transparent) var(--tile-fade),
+    transparent calc(var(--tile-fade) + 30%)
+  );
+  pointer-events: none;
+}
+
+@media (max-width: 560px) {
+  .home-explorer-top {
+    min-height: var(--tile-h);
+  }
+}
+
+/* The lists: the Explorer's own cards, on the tile's dark in both themes. */
+.home-explorer-lists {
+  --ui-text: var(--tile-ink);
+  --ui-muted: var(--tile-muted);
+  --ui-panel: #ffffff0a;
+  --ui-separator: #ffffff1a;
+  --explorer-ink-share: 72%;
+  --explorer-text-share: 55%;
+  position: relative;
+  z-index: 2;
+  display: grid;
+  gap: 28px;
+}
+
+/* The search and the four filters, one row above the lists: the Explorer
+   page's search box, and small menus that light up while chosen. */
+.home-explorer-find {
+  --ui-text: var(--tile-ink);
+  --ui-muted: var(--tile-muted);
+  --ui-panel: #ffffff0a;
+  --ui-separator: #ffffff1f;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 26px;
+}
+
+.home-explorer-find__search {
+  flex: 1 1 18rem;
+  max-width: 30rem;
+}
+
+#home .home-explorer-find__search input {
+  height: 36px;
+  font-size: 0.875rem;
+}
+
+.home-explorer-filter {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 0 0 12px;
+  border-radius: var(--ui-radius-control);
+  background: #ffffff0a;
+  color: var(--tile-muted);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    color 160ms ease;
+}
+
+.home-explorer-filter:hover {
+  background: #ffffff14;
+  color: var(--tile-ink);
+}
+
+.home-explorer-filter.is-on {
+  background: color-mix(in srgb, var(--tile-glow) 20%, transparent);
+  color: var(--tile-ink);
+}
+
+.home-explorer-filter__label {
+  opacity: 0.75;
+}
+
+/* The menu itself, borderless, its words in the tile's ink; it reaches
+   over the arrow, so that opens it too. */
+.home-explorer-filter > select {
+  height: 100%;
+  appearance: none;
+  padding: 0 30px 0 0;
+  border: 0;
+  background: none;
+  color: var(--tile-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.home-explorer-filter > select:focus {
+  outline: none;
+}
+
+.home-explorer-filter > select option {
+  background: #10161a;
+  color: #f5f7f8;
+}
+
+.home-explorer-filter > .material-symbols-rounded {
+  position: absolute;
+  right: 8px;
+  font-size: 18px;
+  pointer-events: none;
+}
+
+#home .home-explorer-find__clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: none;
+  color: var(--tile-muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+#home .home-explorer-find__clear:hover {
+  color: var(--tile-ink);
+}
+
+#home .home-explorer-find__clear .material-symbols-rounded {
+  font-size: 17px;
+}
+
+.home-places__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+#home .home-places h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--tile-ink);
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: normal;
+  line-height: 1.3;
+}
+
+.home-places__count {
+  color: var(--tile-muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+#home .home-places__all {
+  display: inline-flex;
+  align-items: center;
+  color: var(--tile-muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+#home .home-places__all:hover {
+  color: var(--tile-ink);
+}
+
+/* As many as fit on a line, stretched over it. */
+/* At most four across, as wide as four would be even when a search or a
+   filter leaves fewer, so a lone card doesn't stretch over the row. */
+.home-places .explorer-cards {
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(
+      max(
+        min(100%, calc(240px * var(--ui-scale, 1))),
+        calc((100% - 3 * 16px * var(--ui-scale, 1)) / 4)
+      ),
+      1fr
+    )
+  );
+}
+
+.home-places__quiet {
+  margin: 12px 0 0;
+  color: var(--tile-muted);
+  font-size: 0.92rem;
+}
+
+#home .home-places__quiet > button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tile-glow);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }

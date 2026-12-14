@@ -1,27 +1,12 @@
 import React from "react";
 import { Link } from "react-router-dom";
 
-import { ExplorerArt, WorkflowArt } from "./WorkflowArt";
+import { PillArrow } from "./PillArrow";
+import { WorkflowArt } from "./WorkflowArt";
 import { WORKFLOWS } from "./workflows";
+import WorkflowRecent from "./WorkflowRecent";
 
 import "./HomeWorkflows.css";
-
-function PillArrow() {
-  return (
-    <span className="home-pill-arrow" aria-hidden="true">
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M7 17 17 7M9 7h8v8" />
-      </svg>
-    </span>
-  );
-}
 
 function RoutePill({ workflow, route }) {
   return (
@@ -60,51 +45,13 @@ function WorkflowTile({ workflow, number }) {
         <h3 id={headingId}>{workflow.title}</h3>
         <p>{workflow.description}</p>
       </div>
+      <WorkflowRecent workflow={workflow} />
       <ul className="home-tile-routes" aria-labelledby={headingId}>
         {workflow.routes.map((route) => (
           <RoutePill key={route.to} workflow={workflow} route={route} />
         ))}
       </ul>
     </li>
-  );
-}
-
-/** The other way in: start from the images, not from a workflow. */
-function ExplorerTile() {
-  return (
-    <div className="home-tile home-tile--explore">
-      <div className="home-tile-art" aria-hidden="true">
-        <ExplorerArt />
-      </div>
-      <div className="home-tile-copy">
-        <span className="home-tile-number" aria-hidden="true">
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinejoin="round"
-          >
-            <rect x="4" y="4" width="6.5" height="6.5" rx="1.6" />
-            <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6" />
-            <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6" />
-            <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6" />
-          </svg>
-        </span>
-        <h3 id="home-explorer-heading">Explorer</h3>
-        <p>Browse every review as pictures, then open any exam.</p>
-      </div>
-      <div className="home-tile-routes">
-        <Link
-          to="/explore"
-          className="home-pill"
-          aria-describedby="home-explorer-heading"
-        >
-          Open Explorer
-          <PillArrow />
-        </Link>
-      </div>
-    </div>
   );
 }
 
@@ -144,7 +91,6 @@ export default function HomeWorkflows({ headingRef }) {
           />
         ))}
       </ol>
-      <ExplorerTile />
     </section>
   );
 }

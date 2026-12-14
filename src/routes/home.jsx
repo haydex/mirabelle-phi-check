@@ -6,6 +6,7 @@ import MirabelleLogo from "@/components/MirabelleLogo";
 import UamsLogo from "@/components/UamsLogo";
 import { setTitle, setTitleDetail } from "@/features/optionSlice";
 import HomeCharacter from "@/features/home-character/HomeCharacter";
+import HomeExplorer from "@/features/home-workflows/HomeExplorer";
 import HomeWorkflows from "@/features/home-workflows/HomeWorkflows";
 import { useHomePalette } from "@/lib/homePalette";
 
@@ -87,17 +88,17 @@ export default function Home() {
               results in one workspace.
             </p>
             <div className="home-hero-actions">
+              {/* The first way in: start from the images. */}
+              <Link className="home-primary-button" to="/explore">
+                <Tiles /> Explore images
+              </Link>
               <button
-                className="home-primary-button"
+                className="home-secondary-button"
                 type="button"
                 onClick={exploreWorkflows}
               >
                 Choose a workflow <Arrow />
               </button>
-              {/* The other way in: start from the images, not a workflow. */}
-              <Link className="home-secondary-button" to="/explore">
-                <Tiles /> Explore images
-              </Link>
             </div>
             <div className="home-formats">
               <span>DICOM</span>
@@ -111,6 +112,7 @@ export default function Home() {
           </figure>
         </section>
 
+        <HomeExplorer />
         <HomeWorkflows headingRef={workflowsHeading} />
 
         <footer className="home-footer">

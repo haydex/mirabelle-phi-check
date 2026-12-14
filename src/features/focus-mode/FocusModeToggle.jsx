@@ -116,6 +116,8 @@ function saveStyle(style) {
 // The Settings dialog (features/settings) picks the style too.
 const STYLE_EVENT = "mirabelle:focus-style";
 export const FOCUS_STYLES = STYLES;
+export const DEFAULT_FOCUS_STYLE = DEFAULT_STYLE;
+export const FOCUS_STYLE_EVENT = STYLE_EVENT;
 export const readFocusStyle = readStyle;
 
 export function chooseFocusStyle(style) {

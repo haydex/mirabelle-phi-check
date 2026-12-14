@@ -21,6 +21,7 @@ import {
   POSDA_SIGN_IN_URL,
 } from "@/lib/connectionProblems";
 import { describeError } from "@/lib/describeError";
+import { backdropClickCloses } from "@/lib/dialogMemory";
 import { messages } from "@/lib/messages";
 import { useNotifyWhenShown } from "@/lib/notificationLog";
 import { notify } from "@/lib/notify";
@@ -43,6 +44,23 @@ export default function SignInDialog({ notice }) {
   const titleId = useId();
   useShownAsModal(dialogRef);
   const { dragProps, gripProps } = useMovableDialog(dialogRef, "signIn");
+  const pressedOutside = useRef(false);
+
+  // A press and a release both outside the window: a drag or a text selection
+  // that ends out there must not close it.
+  function notePressOutside(event) {
+    pressedOutside.current = isOutside(event, dialogRef.current);
+  }
+
+  function closeOnBackdropClick(event) {
+    if (
+      backdropClickCloses() &&
+      pressedOutside.current &&
+      isOutside(event, dialogRef.current)
+    ) {
+      closeSignIn();
+    }
+  }
 
   // In <body>, so no page layout (Focus mode hides the banner's row) can
   // hide it.
@@ -52,6 +70,8 @@ export default function SignInDialog({ notice }) {
       className="sign-in"
       aria-labelledby={titleId}
       onCancel={putAwayOnEscape}
+      onMouseDown={notePressOutside}
+      onClick={closeOnBackdropClick}
       // Typing here must not work the page's own shortcuts.
       onKeyDown={keepFromPage}
       onKeyUp={keepFromPage}
@@ -96,6 +116,19 @@ function useShownAsModal(dialogRef) {
 function putAwayOnEscape(event) {
   event.preventDefault();
   closeSignIn();
+}
+
+// The window has padding, so the dialog itself is the target inside it too;
+// only the pointer's place tells the backdrop apart.
+function isOutside(event, dialog) {
+  if (event.target !== dialog) return false;
+  const box = dialog.getBoundingClientRect();
+  return (
+    event.clientX < box.left ||
+    event.clientX > box.right ||
+    event.clientY < box.top ||
+    event.clientY > box.bottom
+  );
 }
 
 function keepFromPage(event) {

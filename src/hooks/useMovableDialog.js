@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 
+import { reopensAsLeft } from "@/lib/dialogMemory";
 import { readSavedChoice, saveChoice } from "@/lib/savedChoice";
 
 /**
@@ -11,7 +12,8 @@ import { readSavedChoice, saveChoice } from "@/lib/savedChoice";
  * straight onto the element, not through React state, so a drag doesn't
  * re-render the dialog's contents. Where each dialog was left and the size it
  * was given are kept in this browser by the dialog's name, so it opens there
- * again, pulled back inside the window if that has shrunk.
+ * again, pulled back inside the window if that has shrunk; with Appearance >
+ * Reopen dialogs on Fresh it opens where its CSS puts it.
  */
 
 // { [dialog name]: { x, y, width, height } }: the move in px from where its
@@ -209,7 +211,7 @@ export default function useMovableDialog(dialogRef, name) {
     if (dialog.getClientRects().length === 0) return;
     placedRef.current = dialog;
     const place = readSavedChoice(PLACES_KEY, {}, isPlaces)[name];
-    if (place) restorePlace(dialog, place);
+    if (place && reopensAsLeft()) restorePlace(dialog, place);
   };
   // After every render, as some dialogs come and go inside a component that
   // stays mounted. Before paint where it can be, else just after.

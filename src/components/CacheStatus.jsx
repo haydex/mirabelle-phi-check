@@ -331,6 +331,7 @@ function CacheStatus() {
           id={panelId}
           panelRef={panelRef}
           tabId={openedTab}
+          scrollName="memoryPanel"
           onClose={() => setOpen(false)}
         />
       )}

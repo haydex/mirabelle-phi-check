@@ -20,6 +20,12 @@ import { createPortal } from "react-dom";
 import DialogResizeGrip from "@/components/DialogResizeGrip";
 import MaterialIcon from "@/components/MaterialIcon";
 import useMovableDialog from "@/hooks/useMovableDialog";
+import {
+  backdropClickCloses,
+  noteSearch,
+  openingSearch,
+  useDialogScroll,
+} from "@/lib/dialogMemory";
 
 import {
   canRunShortcut,
@@ -93,16 +99,31 @@ function useListedGroups(open, query) {
 
 export default function ShortcutSheet({ open, onClose }) {
   const [query, setQuery] = useState("");
+  // Set as it opens, in the render itself, so the field already holds it
+  // when the effect below focuses and selects it. The last search comes
+  // back with Appearance > Reopen dialogs: As left.
+  const [shownOpen, setShownOpen] = useState(false);
+  if (open !== shownOpen) {
+    setShownOpen(open);
+    if (open) setQuery(openingSearch("shortcuts"));
+  }
+  const search = (text) => {
+    setQuery(text);
+    noteSearch("shortcuts", text);
+  };
   const dialogRef = useRef(null);
   const searchRef = useRef(null);
+  const groupsRef = useRef(null);
   const groups = useListedGroups(open, query);
   const { dragProps, gripProps } = useMovableDialog(dialogRef, "shortcuts");
+  useDialogScroll(groupsRef, "shortcuts", "list");
 
   useEffect(() => {
     if (!open) return undefined;
-    setQuery("");
     const previousFocus = document.activeElement;
     searchRef.current?.focus();
+    // A search kept from last time is selected, so typing starts a new one.
+    searchRef.current?.select();
     // While the sheet is up, no key reaches the page behind it.
     const onKeyDown = (event) => {
       if (event.key === "Escape") {
@@ -136,7 +157,10 @@ export default function ShortcutSheet({ open, onClose }) {
   };
 
   return createPortal(
-    <div className="shortcut-sheet-backdrop" onPointerDown={onClose}>
+    <div
+      className="shortcut-sheet-backdrop"
+      onPointerDown={() => backdropClickCloses() && onClose()}
+    >
       <section
         ref={dialogRef}
         className="shortcut-sheet"
@@ -159,7 +183,7 @@ export default function ShortcutSheet({ open, onClose }) {
               value={query}
               placeholder="Find a tool, a view, a key…"
               aria-label="Find a shortcut"
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => search(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter") runFirst();
               }}
@@ -174,7 +198,7 @@ export default function ShortcutSheet({ open, onClose }) {
             <MaterialIcon icon="close" />
           </button>
         </header>
-        <div className="shortcut-groups">
+        <div ref={groupsRef} className="shortcut-groups">
           {groups.map(({ group, ids }) => (
             <section key={group} className="shortcut-group">
               <h3>{group}</h3>

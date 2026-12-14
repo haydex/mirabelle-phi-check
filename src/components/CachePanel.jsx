@@ -37,6 +37,7 @@ import {
   getAppMemoryReading,
   isWholeAppCounted,
 } from "@/lib/appMemory";
+import { useDialogScroll } from "@/lib/dialogMemory";
 import { examMemoryInUse } from "@/lib/examMemory";
 import { pruneLoadedExams } from "@/lib/loadedExams";
 import { isOneOf, readSavedChoice, saveChoice } from "@/lib/savedChoice";
@@ -510,9 +511,17 @@ function PanelTabs({ panelId, tabId, onChoose }) {
  * @param {{ current: HTMLElement | null }} props.panelRef
  * @param {string | null} [props.tabId] the tab to open on (the card under
  *   the button chooses one); otherwise the one it was on last
+ * @param {string | null} [props.scrollName] keeps each tab's scroll place
+ *   under this name; none when laid into Settings, which scrolls for it
  * @param {() => void} props.onClose
  */
-export default function CachePanel({ id, panelRef, tabId: openOn, onClose }) {
+export default function CachePanel({
+  id,
+  panelRef,
+  tabId: openOn,
+  scrollName = null,
+  onClose,
+}) {
   const limit = useSyncExternalStore(subscribeMemoryLimit, getMemoryLimit);
   const savingOptions = useSyncExternalStore(
     subscribeSavingOptions,
@@ -527,6 +536,7 @@ export default function CachePanel({ id, panelRef, tabId: openOn, onClose }) {
     return lastTabId;
   });
   const tab = TABS.find((each) => each.id === tabId);
+  useDialogScroll(panelRef, scrollName, tabId);
   const chooseTab = (chosen) => {
     lastTabId = chosen;
     saveChoice(LAST_TAB_KEY, lastTabId);

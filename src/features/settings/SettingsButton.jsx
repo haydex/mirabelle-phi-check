@@ -5,7 +5,8 @@
 import React, { useEffect, useState } from "react";
 
 import MaterialIcon from "@/components/MaterialIcon";
-import { isOneOf, useSavedChoice } from "@/lib/savedChoice";
+import { reopensAsLeft } from "@/lib/dialogMemory";
+import { defaultChoice, isOneOf, useSavedChoice } from "@/lib/savedChoice";
 
 import { OPEN_SETTINGS_EVENT, openSettings } from "./openSettings";
 import SettingsDialog, { SECTION_IDS } from "./SettingsDialog";
@@ -14,18 +15,25 @@ import "./SettingsDialog.css";
 
 export { openSettings };
 
+const SECTION_KEY = "mirabelle.settingsSection";
+const isSection = isOneOf(SECTION_IDS);
+
 export default function SettingsButton() {
   const [open, setOpen] = useState(false);
-  // The section it was last left on, kept in this browser.
+  // The section it was last left on, kept in this browser. With Appearance >
+  // Reopen dialogs on Fresh it opens on the first one instead.
   const [section, setSection] = useSavedChoice(
-    "mirabelle.settingsSection",
+    SECTION_KEY,
     "masking",
-    isOneOf(SECTION_IDS),
+    isSection,
   );
 
   useEffect(() => {
     const onOpen = (event) => {
       if (event.detail) setSection(event.detail);
+      else if (!reopensAsLeft()) {
+        setSection(defaultChoice(SECTION_KEY, "masking", isSection));
+      }
       setOpen(true);
     };
     window.addEventListener(OPEN_SETTINGS_EVENT, onOpen);
@@ -41,7 +49,7 @@ export default function SettingsButton() {
         aria-label="Settings"
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={() => setOpen((wasOpen) => !wasOpen)}
+        onClick={() => (open ? setOpen(false) : openSettings())}
       >
         <MaterialIcon icon="settings" />
       </button>

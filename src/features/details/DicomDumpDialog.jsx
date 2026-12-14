@@ -13,6 +13,7 @@ import DialogResizeGrip from "@/components/DialogResizeGrip";
 import DicomDump from "@/components/DicomDump";
 import MaterialIcon from "@/components/MaterialIcon";
 import useMovableDialog from "@/hooks/useMovableDialog";
+import { backdropClickCloses } from "@/lib/dialogMemory";
 import { messages } from "@/lib/messages";
 
 import "./DicomDumpDialog.css";
@@ -50,7 +51,11 @@ export default function DicomDumpDialog({ files, startIndex, onClose }) {
   // Selecting text and letting go outside the window also ends as a click on
   // the backdrop, and must not close it.
   function closeOnBackdropClick(event) {
-    if (pressedOnBackdrop.current && event.target === dialogRef.current) {
+    if (
+      backdropClickCloses() &&
+      pressedOnBackdrop.current &&
+      event.target === dialogRef.current
+    ) {
       onClose();
     }
   }

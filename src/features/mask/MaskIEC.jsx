@@ -1945,6 +1945,11 @@ export default function MaskIEC({
           <DetailsPanel
             details={transformDetails(details, maskingDetails)}
             onReload={handleReload}
+            whoWhen={{
+              reviewedBy: details.update_user,
+              reviewedAt: details.update_date,
+              vr,
+            }}
           />
         ) : (
           <div className="side-panel">

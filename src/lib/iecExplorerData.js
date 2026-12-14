@@ -189,6 +189,9 @@ const ROW_INFO_FETCHERS = {
       reviewId: details.visual_review_instance_id ?? null,
       modality: details.modality ?? null,
       description: details.series_description ?? null,
+      // Who last rated the exam and when: a Posda username and a time.
+      reviewedBy: details.update_user ?? null,
+      reviewedAt: details.update_date ?? null,
     };
   },
   mask: async (id, kind) => {
@@ -206,6 +209,9 @@ const ROW_INFO_FETCHERS = {
       reviewId: details.visual_review_instance_id ?? null,
       modality: details.modality ?? null,
       description: details.series_description ?? null,
+      // Who last rated the exam and when: a Posda username and a time.
+      reviewedBy: details.update_user ?? null,
+      reviewedAt: details.update_date ?? null,
     };
   },
   nifti: async (id, kind) => {

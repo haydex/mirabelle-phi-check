@@ -999,6 +999,11 @@ export default function DicomReviewIEC({
           <DetailsPanel
             details={transformDetails(details, maskingDetails, currentImageId)}
             onReload={handleReload}
+            whoWhen={{
+              reviewedBy: details.update_user,
+              reviewedAt: details.update_date,
+              vr,
+            }}
           />
         ) : (
           <div className="side-panel">

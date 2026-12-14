@@ -1,12 +1,14 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import quinceLogo from "@/assets/quince-small-logo.svg";
 import MaterialIcon from "@/components/MaterialIcon";
+import { getReviewCreated } from "@/features/explorer/reviewDirectory";
 import { DECISION, PhiValue, usePhiSnapshot } from "@/features/phi";
 import { useSearchSource } from "@/features/search";
 
 import { describeError } from "@/lib/describeError";
 import { notify } from "@/lib/notify";
 import { messages } from "@/lib/messages";
+import { formatDayAndTime, parsePosdaTime } from "@/lib/whoWhen";
 import DicomDumpButton from "./DicomDumpButton";
 import "./DetailsPanel.css";
 
@@ -71,7 +73,63 @@ function rowFlag({ findings, blackingOut }, key) {
   return blackingOut || finding.decision !== DECISION.NOT_PHI ? finding : null;
 }
 
-export default function DetailsPanel({ details, onReload }) {
+/** Who scheduled the review and when, once Posda says; null until then. */
+function useReviewCreated(vr) {
+  const [created, setCreated] = useState(null);
+  useEffect(() => {
+    if (!vr) return undefined;
+    let current = true;
+    setCreated(null);
+    getReviewCreated(vr).then(
+      (found) => {
+        if (current) setCreated(found);
+      },
+      (error) => console.warn("[DetailsPanel] review's creator:", error),
+    );
+    return () => {
+      current = false;
+    };
+  }, [vr]);
+  return created;
+}
+
+function whoAndWhen(who, when) {
+  const day = formatDayAndTime(parsePosdaTime(when));
+  return [who, day].filter(Boolean).join(" · ") || null;
+}
+
+/**
+ * Who last rated the exam and who scheduled its review, with when. Kept apart
+ * from the exam's own rows: the PHI check doesn't read staff names, and a safe
+ * screenshot hides these like any row not on its list.
+ *
+ * @param {{ reviewedBy?: string, reviewedAt?: string, vr?: string }} props
+ */
+function WhoWhenSection({ reviewedBy, reviewedAt, vr }) {
+  const created = useReviewCreated(vr);
+  const rows = [
+    ["Last reviewed", whoAndWhen(reviewedBy, reviewedAt)],
+    ["VR created", created && whoAndWhen(created.who, created.when)],
+  ].filter(([, value]) => value);
+  if (rows.length === 0) return null;
+  return (
+    <section className="details-section">
+      <h3>Who and when</h3>
+      <dl>
+        {rows.map(([key, value]) => (
+          <div key={key} className="detail-item" data-detail-key={key}>
+            <dt>{key}</dt>
+            <dd>
+              <span>{value}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+export default function DetailsPanel({ details, onReload, whoWhen }) {
   const phiSnapshot = usePhiSnapshot();
   const handleDownload = "File ID" in details ? downloadFile : download;
   const entries = useMemo(
@@ -190,6 +248,7 @@ export default function DetailsPanel({ details, onReload }) {
               </dl>
             </section>
           ))}
+        {whoWhen && <WhoWhenSection {...whoWhen} />}
       </div>
       <div className="details-actions">
         {onReload && (

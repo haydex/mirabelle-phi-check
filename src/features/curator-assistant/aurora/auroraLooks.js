@@ -13,7 +13,7 @@ import { useSyncExternalStore } from "react";
 import { readSavedChoice, saveChoice } from "@/lib/savedChoice";
 
 import { cleanLook, isLookObject } from "./auroraLook";
-import { writeToLookFolder } from "./auroraLookFolder";
+import { forgetLookFileFolder, writeToLookFolder } from "./auroraLookFolder";
 import { defaultAuroraLook, getAuroraLook } from "./auroraStore";
 
 export const AURORA_LOOKS_KEY = "mirabelle.assistant.auroraLooks";
@@ -65,6 +65,22 @@ function validDate(value) {
     : new Date().toISOString();
 }
 
+/**
+ * Where a look last went out as, or came in from, a file: its name, the
+ * folder's name (null = the browser's Downloads folder, undefined = not
+ * known, as for an import) and when.
+ */
+function cleanFile(value) {
+  if (!isLookObject(value) || typeof value.name !== "string") return undefined;
+  return Object.freeze({
+    name: value.name.slice(0, 200),
+    folder: typeof value.folder === "string" ? value.folder : null,
+    folderKnown: value.folderKnown !== false,
+    imported: value.imported === true,
+    at: validDate(value.at),
+  });
+}
+
 function cleanSaved(value) {
   if (!isLookObject(value) || !isLookObject(value.look)) return null;
   const name = cleanLookName(value.name);
@@ -75,6 +91,7 @@ function cleanSaved(value) {
     savedAt: validDate(value.savedAt),
     look: cleanLook(value.look, defaultAuroraLook()),
     view: cleanView(value.view),
+    file: cleanFile(value.file),
   });
 }
 
@@ -166,6 +183,19 @@ export function renameLook(id, name) {
 
 export function deleteLook(id) {
   writeLooks(getAuroraLooks().filter((saved) => saved.id !== id));
+  forgetLookFileFolder(id).catch((error) =>
+    console.warn("[auroraLooks] couldn't forget a look's folder:", error),
+  );
+}
+
+function rememberFile(id, file) {
+  writeLooks(
+    getAuroraLooks().map((saved) =>
+      saved.id === id
+        ? Object.freeze({ ...saved, file: cleanFile(file) })
+        : saved,
+    ),
+  );
 }
 
 export function useAuroraLooks() {
@@ -204,7 +234,7 @@ function download(fileName, text) {
  * Writes a saved look as a .json file into the picked folder, else downloads
  * it. Returns { fileName, folderName }; folderName is null for Downloads.
  */
-export async function exportLook({ name, savedAt, look, view }) {
+export async function exportLook({ id, name, savedAt, look, view }) {
   const file = {
     kind: FILE_KIND,
     version: FILE_VERSION,
@@ -215,8 +245,15 @@ export async function exportLook({ name, savedAt, look, view }) {
   };
   const fileName = fileNameFor(name, savedAt);
   const text = `${JSON.stringify(file, null, 2)}\n`;
-  const folderName = await writeToLookFolder(fileName, text);
+  const folderName = await writeToLookFolder(fileName, text, id);
   if (!folderName) download(fileName, text);
+  if (id) {
+    rememberFile(id, {
+      name: fileName,
+      folder: folderName,
+      at: new Date().toISOString(),
+    });
+  }
   return { fileName, folderName };
 }
 
@@ -271,7 +308,17 @@ export async function importLookFile(file) {
   }
   const name =
     cleanLookName(data.name) || nameFromFile(file.name) || "Imported look";
-  const saved = cleanSaved({ ...data, id: newId(), name: unusedName(name) });
+  const saved = cleanSaved({
+    ...data,
+    id: newId(),
+    name: unusedName(name),
+    file: {
+      name: file.name,
+      folderKnown: false,
+      imported: true,
+      at: new Date().toISOString(),
+    },
+  });
   if (!saved) throw new AuroraLookFileError("This file holds no look.");
   writeLooks([saved, ...getAuroraLooks()]);
   return saved;

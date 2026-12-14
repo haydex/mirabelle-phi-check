@@ -114,12 +114,15 @@ async function mayWrite(handle) {
   return (await handle.requestPermission(mode)) === "granted";
 }
 
+const lookKey = (lookId) => `look:${lookId}`;
+
 /**
  * Writes `text` as `fileName` into the picked folder. Returns the folder's
  * name, or null when there is no folder (or no leave to write in it), so
- * the caller downloads the file instead.
+ * the caller downloads the file instead. With `lookId`, the folder is
+ * remembered for that saved look, so its row can open it later.
  */
-export async function writeToLookFolder(fileName, text) {
+export async function writeToLookFolder(fileName, text, lookId) {
   const handle = await loadFolder();
   if (!handle) return null;
   try {
@@ -128,6 +131,7 @@ export async function writeToLookFolder(fileName, text) {
     const writable = await fileHandle.createWritable();
     await writable.write(text);
     await writable.close();
+    if (lookId) await rememberLookFileFolder(lookId, handle);
     return handle.name;
   } catch (error) {
     console.warn("[auroraLookFolder] couldn't write there:", error);
@@ -135,13 +139,51 @@ export async function writeToLookFolder(fileName, text) {
   }
 }
 
+async function rememberLookFileFolder(lookId, handle) {
+  try {
+    await withStore("readwrite", (store) => store.put(handle, lookKey(lookId)));
+  } catch (error) {
+    console.warn(
+      "[auroraLookFolder] couldn't remember the look's folder:",
+      error,
+    );
+  }
+}
+
+/** Drops the folder remembered for a deleted look. */
+export async function forgetLookFileFolder(lookId) {
+  if (!folderPickerSupported) return;
+  await withStore("readwrite", (store) => store.delete(lookKey(lookId)));
+}
+
+export const filePickerSupported =
+  typeof window !== "undefined" && "showOpenFilePicker" in window;
+
 /**
- * Opens the file picker in the picked folder (else Downloads). Returns the
- * File, null when closed, or undefined in a browser without the picker.
+ * Opens the file picker in the folder a saved look's file went to (else
+ * Downloads), showing what is in it. Returns the
+ * File picked, null when closed, or undefined without the picker.
  */
-export async function pickLookFile() {
-  if (!("showOpenFilePicker" in window)) return undefined;
-  const handle = await loadFolder();
+export async function openLookFileFolder(lookId) {
+  if (!filePickerSupported) return undefined;
+  const handle = await withStore("readonly", (store) =>
+    store.get(lookKey(lookId)),
+  ).catch((error) => {
+    console.warn("[auroraLookFolder] couldn't read the look's folder:", error);
+    return undefined;
+  });
+  // A look downloaded, or written before folders were remembered.
+  return pickLookFile(handle ?? "downloads");
+}
+
+/**
+ * Opens the file picker in `startIn` (default: the picked folder, else
+ * Downloads). Returns the File, null when closed, or undefined in a browser
+ * without the picker.
+ */
+export async function pickLookFile(startIn) {
+  if (!filePickerSupported) return undefined;
+  const handle = startIn ?? (await loadFolder());
   try {
     const [fileHandle] = await window.showOpenFilePicker({
       id: PICKER_ID,

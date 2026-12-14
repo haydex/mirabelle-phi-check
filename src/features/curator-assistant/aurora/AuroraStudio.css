@@ -852,9 +852,61 @@
   min-height: calc(36px * var(--ui-scale, 1));
 }
 
-.aurora-studio-saved-name {
+/* Name + save time (applies), then where its file is (folder opens). */
+.aurora-studio-saved-info {
   display: flex;
   flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding-bottom: calc(4px * var(--ui-scale, 1));
+}
+
+.aurora-studio-saved-file {
+  display: flex;
+  align-items: center;
+  gap: calc(4px * var(--ui-scale, 1));
+  min-width: 0;
+  padding: 0 calc(8px * var(--ui-scale, 1));
+  color: var(--ui-muted);
+  font-size: calc(10px * var(--ui-scale, 1));
+}
+
+.aurora-studio-saved-folder {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: calc(3px * var(--ui-scale, 1));
+  padding: calc(1px * var(--ui-scale, 1)) calc(4px * var(--ui-scale, 1));
+  margin-left: calc(-4px * var(--ui-scale, 1));
+  border: 0;
+  border-radius: var(--ui-radius-small, var(--ui-radius-control));
+  background: transparent;
+  color: var(--ui-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.aurora-studio-saved-folder:hover {
+  background: var(--ui-selected);
+}
+
+.aurora-studio-saved-folder .material-symbols-rounded {
+  font-size: calc(13px * var(--ui-scale, 1));
+}
+
+.aurora-studio-saved-folder-text {
+  flex: none;
+}
+
+.aurora-studio-saved-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aurora-studio-saved-name {
+  display: flex;
+  align-self: stretch;
   flex-direction: column;
   align-items: flex-start;
   min-width: 0;

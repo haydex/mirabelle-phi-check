@@ -88,8 +88,10 @@ import {
 } from "./auroraLooks";
 import {
   chooseLookFolder,
+  filePickerSupported,
   folderPickerSupported,
   forgetLookFolder,
+  openLookFileFolder,
   pickLookFile,
   useLookFolderName,
 } from "./auroraLookFolder";
@@ -1170,12 +1172,20 @@ function MessagePage({ look, onReplay }) {
 
 // ————— The saved looks page —————
 
-const savedDay = (savedAt) =>
-  new Date(savedAt).toLocaleDateString(undefined, {
+const savedTime = (savedAt) =>
+  new Date(savedAt).toLocaleString(undefined, {
     day: "numeric",
     month: "short",
     year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
   });
+
+/** "Downloads", a picked folder's name, or null when a page can't know. */
+function fileFolderLabel(file) {
+  if (!file.folderKnown) return null;
+  return file.folder ?? "Downloads";
+}
 
 function LookNameInput({ value, placeholder, label, onChange, onEnter }) {
   return (
@@ -1206,6 +1216,37 @@ async function exportAndTell(exporting, showToast) {
   } catch (error) {
     console.error("[AuroraStudio] couldn't export a look:", error);
     showToast("Couldn't export that look.");
+  }
+}
+
+/** Adds a look from a picked file, then says what happened. */
+async function importAndTell(file, showToast) {
+  try {
+    const saved = await importLookFile(file);
+    showToast(`Imported “${saved.name}”. Apply it to use it.`);
+  } catch (error) {
+    if (!(error instanceof AuroraLookFileError)) {
+      console.error("[AuroraStudio] couldn't import a look:", error);
+    }
+    showToast(
+      error instanceof AuroraLookFileError
+        ? error.message
+        : "Couldn't read that file.",
+    );
+  }
+}
+
+/**
+ * Opens a folder in the browser's file picker (a page can't open Finder);
+ * a look file picked there is imported.
+ */
+async function openFolderAndTell(opening, showToast) {
+  try {
+    const file = await opening;
+    if (file) await importAndTell(file, showToast);
+  } catch (error) {
+    console.error("[AuroraStudio] couldn't open the folder:", error);
+    showToast("Couldn't open that folder.");
   }
 }
 
@@ -1241,6 +1282,13 @@ function LookFolder({ showToast }) {
           {folderName ?? "Your browser's Downloads folder"}
         </span>
       </span>
+      {filePickerSupported && (
+        <IconButton
+          icon="open_in_new"
+          label="Open this folder"
+          onClick={() => openFolderAndTell(pickLookFile(), showToast)}
+        />
+      )}
       {folderPickerSupported && (
         <>
           <FooterButton
@@ -1339,20 +1387,8 @@ function ImportButton({ showToast }) {
     }
   }
 
-  async function importFile(file) {
-    try {
-      const saved = await importLookFile(file);
-      showToast(`Imported “${saved.name}”. Apply it to use it.`);
-    } catch (error) {
-      if (!(error instanceof AuroraLookFileError)) {
-        console.error("[AuroraStudio] couldn't import a look:", error);
-      }
-      showToast(
-        error instanceof AuroraLookFileError
-          ? error.message
-          : "Couldn't read that file.",
-      );
-    }
+  function importFile(file) {
+    return importAndTell(file, showToast);
   }
 
   return (
@@ -1366,6 +1402,42 @@ function ImportButton({ showToast }) {
         onChange={fromInput}
       />
     </>
+  );
+}
+
+/** "Downloads / file.json" or "Imported from file.json"; folder opens. */
+function SavedLookFile({ saved, showToast }) {
+  const { file } = saved;
+  if (!file) {
+    return (
+      <span className="aurora-studio-saved-file">
+        Only in this browser · not exported yet
+      </span>
+    );
+  }
+  const folder = fileFolderLabel(file);
+  const when = `${file.imported ? "Imported" : "Exported"} ${savedTime(file.at)}`;
+  return (
+    <span className="aurora-studio-saved-file" title={when}>
+      {folder && filePickerSupported ? (
+        <button
+          type="button"
+          className="aurora-studio-saved-folder"
+          title={`Open “${folder}”`}
+          onClick={() =>
+            openFolderAndTell(openLookFileFolder(saved.id), showToast)
+          }
+        >
+          <MaterialIcon icon="folder_open" />
+          {folder}
+        </button>
+      ) : (
+        <span className="aurora-studio-saved-folder-text">
+          {folder ?? "Imported from"}
+        </span>
+      )}
+      <span className="aurora-studio-saved-file-name">/ {file.name}</span>
+    </span>
   );
 }
 
@@ -1393,15 +1465,18 @@ function SavedLookRow({ saved, getView, onApply, showToast }) {
           onEnter={finishRename}
         />
       ) : (
-        <button
-          type="button"
-          className="aurora-studio-saved-name"
-          title="Apply this look"
-          onClick={() => onApply(saved)}
-        >
-          <span>{saved.name}</span>
-          <small>{savedDay(saved.savedAt)}</small>
-        </button>
+        <div className="aurora-studio-saved-info">
+          <button
+            type="button"
+            className="aurora-studio-saved-name"
+            title="Apply this look"
+            onClick={() => onApply(saved)}
+          >
+            <span>{saved.name}</span>
+            <small>Saved {savedTime(saved.savedAt)}</small>
+          </button>
+          <SavedLookFile saved={saved} showToast={showToast} />
+        </div>
       )}
       {renaming ? (
         <IconButton icon="check" label="Done" onClick={finishRename} />

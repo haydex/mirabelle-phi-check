@@ -95,7 +95,7 @@ export const SETUP_PARTS = Object.freeze([
     id: "settings",
     label: "Settings",
     icon: "tune",
-    hint: "Every default in this dialog, the Memory menu, the Mask page's mode and Auto PHI masks, the PHI Check switches, the explorer preview's choices, the IEC Explorer filters, slice playback speed and PHI filter, tomosynthesis and decimation options, the Segments look, Safe Screenshot's mode and box color, and the home page's 3D figure.",
+    hint: "Every default in this dialog, the Memory menu, the Mask page's mode and Auto PHI masks, the PHI Check switches, the explorer preview's choices, the IEC Explorer filters, slice playback speed and PHI filter, tomosynthesis and decimation options, the Segments look, Safe Screenshot's mode and box color, the home page's 3D figure, and the assistant's look with its Aurora studio look.",
     keys: Object.freeze([
       "mirabelle.settings",
       "mirabelle.cacheGB",
@@ -118,6 +118,9 @@ export const SETUP_PARTS = Object.freeze([
       "mirabelle.homeCharacter.rotate",
       "mirabelle.homeCharacter.mask",
       "mirabelle.homeCharacter.zoom",
+      "mirabelle.assistant.look",
+      "mirabelle.assistant.aurora",
+      "mirabelle.assistant.auroraSaved",
     ]),
   }),
 ]);

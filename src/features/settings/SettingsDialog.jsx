@@ -23,6 +23,12 @@ import MaterialIcon from "@/components/MaterialIcon";
 import useMovableDialog from "@/hooks/useMovableDialog";
 import { TINTED_PANELS } from "@/lib/appearance";
 import {
+  ASSISTANT_LOOKS,
+  setAssistantLook,
+  useAssistantLook,
+} from "@/features/curator-assistant/assistantLook";
+import { openAuroraStudio } from "@/features/curator-assistant/aurora/openAuroraStudio";
+import {
   FOCUS_STYLES,
   chooseFocusStyle,
   readFocusStyle,
@@ -45,10 +51,10 @@ import {
   useSettings,
 } from "./settingsStore";
 
-// `words` are other words a curator might search for. Appearance, Memory and
-// Saved setups are panels of their own, so their `topics` stand in for their
-// rows in a search: keep them in step with AppearanceControl, CachePanel and
-// SavedSetupsSection.
+// `words` are other words a curator might search for. Assistant, Appearance,
+// Memory and Saved setups are panels of their own, so their `topics` stand in
+// for their rows in a search: keep them in step with AssistantSection,
+// AppearanceControl, CachePanel and SavedSetupsSection.
 const SECTIONS = Object.freeze([
   {
     id: "masking",
@@ -91,6 +97,20 @@ const SECTIONS = Object.freeze([
     icon: "playlist_play",
     note: "Working through a visual review.",
     words: "vr exam next",
+  },
+  {
+    id: "assistant",
+    label: "Assistant",
+    icon: "auto_awesome",
+    note: "The Mirabelle button that floats over the page. Changes show at once.",
+    words: "curator help button",
+    topics: [
+      { label: "Assistant look", words: "3d plum aurora fruit light" },
+      {
+        label: "Aurora studio",
+        words: "field color colour palette layers motion moves shuffle glow",
+      },
+    ],
   },
   {
     id: "appearance",
@@ -891,7 +911,46 @@ function MemorySection({ onClose }) {
   );
 }
 
+/** Which assistant floats on the page, and the way into Aurora's Studio. */
+function AssistantSection({ onClose }) {
+  const look = useAssistantLook();
+  const studioLabelId = useId();
+  return (
+    <div className="settings-rows">
+      <LiveRow
+        label="Assistant look"
+        hint="The 3D plum, or Aurora, a fruit of light."
+        options={ASSISTANT_LOOKS}
+        value={look}
+        onChange={setAssistantLook}
+      />
+      <div className="settings-row">
+        <RowText
+          labelId={studioLabelId}
+          label="Aurora studio"
+          hint="Aurora's field, colors, layers and moves."
+        />
+        <div className="settings-row-controls">
+          <button
+            type="button"
+            className="settings-reset"
+            aria-describedby={studioLabelId}
+            onClick={() => {
+              // Settings closes first: it keeps the keyboard while open.
+              onClose();
+              openAuroraStudio();
+            }}
+          >
+            Open Aurora studio
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function SectionBody({ sectionId, onClose }) {
+  if (sectionId === "assistant") return <AssistantSection onClose={onClose} />;
   if (sectionId === "appearance") {
     return (
       <div className="settings-embedded">

@@ -73,6 +73,9 @@ uniform vec3 uViewer;
 uniform vec4 uShading;
 uniform bool uShade;
 uniform vec3 uBackground;
+// A maximum intensity projection: each ray shows the brightest value it
+// passes, through the tables, laid once over what lies behind it.
+uniform bool uMaximum;
 
 // A still view is refined by averaging many frames. Each one starts its rays
 // at a different depth (the phase, 0 to 1) and at a different place within
@@ -223,6 +226,23 @@ void main() {
       span.y = min(span.y, uShapeSpan.x + depth * uShapeSpan.y);
       behind = texelFetch(uShapeColours, pixel, 0).rgb;
     }
+  }
+
+  if (uMaximum) {
+    if (span.x < span.y) {
+      float grain = fract(grainOf(gl_FragCoord.xy) + uGrainPhase);
+      float along = span.x + (0.01 + 0.99 * grain) * uStepMm;
+      float most = -3.4e38;
+      for (int count = 0; count < MAX_STEPS; count += 1) {
+        if (along >= span.y) break;
+        most = max(most, valueAt(start + along * uRayPerMm));
+        along += uStepMm;
+      }
+      float opacity = opacityOf(most);
+      seen = vec4(colourOf(most) * opacity, opacity);
+    }
+    outColour = vec4(seen.rgb + behind * (1.0 - seen.a), 1.0);
+    return;
   }
 
   if (span.x < span.y) {

@@ -451,6 +451,7 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     const { shade, ambient, diffuse, specular, specularPower } = frame.shading;
     set.four("uShading", [ambient, diffuse, specular, specularPower]);
     set.flag("uShade", shade);
+    set.flag("uMaximum", Boolean(frame.maximum));
     set.vector("uBackground", frame.background);
     set.flag("uHasShapes", hasShapes);
     set.pair("uShapeSpan", frame.shapeSpan);

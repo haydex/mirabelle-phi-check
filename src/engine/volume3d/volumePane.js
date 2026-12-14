@@ -442,12 +442,21 @@ export function createVolumePane({
    * @param {number[][]} look.opacityCurve [value, opacity] points: the
    *   preset's own curve, or that curve with a threshold applied.
    * @param {number} [look.opacityScale] Fades the whole curve, 0 to 1.
+   * @param {"composite" | "maximum"} [look.blend] "maximum" draws a maximum
+   *   intensity projection: each ray shows its brightest value, with that
+   *   value's colour and opacity (the curve's own, not per millimetre).
    */
-  function setAppearance({ preset, opacityCurve, opacityScale = 1 }) {
+  function setAppearance({
+    preset,
+    opacityCurve,
+    opacityScale = 1,
+    blend = "composite",
+  }) {
     if (disposed) return;
     const colours = colourTable(preset);
     appearance = {
       presetName: preset.name,
+      maximum: blend === "maximum",
       colours,
       shading: shadingOf(preset),
       curve: opacityCurve.map(([value, opacity]) => [
@@ -553,14 +562,19 @@ export function createVolumePane({
   }
 
   // What one sample covers, for the curve as it is now and the ray's step.
+  // A projection lays one value per ray, so its curve is taken as it is
+  // (one unit of the curve's millimetres).
   function currentOpacities() {
-    opacities ??= opacityTable(appearance.curve, volume.stepMm);
+    const stepMm = appearance.maximum ? 1 : volume.stepMm;
+    opacities ??= opacityTable(appearance.curve, stepMm);
     return opacities;
   }
 
   // How many samples one stands for now. A mask box's glass is laid over
-  // each sample inside it, so with one on show every sample is taken.
+  // each sample inside it, so with one on show every sample is taken. A
+  // projection takes every sample too: the brightest may be any of them.
   function currentStretch() {
+    if (appearance.maximum) return 1;
     const hasGlass = MASK_BOX_SLOTS.some((slot) => maskBoxes[slot]?.fill);
     return hasGlass ? 1 : stretchFor(appearance.curve, volume.stepMm);
   }
@@ -678,6 +692,7 @@ export function createVolumePane({
       light: grid.axes.map((axis) => dot(axis, LIGHT_SIDE)),
       viewer: grid.axes.map((axis) => dot(axis, normal)),
       shading: appearance.shading,
+      maximum: appearance.maximum,
       background,
     };
   }

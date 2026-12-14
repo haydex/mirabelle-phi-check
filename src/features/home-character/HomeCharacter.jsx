@@ -9,6 +9,7 @@ import React, {
 import skeletonPoster from "@/assets/home-skeleton-poster.png";
 import { getAppearance, subscribeAppearance } from "@/lib/appearance";
 import { describeError } from "@/lib/describeError";
+import { getGraphicsProfile } from "@/lib/graphicsQuality";
 import {
   defaultChoice,
   isBoolean,
@@ -210,7 +211,8 @@ export default function HomeCharacter() {
     let frame;
     let previous;
     function animate(time) {
-      if (previous !== undefined && time - previous >= 32) {
+      const gap = Math.max(32, 1000 / getGraphicsProfile().fps);
+      if (previous !== undefined && time - previous >= gap) {
         // Cap the delta after a delayed frame so returning to the tab never
         // makes the model jump around the scene.
         move({ yaw: Math.min(time - previous, 80) * 0.000105 });

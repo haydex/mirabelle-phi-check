@@ -30,6 +30,13 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+
+import {
+  cappedPixelRatio,
+  getGraphicsProfile,
+  subscribeGraphics,
+} from "@/lib/graphicsQuality";
+
 const skeletonUrl = new URL("../../assets/home-skeleton.glb", import.meta.url)
   .href;
 
@@ -210,6 +217,7 @@ export async function createCharacterScene(
   let hasRendered = false;
   let disposed = false;
   const passes = [];
+  let stopFollowingGraphics = () => {};
   const resources = model.resources;
   const scene = new Scene();
   const camera = new PerspectiveCamera(32, 1, 0.01, 50);
@@ -219,6 +227,7 @@ export async function createCharacterScene(
   function dispose() {
     if (disposed) return;
     disposed = true;
+    stopFollowingGraphics();
     if (renderFrame !== null) cancelAnimationFrame(renderFrame);
     signal?.removeEventListener("abort", dispose);
     if (renderer) {
@@ -263,7 +272,7 @@ export async function createCharacterScene(
     signal?.throwIfAborted();
     renderer = new WebGLRenderer({
       alpha: true,
-      antialias: true,
+      antialias: false,
       premultipliedAlpha: false,
       powerPreference: "low-power",
     });
@@ -271,7 +280,8 @@ export async function createCharacterScene(
     renderer.outputColorSpace = SRGBColorSpace;
     renderer.toneMapping = ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.98;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+    let profile = getGraphicsProfile();
+    renderer.setPixelRatio(cappedPixelRatio(Math.min(profile.pixelRatio, 1.6)));
     renderer.domElement.setAttribute("aria-hidden", "true");
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
@@ -352,7 +362,7 @@ export async function createCharacterScene(
 
     renderTarget = new WebGLRenderTarget(1, 1, {
       type: HalfFloatType,
-      samples: Math.min(4, renderer.capabilities.maxSamples),
+      samples: Math.min(profile.samples, renderer.capabilities.maxSamples),
     });
     composer = new EffectComposer(renderer, renderTarget);
     const render = new RenderPass(scene, camera);
@@ -399,6 +409,32 @@ export async function createCharacterScene(
       }
     }
 
+    let lightTheme = false;
+    function applyLook() {
+      bloom.enabled = !lightTheme && profile.glow;
+      matte.enabled = !lightTheme;
+      coverage.enabled = lightTheme;
+    }
+    applyLook();
+    stopFollowingGraphics = subscribeGraphics(() => {
+      profile = getGraphicsProfile();
+      renderer.setPixelRatio(
+        cappedPixelRatio(Math.min(profile.pixelRatio, 1.6)),
+      );
+      const samples = Math.min(
+        profile.samples,
+        renderer.capabilities.maxSamples,
+      );
+      for (const target of [composer.renderTarget1, composer.renderTarget2]) {
+        if (target.samples === samples) continue;
+        target.samples = samples;
+        target.dispose();
+      }
+      applyLook();
+      resize();
+      requestRender();
+    });
+
     resize();
     signal?.addEventListener("abort", dispose, { once: true });
     return {
@@ -413,10 +449,8 @@ export async function createCharacterScene(
       // Glow and the brightness matte suit the dark stage; a light page
       // composites by coverage so the figure blends into it.
       setColors(theme) {
-        const light = theme === "light";
-        bloom.enabled = !light;
-        matte.enabled = !light;
-        coverage.enabled = light;
+        lightTheme = theme === "light";
+        applyLook();
         requestRender();
       },
     };

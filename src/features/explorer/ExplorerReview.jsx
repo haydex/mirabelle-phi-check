@@ -28,6 +28,7 @@ import {
 } from "./explorerPlaces";
 import { rememberExplorerReturn } from "./explorerReturn";
 import { FORMAT_LOOKS, SCOPE_ICONS, WORKFLOW_LOOKS } from "./explorerTones";
+import FloatingPreview from "./FloatingPreview";
 import ExamPreview from "./preview/ExamPreview";
 import { recordRecentPlace } from "./recentPlaces";
 import {
@@ -122,8 +123,8 @@ function useChosenExam(memoryKey, startWith) {
 }
 
 /**
- * Whether the preview has the wider column: remembered in this browser, and
- * shared with the library's preview.
+ * Whether the preview's window has its larger size: remembered in this
+ * browser, and shared with the library's preview.
  */
 export function useWidePreview() {
   const [wide, setWide] = useState(() => {
@@ -314,12 +315,10 @@ export default function ExplorerReview({ format, vr, workflow }) {
   useShortcut("panel.right", togglePreview);
 
   const tabCount = (name) => (name === "review" ? null : masking?.flagged);
-  const classes = ["explorer", "explorer--review"];
-  if (shownExam) classes.push("has-preview");
-  if (wide) classes.push("is-wide");
-
   return (
-    <main id="explorer" className={classes.join(" ")}>
+    // The preview floats over the page (FloatingPreview): the grid keeps the
+    // page's whole width.
+    <main id="explorer" className="explorer explorer--review">
       <div className="explorer-main">
         <header className="explorer-top">
           <Link
@@ -430,15 +429,16 @@ export default function ExplorerReview({ format, vr, workflow }) {
       </div>
 
       {shownExam && (
-        <aside className="explorer-side" aria-label="Preview">
+        <FloatingPreview
+          wide={wide}
+          onToggleWide={flipWide}
+          onClose={togglePreview}
+        >
           <ExamPreview
             kind={walk.kind}
             id={shownExam}
             volumetric={info?.volumetric}
             modality={info?.modality}
-            expanded={wide}
-            onToggleExpanded={flipWide}
-            onClose={togglePreview}
           >
             <ExamPhiFlag
               kind={walk.kind}
@@ -454,7 +454,7 @@ export default function ExplorerReview({ format, vr, workflow }) {
             idLabel={idLabel}
             onOpen={openExam}
           />
-        </aside>
+        </FloatingPreview>
       )}
     </main>
   );

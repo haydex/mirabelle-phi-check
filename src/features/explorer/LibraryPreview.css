@@ -1,22 +1,6 @@
-/* The library with an image chosen (LibraryPreview.jsx): its cards on the
-   left, the chosen image's preview in a column on the right, as on a
-   review's page. */
-
-#explorer.explorer--library.has-preview {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-columns: minmax(0, 1fr) var(--explorer-side);
-  column-gap: calc(16px * var(--ui-scale, 1));
-}
-
-#explorer.explorer--library.has-preview > :not(.explorer-side) {
-  grid-column: 1;
-}
-
-#explorer.explorer--library.has-preview > .explorer-side {
-  grid-row: 1 / -1;
-  grid-column: 2;
-}
+/* The library with an image chosen (LibraryPreview.jsx). The preview floats
+   over the page (FloatingPreview.css), so the cards keep the page's whole
+   width. */
 
 /* The chosen card, as the review grid outlines its chosen tile. */
 .place-card.is-chosen {
@@ -25,70 +9,12 @@
     0 6px 22px color-mix(in srgb, var(--ui-accent) 32%, transparent);
 }
 
-/* Narrow screens: one column that scrolls, the preview under the search. */
-@media (max-width: 1100px) {
-  #explorer.explorer--library.has-preview {
-    display: flex;
-  }
-
-  #explorer.explorer--library.has-preview > .explorer-library {
-    order: 1;
-  }
-
-  #explorer.explorer--library.has-preview > .explorer-keys {
-    order: 2;
-  }
-
-  #explorer.explorer--library .explorer-side {
-    overflow: visible;
-  }
-}
-
-/* The home page's Explorer box with an image chosen (HomeExplorer.jsx): its
-   lists on the left, the preview on the right, kept in view while the page
-   scrolls. The preview's wrapper carries the Explorer page's id, for the
-   Explorer's looks; it is otherwise only a box. */
+/* The home page's Explorer box (HomeExplorer.jsx): its lists, with the
+   preview floating over the page when an image is chosen. */
 .home-explorer-body {
-  --explorer-side: calc(340px * var(--ui-scale, 1));
   position: relative;
   z-index: 2;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 24px;
-}
-
-.home-explorer-body.is-wide {
-  --explorer-side: min(48vw, calc(680px * var(--ui-scale, 1)));
-}
-
-.home-explorer-body.has-preview {
-  grid-template-columns: minmax(0, 1fr) var(--explorer-side);
-  align-items: start;
-}
-
-#explorer.home-explorer-side {
-  position: sticky;
-  top: calc(12px * var(--ui-scale, 1));
-  display: block;
-  padding: 0;
-  overflow: visible;
-  background: transparent;
-}
-
-#explorer.home-explorer-side > .explorer-side {
-  max-height: calc(100dvh - 96px * var(--ui-scale, 1));
-}
-
-@media (max-width: 1100px) {
-  .home-explorer-body.has-preview {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  #explorer.home-explorer-side {
-    position: static;
-  }
-
-  #explorer.home-explorer-side > .explorer-side {
-    max-height: none;
-  }
 }

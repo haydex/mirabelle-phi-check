@@ -431,6 +431,23 @@ const ExplorerTile = memo(function ExplorerTile({
           <CardHover3D kind={kind} id={id} />
         )}
         {status && <span className={`iec-tile__status is-${status}`} />}
+        {onOpen && (
+          // The tile is a button already, so this one is a span with the
+          // button role; stopping the click keeps it from choosing the tile.
+          <span
+            role="button"
+            className="iec-tile__open"
+            title="Open in the viewer"
+            aria-label={`Open ${id} in the viewer`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpen(id);
+            }}
+            onDoubleClick={(event) => event.stopPropagation()}
+          >
+            <MaterialIcon icon="open_in_new" />
+          </span>
+        )}
         {(hasDraft || loaded || phiSeverity) && (
           <span className="iec-tile__badges">
             {phiSeverity &&

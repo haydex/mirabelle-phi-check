@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import MaterialIcon from "@/components/MaterialIcon";
+import RendererTag, { RENDERERS } from "@/components/RendererTag";
+import { useNativeEngineChoice } from "@/features/settings/settingsStore";
 import { shortcutProps, useShortcut } from "@/features/shortcuts";
 import { describeError } from "@/lib/describeError";
 import { getCachedThumbnail } from "@/lib/iecExplorerData";
@@ -10,6 +12,8 @@ import { MIDDLE, viewsOf, voxelAt, voxelMiddle } from "./planeGeometry";
 import { MARK_LOOKS, usePreviewMarks } from "./previewMarks";
 import { releaseSegments, useSegLabels, useSegPlan } from "./previewSegments";
 import PreviewPlanes from "./PreviewPlanes";
+import { createPreviewRenderer } from "./previewRenderer";
+import { PALETTES } from "./previewScene";
 import {
   PreviewError,
   SHARP,
@@ -19,8 +23,9 @@ import {
   releasePreviewDownloads,
   sharperCopyHelps,
 } from "./previewVolume";
-import { PALETTES, createVolumeRenderer } from "./volumeRenderer";
 
+// The renderer tag's colours (RendererTag), as on the viewer's panes.
+import "@/components/ViewportLabel.css";
 import "./ExamPreview.css";
 
 // An exam is loaded once it has stayed chosen this long, so arrowing along
@@ -312,45 +317,52 @@ function useSharpVolume(kind, id, quick) {
 }
 
 /**
- * The 3D picture, for as long as `shown`. Returns the canvas's ref, the
- * renderer (null until made), the patient direction at each edge, and
- * whether the browser refused a WebGL context.
+ * The 3D picture, for as long as `shown`, drawn by the renderer Settings >
+ * Viewing > Viewer names (previewRenderer.js), and made again when that
+ * changes. Returns the ref of the element it draws in, the renderer (null
+ * until made), which renderer it is, the patient direction at each edge,
+ * and whether it couldn't start.
  */
 function useVolumeRenderer(shown) {
-  const canvasRef = useRef(null);
+  const hostRef = useRef(null);
+  const native = useNativeEngineChoice();
+  const engine = native ? RENDERERS.NATIVE : RENDERERS.CORNERSTONE;
   const [renderer, setRenderer] = useState(null);
   const [edges, setEdges] = useState(null);
-  const [refused, setRefused] = useState(false);
+  // Which renderer couldn't start: the other one is tried when the setting
+  // changes, since its host is drawn again in the same render.
+  const [refusedBy, setRefusedBy] = useState(null);
+  const refused = refusedBy === engine;
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!shown || !canvas) return undefined;
+    const host = hostRef.current;
+    if (!shown || !host) return undefined;
     let made = null;
-    try {
-      made = createVolumeRenderer(canvas, { onOrientation: setEdges });
-    } catch (error) {
-      console.warn(
-        "[ExamPreview] no 3D in this browser:",
-        describeError(error),
-      );
-      setRefused(true);
-      return undefined;
-    }
-    const sizes = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect;
-      made.resize(Math.round(width), Math.round(height));
-    });
-    sizes.observe(canvas.parentElement);
-    setRenderer(made);
+    let cancelled = false;
+    createPreviewRenderer(host, { native, onOrientation: setEdges }).then(
+      (renderer) => {
+        if (cancelled) {
+          renderer.dispose();
+          return;
+        }
+        made = renderer;
+        setRenderer(renderer);
+      },
+      (error) => {
+        if (cancelled) return;
+        console.warn("[ExamPreview] no 3D here:", describeError(error));
+        setRefusedBy(native ? RENDERERS.NATIVE : RENDERERS.CORNERSTONE);
+      },
+    );
     return () => {
-      sizes.disconnect();
-      made.dispose();
+      cancelled = true;
+      made?.dispose();
       setRenderer(null);
       setEdges(null);
     };
-  }, [shown]);
+  }, [shown, native]);
 
-  return { canvasRef, renderer, edges, refused };
+  return { hostRef, renderer, engine, edges, refused };
 }
 
 function EdgeLetters({ edges }) {
@@ -447,20 +459,16 @@ function StageButton({ icon, label, pressed, onClick, shortcut }) {
  *   it is: false for a stack of separate images, which has no 3D view
  * @param {string | null | undefined} props.modality what the exam's details
  *   say it is: a SEG is shown over the images it was drawn on
- * @param {boolean} props.expanded whether the preview has the wide column
- * @param {() => void} props.onToggleExpanded
- * @param {() => void} props.onClose closes the preview
  * @param {React.ReactNode} [props.children] what floats over the picture's
  *   foot, such as the exam's PHI signs
+ *
+ * Its size and closing are the floating window's (FloatingPreview).
  */
 export default function ExamPreview({
   kind,
   id,
   volumetric: examVolumetric,
   modality,
-  expanded,
-  onToggleExpanded,
-  onClose,
   children,
 }) {
   const [preferences, setPreferences] = useState(readPreferences);
@@ -521,7 +529,7 @@ export default function ExamPreview({
   // slices only. Until the copy says otherwise, the details' word is taken.
   const solid = volume ? volume.isSolid || !volume.done : volumetric !== false;
   const wants3d = preferences.view === "3d" && solid && volumetric !== false;
-  const { canvasRef, renderer, edges, refused } = useVolumeRenderer(
+  const { hostRef, renderer, engine, edges, refused } = useVolumeRenderer(
     wants3d && Boolean(id),
   );
   const can3d = solid && volumetric !== false && !refused;
@@ -667,9 +675,6 @@ export default function ExamPreview({
   useShortcut("explorer.previewColours", nextPalette, { enabled: in3d });
   useShortcut("explorer.previewTurn", toggleTurning, { enabled: in3d });
   useShortcut("explorer.previewReset", resetView, { enabled: in3d });
-  useShortcut("explorer.previewExpand", () => onToggleExpanded(), {
-    enabled: hasExam,
-  });
   useShortcut("explorer.sliceBack", () => stepSlice(-1), {
     enabled: hasExam && view === "slices",
   });
@@ -759,10 +764,12 @@ export default function ExamPreview({
     >
       <div className="exam-preview__stage" ref={stageRef}>
         {wants3d && !refused && hasExam && (
-          <canvas
-            ref={canvasRef}
+          // The renderer puts its own canvas in here (previewRenderer.js).
+          <div
+            ref={hostRef}
             className="exam-preview__canvas"
             hidden={!drawn3d}
+            role="img"
             aria-label="The exam in 3D. Drag to turn it, scroll to zoom."
           />
         )}
@@ -790,6 +797,9 @@ export default function ExamPreview({
                 ? "MIP"
                 : "Surface"
               : `${volume.frameNumbers[shownSlice] ?? "–"} / ${volume.totalFrames}`}
+            {/* What draws the 3D: the viewer's own tag, Native or
+                Cornerstone, as Settings > Viewing > Viewer says. */}
+            {view === "3d" && <RendererTag renderer={engine} />}
           </span>
         )}
         <div className="exam-preview__corner">
@@ -820,19 +830,6 @@ export default function ExamPreview({
               </button>
             </>
           )}
-          <StageButton
-            icon={expanded ? "close_fullscreen" : "open_in_full"}
-            label={expanded ? "Smaller preview" : "Larger preview"}
-            pressed={expanded}
-            onClick={onToggleExpanded}
-            shortcut="explorer.previewExpand"
-          />
-          <StageButton
-            icon="close"
-            label="Close the preview"
-            onClick={onClose}
-            shortcut="panel.right"
-          />
         </div>
         {hasExam && loading && (
           <span className="exam-preview__progress" aria-hidden="true">

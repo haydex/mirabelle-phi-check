@@ -170,6 +170,29 @@
   display: none;
 }
 
+/* What the renderer puts in its element (previewRenderer.js), here and on
+   the cards that turn in 3D: the Native renderer's canvas filling it
+   (Cornerstone's own element fills it by itself), and the lines drawn over
+   the picture. */
+.exam-preview__gl,
+.exam-preview__guides {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.exam-preview__guides {
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* No exam with a 3D picture is chosen: the last one isn't left showing. */
+.exam-preview__canvas.is-cleared > * {
+  visibility: hidden;
+}
+
 .exam-preview__slice,
 .exam-preview__poster {
   object-fit: contain;

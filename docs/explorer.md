@@ -27,9 +27,13 @@ colour comes from the theme, so light and dark follow Appearance.
 | [src/features/explorer/ExplorerLibrary.jsx](../src/features/explorer/ExplorerLibrary.jsx) | The library page: which list, which format, search, number lookup |
 | [src/features/explorer/ExplorerReview.jsx](../src/features/explorer/ExplorerReview.jsx) | One review: the three columns, the tabs, the chosen exam, the page's keys |
 | [src/features/explorer/ExamFacts.jsx](../src/features/explorer/ExamFacts.jsx) | What is known of the chosen exam, under its preview, and its Open button |
+| [src/features/explorer/FloatingPreview.jsx](../src/features/explorer/FloatingPreview.jsx) | The preview's window, floating over the page: dragged, resized, closed |
 | [src/features/explorer/preview/ExamPreview.jsx](../src/features/explorer/preview/ExamPreview.jsx) | The Preview panel: the 3D picture, the slices, their controls and keys |
 | [src/features/explorer/preview/previewVolume.js](../src/features/explorer/preview/previewVolume.js) | The reduced copy of an exam the preview draws |
-| [src/features/explorer/preview/volumeRenderer.js](../src/features/explorer/preview/volumeRenderer.js) | The 3D drawing itself (three.js, a ray marched through the copy) |
+| [src/features/explorer/preview/previewRenderer.js](../src/features/explorer/preview/previewRenderer.js) | Which renderer draws the 3D: the one Settings > Viewing > Viewer names |
+| [src/features/explorer/preview/nativePreview.js](../src/features/explorer/preview/nativePreview.js) | The 3D drawn by the Native renderer (a pane of engine/volume3d) |
+| [src/features/explorer/preview/cornerstonePreview.js](../src/features/explorer/preview/cornerstonePreview.js) | The 3D drawn by Cornerstone (a 3D viewport and a volume made in memory) |
+| [src/features/explorer/preview/previewScene.js](../src/features/explorer/preview/previewScene.js) | What both renderers share: the looks, the starting view, turning, the lines over the picture, a SEG's surfaces |
 | [src/features/explorer/preview/PreviewPlanes.jsx](../src/features/explorer/preview/PreviewPlanes.jsx) | The three flat views under the 3D, and their crosshair |
 | [src/features/explorer/preview/planeGeometry.js](../src/features/explorer/preview/planeGeometry.js) | Which copy axis each flat view cuts, and where things land in it |
 | [src/features/explorer/preview/previewMarks.js](../src/features/explorer/preview/previewMarks.js) | The boxes over the exam: previous mask, unsaved mask, PHI found |
@@ -157,16 +161,21 @@ icon and a colour of its own (section 5).
   Loaded toggles and three tile sizes. A tile is its picture, its number and
   status dot on it, and one line under it: the modality in its colour and
   the series. The chosen tile is outlined.
-- **The preview** (right), only while an exam is chosen: the picture first,
+- **The preview**, only while an exam is chosen, in a window floating over
+  the page ([FloatingPreview.jsx](../src/features/explorer/FloatingPreview.jsx)):
+  dragged by its bar, resized from its corner, and put back where it was
+  left (`explorerPreview` in `mirabelle.dialogs`). Its bar has the larger
+  or smaller size (E) and close. Inside: the picture first,
   then a row with 3D or Slices and Surface or MIP, one slider, and what is
   known of the exam (number and status, modality and series, then volume or
   stack, images, body part and size, each with its icon), then **Open in
-  the viewer**, which stays at the column's foot while the column scrolls.
+  the viewer**, which stays at the window's foot while the window scrolls.
   Any PHI signs float over the foot of the picture, in the PHI Check's
   tones; a click on them opens the exam in the viewer, whose check lists
-  each flag. Turn, reset,
-  colours, size and close sit over the picture's corner and show when the
-  pointer is on it. Closing it (×, or `]`) gives the grid the whole width.
+  each flag. Turn, reset and
+  colours sit over the picture's corner and show when the pointer is on it.
+  The grid keeps the page's whole width; `]` closes the window and brings
+  the same exam's back.
 
 **Choosing and opening.** A click chooses a tile: its preview shows. A
 double click, Enter, or the preview's Open button opens it in the
@@ -201,9 +210,11 @@ Choosing a tile shows that exam in the preview without opening it.
   slider; a CT's is in Hounsfield units, with **Skin** and **Bone** in
   place of the slider's name) and **MIP** (the brightest value along each
   line of sight, with a brightness slider). Over the picture's corner: turn
-  by itself, reset the view, the colours (a dot of the set in use; a click
-  takes the next of four), a larger preview, and close. Letters at the
-  picture's edges say which way the patient faces (R, L, A, P, S, I).
+  by itself, reset the view, and the colours (a dot of the set in use; a
+  click takes the next of four). Letters at the picture's edges say which
+  way the patient faces (R, L, A, P, S, I). A tag after "Surface" or "MIP"
+  says which renderer draws it, **Native** or **Cornerstone 5.26.0**, as on
+  the viewer's panes.
 - **Slices.** The same slices, to leaf through with the slider, the wheel or
   Shift+↑/↓. A stack of separate images (a radiograph, a screen capture)
   has only this view.
@@ -217,14 +228,15 @@ Choosing a tile shows that exam in the preview without opening it.
   from a PHI check run in this tab), and a SEG's **Segments**. A chip for
   each kind under the views hides or shows it, remembered in the browser.
 - **In the library and on the home page.** A click on an exam card in the
-  library, or in the home page's Explorer box, previews it on the right
-  instead of opening it; a double click, Enter or the Open button opens it.
+  library, or in the home page's Explorer box, previews it in the floating
+  window instead of opening it; a double click, Enter or the Open button opens it.
   Each page keeps its own choice for the visit (libraryChoice.js).
 - **Cards that turn in 3D.** A **3D** switch over each list of cards (the
   home page's Recent images, the library's header, a review's grid toolbar)
   makes an exam's card turn in 3D once the pointer has rested on it for
   about half a second: a small copy (48 slices, 112 voxels across) drawn
-  with the preview's own look and colours. A drag turns it and chooses
+  with the preview's own look and colours, by the same renderer, whose tag
+  shows over the card's top. A drag turns it and chooses
   nothing. Only one card turns at a time, and a stack of separate images
   keeps its picture. Each switch is off until turned on, and kept in the
   browser (`mirabelle.explorerCards3d`, in saved setups).
@@ -274,12 +286,36 @@ each shrunk to 144 voxels across.
   files of exams the curator has left. `allowPreviewDownloads` lets the
   preview's files through whichever exam they belong to.
 
-**How it's drawn.** [volumeRenderer.js](../src/features/explorer/preview/volumeRenderer.js)
-puts the copy in a 3D texture and marches a ray through it for every pixel,
-with three.js (already used by the home page's figure) and its
-OrbitControls. It is the Explorer's own: it shares nothing with the viewer's
-rendering engine, tools or cache, and gives its WebGL context back when the
-panel closes. Its background is black, as the viewer's 3D pane is.
+**How it's drawn.** By the renderer Settings > Viewing > Viewer names, as
+the viewer's 3D pane is
+([previewRenderer.js](../src/features/explorer/preview/previewRenderer.js)),
+and made again when that setting changes:
+
+- **Native**: [nativePreview.js](../src/features/explorer/preview/nativePreview.js)
+  puts the copy in a pane of Mirabelle's own 3D engine
+  (`engine/volume3d`), the one the viewer's 3D pane is with Native chosen.
+  MIP is the engine's maximum blend (`blend: "maximum"` in
+  `setAppearance`), added for the preview. No Cornerstone is loaded.
+- **Cornerstone**: [cornerstonePreview.js](../src/features/explorer/preview/cornerstonePreview.js)
+  makes the copy a volume in memory (`createLocalVolume`; nothing more is
+  downloaded) and shows it in a 3D viewport of its own on the viewer's
+  rendering engine, turned with the viewer's rotate tool. MIP is vtk.js's
+  maximum blend on the volume's mapper (Cornerstone's 3D viewport leaves
+  its own `setBlendMode` empty). The volume leaves the cache when the
+  preview closes or shows another exam.
+
+Both draw one look, made in one place
+([previewScene.js](../src/features/explorer/preview/previewScene.js)) as a
+preset of Cornerstone's kind: the surface's threshold and colours, the
+projection's window, the lights. The cut frames and box outlines are lines
+in an SVG over the picture, placed with the renderer's own
+`worldToCanvas`. A SEG's segments are surfaces built off the page
+(`engine/labels/surfaceBuilder`). Its background is black, as the viewer's
+3D pane is.
+
+The window hangs off the document's body, not the page (a glass surface
+would hold a window inside it), and carries the Explorer page's id for its
+looks. Safe Screenshot hides the 3D in every setting, the cards' too.
 
 It is a preview, not a reading tool: even the sharper copy's 160 slices of
 a 600-slice scan can miss a thin finding, and its 256-voxel face is coarse. Anything that matters is

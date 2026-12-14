@@ -1,6 +1,8 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 
 import MaterialIcon from "@/components/MaterialIcon";
+import RendererTag from "@/components/RendererTag";
+import { useNativeEngineChoice } from "@/features/settings/settingsStore";
 import { describeError } from "@/lib/describeError";
 
 import {
@@ -10,9 +12,11 @@ import {
   useTurningCard,
 } from "./cards3d";
 import { previewStyleFor } from "./ExamPreview";
+import { createPreviewRenderer } from "./previewRenderer";
 import { CARD, loadPreviewVolume, releaseCardDownloads } from "./previewVolume";
-import { createVolumeRenderer } from "./volumeRenderer";
 
+// The renderer tag's colours (RendererTag), as on the viewer's panes.
+import "@/components/ViewportLabel.css";
 import "./CardHover3D.css";
 
 // The pointer rests on a card this long before its copy is asked for, so
@@ -29,36 +33,22 @@ const WAITING = { shown: false, share: 0, failed: false };
 
 /**
  * The exam's small copy, drawn in 3D over the card's picture and turning by
- * itself; a drag turns it by hand. The picture stays until the first slices
- * give the copy a shape. A stack of separate images, or a copy that can't
- * be made, leaves the picture as it was.
+ * itself; a drag turns it by hand. Drawn by the renderer Settings > Viewing >
+ * Viewer names (previewRenderer.js), with its tag. The picture stays until
+ * the first slices give the copy a shape. A stack of separate images, or a
+ * copy that can't be made, leaves the picture as it was.
  */
 function TurningCopy({ kind, id }) {
-  const canvasRef = useRef(null);
+  const hostRef = useRef(null);
+  const native = useNativeEngineChoice();
   const [state, setState] = useState(WAITING);
+  const [engine, setEngine] = useState(null);
   const press = useRef(null);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    let renderer = null;
-    try {
-      renderer = createVolumeRenderer(canvas, { zoom: false });
-    } catch (error) {
-      console.warn(
-        "[CardHover3D] no 3D in this browser:",
-        describeError(error),
-      );
-      setState({ ...WAITING, failed: true });
-      return undefined;
-    }
-    const sizes = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect;
-      renderer.resize(Math.round(width), Math.round(height));
-    });
-    sizes.observe(canvas.parentElement);
-    renderer.setAutoRotate(true);
-
+    const host = hostRef.current;
     const stop = new AbortController();
+    let renderer = null;
     let pending = null;
     let timer = null;
     const draw = () => {
@@ -69,6 +59,8 @@ function TurningCopy({ kind, id }) {
         if (volume.done) setState({ ...WAITING, failed: true });
         return;
       }
+      // Drawn once the renderer is made.
+      if (!renderer) return;
       renderer.setVolume(volume);
       renderer.setStyle(previewStyleFor(volume));
       setState({
@@ -77,6 +69,24 @@ function TurningCopy({ kind, id }) {
         failed: false,
       });
     };
+    createPreviewRenderer(host, { native, zoom: false }).then(
+      (made) => {
+        if (stop.signal.aborted) {
+          made.dispose();
+          return;
+        }
+        renderer = made;
+        renderer.setAutoRotate(true);
+        setEngine(made.engine);
+        if (pending && timer === null) draw();
+      },
+      (error) => {
+        if (stop.signal.aborted) return;
+        console.warn("[CardHover3D] no 3D here:", describeError(error));
+        setState({ ...WAITING, failed: true });
+        stop.abort();
+      },
+    );
     loadPreviewVolume(kind, id, {
       signal: stop.signal,
       detail: CARD,
@@ -98,11 +108,11 @@ function TurningCopy({ kind, id }) {
     return () => {
       clearTimeout(timer);
       stop.abort();
-      sizes.disconnect();
-      renderer.dispose();
+      renderer?.dispose();
+      setEngine(null);
       releaseCardDownloads();
     };
-  }, [kind, id]);
+  }, [kind, id, native]);
 
   // A drag turns the 3D: it mustn't also choose or open the card. The
   // mouse's own press is held back too, or the card's link would be
@@ -129,14 +139,20 @@ function TurningCopy({ kind, id }) {
   if (state.failed) return null;
   return (
     <>
-      <canvas
-        ref={canvasRef}
+      {/* The renderer puts its own canvas in here. */}
+      <span
+        ref={hostRef}
         className={`card-3d__canvas${state.shown ? " is-shown" : ""}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onMouseDown={(event) => event.preventDefault()}
         onClickCapture={onClickCapture}
       />
+      {state.shown && (
+        <span className="card-3d__renderer">
+          <RendererTag renderer={engine} />
+        </span>
+      )}
       {state.share !== null && (
         <span className="card-3d__bar">
           <span style={{ width: `${Math.max(6, state.share * 100)}%` }} />

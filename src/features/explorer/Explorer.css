@@ -9,7 +9,6 @@
    and dark and every palette the curator picks in Appearance. */
 
 #explorer {
-  --explorer-side: calc(340px * var(--ui-scale, 1));
   display: flex;
   flex-direction: column;
   gap: calc(10px * var(--ui-scale, 1));
@@ -335,20 +334,12 @@
   opacity: 0.75;
 }
 
-/* ————— One review: the grid and the preview beside it ————— */
+/* ————— One review: the grid (the preview floats over it) ————— */
 
 #explorer.explorer--review {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: calc(16px * var(--ui-scale, 1));
-}
-
-#explorer.explorer--review.has-preview {
-  grid-template-columns: minmax(0, 1fr) var(--explorer-side);
-}
-
-#explorer.is-wide {
-  --explorer-side: min(48vw, calc(680px * var(--ui-scale, 1)));
 }
 
 .explorer-main {
@@ -367,7 +358,8 @@
   min-height: 0;
 }
 
-/* The preview and what is known of the chosen exam: the one panel. */
+/* The preview and what is known of the chosen exam: the one panel, the
+   body of the preview's floating window (FloatingPreview.css). */
 .explorer-side {
   display: flex;
   flex-direction: column;
@@ -1372,8 +1364,14 @@
 /* ————— Safe screenshots —————
    The preview can show a face, as the viewer's 3D pane can, and it has no
    layer of PHI marks to black anything out. So it is off in every setting,
-   "Everything" included (which otherwise only blurs a canvas). */
-html[data-safe-shot] body #root #explorer .exam-preview__canvas {
+   "Everything" included (which otherwise only blurs a canvas): its element
+   and whatever the renderer put in it. Its floating window hangs off the
+   body, outside #root, where every picture is off already. */
+html[data-safe-shot]
+  body
+  #root
+  #explorer
+  :is(.exam-preview__canvas, .exam-preview__canvas *) {
   visibility: hidden !important;
 }
 
@@ -1381,8 +1379,7 @@ html[data-safe-shot] body #root #explorer .exam-preview__canvas {
 
 @media (max-width: 1100px) {
   #explorer,
-  #explorer.explorer--review,
-  #explorer.explorer--review.has-preview {
+  #explorer.explorer--review {
     display: flex;
     flex-direction: column;
     padding: calc(10px * var(--ui-scale, 1));

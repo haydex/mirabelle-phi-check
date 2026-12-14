@@ -338,6 +338,8 @@ features/
 │   ├── ExplorerCloseButton.jsx      # The viewer's way back, in the header, on exams opened from the Explorer
 │   ├── ExplorerLibrary.jsx          # The front page: search, list and format in one row, number lookup, cards
 │   ├── ExplorerReview.jsx           # One review: a top row, the grid across the page, the chosen exam's preview
+│   ├── FloatingPreview.css
+│   ├── FloatingPreview.jsx          # The preview's window over the page: dragged by its bar, resized, closed
 │   ├── PlaceCard.jsx                # A review or exam as a card: up to four pictures and one line
 │   ├── Segmented.jsx                # Choices drawn as one control (tabs, lists, 3D or slices)
 │   ├── explorerPlaces.js            # What a place is, and its Explorer and viewer addresses
@@ -347,7 +349,10 @@ features/
 │   │   ├── ExamPreview.css
 │   │   ├── ExamPreview.jsx          # The chosen exam in 3D or as slices, with its controls and keys
 │   │   ├── previewVolume.js         # A reduced copy of an exam: up to 72 slices, 144 voxels across
-│   │   └── volumeRenderer.js        # Draws the copy in 3D (three.js): surface or projection, turn and zoom
+│   │   ├── cornerstonePreview.js    # The 3D drawn by Cornerstone: a 3D viewport, a volume made in memory
+│   │   ├── nativePreview.js         # The 3D drawn by the Native renderer: a pane of engine/volume3d
+│   │   ├── previewRenderer.js       # Picks the renderer Settings > Viewing > Viewer names
+│   │   └── previewScene.js          # Shared by both: looks, starting view, turning, lines over the picture
 │   ├── recentPlaces.js              # Reviews and exams opened in this browser
 │   ├── requestTurns.js              # Lets the Explorer's requests through a few at a time
 │   ├── reviewDirectory.js           # Open reviews, exam lists, counts, activity names, number lookup

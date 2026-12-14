@@ -40,23 +40,26 @@ function writeTranslate(element, { x, y }) {
   element.style.translate = `${x}px ${y}px`;
 }
 
-/** How far the dialog may move each way and stay inside the window. */
-function moveLimits(rect) {
+/**
+ * How far the dialog may move each way and stay inside the window, its top
+ * no higher than `top`.
+ */
+function moveLimits(rect, top) {
   return {
     minX: Math.min(0, SCREEN_GAP_PX - rect.left),
     maxX: Math.max(0, window.innerWidth - SCREEN_GAP_PX - rect.right),
-    minY: Math.min(0, SCREEN_GAP_PX - rect.top),
+    minY: Math.min(0, top - rect.top),
     maxY: Math.max(0, window.innerHeight - SCREEN_GAP_PX - rect.bottom),
   };
 }
 
-function startMove(dialog, event) {
+function startMove(dialog, event, top) {
   const rect = dialog.getBoundingClientRect();
   return {
     pointerX: event.clientX,
     pointerY: event.clientY,
     from: readTranslate(dialog),
-    ...moveLimits(rect),
+    ...moveLimits(rect, top),
   };
 }
 
@@ -131,8 +134,11 @@ function savePlace(name, dialog) {
   });
 }
 
-/** Moves `dialog` back inside the window where it sticks out. */
-function keepInWindow(dialog) {
+/**
+ * Moves `dialog` back inside the window where it sticks out, its top no
+ * higher than `top`.
+ */
+function keepInWindow(dialog, top) {
   const rect = dialog.getBoundingClientRect();
   let dx = 0;
   let dy = 0;
@@ -143,13 +149,13 @@ function keepInWindow(dialog) {
   if (rect.bottom > window.innerHeight - SCREEN_GAP_PX) {
     dy = window.innerHeight - SCREEN_GAP_PX - rect.bottom;
   }
-  if (rect.top + dy < SCREEN_GAP_PX) dy = SCREEN_GAP_PX - rect.top;
+  if (rect.top + dy < top) dy = top - rect.top;
   const { x, y } = readTranslate(dialog);
   writeTranslate(dialog, { x: x + dx, y: y + dy });
 }
 
 /** Puts `dialog` where it was left, at the size it was given. */
-function restorePlace(dialog, place) {
+function restorePlace(dialog, place, top) {
   const { x, y, width, height } = place;
   if (Number.isFinite(width) && Number.isFinite(height)) {
     // A bit smaller or larger than the size it opens at, as on a resize.
@@ -160,12 +166,12 @@ function restorePlace(dialog, place) {
     dialog.style.maxWidth = "none";
     dialog.style.maxHeight = "none";
     dialog.style.width = `${Math.min(width, window.innerWidth - 2 * SCREEN_GAP_PX)}px`;
-    dialog.style.height = `${Math.min(height, window.innerHeight - 2 * SCREEN_GAP_PX)}px`;
+    dialog.style.height = `${Math.min(height, window.innerHeight - SCREEN_GAP_PX - top)}px`;
   }
   if (Number.isFinite(x) && Number.isFinite(y)) {
     writeTranslate(dialog, { x, y });
   }
-  keepInWindow(dialog);
+  keepInWindow(dialog, top);
 }
 
 /**
@@ -199,10 +205,20 @@ const isOnControl = (event) => Boolean(event.target.closest(CONTROLS));
 /**
  * @param {React.RefObject<HTMLElement>} dialogRef
  * @param {string} name what its place is kept under, one name per dialog
- * @returns {{ dragProps: object, gripProps: object }} `dragProps` go on the
- *   header the dialog is dragged by; `gripProps` on its DialogResizeGrip.
+ * @returns {{ dragProps: object, gripProps: object, keepInside: () => void }}
+ *   `dragProps` go on the header the dialog is dragged by; `gripProps` on its
+ *   DialogResizeGrip; `keepInside` moves it back inside the window after a
+ *   change of size of its own, and remembers it there at that size.
+ * @param {object} [options]
+ * @param {() => number} [options.topLimit] the highest its top may go, in
+ *   pixels from the window's top, asked at each move: for a window that
+ *   floats under the header rather than over it (FloatingPreview)
  */
-export default function useMovableDialog(dialogRef, name) {
+export default function useMovableDialog(
+  dialogRef,
+  name,
+  { topLimit = () => SCREEN_GAP_PX } = {},
+) {
   const placedRef = useRef(null);
   const placeOnce = () => {
     const dialog = dialogRef.current;
@@ -211,7 +227,7 @@ export default function useMovableDialog(dialogRef, name) {
     if (dialog.getClientRects().length === 0) return;
     placedRef.current = dialog;
     const place = readSavedChoice(PLACES_KEY, {}, isPlaces)[name];
-    if (place && reopensAsLeft()) restorePlace(dialog, place);
+    if (place && reopensAsLeft()) restorePlace(dialog, place, topLimit());
   };
   // After every render, as some dialogs come and go inside a component that
   // stays mounted. Before paint where it can be, else just after.
@@ -227,7 +243,7 @@ export default function useMovableDialog(dialogRef, name) {
   };
   const drag = usePress(
     dialogRef,
-    startMove,
+    (dialog, event) => startMove(dialog, event, topLimit()),
     applyMove,
     remember,
     (event) => !isOnControl(event),
@@ -249,5 +265,11 @@ export default function useMovableDialog(dialogRef, name) {
   return {
     dragProps: { ...drag, "data-dialog-drag": "" },
     gripProps: grip,
+    keepInside: () => {
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      keepInWindow(dialog, topLimit());
+      remember(dialog);
+    },
   };
 }

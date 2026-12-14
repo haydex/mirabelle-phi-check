@@ -6,6 +6,7 @@ import { getRowInfo, peekRowInfo } from "@/lib/iecExplorerData";
 import ExamFacts, { ExamPhiFlag } from "./ExamFacts";
 import { examLabel, viewerPathOf, walkOf } from "./explorerPlaces";
 import { rememberExplorerReturn } from "./explorerReturn";
+import FloatingPreview from "./FloatingPreview";
 import ExamPreview from "./preview/ExamPreview";
 import { usePromised } from "./reviewSummary";
 
@@ -13,14 +14,15 @@ import "./LibraryPreview.css";
 
 /**
  * The library's preview of the image chosen among its cards: the same 3D
- * preview and facts as a review's page has beside its grid, in a column at
- * the page's right. Its Open button, a double click on the card or Enter
- * opens the image in its viewer, whose Close comes back to the library.
+ * preview and facts as a review's page has over its grid, in a window
+ * floating over the page (FloatingPreview). Its Open button, a double click
+ * on the card or Enter opens the image in its viewer, whose Close comes back
+ * to the library.
  *
  * @param {object} props
  * @param {object} props.place the chosen image (a place of scope "exam")
  * @param {string} props.from the library's address
- * @param {boolean} props.wide whether the preview has the wider column
+ * @param {boolean} props.wide whether the window has its larger size
  * @param {() => void} props.onToggleWide
  * @param {() => void} props.onClose
  */
@@ -43,15 +45,12 @@ export default function LibraryPreview({
     navigate(viewerPathOf(place));
   };
   return (
-    <aside className="explorer-side" aria-label="Preview">
+    <FloatingPreview wide={wide} onToggleWide={onToggleWide} onClose={onClose}>
       <ExamPreview
         kind={kind}
         id={place.id}
         volumetric={info?.volumetric}
         modality={info?.modality}
-        expanded={wide}
-        onToggleExpanded={onToggleWide}
-        onClose={onClose}
       >
         <ExamPhiFlag
           kind={kind}
@@ -67,6 +66,6 @@ export default function LibraryPreview({
         idLabel={examLabel(place.format)}
         onOpen={open}
       />
-    </aside>
+    </FloatingPreview>
   );
 }

@@ -393,12 +393,9 @@ export default function ExplorerLibrary() {
   const nothingListed = countOf(source) === 0;
 
   return (
-    <main
-      id="explorer"
-      className={`explorer explorer--library${
-        chosen ? ` has-preview${wide ? " is-wide" : ""}` : ""
-      }`}
-    >
+    // The preview floats over the page (FloatingPreview): the cards keep the
+    // page's whole width.
+    <main id="explorer" className="explorer explorer--library">
       <header className="explorer-top">
         <div className="explorer-search">
           <MaterialIcon icon="search" />

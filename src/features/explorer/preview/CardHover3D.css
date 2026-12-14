@@ -31,6 +31,39 @@
   cursor: grabbing;
 }
 
+/* Which renderer draws it, as on the viewer's panes: over the top of the
+   picture, between the signs in its corners. */
+.card-3d__renderer {
+  position: absolute;
+  top: calc(7px * var(--ui-scale, 1));
+  left: 50%;
+  display: flex;
+  max-width: calc(100% - 84px * var(--ui-scale, 1));
+  transform: translateX(-50%);
+  font-size: calc(9.5px * var(--ui-scale, 1));
+  font-weight: 700;
+  line-height: 1.6;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.card-3d__renderer > .renderer-tag {
+  overflow: hidden;
+  margin-left: 0;
+  text-overflow: ellipsis;
+}
+
+/* Safe screenshots: a turning copy can show a face and has no layer of PHI
+   marks, so it is off in every setting, "Everything" included (which
+   otherwise blurs a canvas: safeScreenshotMasks.css). */
+html[data-safe-shot]
+  body
+  #root
+  .card-3d
+  :is(.card-3d__canvas, .card-3d__canvas *) {
+  visibility: hidden !important;
+}
+
 /* How much of the copy has come in. */
 .card-3d__bar {
   position: absolute;

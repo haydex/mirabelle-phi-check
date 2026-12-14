@@ -1,0 +1,57 @@
+/* The breadcrumb takes the subtitle's place and look (Header.css
+   .header-subtitle); only the links, icons and separators are its own.
+   One line always. When the trail or the bar is short of room, HeaderFit.css
+   folds Home and Explorer to their icons (level 1), then the review and exam
+   crumbs to icon and number (level 3); from level 5 the trail stops widening
+   the title and the page's own crumb is cut short with an ellipsis. */
+.header-crumbs {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: calc(2px * var(--ui-scale, 1));
+  line-height: 1.4;
+}
+
+.header-crumb {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: calc(3px * var(--ui-scale, 1));
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.header-crumbs a.header-crumb:hover {
+  color: var(--ui-text);
+}
+
+.header-crumb-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.header-crumb-id {
+  font-variant-numeric: tabular-nums;
+}
+
+.header-crumb[aria-current="page"] {
+  /* The page itself gives way first when the bar is short of room. */
+  flex: 0 1 auto;
+  color: var(--ui-text);
+}
+
+.header-crumbs .header-crumb-icon {
+  flex: none;
+  font-size: calc(13px * var(--ui-scale, 1));
+  line-height: 1;
+}
+
+.header-crumbs .header-crumb-sep {
+  flex: none;
+  font-size: calc(12px * var(--ui-scale, 1));
+  line-height: 1;
+  opacity: 0.7;
+}

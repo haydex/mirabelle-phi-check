@@ -21,7 +21,6 @@
 }
 
 /* ————— Title bar ————— */
-html[data-ui-layout="simple"] #header .header-subtitle,
 html[data-ui-layout="simple"] #header .header-view,
 html[data-ui-layout="simple"] #header #username,
 html[data-ui-layout="simple"] #header .shortcuts-button,

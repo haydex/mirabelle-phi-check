@@ -21,6 +21,21 @@
   display: none;
 }
 
+/* ...and the breadcrumb's Home and Explorer are their icons; from 3 the
+   review and exam crumbs are icon and number. The words stay for screen
+   readers. */
+#header[data-fit~="1"] .header-crumb[data-short] .header-crumb-text,
+#header[data-fit~="3"]
+  .header-crumb-text:has(.header-crumb-id)
+  .header-crumb-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* 2: Appearance, Viewports and Memory are their icons. */
 #header[data-fit~="2"] .appearance-trigger-label,
 #header[data-fit~="2"] .viewport-layout-label {
@@ -56,6 +71,8 @@
 #header[data-fit~="3"] .header-view {
   display: none;
 }
+
+/* The breadcrumb's words fold at 1 and 3 (with the account pill, above). */
 
 /* 4: search is an icon until it has the cursor, then a full field over its
    neighbours (as HeaderSearch.css does on narrow windows). */
@@ -98,6 +115,12 @@
 
 #header[data-fit~="5"] #title {
   padding-left: calc(10px * var(--ui-scale, 1));
+}
+
+/* The breadcrumb no longer widens the title: it takes the title row's width
+   and is cut short, rather than the bar wrapping onto a second row. */
+#header[data-fit~="5"] .header-crumbs {
+  contain: inline-size;
 }
 
 #header[data-fit~="5"] .header-status {

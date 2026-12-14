@@ -53,6 +53,9 @@ html[data-safe-shot]
     .header-title *,
     /* Header subtitles and view badges are authored allowlisted copy only. */
     .header-subtitle,
+    /* The breadcrumb (components/HeaderCrumbs): fixed page names; its review
+       and exam numbers are hidden again below, as the navigation's are. */
+    .header-subtitle *,
     .header-view,
     .header-view *,
     /* The Mask | Review switch: two fixed step names. */
@@ -126,6 +129,8 @@ html[data-safe-shot]:not([data-safe-shot="everything"])
     textarea,
     .navigation-id,
     .navigation-id *,
+    /* The breadcrumb's review and exam numbers (components/HeaderCrumbs). */
+    .header-crumb-id,
     .iec-tile__id,
     #cache-status .cache-usage-value,
     #seg-panel label,

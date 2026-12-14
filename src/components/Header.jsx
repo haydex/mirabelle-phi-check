@@ -7,6 +7,7 @@ import { getPageHeader } from "@/lib/pageHeader";
 import MaterialIcon from "@/components/MaterialIcon";
 import CacheStatus from "./CacheStatus";
 import AccountMenu from "./AccountMenu";
+import HeaderCrumbs from "./HeaderCrumbs";
 import AppearanceControl from "@/components/AppearanceControl";
 import { SafeScreenshot } from "@/features/safe-screenshot";
 import { ExplorerCloseButton } from "@/features/explorer";
@@ -42,12 +43,31 @@ const DOCK_FIT_LEVEL = 4;
 const GLASS_FIT_LEVEL = 2;
 
 /**
+ * A breadcrumb cut short asks for the levels that fold its words (HeaderFit
+ * 1 and 3) and the one that makes search an icon (4), but no more: past
+ * those, a cut trail is accepted rather than giving up controls or wrapping
+ * the bar.
+ */
+function crumbsAreCut(header) {
+  if (header.matches('[data-fit~="4"]')) return false;
+  const nav = header.querySelector(".header-crumbs");
+  if (!nav) return false;
+  if (nav.scrollWidth > nav.clientWidth + 1) return true;
+  return [
+    ...nav.querySelectorAll(
+      ".header-crumb:not([data-short]) .header-crumb-text",
+    ),
+  ].some((text) => text.scrollWidth > text.clientWidth + 1);
+}
+
+/**
  * The bar is too full when a control runs off its end, or when the page
  * title is cut short to keep the controls on. A title a page has taken out of
  * the row (the Mask | Review switch stands in for it) isn't part of the fit.
  */
 function headerIsCramped(header) {
   if (childrenStickOut(header)) return true;
+  if (crumbsAreCut(header)) return true;
   const title = header.querySelector(".header-title");
   if (!title || getComputedStyle(title).position === "absolute") return false;
   return title.scrollWidth > title.clientWidth + 1;
@@ -101,7 +121,7 @@ function Header() {
             </span>
           )}
         </div>
-        <p className="header-subtitle">{page.description}</p>
+        <HeaderCrumbs pathname={pathname} title={page.title} />
       </div>
       {/* The page's exam filters portal in here (components/FilterPanel). */}
       <div id={HEADER_FILTERS_SLOT} className="header-filters" />

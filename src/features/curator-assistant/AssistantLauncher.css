@@ -49,11 +49,54 @@ html[data-safe-shot] .curator-launcher-anchor {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-  /* Pops in once, then floats. Separate scale/translate properties keep these
+  /* Pops in once, then floats, or levitates, or holds still (the anchor's
+     data-movement below). Separate scale/translate properties keep these
      animations from overriding each other or the pressed state. */
   animation:
     curator-pop 480ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards,
-    curator-float 4s ease-in-out 480ms infinite;
+    var(--curator-drift, curator-float) var(--curator-drift-time, 4s)
+      ease-in-out 480ms infinite;
+}
+
+/* Settings › Assistant › Movement. Through custom properties, so the rules
+   that stop it (dragging, resizing, reduced motion) still win. */
+.curator-launcher-anchor[data-movement="levitate"] {
+  --curator-drift: curator-levitate;
+  --curator-drift-time: 5s;
+  --curator-aurora-drift: curator-levitate;
+}
+
+.curator-launcher-anchor[data-movement="paused"] {
+  --curator-drift: none;
+}
+
+/* Levitating, its shadow shrinks and fades as it rises. */
+.curator-launcher-anchor[data-movement="levitate"]::before {
+  animation: curator-levitate-shadow 5s ease-in-out 480ms infinite;
+}
+
+/* It holds where it is under the pointer or the keyboard, so it never rises
+   away from a click. */
+.curator-launcher-anchor[data-movement="levitate"]:is(
+    :hover,
+    :has(:focus-visible)
+  )
+  .curator-launcher {
+  animation-play-state: running, paused;
+}
+
+.curator-launcher-anchor[data-movement="levitate"]:is(
+    :hover,
+    :has(:focus-visible)
+  )::before {
+  animation-play-state: paused;
+}
+
+/* Moved or resized, the plum drops to its place (below) and the shadow goes
+   back to its size with it; Aurora only holds, as under the pointer. */
+.curator-launcher-anchor.is-dragging:not(.is-aurora)::before,
+.curator-launcher-anchor.is-resizing:not(.is-aurora)::before {
+  animation: none;
 }
 
 @keyframes curator-pop {
@@ -70,6 +113,28 @@ html[data-safe-shot] .curator-launcher-anchor {
   }
   50% {
     translate: 0 -4px;
+  }
+}
+
+@keyframes curator-levitate {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 calc(var(--curator-launcher-size, 80px) * -0.22);
+  }
+}
+
+@keyframes curator-levitate-shadow {
+  0%,
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+  50% {
+    scale: 0.62;
+    opacity: 0.4;
   }
 }
 
@@ -93,26 +158,24 @@ html[data-safe-shot] .curator-launcher-anchor {
   scale: 0.97;
 }
 
-/* Aurora bobs by itself as it glows, so the button only pops in. */
+/* Aurora bobs by itself as it glows, so the button only pops in, unless it
+   is set to levitate. */
 .curator-launcher-anchor.is-aurora .curator-launcher {
-  animation: curator-pop 480ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  animation:
+    curator-pop 480ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards,
+    var(--curator-aurora-drift, none) 5s ease-in-out 480ms infinite;
 }
 
-/* Aurora's greeting, shown with the handles. Placed by placeCaption in
-   AssistantLauncher.jsx: CAPTION_GAP (18px) under the box, or over it. */
+/* Aurora's message, shown with the handles, or all the time. Placed by
+   placeCaption in AssistantLauncher.jsx on the look's side of the box (its
+   data-side), the look's distance away. It slides in from the fruit. Its
+   look is AuroraMessage's (aurora/AuroraMessage.css). */
 .curator-launcher-caption {
   position: absolute;
   top: calc(100% + 18px);
   left: 0;
-  padding: 4px 10px;
-  border-radius: var(--ui-radius-control);
-  background: var(--ui-panel-raised);
-  box-shadow: var(--ui-shadow);
-  color: var(--ui-text);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 16px;
-  white-space: nowrap;
+  display: flex;
+  width: max-content;
   opacity: 0;
   visibility: hidden;
   translate: 0 -3px;
@@ -124,11 +187,19 @@ html[data-safe-shot] .curator-launcher-anchor {
 }
 
 .curator-launcher-caption[data-side="above"] {
-  top: auto;
-  bottom: calc(100% + 16px);
   translate: 0 3px;
 }
 
+.curator-launcher-caption[data-side="left"] {
+  translate: 3px 0;
+}
+
+.curator-launcher-caption[data-side="right"] {
+  translate: -3px 0;
+}
+
+.curator-launcher-caption.is-always,
+.curator-launcher-caption.is-intro,
 .curator-launcher-anchor:hover .curator-launcher-caption,
 .curator-launcher-anchor:has(:focus-visible) .curator-launcher-caption {
   opacity: 1;
@@ -137,11 +208,28 @@ html[data-safe-shot] .curator-launcher-anchor {
   transition-delay: 0s;
 }
 
+/* While the assistant is moved, the message stays up (Aurora studio's
+   "While dragging": Show), or goes until it is let go (Hide). */
 .curator-launcher-anchor:is(.is-dragging, .is-resizing, .is-rotating)
-  .curator-launcher-caption {
+  .curator-launcher-caption:not(.is-drag-hide) {
+  opacity: 1;
+  visibility: visible;
+  translate: none;
+  transition-delay: 0s;
+}
+
+.curator-launcher-anchor:is(.is-dragging, .is-resizing, .is-rotating)
+  .curator-launcher-caption.is-drag-hide {
   opacity: 0;
   visibility: hidden;
   transition: none;
+}
+
+/* Behind the fruit (the look's "Behind"): its glow lies over the words, and
+   the buttons stay on top. The anchor is its own stacking context, so this
+   is still above the page. */
+.curator-launcher-caption.is-behind {
+  z-index: -1;
 }
 
 .curator-launcher:focus-visible {
@@ -192,6 +280,37 @@ html[data-safe-shot] .curator-launcher-anchor {
     opacity: 1;
     visibility: visible;
   }
+}
+
+/* Round the corners (Settings › Assistant › Buttons: Around it), the holder
+   is no box at all, so each button is placed against the assistant's box. */
+.curator-handles.is-around {
+  display: contents;
+}
+
+/* In a row under the box (Under it), centred on it; over the box when the
+   window has no room below (data-row="above"). BUTTON_ROW_ROOM in
+   AssistantLauncher.jsx is this row's reach plus a little air. */
+.curator-handles.is-row {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  display: flex;
+  gap: 6px;
+  /* Moved along when the window's side would cut it (buttonRowShift). */
+  translate: calc(-50% + var(--curator-row-shift, 0px)) 0;
+  pointer-events: none;
+}
+
+.curator-handles.is-row[data-row="above"] {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.curator-handles.is-row .curator-handle {
+  position: relative;
+  inset: auto;
+  flex: none;
 }
 
 /* Reset and hide take the top corners; turn sits beside resize at the bottom
@@ -311,7 +430,8 @@ html[data-safe-shot] .curator-launcher-anchor {
 
 @media (prefers-reduced-motion: reduce) {
   .curator-launcher,
-  .curator-launcher-anchor.is-aurora .curator-launcher {
+  .curator-launcher-anchor.is-aurora .curator-launcher,
+  .curator-launcher-anchor[data-movement]::before {
     animation: none;
   }
 
@@ -323,9 +443,13 @@ html[data-safe-shot] .curator-launcher-anchor {
 }
 
 /* With the Memory panel's "Rest the assistant button" on (lib/savingOptions),
-   the plum floats three times, then rests. */
+   the plum floats (or levitates) three times, then rests. */
 :root[data-rest-animations] .curator-launcher {
   animation-iteration-count: 1, 3;
+}
+
+:root[data-rest-animations] .curator-launcher-anchor::before {
+  animation-iteration-count: 3;
 }
 
 /* None at all under the app's own Reduced motion setting (Appearance), which
@@ -334,6 +458,7 @@ html[data-safe-shot] .curator-launcher-anchor {
 :root[data-motion="reduced"] .curator-launcher,
 :root[data-motion="reduced"]
   .curator-launcher-anchor.is-aurora
-  .curator-launcher {
+  .curator-launcher,
+:root[data-motion="reduced"] .curator-launcher-anchor[data-movement]::before {
   animation: none;
 }

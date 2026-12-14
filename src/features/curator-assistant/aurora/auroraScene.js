@@ -10,7 +10,8 @@
 
 import { Object3D } from "three";
 
-import { drawField } from "./auroraFields";
+import { paintEffects } from "./auroraEffects";
+import { drawField, fieldHeight, fieldSpeed } from "./auroraFields";
 import { createGlassPainter, GLASS_SPAN, meshNormals } from "./auroraGlass";
 import {
   FIELDS,
@@ -42,11 +43,12 @@ const MOTION_POSES = [
   [0.32, 0.16, 0, 0, -0.17],
   [0.17, 0.12, 0.06, 0, -0.13],
   [0.25, 0.13, 0, 0, -0.18],
+  [0.2, 0.1, 0, 0, -0.3],
 ];
 // How high each move's reaction symbol floats beside the fruit.
 const SYMBOL_HEIGHTS = [
   -0.13, 0.57, 0.19, -0.63, 0.62, -0.5, -0.09, -0.61, 0.38, 0.25, 0.37, 0.22,
-  -0.19, 0.49, 0.46,
+  -0.19, 0.49, 0.46, 0.3,
 ];
 const WAIT = 0;
 const OFFLINE = 4;
@@ -54,6 +56,10 @@ const RETRY = 5;
 const GOODBYE = 8;
 
 const START_CLOCK = 1.26;
+// How long a cycled field takes to fade into the next, and the fruit takes to
+// blend from one move's pose into the next, in a smooth look.
+const FIELD_FADE_SECONDS = 0.9;
+const MOVE_BLEND_SECONDS = 0.8;
 // CSS pixels to the fruit's unit on the curator's full-window Studio page.
 const FULL_SIZE_UNIT = 258;
 const PITCH_LIMIT = 1.46;
@@ -212,7 +218,26 @@ export function createAuroraScene({
     // This move's beat: where it is in its 3.8 s loop, and its swell.
     beat: 0,
     swell: 0,
+    // For a smooth look: the field's running phase (and the overlay's),
+    // added up at each move's speed; its height, eased towards the move's;
+    // and the field a cycle has just left, fading out as the next comes in.
+    fieldPhase: 0,
+    overlayPhase: 0,
+    fieldHeight: 1,
+    fadingField: -1,
+    fieldFade: 1,
+    // The move before this one, and how far into it it was (setMotion).
+    leavingMotion: -1,
+    leavingAge: 0,
   };
+
+  /** The running phases and height as the clock has them now. */
+  function catchUpField() {
+    const speed = fieldSpeed(state.motion);
+    state.fieldPhase = state.clock * speed;
+    state.overlayPhase = (5.14 - state.clock * 0.52) * speed;
+    state.fieldHeight = fieldHeight(state.motion);
+  }
 
   function updateDrawnLook() {
     const { look, field } = state;
@@ -221,6 +246,9 @@ export function createAuroraScene({
   }
 
   function setMotion(motion) {
+    // Where the last move was, so a smooth look can blend out of it.
+    state.leavingMotion = state.motion;
+    state.leavingAge = state.age;
     state.motion = motion;
     state.age = 0;
     state.motionTimer = 0;
@@ -234,7 +262,11 @@ export function createAuroraScene({
     if (look.mode !== previous.mode) {
       state.field = look.mode;
       state.fieldTimer = 0;
+      // A field picked by the curator shows at once.
+      state.fieldFade = 1;
     }
+    // Turned on, it carries on from where the clock had the field.
+    if (look.smooth && !previous.smooth) catchUpField();
     updateDrawnLook();
   }
 
@@ -252,6 +284,8 @@ export function createAuroraScene({
         setMotion((state.motion + 1) % MOTIONS.length);
       }
       if (look.cycleField && (state.fieldTimer += step) >= 7.5) {
+        state.fadingField = state.field;
+        state.fieldFade = 0;
         state.field = (state.field + 1) % FIELDS.length;
         state.fieldTimer = 0;
         updateDrawnLook();
@@ -260,6 +294,12 @@ export function createAuroraScene({
       state.yaw += state.yawSpeed * step * 30;
       state.yawSpeed *= exp(-step * 9);
     }
+    // At the move's speed from here on, so a new move only changes how fast
+    // the field runs, not where it is.
+    const fieldStep = step * fieldSpeed(state.motion);
+    state.fieldPhase += fieldStep;
+    state.overlayPhase -= 0.52 * fieldStep;
+    state.fieldFade = min(1, state.fieldFade + step / FIELD_FADE_SECONDS);
     // A requested turn eases in over about a third of a second.
     const turned = state.turnLeft * (1 - exp(-seconds * 8));
     state.yaw += turned;
@@ -268,9 +308,12 @@ export function createAuroraScene({
     return step;
   }
 
-  /** The move's target pose this instant: lean, offset, squash, dim, leaf. */
-  function motionTarget() {
-    const { motion, clock, age, look } = state;
+  /**
+   * A move's target pose this instant, `age` into it: lean, offset, squash,
+   * dim, leaf. The move being made by default.
+   */
+  function motionTarget(motion = state.motion, age = state.age) {
+    const { clock, look } = state;
     const beat = age % 3.8;
     const bump = beat < 1 ? sin(PI * beat) ** 2 : 0;
     const wobble = exp(-beat * 3.7) * sin(beat * 10);
@@ -359,6 +402,17 @@ export function createAuroraScene({
         roll += 0.27 * cos((TAU * age) / 4);
         up += 0.12 * sin((TAU * age) / 4);
         break;
+      case 15: {
+        // Up and down: rises and sinks twice a beat, a touch taller while
+        // rising. Its pose sits low and its leaf stays still, so at the top
+        // it is no higher than Wait, inside the floating fruit's canvas.
+        const swing = (TAU * age) / 1.9;
+        up += 0.16 * sin(swing);
+        stretch = 1 + 0.03 * cos(swing);
+        stemLean = 0.05 + 0.04 * cos(swing);
+        bob *= 0.3;
+        break;
+      }
       default:
         break;
     }
@@ -367,8 +421,11 @@ export function createAuroraScene({
     if (!look.symbols && motion < GOODBYE) right += 0.045;
     if (motion === 1) up -= 0.115;
     if (motion === 2) up -= 0.06;
-    state.beat = beat;
-    state.swell = bump;
+    // The symbol follows the move being made, not one being blended out of.
+    if (motion === state.motion) {
+      state.beat = beat;
+      state.swell = bump;
+    }
     const stemTurn =
       motion === OFFLINE
         ? -1.3
@@ -393,11 +450,36 @@ export function createAuroraScene({
   }
 
   /**
+   * The move's target pose, which a smooth look blends into from the last
+   * move's over MOVE_BLEND_SECONDS, so a new move never snaps the fruit.
+   */
+  function blendedTarget() {
+    const target = motionTarget();
+    const { look, leavingMotion, leavingAge, age } = state;
+    if (!look.smooth || leavingMotion < 0 || age >= MOVE_BLEND_SECONDS) {
+      return target;
+    }
+    const from = motionTarget(leavingMotion, leavingAge + age);
+    const along = age / MOVE_BLEND_SECONDS;
+    const share = along * along * (3 - 2 * along);
+    const blended = {};
+    for (const key of Object.keys(target)) {
+      // The turn goes the short way round, as the lean follows it.
+      const gap =
+        key === "turn"
+          ? atan2(sin(target.turn - from.turn), cos(target.turn - from.turn))
+          : target[key] - from[key];
+      blended[key] = from[key] + share * gap;
+    }
+    return blended;
+  }
+
+  /**
    * Eases every part towards the move's pose: `seconds` of easing, or all
    * the way with `snap`. Then sets the curator's own view on top.
    */
   function pose(seconds, snap = false) {
-    const target = motionTarget();
+    const target = blendedTarget();
     const share = snap ? 1 : 1 - exp(-seconds * 10);
     const follow = (object, key, value) => {
       object[key] += share * (value - object[key]);
@@ -416,6 +498,8 @@ export function createAuroraScene({
     follow(stem.rotation, "z", target.stemLean + 0.064 * sin(clock * 2.5));
     follow(leaf.rotation, "z", target.leafLean - target.stemLean * 0.94);
     state.dim += share * (target.dim - state.dim);
+    state.fieldHeight +=
+      share * (fieldHeight(state.motion) - state.fieldHeight);
     viewTurn.rotation.set(state.pitch, state.yaw, 0);
   }
 
@@ -503,7 +587,10 @@ export function createAuroraScene({
       state.surgeAt = -10;
       state.field = state.look.mode;
       state.fieldTimer = 0;
+      state.fieldFade = 1;
       setMotion(state.look.motion);
+      state.leavingMotion = -1;
+      catchUpField();
       updateDrawnLook();
       pose(0, true);
     },
@@ -535,6 +622,21 @@ export function createAuroraScene({
           scale * (lift + SYMBOL_HEIGHTS[motion] + 0.045 * sin(2 * clock)),
         rotate: spin,
         scale: 1 + swell * 0.14,
+      };
+    },
+    /**
+     * Where the fruit's body is on a `width` x `height` picture drawn at
+     * `unit` CSS pixels to the unit and raised by `lift`: its centre (left,
+     * top) and the radius it reaches, in CSS pixels. Call after paint.
+     */
+    bodyPlacement(width, height, unit, lift = 0) {
+      const scale = unit * state.zoom;
+      const [x, y] = toCanvas(body);
+      const e = body.matrixWorld.elements;
+      return {
+        left: width / 2 + x * scale,
+        top: height / 2 + (y - lift) * scale,
+        radius: Math.hypot(e[0], e[1], e[2]) * scale,
       };
     },
     /**
@@ -838,11 +940,23 @@ function paintShell(g, helpers, scene) {
   trace(outline, true);
   g.shadowBlur = look.glow ? glowBlur : 0;
   g.shadowColor = mid;
+  // See-through: the dark body and its glass fade, and the glass's light is
+  // added instead, so its reflections stay on a clear body.
+  const clear = look.clarity / 100;
+  const shine = look.shine / 100;
+  const alpha = g.globalAlpha;
+  g.globalAlpha = alpha * (1 - clear);
   fill(mixColor(mid, "#030522", 0.51));
   g.shadowBlur = 0;
   g.shadowColor = "transparent";
   g.clip();
-  scene.paintGlass(g, matrix, cx, cy, time, colors.glass);
+  scene.paintGlass(g, matrix, cx, cy, time, colors.glass, shine);
+  if (clear > 0) {
+    g.globalAlpha = alpha * clear * 0.22;
+    g.globalCompositeOperation = "lighter";
+    scene.paintGlass.again(g, cx, cy);
+  }
+  g.globalAlpha = alpha;
   g.globalCompositeOperation = "lighter";
   const facing = atan2(matrix[2], matrix[10]);
   const onPlum = (down, around) => toCanvas(body, ...plumShape(down, around));
@@ -1094,9 +1208,12 @@ function paintScene(
     paintGlass,
     stemBase: toCanvas(stem),
   };
+  const since = clock - surgeAt;
+  const place = { look, colors, cx, cy, time, strength, since };
+  paintEffects(g, helpers, place, "behind");
+  g.globalAlpha = strength;
   if (look.veil) paintRibbon(g, helpers, scene, true);
   if (look.shell) paintShell(g, helpers, scene);
-  const since = clock - surgeAt;
   const frame = {
     g,
     x: cx,
@@ -1113,10 +1230,15 @@ function paintScene(
     colorline: base.colorline,
     dot: base.dot,
     flame: helpers.flame,
-    strength,
+    // A see-through body softens the field's light too, or it would fill
+    // the body and hide what is behind it.
+    strength: strength * (1 - 0.45 * (look.clarity / 100)),
     age,
     kick: since < 1.5 ? sin((PI * since) / 1.5) ** 2 : 0,
     since,
+    // A smooth look's own phase and height (else drawField works them out).
+    phase: look.smooth ? state.fieldPhase : undefined,
+    height: look.smooth ? state.fieldHeight : undefined,
   };
   if (look.overlay >= 0) {
     const overlayLook = {
@@ -1131,13 +1253,37 @@ function paintScene(
       arcs: false,
       sparks: false,
     };
-    drawField({ ...frame, time: 5.14 - time * 0.52, kick: 0 }, overlayLook, {
+    const overlayFrame = {
+      ...frame,
+      time: 5.14 - time * 0.52,
+      kick: 0,
+      phase: look.smooth ? state.overlayPhase : undefined,
+    };
+    drawField(overlayFrame, overlayLook, {
       start: colors.end,
       center: colors.center,
       end: colors.start,
     });
   }
-  drawField(frame, look, colors);
+  // A cycled field fades out as the next fades in (a smooth look only).
+  const fading = look.smooth && state.fieldFade < 1 && state.fadingField >= 0;
+  if (fading) {
+    const leaving = {
+      ...look,
+      mode: state.fadingField,
+      core: true,
+      gain: look.gain * (1 - state.fieldFade),
+      // Its pulse and orbit rings are the coming field's, drawn once.
+      second: true,
+      wings: false,
+    };
+    drawField(frame, leaving, colors);
+  }
+  drawField(
+    frame,
+    fading ? { ...look, gain: look.gain * state.fieldFade } : look,
+    colors,
+  );
   if (look.veil) paintRibbon(g, helpers, scene, false);
   const { stemBase } = scene;
   const stemShows =
@@ -1145,5 +1291,6 @@ function paintScene(
     stemBase[2] > -0.27 ||
     Math.hypot(stemBase[0] - cx, stemBase[1] - cy) > 0.56;
   if (look.leaf && stemShows) paintStemAndLeaf(g, helpers, scene);
+  paintEffects(g, helpers, place, "front");
   g.globalAlpha = 1;
 }

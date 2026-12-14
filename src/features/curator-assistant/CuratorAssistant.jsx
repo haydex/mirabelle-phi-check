@@ -16,6 +16,7 @@ import { ASSISTANT_TOPIC_EVENT } from "./assistantEvents";
 import { prepareAssistantTarget } from "./assistantNavigation";
 import AssistantLauncher from "./AssistantLauncher";
 import { useAssistantLook } from "./assistantLook";
+import { useAssistantOptions } from "./assistantOptions";
 import AuroraFruit from "./aurora/AuroraFruit";
 import AuroraStudioHost from "./aurora/AuroraStudioHost";
 import {
@@ -36,6 +37,12 @@ const WORKFLOWS = [
 ];
 const FOCUSABLE =
   'button:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]';
+// Another dialog, menu or list over the page: a press or Escape there is
+// for it, not a sign to close the assistant's box.
+const OTHER_LAYERS =
+  'dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
+
+const inOtherLayer = (element) => Boolean(element.closest(OTHER_LAYERS));
 // The chat window's size, and where its title bar last put it beside the
 // plum, kept for this browser. A place that no longer fits the window gives
 // way to one that does (getAssistantWindowRect).
@@ -624,6 +631,45 @@ export default function CuratorAssistant() {
     };
   }, [open]);
 
+  // A press outside the box, or Escape anywhere, closes it (Settings ›
+  // Assistant). The curator was busy elsewhere then, so focus stays where
+  // they put it rather than going back to the launcher.
+  const { closeOnOutsideClick, closeOnEscape } = useAssistantOptions();
+  const dismissRef = useRef(null);
+  dismissRef.current = () => {
+    close();
+    focusLauncher.current = false;
+  };
+
+  useEffect(() => {
+    if (!open || !closeOnOutsideClick) return undefined;
+    function dismissOnPressOutside(event) {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (hostRef.current?.contains(target) || inOtherLayer(target)) return;
+      dismissRef.current();
+    }
+    // Capturing: a press the page stops on its way up still counts.
+    window.addEventListener("pointerdown", dismissOnPressOutside, true);
+    return () =>
+      window.removeEventListener("pointerdown", dismissOnPressOutside, true);
+  }, [open, closeOnOutsideClick]);
+
+  useEffect(() => {
+    if (!open || !closeOnEscape) return undefined;
+    // Inside the box, handlePanelKey closes it first and stops the key.
+    function dismissOnEscape(event) {
+      if (event.key !== "Escape" || event.isComposing) return;
+      if (event.defaultPrevented) return;
+      if (event.target instanceof Element && inOtherLayer(event.target)) {
+        return;
+      }
+      dismissRef.current();
+    }
+    window.addEventListener("keydown", dismissOnEscape);
+    return () => window.removeEventListener("keydown", dismissOnEscape);
+  }, [open, closeOnEscape]);
+
   useEffect(
     () => () => {
       requestVersion.current++;
@@ -679,7 +725,7 @@ export default function CuratorAssistant() {
               className={`curator-panel-heading${movingWindow ? " is-moving" : ""}`}
               tabIndex={0}
               role="group"
-              aria-label="Move curator assistant"
+              aria-label="Move Mira Assistant"
               title="Drag this title bar to move the assistant"
               onPointerDown={beginTitleDrag}
               onPointerMove={moveTitleDrag}
@@ -720,12 +766,12 @@ export default function CuratorAssistant() {
                 </div>
               )}
               <div>
-                <h2 id="curator-assistant-title">Curator assistant</h2>
+                <h2 id="curator-assistant-title">Mira Assistant</h2>
                 <p>Local guide · no AI service connected</p>
               </div>
               <button
                 type="button"
-                aria-label="Close curator assistant"
+                aria-label="Close Mira Assistant"
                 onClick={close}
               >
                 <MaterialIcon icon="close" />

@@ -16,11 +16,17 @@ export const FIELD_STRANDS = Object.freeze([2, 2, 3, 9, 6, 3]);
 // How fast the field runs, and how tall it stands, under each move (MOTIONS).
 const MOTION_FIELD_SPEED = [
   1, 1.37, 1.53, 1.92, 0.6, 1.45, 0.43, 0.68, 1.11, 0.78, 1.15, 1.5, 0.88, 0.65,
-  1.21,
+  1.21, 1.2,
 ];
 const MOTION_FIELD_HEIGHT = [
-  1, 1.04, 1, 0.92, 0.76, 0.97, 0.45, 0.8, 0.97, 1, 1, 1, 1, 1, 1,
+  1, 1.04, 1, 0.92, 0.76, 0.97, 0.45, 0.8, 0.97, 1, 1, 1, 1, 1, 1, 1,
 ];
+
+/** How fast the field runs under `motion`, for a scene that adds it up. */
+export const fieldSpeed = (motion) => MOTION_FIELD_SPEED[motion];
+
+/** How tall the field stands under `motion`, for a scene that eases it. */
+export const fieldHeight = (motion) => MOTION_FIELD_HEIGHT[motion];
 const STRAND_LIGHT = [1, 0.88, 0.74, 0.69, 0.8, 0.64];
 const THINK = 10;
 const SPEAK = 11;
@@ -170,7 +176,9 @@ function strandPlacer(frame, look, phase) {
         : 0;
   const scale =
     look.size * 0.01 * (1 + 0.1 * kick + swell + 0.023 * sin(phase * 2));
-  const height = MOTION_FIELD_HEIGHT[motion];
+  // The scene's eased height when it keeps one (a smooth look), so a new
+  // move doesn't make the field jump taller or shorter.
+  const height = frame.height ?? MOTION_FIELD_HEIGHT[motion];
   const m = body.matrixWorld.elements;
   const lean = 0.63 * sin(Math.atan2(m[8], m[10])) ** 3;
   const leanCos = cos(lean);
@@ -379,10 +387,15 @@ function drawArcs(frame, look, colors, field, phase, light, at, place) {
   }
 }
 
-/** The rings that spread out after a pulse, or keep pulsing. */
-function drawPulseRings(frame, colors) {
+/**
+ * The rings that spread out after a pulse, or keep pulsing. A smooth look's
+ * loop starts again from the middle once a pulse's ring has spread out; the
+ * Studio page's picks the loop up wherever the clock has it.
+ */
+function drawPulseRings(frame, look, colors) {
   const { g, x: cx, y: cy, ray, time, since } = frame;
-  const progress = since < 1.7 ? since / 1.7 : (time * 0.61) % 1;
+  const loopTime = look.smooth ? since - 1.7 : time;
+  const progress = since < 1.7 ? since / 1.7 : (loopTime * 0.61) % 1;
   g.save();
   g.globalCompositeOperation = "lighter";
   for (let ring = 0; ring < 2; ring++) {
@@ -450,7 +463,10 @@ export function drawField(frame, look, colors) {
     kick,
   } = frame;
   const field = look.mode;
-  const phase = time * MOTION_FIELD_SPEED[motion];
+  // The scene's own running phase when it keeps one (a smooth look), which
+  // carries on through a change of move; else worked out from the clock, as
+  // on the Studio page, where a new move's speed jumps it.
+  const phase = frame.phase ?? time * MOTION_FIELD_SPEED[motion];
   const { place, scale } = strandPlacer(frame, look, phase);
   const at = (along, across, strand) =>
     place(...fieldPoint(field, along, across, phase, strand));
@@ -480,7 +496,7 @@ export function drawField(frame, look, colors) {
   g.restore();
 
   if (!look.second && (frame.since < 1.7 || look.beat || motion === PULSE)) {
-    drawPulseRings(frame, colors);
+    drawPulseRings(frame, look, colors);
   }
   if (look.wings) drawOrbitRings(frame, look, colors, glowAt);
 }

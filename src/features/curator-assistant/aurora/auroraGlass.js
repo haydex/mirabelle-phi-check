@@ -49,7 +49,7 @@ export function meshNormals(shape, rows, columns) {
  * The colour of one vertex, in 0-255 per channel, from its turned normal
  * (nx, ny, facing) and its place on the fruit (for the shade at the stem).
  */
-function shadeVertex(out, at, normal, place, time, sway, glass) {
+function shadeVertex(out, at, normal, place, time, sway, glass, shine) {
   const [nx, ny, facing] = normal;
   const [primary, mid, accent] = glass;
   const rim = 1 - facing;
@@ -95,7 +95,7 @@ function shadeVertex(out, at, normal, place, time, sway, glass) {
     50 * lowLight + 64 * sideLight + 16 * bounce + rim3 * 65 * (1 - ripple);
   const midAmount =
     38 + 50 * rim + 36 * keyLight + 19 * bounce + shimmer * 19 + 15 * band;
-  const white = highlight + rim3 * 29 + 2;
+  const white = (highlight + rim3 * 29) * shine + 2;
   for (let channel = 0; channel < 3; channel++) {
     out[at + channel] =
       (white +
@@ -111,9 +111,11 @@ function shadeVertex(out, at, normal, place, time, sway, glass) {
  * (`positions` and `normals` of a `rows` x `columns` grid).
  *
  * @returns {(g: CanvasRenderingContext2D, matrix: number[], x: number,
- *   y: number, time: number, glass: number[][]) => void} Draws the glass of
- *   the fruit turned by `matrix` (its body's matrixWorld elements), centred
- *   on (x, y) in the canvas's current units.
+ *   y: number, time: number, glass: number[][], shine?: number) => void}
+ *   Draws the glass of the fruit turned by `matrix` (its body's matrixWorld
+ *   elements), centred on (x, y) in the canvas's current units, its
+ *   reflections at `shine` (1 as the page drew them). Its `again(g, x, y)`
+ *   lays the same picture once more without shading it again.
  */
 export function createGlassPainter(mesh, resolution) {
   const { rows, columns, positions, normals } = mesh;
@@ -170,7 +172,7 @@ export function createGlassPainter(mesh, resolution) {
     }
   }
 
-  function projectAndShade(m, time, glass) {
+  function projectAndShade(m, time, glass, shine) {
     const sway = 0.034 * sin(0.67 * time);
     for (let i = 0; i < vertexCount; i++) {
       const p3 = 3 * i;
@@ -202,12 +204,23 @@ export function createGlassPainter(mesh, resolution) {
       place[0] = x;
       place[1] = y;
       place[2] = z;
-      shadeVertex(projected, p6 + 3, normal, place, time, sway, glass);
+      shadeVertex(projected, p6 + 3, normal, place, time, sway, glass, shine);
     }
   }
 
-  return function paintGlass(g, matrix, x, y, time, glass) {
-    projectAndShade(matrix, time, glass);
+  /** Lays the last glass picture again, centred on (x, y). */
+  function layGlass(g, x, y) {
+    g.drawImage(
+      canvas,
+      x - GLASS_SPAN / 2,
+      y - GLASS_SPAN / 2,
+      GLASS_SPAN,
+      GLASS_SPAN,
+    );
+  }
+
+  function paintGlass(g, matrix, x, y, time, glass, shine = 1) {
+    projectAndShade(matrix, time, glass, shine);
     pixels.fill(0);
     depth.fill(-10);
     for (let row = 0; row < rows; row++) {
@@ -219,12 +232,8 @@ export function createGlassPainter(mesh, resolution) {
       }
     }
     context.putImageData(image, 0, 0);
-    g.drawImage(
-      canvas,
-      x - GLASS_SPAN / 2,
-      y - GLASS_SPAN / 2,
-      GLASS_SPAN,
-      GLASS_SPAN,
-    );
-  };
+    layGlass(g, x, y);
+  }
+  paintGlass.again = layGlass;
+  return paintGlass;
 }

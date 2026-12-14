@@ -30,7 +30,7 @@ function setup() {
   const view = render(
     <AssistantLauncher onOpen={onOpen} launcherRef={launcherRef} />,
   );
-  const button = screen.getByRole("button", { name: "Open curator assistant" });
+  const button = screen.getByRole("button", { name: "Open Mira Assistant" });
   const handle = screen.getByRole("slider", { name: "Assistant size" });
   const anchor = button.closest(".curator-launcher-anchor");
   for (const node of [button, handle]) {
@@ -365,7 +365,7 @@ describe("movable fruit assistant launcher", () => {
     );
     expect(anchor.hidden).toBe(true);
     expect(
-      screen.queryByRole("button", { name: "Open curator assistant" }),
+      screen.queryByRole("button", { name: "Open Mira Assistant" }),
     ).toBeNull();
     rerender(<AssistantLauncher onOpen={onOpen} launcherRef={launcherRef} />);
     expect(anchor.hidden).toBe(false);

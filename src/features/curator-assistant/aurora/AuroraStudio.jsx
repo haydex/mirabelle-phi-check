@@ -5,7 +5,8 @@
  *
  * Left, the fruit on its dark stage with the move bar under it: drag to turn
  * it, pinch or scroll to zoom, tap for the energy pulse, double-click to put
- * the view back. Right, the Field, Color, Layers and Motion pages. Along the
+ * the view back. Right, the Field, Color, Layers, Motion and Message pages,
+ * the last with a preview of the message on the stage. Along the
  * bottom, Shuffle, Reset all, and one look kept to come back to.
  *
  * Loaded only when it is first opened (AuroraStudioHost).
@@ -24,21 +25,75 @@ import { createPortal } from "react-dom";
 import DialogResizeGrip from "@/components/DialogResizeGrip";
 import MaterialIcon from "@/components/MaterialIcon";
 import useMovableDialog from "@/hooks/useMovableDialog";
+import {
+  backdropClickCloses,
+  useDialogScroll,
+  useDialogTab,
+} from "@/lib/dialogMemory";
 
 import { setAssistantLook, useAssistantLook } from "../assistantLook";
 import { MoveSymbol, placeSymbol, useMotionReduced } from "./AuroraFruit";
 import { drawFieldThumbnail } from "./auroraFields";
 import {
+  BACKDROP_COLORS,
+  BACKDROP_RIMS,
+  BACKDROP_SHAPES,
+  BACKDROP_SHOW,
   FIELDS,
+  LENS_SHAPES,
+  FONT_NAME_LIMIT,
+  LOOP_CHOICES,
+  MESSAGE_ALIGN,
+  MESSAGE_BORDERS,
+  MESSAGE_FILLS,
+  MESSAGE_FONTS,
+  MESSAGE_INKS,
+  MESSAGE_LAYERS,
+  MESSAGE_DRAG,
+  MESSAGE_LINES,
+  MESSAGE_PLACES,
+  MESSAGE_SHAPES,
+  MESSAGE_SHOW,
+  MESSAGE_STYLES,
+  MESSAGE_TAILS,
+  MESSAGE_TEXT_LIMIT,
+  MESSAGE_WORDS,
+  MIRA_TIPS,
+  MIRABELLE_LOOK,
   MOTIONS,
   PALETTES,
+  backdropColor,
   SLIDERS,
   SWITCH_GROUPS,
   leafColor,
   lookColors,
+  messageColor,
+  messageFontStack,
   mixColor,
+  randomTip,
   shellColor,
 } from "./auroraLook";
+import {
+  AuroraLookFileError,
+  LOOK_NAME_LIMIT,
+  deleteLook,
+  exportCurrentLook,
+  exportLook,
+  importLookFile,
+  nextLookName,
+  overwriteLook,
+  renameLook,
+  saveCurrentLook,
+  useAuroraLooks,
+} from "./auroraLooks";
+import {
+  chooseLookFolder,
+  folderPickerSupported,
+  forgetLookFolder,
+  pickLookFile,
+  useLookFolderName,
+} from "./auroraLookFolder";
+import AuroraMessage from "./AuroraMessage";
 import { createAuroraLoop } from "./auroraLoop";
 import { createAuroraScene, stageUnit } from "./auroraScene";
 import {
@@ -65,7 +120,23 @@ const PAGES = Object.freeze([
   { id: "color", label: "Color", icon: "palette" },
   { id: "layers", label: "Layers", icon: "layers" },
   { id: "motion", label: "Motion", icon: "animation" },
+  { id: "message", label: "Message", icon: "chat_bubble" },
+  { id: "backdrop", label: "Backdrop", icon: "contrast" },
+  { id: "saved", label: "Saved", icon: "bookmarks" },
 ]);
+
+const isStudioPage = (id) => PAGES.some((page) => page.id === id);
+
+const LOOP_NOTES = Object.freeze({
+  once: "The floating assistant plays its move once, then rests until you point at it.",
+  while:
+    "It moves for about 12 seconds, then rests, unless the Memory panel's “Rest the assistant button” is off.",
+  forever: "It never stops moving, unless motion is reduced.",
+});
+
+// What a font's name may hold (auroraLook's FONT_NAME); anything else is
+// left out as it is typed.
+const NOT_IN_FONT_NAME = /[^\p{L}\p{N} .-]/gu;
 
 // ————— The stage —————
 
@@ -405,6 +476,25 @@ function Switches({ group, look }) {
   );
 }
 
+/** One of a few words for the look's `name` key, as a segmented switch. */
+function Choices({ name, label, options, look }) {
+  return (
+    <div className="aurora-studio-choices" role="group" aria-label={label}>
+      {options.map(({ value, label: text }) => (
+        <button
+          key={value}
+          type="button"
+          className="aurora-studio-choice"
+          aria-pressed={look[name] === value}
+          onClick={() => changeAuroraLook({ [name]: value })}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function FieldTile({ field, colors, pressed }) {
   const canvasRef = useRef(null);
   const colorKey = colors.join();
@@ -547,6 +637,10 @@ function LayersPage({ look }) {
       <Group title="Around">
         <Switches group="surround" look={look} />
       </Group>
+      <Group title="Effects">
+        <Switches group="effects" look={look} />
+        <Slider name="effects" look={look} />
+      </Group>
       <Group title="Second field">
         <select
           className="aurora-studio-select"
@@ -590,6 +684,25 @@ function MotionPage({ look, shownMotion, onPickMotion }) {
           ))}
         </div>
       </Group>
+      <Group title="Loop">
+        <Choices
+          name="loop"
+          label="How long the assistant moves"
+          options={LOOP_CHOICES}
+          look={look}
+        />
+        <p className="aurora-studio-hint">{LOOP_NOTES[look.loop]}</p>
+        <Switch
+          label="Smooth changes"
+          checked={look.smooth}
+          onChange={(on) => changeAuroraLook({ smooth: on })}
+        />
+        <p className="aurora-studio-hint">
+          {look.smooth
+            ? "A new move or field blends in, without a jump."
+            : "A new move or field starts at once, as on the Studio page."}
+        </p>
+      </Group>
       <Group title="Timing">
         <Slider name="rate" look={look} />
         {/* Choosing a spin speed starts the spin, as on the Studio page. */}
@@ -597,6 +710,779 @@ function MotionPage({ look, shownMotion, onPickMotion }) {
       </Group>
       <Group title="By itself">
         <Switches group="auto" look={look} />
+      </Group>
+    </>
+  );
+}
+
+function SubLabel({ children }) {
+  return <p className="aurora-studio-sublabel">{children}</p>;
+}
+
+/** What a colour choice's dot shows: its colour, the blend, or a mark. */
+function swatchBackground(look, value, own) {
+  if (value === "gradient") {
+    return `linear-gradient(135deg, ${look.colors.join(", ")})`;
+  }
+  return messageColor(look, value, own) ?? undefined;
+}
+
+const SWATCH_MARKS = Object.freeze({ style: "auto_awesome", none: "block" });
+
+/**
+ * One of MESSAGE_INKS' or MESSAGE_FILLS' colours for the look's `name` key,
+ * as a row of dots; the last opens a colour picker for `colorName`.
+ */
+function ColorPicks({
+  name,
+  colorName,
+  label,
+  options,
+  look,
+  colorOf = swatchBackground,
+}) {
+  return (
+    <div className="aurora-studio-swatches" role="group" aria-label={label}>
+      {options.map(({ value, label: text }) => {
+        const pressed = look[name] === value;
+        const dot = (
+          <i
+            className={`aurora-studio-dot${value === "custom" ? " is-own" : ""}`}
+            style={
+              value === "custom"
+                ? { "--own": look[colorName] }
+                : { background: colorOf(look, value, look[colorName]) }
+            }
+          >
+            {SWATCH_MARKS[value] && <MaterialIcon icon={SWATCH_MARKS[value]} />}
+          </i>
+        );
+        if (value === "custom") {
+          return (
+            <label
+              key={value}
+              className="aurora-studio-swatch-pick"
+              data-pressed={pressed ? "" : undefined}
+              title={text}
+            >
+              {dot}
+              <input
+                type="color"
+                aria-label={text}
+                value={look[colorName]}
+                onClick={() => changeAuroraLook({ [name]: "custom" })}
+                onChange={(event) =>
+                  changeAuroraLook({
+                    [name]: "custom",
+                    [colorName]: event.target.value,
+                  })
+                }
+              />
+            </label>
+          );
+        }
+        return (
+          <button
+            key={value}
+            type="button"
+            className="aurora-studio-swatch-pick"
+            aria-label={text}
+            aria-pressed={pressed}
+            data-pressed={pressed ? "" : undefined}
+            title={text}
+            onClick={() => changeAuroraLook({ [name]: value })}
+          >
+            {dot}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** A backdrop colour's dot: its colour, or the palette glow. */
+function backdropSwatch(look, value) {
+  const shown = { ...look, backdropColor: value };
+  if (value === "glow") {
+    return `radial-gradient(closest-side, ${backdropColor(shown)}, #02030a)`;
+  }
+  return backdropColor(shown);
+}
+
+/**
+ * The backdrop behind the floating fruit, and its glass. Turning up a bend,
+ * fringe or frost on a solid body also opens the body, or nothing would show.
+ */
+function BackdropPage({ look }) {
+  const plate = look.backdrop !== "none";
+  const opens = look.clarity === 0 ? { clarity: 60 } : undefined;
+  return (
+    <>
+      <p className="aurora-studio-sublabel">
+        These show on the floating assistant, over the page; the stage here is
+        always dark.
+      </p>
+      <Group title="Backdrop">
+        <Choices
+          name="backdrop"
+          label="Backdrop shape"
+          options={BACKDROP_SHAPES}
+          look={look}
+        />
+        {plate && (
+          <>
+            <SubLabel>Show</SubLabel>
+            <Choices
+              name="backdropShow"
+              label="When the backdrop shows"
+              options={BACKDROP_SHOW}
+              look={look}
+            />
+            <SubLabel>Colour</SubLabel>
+            <ColorPicks
+              name="backdropColor"
+              colorName="backdropColorOwn"
+              label="Backdrop colour"
+              options={BACKDROP_COLORS}
+              look={look}
+              colorOf={backdropSwatch}
+            />
+            <Slider name="backdropAlpha" look={look} />
+            <Slider name="backdropSize" look={look} />
+            <Slider name="backdropSoftness" look={look} />
+            <SubLabel>Rim</SubLabel>
+            <Choices
+              name="backdropRim"
+              label="Backdrop rim"
+              options={BACKDROP_RIMS}
+              look={look}
+            />
+          </>
+        )}
+      </Group>
+      {plate && (
+        <Group title="The picture behind">
+          <Slider name="backdropBlur" look={look} />
+          <Slider name="backdropDim" look={look} />
+          <Slider name="backdropMute" look={look} />
+        </Group>
+      )}
+      <Group title="Glass">
+        <Slider name="fruitOpacity" look={look} />
+        <Slider name="clarity" look={look} />
+        <Slider name="shine" look={look} />
+      </Group>
+      <Group title="Refraction">
+        <Slider name="refraction" look={look} alsoSets={opens} />
+        <SubLabel>Lens</SubLabel>
+        <Choices name="lens" label="Lens" options={LENS_SHAPES} look={look} />
+        <Slider name="fringe" look={look} alsoSets={opens} />
+        <Slider name="frost" look={look} alsoSets={opens} />
+      </Group>
+    </>
+  );
+}
+
+/** The curator's own words, with replay and back-to-usual buttons. */
+function MyWords({ look, onReplay }) {
+  return (
+    <>
+      <div className="aurora-studio-field">
+        <textarea
+          className="aurora-studio-input aurora-studio-words"
+          aria-label="Message"
+          placeholder="Nothing shows without words"
+          rows={2}
+          maxLength={MESSAGE_TEXT_LIMIT}
+          value={look.messageText}
+          onChange={(event) =>
+            changeAuroraLook({ messageText: event.target.value })
+          }
+        />
+        <button
+          type="button"
+          className="aurora-studio-icon-button"
+          aria-label="Write it out again"
+          title="Write it out again"
+          onClick={onReplay}
+        >
+          <MaterialIcon icon="replay" />
+        </button>
+        <button
+          type="button"
+          className="aurora-studio-icon-button"
+          aria-label="Back to the usual words"
+          title="Back to the usual words"
+          disabled={look.messageText === MIRABELLE_LOOK.messageText}
+          onClick={() =>
+            changeAuroraLook({ messageText: MIRABELLE_LOOK.messageText })
+          }
+        >
+          <MaterialIcon icon="restart_alt" />
+        </button>
+      </div>
+      <p className="aurora-studio-hint">
+        {look.messageText.length} of {MESSAGE_TEXT_LIMIT} letters. Enter starts
+        a new line{look.messageLines === "one" && " (Wrap shows it)"}.
+      </p>
+    </>
+  );
+}
+
+/** The tips "Random tips" picks from; shuffle shows another in the preview. */
+function TipList({ onReplay }) {
+  return (
+    <>
+      <div className="aurora-studio-field">
+        <p className="aurora-studio-hint aurora-studio-tips-hint">
+          The words above greet you first, then a different tip each time the
+          message shows.
+        </p>
+        <button
+          type="button"
+          className="aurora-studio-icon-button"
+          aria-label="Show another tip"
+          title="Show another tip"
+          onClick={onReplay}
+        >
+          <MaterialIcon icon="shuffle" />
+        </button>
+      </div>
+      <ul className="aurora-studio-tips">
+        {MIRA_TIPS.map((tip) => (
+          <li key={tip}>{tip}</li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function MessagePage({ look, onReplay }) {
+  const custom = look.messageFont === "custom";
+  return (
+    <>
+      <Group title="Show">
+        <Choices
+          name="messageShow"
+          label="When the message shows"
+          options={MESSAGE_SHOW}
+          look={look}
+        />
+        {look.messageShow === "hover" && (
+          <Slider name="messageFirst" look={look} />
+        )}
+      </Group>
+      <Group title="Words">
+        <Choices
+          name="messageWords"
+          label="Whose words"
+          options={MESSAGE_WORDS}
+          look={look}
+        />
+        <MyWords look={look} onReplay={onReplay} />
+        {look.messageWords === "tips" && <TipList onReplay={onReplay} />}
+      </Group>
+      <Group title="Lines">
+        <Choices
+          name="messageLines"
+          label="Lines"
+          options={MESSAGE_LINES}
+          look={look}
+        />
+        {look.messageLines === "wrap" && (
+          <Slider name="messageWidth" look={look} />
+        )}
+        <SubLabel>Align</SubLabel>
+        <Choices
+          name="messageAlign"
+          label="Align"
+          options={MESSAGE_ALIGN}
+          look={look}
+        />
+      </Group>
+      <Group title="Place">
+        <Choices
+          name="messagePlace"
+          label="Side of the assistant"
+          options={MESSAGE_PLACES}
+          look={look}
+        />
+        <Slider name="messageGap" look={look} />
+        <p className="aurora-studio-hint">
+          It goes to the other side when the window has no room, and keeps clear
+          of the assistant's buttons.
+        </p>
+        <SubLabel>Layer</SubLabel>
+        <Choices
+          name="messageLayer"
+          label="Layer"
+          options={MESSAGE_LAYERS}
+          look={look}
+        />
+        <p className="aurora-studio-hint">
+          {look.messageLayer === "behind"
+            ? "Behind the assistant: its glow lies over the words."
+            : "In front of the assistant's glow."}
+        </p>
+        <SubLabel>While dragging</SubLabel>
+        <Choices
+          name="messageDrag"
+          label="While dragging"
+          options={MESSAGE_DRAG}
+          look={look}
+        />
+      </Group>
+      <Group title="Style">
+        <div className="aurora-studio-tiles">
+          {MESSAGE_STYLES.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              className="aurora-studio-tile"
+              aria-pressed={look.messageStyle === value}
+              onClick={() => changeAuroraLook({ messageStyle: value })}
+            >
+              <span className="aurora-studio-style-sample" aria-hidden="true">
+                <AuroraMessage
+                  look={{
+                    ...look,
+                    messageStyle: value,
+                    messageSize: 85,
+                    messageTail: "none",
+                  }}
+                  text="Hello"
+                />
+              </span>
+              {label}
+            </button>
+          ))}
+        </div>
+      </Group>
+      <Group title="Bubble">
+        <SubLabel>Shape</SubLabel>
+        <Choices
+          name="messageShape"
+          label="Shape"
+          options={MESSAGE_SHAPES}
+          look={look}
+        />
+        <SubLabel>Tail</SubLabel>
+        <Choices
+          name="messageTail"
+          label="Tail"
+          options={MESSAGE_TAILS}
+          look={look}
+        />
+        <SubLabel>Border</SubLabel>
+        <Choices
+          name="messageBorder"
+          label="Border"
+          options={MESSAGE_BORDERS}
+          look={look}
+        />
+      </Group>
+      <Group title="Colors">
+        <SubLabel>Text</SubLabel>
+        <ColorPicks
+          name="messageInk"
+          colorName="messageInkColor"
+          label="Text color"
+          options={MESSAGE_INKS}
+          look={look}
+        />
+        <SubLabel>Background</SubLabel>
+        <ColorPicks
+          name="messageFill"
+          colorName="messageFillColor"
+          label="Background color"
+          options={MESSAGE_FILLS}
+          look={look}
+        />
+        {look.messageFill !== "style" && look.messageFill !== "none" && (
+          <Slider name="messageFillAlpha" look={look} />
+        )}
+      </Group>
+      <Group title="Font">
+        <div className="aurora-studio-picks">
+          {MESSAGE_FONTS.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              className="aurora-studio-pick aurora-studio-font"
+              aria-pressed={look.messageFont === value}
+              style={{
+                fontFamily: messageFontStack({ ...look, messageFont: value }),
+              }}
+              onClick={() => changeAuroraLook({ messageFont: value })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {custom && (
+          <>
+            <input
+              type="text"
+              className="aurora-studio-input aurora-studio-font-name"
+              aria-label="Font name"
+              placeholder="A font on this computer, such as Avenir Next"
+              maxLength={FONT_NAME_LIMIT}
+              value={look.messageFontCustom}
+              onChange={(event) =>
+                changeAuroraLook({
+                  messageFontCustom: event.target.value.replace(
+                    NOT_IN_FONT_NAME,
+                    "",
+                  ),
+                })
+              }
+            />
+            <p className="aurora-studio-hint">
+              Any font installed on this computer, by its name. Nothing is
+              downloaded; a name it doesn't have shows the usual font.
+            </p>
+          </>
+        )}
+      </Group>
+      <Group title="Text">
+        <Slider name="messageSize" look={look} />
+        <div className="aurora-studio-switches">
+          <Switch
+            label="Bold"
+            checked={look.messageBold}
+            onChange={(on) => changeAuroraLook({ messageBold: on })}
+          />
+          <Switch
+            label="Italic"
+            checked={look.messageItalic}
+            onChange={(on) => changeAuroraLook({ messageItalic: on })}
+          />
+          <Switch
+            label="Write itself out"
+            checked={look.messageType}
+            onChange={(on) => changeAuroraLook({ messageType: on })}
+          />
+        </div>
+      </Group>
+    </>
+  );
+}
+
+// ————— The saved looks page —————
+
+const savedDay = (savedAt) =>
+  new Date(savedAt).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
+function LookNameInput({ value, placeholder, label, onChange, onEnter }) {
+  return (
+    <input
+      type="text"
+      className="aurora-studio-input"
+      aria-label={label}
+      placeholder={placeholder}
+      maxLength={LOOK_NAME_LIMIT}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") onEnter();
+      }}
+    />
+  );
+}
+
+const exportedNote = ({ fileName, folderName }) =>
+  folderName
+    ? `Saved ${fileName} in “${folderName}”`
+    : `Downloaded ${fileName} to your Downloads folder`;
+
+/** Exports, then says where the file went. */
+async function exportAndTell(exporting, showToast) {
+  try {
+    showToast(exportedNote(await exporting));
+  } catch (error) {
+    console.error("[AuroraStudio] couldn't export a look:", error);
+    showToast("Couldn't export that look.");
+  }
+}
+
+/** Where exports go and imports start: a picked folder, or Downloads. */
+function LookFolder({ showToast }) {
+  const folderName = useLookFolderName();
+
+  async function choose() {
+    try {
+      const name = await chooseLookFolder();
+      if (name) showToast(`Look files now go to “${name}”`);
+    } catch (error) {
+      console.error("[AuroraStudio] couldn't pick a folder:", error);
+      showToast("Couldn't use that folder.");
+    }
+  }
+
+  async function forget() {
+    try {
+      await forgetLookFolder();
+      showToast("Look files go to your Downloads folder");
+    } catch (error) {
+      console.error("[AuroraStudio] couldn't forget the folder:", error);
+    }
+  }
+
+  return (
+    <div className="aurora-studio-look-folder">
+      <MaterialIcon icon="folder" />
+      <span className="aurora-studio-look-folder-place">
+        <small>Files go to</small>
+        <span title={folderName ?? undefined}>
+          {folderName ?? "Your browser's Downloads folder"}
+        </span>
+      </span>
+      {folderPickerSupported && (
+        <>
+          <FooterButton
+            icon="folder_open"
+            label={folderName ? "Change…" : "Choose folder…"}
+            onClick={choose}
+          />
+          {folderName && (
+            <IconButton
+              icon="close"
+              label="Use the Downloads folder again"
+              onClick={forget}
+            />
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function IconButton({ icon, label, onClick }) {
+  return (
+    <button
+      type="button"
+      className="aurora-studio-icon-button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+    >
+      <MaterialIcon icon={icon} />
+    </button>
+  );
+}
+
+/** Save the look on screen by name, or download it as a file. */
+function SaveThisLook({ getView, showToast }) {
+  const [name, setName] = useState("");
+
+  function save() {
+    const saved = saveCurrentLook(name, getView());
+    setName("");
+    showToast(`Saved “${saved.name}”`);
+  }
+
+  return (
+    <Group title="This look">
+      <div className="aurora-studio-field">
+        <LookNameInput
+          value={name}
+          placeholder={nextLookName()}
+          label="Name for this look"
+          onChange={setName}
+          onEnter={save}
+        />
+        <FooterButton icon="bookmark_add" label="Save" onClick={save} />
+      </div>
+      <div className="aurora-studio-saved-files">
+        <FooterButton
+          icon="download"
+          label="Export as file"
+          onClick={() =>
+            exportAndTell(exportCurrentLook(name, getView()), showToast)
+          }
+        />
+        <ImportButton showToast={showToast} />
+      </div>
+      <LookFolder showToast={showToast} />
+      <p className="aurora-studio-hint">
+        Saved looks stay in this browser. Export makes a .json file you can
+        import later, or on another computer. A web page only sees a folder's
+        name, never its full path.
+      </p>
+    </Group>
+  );
+}
+
+function ImportButton({ showToast }) {
+  const picker = useRef(null);
+
+  function fromInput(event) {
+    const [file] = event.target.files;
+    // The same file can be picked again.
+    event.target.value = "";
+    if (file) importFile(file);
+  }
+
+  // Chrome's picker opens in the look folder; others use the plain input.
+  async function pick() {
+    try {
+      const file = await pickLookFile();
+      if (file === undefined) picker.current?.click();
+      else if (file) importFile(file);
+    } catch (error) {
+      console.error("[AuroraStudio] couldn't open the file picker:", error);
+      picker.current?.click();
+    }
+  }
+
+  async function importFile(file) {
+    try {
+      const saved = await importLookFile(file);
+      showToast(`Imported “${saved.name}”. Apply it to use it.`);
+    } catch (error) {
+      if (!(error instanceof AuroraLookFileError)) {
+        console.error("[AuroraStudio] couldn't import a look:", error);
+      }
+      showToast(
+        error instanceof AuroraLookFileError
+          ? error.message
+          : "Couldn't read that file.",
+      );
+    }
+  }
+
+  return (
+    <>
+      <FooterButton icon="upload" label="Import a file…" onClick={pick} />
+      <input
+        ref={picker}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={fromInput}
+      />
+    </>
+  );
+}
+
+function SavedLookRow({ saved, getView, onApply, showToast }) {
+  const [renaming, setRenaming] = useState(false);
+  const [draft, setDraft] = useState(saved.name);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+  function finishRename() {
+    setRenaming(false);
+    if (draft.trim() && draft !== saved.name) {
+      setDraft(renameLook(saved.id, draft));
+    } else {
+      setDraft(saved.name);
+    }
+  }
+
+  return (
+    <li className="aurora-studio-saved-look">
+      {renaming ? (
+        <LookNameInput
+          value={draft}
+          label={`New name for ${saved.name}`}
+          onChange={setDraft}
+          onEnter={finishRename}
+        />
+      ) : (
+        <button
+          type="button"
+          className="aurora-studio-saved-name"
+          title="Apply this look"
+          onClick={() => onApply(saved)}
+        >
+          <span>{saved.name}</span>
+          <small>{savedDay(saved.savedAt)}</small>
+        </button>
+      )}
+      {renaming ? (
+        <IconButton icon="check" label="Done" onClick={finishRename} />
+      ) : confirmingDelete ? (
+        <>
+          <FooterButton
+            icon="delete"
+            label="Delete"
+            onClick={() => {
+              deleteLook(saved.id);
+              showToast(`Deleted “${saved.name}”`);
+            }}
+          />
+          <IconButton
+            icon="close"
+            label="Keep it"
+            onClick={() => setConfirmingDelete(false)}
+          />
+        </>
+      ) : (
+        <>
+          <FooterButton
+            icon="check"
+            label="Apply"
+            onClick={() => onApply(saved)}
+          />
+          <IconButton
+            icon="save"
+            label="Replace with the look now"
+            onClick={() => {
+              overwriteLook(saved.id, getView());
+              showToast(`Updated “${saved.name}”`);
+            }}
+          />
+          <IconButton
+            icon="download"
+            label="Export as file"
+            onClick={() => exportAndTell(exportLook(saved), showToast)}
+          />
+          <IconButton
+            icon="edit"
+            label="Rename"
+            onClick={() => {
+              setDraft(saved.name);
+              setRenaming(true);
+            }}
+          />
+          <IconButton
+            icon="delete"
+            label="Delete"
+            onClick={() => setConfirmingDelete(true)}
+          />
+        </>
+      )}
+    </li>
+  );
+}
+
+function SavedPage({ getView, onApply, showToast }) {
+  const looks = useAuroraLooks();
+  return (
+    <>
+      <SaveThisLook getView={getView} showToast={showToast} />
+      <Group title={`Saved looks · ${looks.length}`}>
+        {looks.length === 0 ? (
+          <p className="aurora-studio-hint">
+            None yet. Save this look, or import a file.
+          </p>
+        ) : (
+          <ul className="aurora-studio-saved-list">
+            {looks.map((saved) => (
+              <SavedLookRow
+                key={saved.id}
+                saved={saved}
+                getView={getView}
+                onApply={onApply}
+                showToast={showToast}
+              />
+            ))}
+          </ul>
+        )}
       </Group>
     </>
   );
@@ -661,11 +1547,19 @@ export default function AuroraStudio({ onClose }) {
   const look = useAuroraLook();
   const bookmark = useAuroraBookmark();
   const inUse = useAssistantLook() === "aurora";
-  const [page, setPage] = useState("field");
+  // The last page comes back with Appearance > Reopen dialogs: As left.
+  const [page, setPage] = useDialogTab("auroraStudio", "field", isStudioPage);
+  // And how far down that page was left.
+  const pageRef = useRef(null);
+  useDialogScroll(pageRef, "auroraStudio", page);
   const [paused, setPaused] = useState(false);
   // The move and field on screen, which "Cycle" switches move on by themselves.
   const [shown, setShown] = useState({ motion: look.motion, field: look.mode });
   const [toast, showToast] = useToast();
+  // Bumped to write the message preview out again.
+  const [replays, setReplays] = useState(0);
+  // The tip the preview shows with "Random tips"; replay picks another.
+  const [previewTip, setPreviewTip] = useState(() => randomTip());
 
   const onShown = useCallback((motion, field) => {
     setShown((was) =>
@@ -712,14 +1606,21 @@ export default function AuroraStudio({ onClose }) {
     showToast("Look saved on this device");
   }
 
+  // A look and the view it was seen from: the bookmark or a saved look.
+  function applySaved({ look: savedLook, view }) {
+    changeAuroraLook(savedLook);
+    stage.current?.setView(view);
+    stage.current?.setMotion(savedLook.motion);
+    setPaused(false);
+  }
+
   function recall() {
     if (!bookmark) return;
-    changeAuroraLook(bookmark.look);
-    stage.current?.setView(bookmark.view);
-    stage.current?.setMotion(bookmark.look.motion);
-    setPaused(false);
+    applySaved(bookmark);
     showToast("Saved look restored");
   }
+
+  const getView = () => stage.current?.view ?? FRONT_VIEW;
 
   // Keys pressed here must not work the page's own shortcuts. The Studio's:
   // 1-9 and the arrows pick a move, Space pauses.
@@ -758,7 +1659,11 @@ export default function AuroraStudio({ onClose }) {
   // A drag that ends outside the window also ends as a click on the backdrop,
   // and must not close it.
   function closeOnBackdropClick(event) {
-    if (pressedOnBackdrop.current && event.target === dialogRef.current) {
+    if (
+      backdropClickCloses() &&
+      pressedOnBackdrop.current &&
+      event.target === dialogRef.current
+    ) {
       onClose();
     }
   }
@@ -822,6 +1727,22 @@ export default function AuroraStudio({ onClose }) {
           >
             {toast?.text}
           </p>
+          {page === "message" && look.messageShow !== "off" && (
+            <div
+              className="aurora-studio-preview"
+              data-place={look.messagePlace}
+              aria-hidden="true"
+            >
+              <AuroraMessage
+                key={`${look.messageStyle} ${look.messageType} ${replays}`}
+                look={look}
+                text={
+                  look.messageWords === "tips" ? previewTip : look.messageText
+                }
+                playing
+              />
+            </div>
+          )}
           <MoveBar
             motion={shown.motion}
             paused={paused}
@@ -852,8 +1773,8 @@ export default function AuroraStudio({ onClose }) {
               </button>
             ))}
           </div>
-          {/* Keyed so each page starts scrolled to the top. */}
-          <div key={page} className="aurora-studio-page">
+          {/* Keyed so each page starts at the top, unless reopened on it. */}
+          <div key={page} ref={pageRef} className="aurora-studio-page">
             {page === "field" && <FieldPage look={look} />}
             {page === "color" && <ColorPage look={look} />}
             {page === "layers" && <LayersPage look={look} />}
@@ -862,6 +1783,26 @@ export default function AuroraStudio({ onClose }) {
                 look={look}
                 shownMotion={shown.motion}
                 onPickMotion={pickMotion}
+              />
+            )}
+            {page === "backdrop" && <BackdropPage look={look} />}
+            {page === "saved" && (
+              <SavedPage
+                getView={getView}
+                onApply={(saved) => {
+                  applySaved(saved);
+                  showToast(`Applied “${saved.name}”`);
+                }}
+                showToast={showToast}
+              />
+            )}
+            {page === "message" && (
+              <MessagePage
+                look={look}
+                onReplay={() => {
+                  setReplays((count) => count + 1);
+                  setPreviewTip((previous) => randomTip(previous));
+                }}
               />
             )}
           </div>

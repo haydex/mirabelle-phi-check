@@ -1,15 +1,22 @@
 // The assistant's 3D mirabelle: the Blender model in src/assets/mirabelle-plum.glb
 // drawn with three.js on its own small canvas. It never reads exam or patient data.
 import {
+  Box3,
+  Color,
   DirectionalLight,
+  DoubleSide,
   Group,
+  LatheGeometry,
   Matrix3,
+  Mesh,
   NeutralToneMapping,
   PerspectiveCamera,
   PMREMGenerator,
   Quaternion,
   Scene,
+  ShaderMaterial,
   SRGBColorSpace,
+  Vector2,
   Vector3,
   WebGLRenderer,
 } from "three";
@@ -53,6 +60,58 @@ const GLIDE_STOP_SPEED = 0.00015; // radians per millisecond
 
 const SCREEN_UP = new Vector3(0, 1, 0);
 const SCREEN_RIGHT = new Vector3(1, 0, 0);
+
+// The stone the model doesn't have, as parts of the body's size: a mirabelle's
+// is about half the fruit's height, a third of its width and flatter still.
+const STONE_LENGTH = 0.5;
+const STONE_WIDTH = 0.34;
+const STONE_THICKNESS = 0.24;
+const STONE_PROFILE_STEPS = 40;
+const STONE_SEGMENTS = 48;
+// The kernel inside the stone's shell, as a part of the stone's size.
+const KERNEL_SCALE = 0.62;
+
+// See-through: the skin keeps this much of its cover where it faces the
+// viewer, and all of it at the rim, so the plum keeps its outline.
+const SEE_THROUGH_COVER = 0.28;
+
+/**
+ * The X-ray view's materials, colours as on a lightbox: the skin a dark film
+ * with a bright rim, the stone bone white, the stem a little dimmer.
+ * `edgeWidth` is how quickly the rim colour gives way to the core's.
+ */
+const XRAY_LOOKS = Object.freeze({
+  skin: {
+    core: "#0e1c2b",
+    edge: "#b9dcff",
+    coreAlpha: 0.84,
+    edgeAlpha: 1,
+    edgeWidth: 2.6,
+  },
+  // The shell shows as a bright outline round a fainter middle, where the
+  // kernel shows through.
+  stone: {
+    core: "#c9dbee",
+    edge: "#ffffff",
+    coreAlpha: 0.5,
+    edgeAlpha: 1,
+    edgeWidth: 1.3,
+  },
+  kernel: {
+    core: "#eef5ff",
+    edge: "#7f9fc2",
+    coreAlpha: 0.85,
+    edgeAlpha: 0.35,
+    edgeWidth: 1.2,
+  },
+  stem: {
+    core: "#d6e6f5",
+    edge: "#6d93ba",
+    coreAlpha: 1,
+    edgeAlpha: 1,
+    edgeWidth: 1.4,
+  },
+});
 
 /**
  * The logo's golds. In linear RGB this takes the model's pale skin #F3CE5D to
@@ -145,7 +204,8 @@ function reachFrom(center, meshes) {
 /**
  * Put the model in a pivot at the body's centre, so it turns in place.
  *
- * @returns {{ pivot: Group, body: object, reach: number, resources: object }}
+ * @returns {{ pivot: Group, body: object, bodySize: Vector3, meshes: object[],
+ *   reach: number, resources: object }}
  */
 export function preparePlumModel(root) {
   root.updateMatrixWorld(true);
@@ -153,13 +213,21 @@ export function preparePlumModel(root) {
   if (meshes.length === 0) throw new Error("The plum model has no geometry");
   const body = bodyOf(meshes);
   const center = boundingSphereOf(body).center;
+  const bodySize = new Box3().setFromObject(body).getSize(new Vector3());
   const reach = reachFrom(center, meshes);
   if (!Number.isFinite(reach) || reach <= 0)
     throw new Error("The plum model has invalid bounds");
   const pivot = new Group();
   root.position.sub(center);
   pivot.add(root);
-  return { pivot, body, reach, resources: resourcesOf(root) };
+  return {
+    pivot,
+    body,
+    bodySize,
+    meshes,
+    reach,
+    resources: resourcesOf(root),
+  };
 }
 
 /** Replace a texture's picture by a copy no larger than the size limit. */
@@ -200,8 +268,11 @@ async function loadPlumModel(signal) {
   }
 }
 
-/** Recolour the skin in the shader, after the texture is read. */
-function gradeToLogoGold(material) {
+/**
+ * Recolour the skin in the shader, after the texture is read. See-through,
+ * the skin also thins where it faces the viewer, so the stone shows inside.
+ */
+function gradeToLogoGold(material, { seeThrough = false } = {}) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.plumGrade = { value: GOLD_GRADE };
     shader.fragmentShader = shader.fragmentShader
@@ -213,8 +284,147 @@ function gradeToLogoGold(material) {
         "#include <map_fragment>",
         "#include <map_fragment>\ndiffuseColor.rgb = max(plumGrade * diffuseColor.rgb, 0.0);",
       );
+    if (!seeThrough) return;
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      `float plumFacing = abs(dot(normalize(normal), normalize(vViewPosition)));
+diffuseColor.a *= mix(1.0, ${SEE_THROUGH_COVER.toFixed(2)}, plumFacing * plumFacing);
+#include <opaque_fragment>`,
+    );
   };
-  material.customProgramCacheKey = () => "plum-logo-gold";
+  material.customProgramCacheKey = () =>
+    seeThrough ? "plum-logo-gold-see-through" : "plum-logo-gold";
+}
+
+// Brighter where the surface turns away from the viewer, as an X-ray shows a
+// shell's rim: the ray crosses more of it there.
+const XRAY_VERTEX_SHADER = /* glsl */ `
+varying vec3 vXrayNormal;
+varying vec3 vXrayView;
+void main() {
+  vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+  vXrayNormal = normalize(normalMatrix * normal);
+  vXrayView = -viewPosition.xyz;
+  gl_Position = projectionMatrix * viewPosition;
+}
+`;
+
+const XRAY_FRAGMENT_SHADER = /* glsl */ `
+uniform vec3 coreColor;
+uniform vec3 edgeColor;
+uniform float coreAlpha;
+uniform float edgeAlpha;
+uniform float edgeWidth;
+varying vec3 vXrayNormal;
+varying vec3 vXrayView;
+void main() {
+  float facing = abs(dot(normalize(vXrayNormal), normalize(vXrayView)));
+  float edge = pow(1.0 - facing, edgeWidth);
+  gl_FragColor = vec4(
+    mix(coreColor, edgeColor, edge),
+    mix(coreAlpha, edgeAlpha, edge)
+  );
+  #include <colorspace_fragment>
+}
+`;
+
+/** @param {keyof typeof XRAY_LOOKS} part */
+function xrayMaterial(part) {
+  const look = XRAY_LOOKS[part];
+  const opaque = look.coreAlpha === 1 && look.edgeAlpha === 1;
+  return new ShaderMaterial({
+    name: `plum-xray-${part}`,
+    uniforms: {
+      coreColor: { value: new Color(look.core) },
+      edgeColor: { value: new Color(look.edge) },
+      coreAlpha: { value: look.coreAlpha },
+      edgeAlpha: { value: look.edgeAlpha },
+      edgeWidth: { value: look.edgeWidth },
+    },
+    vertexShader: XRAY_VERTEX_SHADER,
+    fragmentShader: XRAY_FRAGMENT_SHADER,
+    transparent: !opaque,
+    // The film lets the stone show through.
+    depthWrite: part !== "skin",
+    toneMapped: false,
+  });
+}
+
+// Drawn first to last, so each shows through the one drawn after it.
+// See-through, the gold skin lies over the stone; on the X-ray film the stone
+// lies over the skin, as bone shows on a film.
+const DRAWING_ORDER = Object.freeze({
+  inside: { kernel: 1, stone: 2, skin: 3 },
+  film: { skin: 1, kernel: 2, stone: 3 },
+});
+
+/**
+ * The stone, in the body's frame and centred where the plum turns: rounder
+ * underneath, a little pointed toward the stem, and flattened.
+ */
+function makeStoneGeometry(bodySize) {
+  const length = bodySize.y * STONE_LENGTH;
+  const halfWidth = (bodySize.x * STONE_WIDTH) / 2;
+  const profile = [];
+  for (let step = 0; step <= STONE_PROFILE_STEPS; step += 1) {
+    const along = step / STONE_PROFILE_STEPS; // 0 underneath, 1 at the stem end
+    const radius =
+      halfWidth * Math.sin(Math.PI * along) ** 0.6 * (1.06 - 0.12 * along);
+    profile.push(new Vector2(radius, (along - 0.5) * length));
+  }
+  const geometry = new LatheGeometry(profile, STONE_SEGMENTS);
+  geometry.scale(1, 1, STONE_THICKNESS / STONE_WIDTH);
+  return geometry;
+}
+
+/**
+ * Everything the two X-ray views add, made the first time one is shown: the
+ * stone and its kernel, the X-ray materials and a see-through copy of the
+ * skin. The kernel is a child of the stone, so it shows and hides with it.
+ */
+function makeXrayParts(model) {
+  const stone = new Mesh(
+    makeStoneGeometry(model.bodySize),
+    xrayMaterial("stone"),
+  );
+  const kernel = new Mesh(
+    stone.geometry
+      .clone()
+      .scale(KERNEL_SCALE, KERNEL_SCALE, KERNEL_SCALE * 0.9),
+    xrayMaterial("kernel"),
+  );
+  stone.add(kernel);
+  stone.visible = false;
+  model.pivot.add(stone);
+  // Both sides of the skin, so the inside of its far side shows too: the
+  // browser draws the far side first, and none of it behind the stone.
+  const seeThrough = materialsOf(model.body.material).map((material) => {
+    const copy = material.clone();
+    gradeToLogoGold(copy, { seeThrough: true });
+    copy.transparent = true;
+    copy.depthWrite = false;
+    copy.side = DoubleSide;
+    return copy;
+  });
+  const skinFilm = xrayMaterial("skin");
+  const stemFilm = xrayMaterial("stem");
+  return {
+    stone,
+    seeThrough: Array.isArray(model.body.material) ? seeThrough : seeThrough[0],
+    skinFilm,
+    stemFilm,
+    kernel,
+    dispose() {
+      stone.removeFromParent();
+      for (const part of [stone, kernel]) {
+        part.geometry.dispose();
+        part.material.dispose();
+      }
+      seeThrough.forEach((material) => material.dispose());
+      skinFilm.dispose();
+      stemFilm.dispose();
+    },
+  };
 }
 
 /** A waxed, studio-lit skin: a clear coat gives the fruit its highlight. */
@@ -279,12 +489,18 @@ export async function createPlumScene(
   let motion = null;
   let lastTick = 0;
   let disposed = false;
+  // Made the first time an X-ray view is chosen; each mesh's own material.
+  let xray = null;
+  const ownMaterials = new Map(
+    model.meshes.map((mesh) => [mesh, mesh.material]),
+  );
 
   function dispose() {
     if (disposed) return;
     disposed = true;
     if (frame !== null) cancelAnimationFrame(frame);
     signal?.removeEventListener("abort", dispose);
+    xray?.dispose();
     disposeResources(model.resources);
     environment?.dispose();
     scene.clear();
@@ -340,6 +556,27 @@ export async function createPlumScene(
     turn.setFromAxisAngle(SCREEN_UP, yaw);
     tilt.setFromAxisAngle(SCREEN_RIGHT, pitch);
     model.pivot.quaternion.premultiply(turn.multiply(tilt)).normalize();
+  }
+
+  /** The skin, stem and stone for one X-ray view (see XRAY_VIEWS). */
+  function dressFor(view) {
+    xray ??= makeXrayParts(model);
+    for (const mesh of model.meshes) {
+      const own = ownMaterials.get(mesh);
+      if (view === "off") mesh.material = own;
+      else if (mesh === model.body)
+        mesh.material = view === "film" ? xray.skinFilm : xray.seeThrough;
+      else mesh.material = view === "film" ? xray.stemFilm : own;
+    }
+    xray.stone.visible = view !== "off";
+    if (view === "off") {
+      model.body.renderOrder = 0;
+      return;
+    }
+    const order = DRAWING_ORDER[view];
+    model.body.renderOrder = order.skin;
+    xray.stone.renderOrder = order.stone;
+    xray.kernel.renderOrder = order.kernel;
   }
 
   function frameCamera() {
@@ -437,6 +674,16 @@ export async function createPlumScene(
         });
       },
       stop,
+      /**
+       * Show the plum as it is ("off"), see-through with its stone inside
+       * ("inside"), or as an X-ray ("film"). New shaders are compiled off the
+       * main thread where the browser can, so the page doesn't stall.
+       */
+      setXray(view) {
+        if (disposed || (view === "off" && !xray)) return;
+        dressFor(view);
+        renderer.compileAsync(scene, camera).then(draw, fail);
+      },
       resetOrientation() {
         if (disposed) return;
         stop();

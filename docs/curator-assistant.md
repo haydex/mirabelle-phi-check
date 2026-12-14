@@ -1,4 +1,4 @@
-# Curator assistant
+# Mira Assistant
 
 The floating **3D Mirabelle plum** opens a local guide for curators. It answers
 common questions about Mirabelle and outlines the controls to use. It does not

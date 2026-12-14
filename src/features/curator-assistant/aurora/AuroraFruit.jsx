@@ -9,11 +9,13 @@ import React, {
 } from "react";
 
 import { describeError } from "@/lib/describeError";
+import { cappedPixelRatio, getGraphicsProfile } from "@/lib/graphicsQuality";
 import { getSavingOptions, subscribeSavingOptions } from "@/lib/savingOptions";
 
 import { MOTIONS, SUCCESS_SPARKLE, symbolStyle } from "./auroraLook";
 import { createAuroraLoop, motionIsReduced } from "./auroraLoop";
 import { useAuroraLook } from "./auroraStore";
+import FruitBackdrop, { placeBackdrop } from "./FruitBackdrop";
 
 import "./AuroraFruit.css";
 
@@ -26,9 +28,11 @@ const UNITS_ACROSS = 2.25;
 const LIFT = 0.3;
 // Smooth enough for a slow glow, at half the work of a 60 Hz screen.
 const MAX_FPS = 30;
-// Under "Rest the assistant button" (Memory panel) it moves this long after
-// it appears or is let go of, then rests until the pointer comes back.
+// How long it moves after it appears or is let go of, then rests until the
+// pointer comes back: the look's loop "A while" (under the Memory panel's
+// "Rest the assistant button"), or "Once", one beat of its move at its speed.
 const REST_AFTER_MS = 12000;
+const BEAT_MS = 3800;
 const MAX_PIXEL_RATIO = 2;
 
 /** Whether motion is reduced, by the system or Appearance, kept up to date. */
@@ -108,6 +112,8 @@ export default function AuroraFruit({
 }) {
   const canvasRef = useRef(null);
   const symbolRef = useRef(null);
+  const plateRef = useRef(null);
+  const lensRef = useRef(null);
   const sceneRef = useRef(null);
   const loopRef = useRef(null);
   const sizeRef = useRef(size);
@@ -120,17 +126,26 @@ export default function AuroraFruit({
   const [lively, setLively] = useState(true);
   const [shownMotion, setShownMotion] = useState(look.motion);
 
+  const restAfter = useRef(REST_AFTER_MS);
+  // Before the effects below, which wake it with this time.
+  useLayoutEffect(() => {
+    restAfter.current =
+      look.loop === "once" ? (BEAT_MS * 100) / look.rate : REST_AFTER_MS;
+  }, [look.loop, look.rate]);
+
   const wake = useCallback(() => {
     setLively(true);
     clearTimeout(restTimer.current);
-    restTimer.current = setTimeout(() => setLively(false), REST_AFTER_MS);
+    restTimer.current = setTimeout(() => setLively(false), restAfter.current);
   }, []);
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
     const scene = sceneRef.current;
     if (!canvas || !scene) return;
-    const ratio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
+    const ratio = cappedPixelRatio(
+      Math.min(MAX_PIXEL_RATIO, getGraphicsProfile().pixelRatio),
+    );
     const side = sizeRef.current * CANVAS_SCALE;
     const unit = sizeRef.current / UNITS_ACROSS;
     const pixels = Math.round(side * ratio);
@@ -149,6 +164,12 @@ export default function AuroraFruit({
       symbolRef.current,
       scene.symbolPlacement(side, side, unit, LIFT),
     );
+    if (plateRef.current || lensRef.current) {
+      placeBackdrop(
+        [plateRef.current, lensRef.current],
+        scene.bodyPlacement(side, side, unit, LIFT),
+      );
+    }
     setShownMotion(scene.motion);
   }, []);
 
@@ -163,7 +184,12 @@ export default function AuroraFruit({
         });
         scene.restart();
         sceneRef.current = scene;
-        loopRef.current = createAuroraLoop({ scene, draw, maxFps: MAX_FPS });
+        loopRef.current = createAuroraLoop({
+          scene,
+          draw,
+          // Graphics quality can ask for fewer (Settings > Graphics).
+          maxFps: () => Math.min(MAX_FPS, getGraphicsProfile().fps),
+        });
         // Its first picture, also for a fruit that never moves (still, or
         // reduced motion).
         loopRef.current.invalidate();
@@ -183,18 +209,21 @@ export default function AuroraFruit({
     };
   }, [draw]);
 
-  // Moves for a while on arriving, as the plum floats a few times.
+  // Moves for a while on arriving, as the plum floats a few times, and again
+  // when its loop is changed, to show it.
   useEffect(() => {
     wake();
     return () => clearTimeout(restTimer.current);
-  }, [wake]);
+  }, [wake, look.loop]);
 
-  // A changed look is drawn at once, moving or resting.
-  useEffect(() => {
+  // A changed look is drawn at once, moving or resting. Before the browser
+  // paints, so a backdrop that has just appeared is already in its place.
+  useLayoutEffect(() => {
     lookRef.current = look;
     sceneRef.current?.setLook(look);
     loopRef.current?.invalidate();
-  }, [look]);
+    draw();
+  }, [look, draw]);
 
   // Rests a while after the pointer leaves, not at once.
   const wasAwake = useRef(awake);
@@ -203,12 +232,11 @@ export default function AuroraFruit({
     wasAwake.current = awake;
   }, [awake, wake]);
 
+  // "Forever" never rests; "A while" rests under the Memory panel's switch.
+  const rests =
+    look.loop === "once" || (look.loop === "while" && restAnimations);
   const running =
-    ready &&
-    !paused &&
-    !still &&
-    !reduced &&
-    (!restAnimations || awake || lively);
+    ready && !paused && !still && !reduced && (!rests || awake || lively);
   useEffect(() => {
     loopRef.current?.setRunning(running);
     if (!running) loopRef.current?.invalidate();
@@ -228,14 +256,15 @@ export default function AuroraFruit({
         loopRef.current?.invalidate();
       },
       glide(yawSpeed) {
-        if (motionIsReduced() || !sceneRef.current) return;
+        if (motionIsReduced() || still || !sceneRef.current) return;
         sceneRef.current.glide(yawSpeed);
         wake();
       },
+      // Still, nothing draws a turn over time, so it turns at once.
       spin(yaw) {
         const scene = sceneRef.current;
         if (!scene) return;
-        if (motionIsReduced()) {
+        if (motionIsReduced() || still) {
           scene.rotateBy(yaw, 0);
           loopRef.current?.invalidate();
           return;
@@ -250,20 +279,28 @@ export default function AuroraFruit({
         loopRef.current?.invalidate();
       },
       pulse() {
-        if (motionIsReduced() || !sceneRef.current) return;
+        if (motionIsReduced() || still || !sceneRef.current) return;
         sceneRef.current.pulse();
         wake();
       },
     }),
-    [wake],
+    [wake, still],
   );
 
   return (
     <span className="aurora-fruit" data-ready={ready}>
+      <FruitBackdrop
+        look={look}
+        radius={size / UNITS_ACROSS}
+        awake={awake}
+        plateRef={plateRef}
+        lensRef={lensRef}
+      />
       <canvas
         ref={canvasRef}
         className="aurora-fruit-canvas"
         aria-hidden="true"
+        style={{ opacity: look.fruitOpacity / 100 }}
       />
       <MoveSymbol
         ref={symbolRef}

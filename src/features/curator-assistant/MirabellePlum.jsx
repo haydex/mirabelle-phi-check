@@ -26,18 +26,30 @@ function motionIsReduced() {
  * @param {number} props.size - The launcher's size in CSS pixels.
  * @param {React.Ref} props.plumRef - Receives rotateBy, glide, spin, stop and
  *   resetOrientation, which do nothing until the model is on screen.
+ * @param {boolean} [props.paused] - Never turns by itself: no turn on arriving
+ *   and no glide after a drag. Dragging and spin (the Turn button) still turn.
+ * @param {"off" | "inside" | "film"} [props.xray] - The skin as it is,
+ *   see-through to the stone, or the whole plum as an X-ray.
  */
-export default function MirabellePlum({ size, plumRef }) {
+export default function MirabellePlum({
+  size,
+  plumRef,
+  paused = false,
+  xray = "off",
+}) {
   const canvasHostRef = useRef(null);
   const sceneRef = useRef(null);
   const [live, setLive] = useState(false);
+  // Read when the model arrives, without loading it again on a change.
+  const pausedRef = useRef(paused);
 
   useImperativeHandle(
     plumRef,
     () => ({
       rotateBy: (yaw, pitch) => sceneRef.current?.rotateBy(yaw, pitch),
       glide(yawSpeed, pitchSpeed) {
-        if (!motionIsReduced()) sceneRef.current?.glide(yawSpeed, pitchSpeed);
+        if (motionIsReduced() || pausedRef.current) return;
+        sceneRef.current?.glide(yawSpeed, pitchSpeed);
       },
       spin(yaw) {
         if (motionIsReduced()) sceneRef.current?.rotateBy(yaw, 0);
@@ -69,7 +81,7 @@ export default function MirabellePlum({ size, plumRef }) {
       .then((scene) => {
         sceneRef.current = scene;
         setLive(true);
-        if (!motionIsReduced()) scene.turnOnce();
+        if (!motionIsReduced() && !pausedRef.current) scene.turnOnce();
       })
       .catch(showStillPicture);
 
@@ -78,6 +90,17 @@ export default function MirabellePlum({ size, plumRef }) {
       sceneRef.current = null;
     };
   }, []);
+
+  // Paused mid-turn, it stops where it is.
+  useEffect(() => {
+    pausedRef.current = paused;
+    if (paused) sceneRef.current?.stop();
+  }, [paused]);
+
+  // Once the model is on screen, and on each change of view.
+  useEffect(() => {
+    if (live) sceneRef.current?.setXray(xray);
+  }, [live, xray]);
 
   // In a layout effect, so the canvas is redrawn at its new size before the
   // browser paints: a resized canvas is empty until drawn.

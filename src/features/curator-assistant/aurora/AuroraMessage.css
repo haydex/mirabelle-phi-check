@@ -1,0 +1,586 @@
+/* The words by the Aurora fruit (AuroraMessage.jsx), in five styles. The
+   palette's three colours come in as --msg-a, --msg-b and --msg-c; the font,
+   size and number of letters as --msg-font, --msg-scale and --msg-chars.
+   Everything that moves runs only while [data-playing]. The loops (shimmer,
+   sparkles, flow) hold still where they are without it, rather than jump
+   back to their start, and carry on from there when it comes back.
+
+   Each style sets its border as --msg-line (a colour or a gradient) and
+   --msg-bw, drawn by .aurora-message-rim, so the border shows over any
+   background, a clear one too; and the tail's colours as --msg-tail and
+   --msg-tail-line. The look's own shape, border, colours and tail come
+   after the styles and win over them. */
+
+.aurora-message {
+  --msg-a: #21edff;
+  --msg-b: #404aff;
+  --msg-c: #c049ff;
+  /* 500, not more: fonts with only a regular and a bold face round anything
+     above 500 up to bold, and then Bold would change nothing. */
+  --msg-weight: 500;
+  --msg-bw: 0px;
+  --msg-line: color-mix(in srgb, var(--msg-a) 65%, #fff);
+  --msg-tail: rgb(16 18 38 / 88%);
+  --msg-tail-line: var(--msg-a);
+  /* Writing out takes about 40 ms a letter, between 0.4 and 1.8 s. */
+  --msg-write: calc(
+    clamp(400ms, calc(var(--msg-chars, 20) * 40ms), 1800ms) *
+      var(--motion-scale, 1)
+  );
+  position: relative;
+  display: inline-block;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(
+    calc(var(--msg-width, 300px) * var(--msg-scale, 1)),
+    calc(100vw - 16px)
+  );
+  padding: calc(6px * var(--msg-scale, 1)) calc(14px * var(--msg-scale, 1));
+  border: 1px solid transparent;
+  border-radius: calc(0.65em + 7px);
+  font-family: var(--msg-font, inherit);
+  font-size: calc(13px * var(--msg-scale, 1));
+  font-weight: var(--msg-weight);
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  text-align: center;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.aurora-message.is-bold {
+  --msg-weight: 760;
+}
+
+/* The border, as a ring cut out of a layer the size of the box, so it can be
+   a gradient and still leave the inside clear. */
+.aurora-message-rim {
+  position: absolute;
+  inset: -1px;
+  box-sizing: border-box;
+  padding: var(--msg-bw);
+  border-radius: inherit;
+  background: var(--msg-line);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+
+.aurora-message-text {
+  position: relative;
+  display: inline-block;
+}
+
+.aurora-message-ink {
+  display: inline-block;
+}
+
+/* ---------- Aurora: dark glass, a rim in the palette, shimmering words ---------- */
+
+.aurora-message.is-aurora {
+  --msg-bw: 1px;
+  --msg-line: linear-gradient(120deg, var(--msg-a), var(--msg-b), var(--msg-c));
+  --msg-tail: rgb(17 13 40 / 86%);
+  --msg-tail-line: var(--msg-b);
+  background: linear-gradient(135deg, rgb(10 12 34 / 88%), rgb(24 14 46 / 84%));
+  box-shadow:
+    0 0 18px -3px color-mix(in srgb, var(--msg-b) 75%, transparent),
+    0 8px 24px -6px rgb(0 0 0 / 45%);
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
+  backdrop-filter: blur(10px) saturate(150%);
+}
+
+/* The words' gradient repeats every half of its width, so the shimmer
+   loops without a jump. */
+.aurora-message.is-aurora .aurora-message-ink {
+  background: linear-gradient(
+      90deg,
+      var(--msg-a) 0%,
+      #fff 12%,
+      var(--msg-c) 25%,
+      var(--msg-a) 50%,
+      #fff 62%,
+      var(--msg-c) 75%,
+      var(--msg-a) 100%
+    )
+    0 0 / 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(
+    0 0 6px color-mix(in srgb, var(--msg-a) 55%, transparent)
+  );
+}
+
+.aurora-message.is-aurora .aurora-message-ink {
+  animation: aurora-message-shimmer 3.2s linear infinite paused;
+}
+
+.aurora-message.is-aurora[data-playing] .aurora-message-ink {
+  animation-play-state: running;
+}
+
+/* Two small four-pointed sparkles on the rim. */
+.aurora-message.is-aurora::before,
+.aurora-message.is-aurora::after {
+  content: "";
+  position: absolute;
+  background: linear-gradient(135deg, #fff 30%, var(--msg-a));
+  clip-path: polygon(
+    50% 0,
+    61% 39%,
+    100% 50%,
+    61% 61%,
+    50% 100%,
+    39% 61%,
+    0 50%,
+    39% 39%
+  );
+  pointer-events: none;
+}
+
+.aurora-message.is-aurora::after {
+  top: -7px;
+  right: 9px;
+  width: 13px;
+  height: 13px;
+}
+
+.aurora-message.is-aurora::before {
+  bottom: -5px;
+  left: 11px;
+  width: 9px;
+  height: 9px;
+  opacity: 0.8;
+}
+
+.aurora-message.is-aurora::after {
+  animation: aurora-message-twinkle 1.9s ease-in-out infinite paused;
+}
+
+.aurora-message.is-aurora::before {
+  animation: aurora-message-twinkle 2.4s ease-in-out 0.7s infinite paused;
+}
+
+.aurora-message.is-aurora[data-playing]::after,
+.aurora-message.is-aurora[data-playing]::before {
+  animation-play-state: running;
+}
+
+/* ---------- Neon: a glowing tube of light in a dark frame ---------- */
+
+.aurora-message.is-neon {
+  --msg-bw: 1.5px;
+  --msg-line: color-mix(in srgb, var(--msg-a) 70%, #fff);
+  --msg-tail: rgb(6 8 22 / 66%);
+  --msg-tail-line: var(--msg-line);
+  border-radius: 12px;
+  background: rgb(6 8 22 / 66%);
+  box-shadow:
+    0 0 4px var(--msg-a),
+    0 0 16px color-mix(in srgb, var(--msg-b) 80%, transparent),
+    inset 0 0 9px color-mix(in srgb, var(--msg-a) 55%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.aurora-message.is-neon .aurora-message-ink {
+  color: color-mix(in srgb, var(--msg-a) 28%, #fff);
+  text-shadow:
+    0 0 1px #fff,
+    0 0 4px var(--msg-a),
+    0 0 10px var(--msg-a),
+    0 0 20px var(--msg-b),
+    0 0 34px var(--msg-b);
+}
+
+/* Flickers on, as a neon sign does. */
+.aurora-message.is-neon[data-playing] .aurora-message-text {
+  animation: aurora-message-neon-on 1s linear both;
+}
+
+/* ---------- Fill: the palette as a flowing pill ---------- */
+
+.aurora-message.is-fill {
+  --msg-line: rgb(255 255 255 / 55%);
+  --msg-tail: var(--msg-b);
+  --msg-tail-line: var(--msg-line);
+  background: linear-gradient(115deg, var(--msg-a), var(--msg-b), var(--msg-c))
+    0 0 / 200% 100%;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 35%),
+    0 6px 20px -4px color-mix(in srgb, var(--msg-b) 70%, transparent);
+  color: #fff;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 45%);
+}
+
+.aurora-message.is-fill {
+  animation: aurora-message-flow 4s ease-in-out infinite alternate paused;
+}
+
+.aurora-message.is-fill[data-playing] {
+  animation-play-state: running;
+}
+
+/* ---------- Glass: frosted, light, quiet ---------- */
+
+.aurora-message.is-glass {
+  --msg-bw: 1px;
+  --msg-line: rgb(255 255 255 / 40%);
+  --msg-tail: rgb(255 255 255 / 22%);
+  --msg-tail-line: var(--msg-line);
+  border-radius: 14px;
+  background: linear-gradient(
+    160deg,
+    rgb(255 255 255 / 30%),
+    rgb(255 255 255 / 8%)
+  );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 50%),
+    0 8px 24px -8px rgb(0 0 0 / 35%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  backdrop-filter: blur(16px) saturate(180%);
+  color: var(--ui-text);
+}
+
+/* ---------- Plain: Mirabelle's own tooltip look ---------- */
+
+.aurora-message.is-plain {
+  --msg-weight: 500;
+  --msg-line: var(--ui-separator);
+  --msg-tail: var(--ui-panel-raised);
+  --msg-tail-line: var(--ui-separator);
+  padding: calc(4px * var(--msg-scale, 1)) calc(10px * var(--msg-scale, 1));
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-panel-raised);
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-text);
+  font-size: calc(12px * var(--msg-scale, 1));
+}
+
+.aurora-message.is-plain.is-bold {
+  --msg-weight: 700;
+}
+
+/* ---------- The look's own lines, shape, border and colours ---------- */
+
+.aurora-message.is-italic {
+  font-style: italic;
+}
+
+.aurora-message.is-one-line {
+  max-width: calc(100vw - 16px);
+  white-space: nowrap;
+}
+
+.aurora-message.align-left {
+  text-align: left;
+}
+
+.aurora-message.align-right {
+  text-align: right;
+}
+
+.aurora-message.shape-pill {
+  border-radius: 999px;
+}
+
+.aurora-message.shape-round {
+  border-radius: calc(9px * var(--msg-scale, 1));
+}
+
+.aurora-message.shape-square {
+  border-radius: 2px;
+}
+
+.aurora-message.border-none {
+  --msg-bw: 0px;
+}
+
+.aurora-message.border-thin {
+  --msg-bw: 1px;
+}
+
+.aurora-message.border-bold {
+  --msg-bw: 2.5px;
+}
+
+.aurora-message.has-fill {
+  background: var(--msg-fill, transparent);
+}
+
+/* Clear: nothing behind the words, no frosting, no shadow; the border, if
+   any, and the words alone. */
+.aurora-message.fill-none {
+  --msg-tail: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.aurora-message.has-ink .aurora-message-ink {
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  color: var(--msg-ink);
+}
+
+.aurora-message.ink-gradient .aurora-message-ink {
+  background: linear-gradient(90deg, var(--msg-a), var(--msg-b), var(--msg-c));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ---------- The tail: a speech bubble's point, or a thought's dots ---------- */
+
+/* Pointing back at the fruit from the side data-side names; along that
+   side at --msg-tail-x or --msg-tail-y (the fruit's middle, set by the
+   launcher), or the middle. */
+.aurora-message-tail {
+  position: absolute;
+  box-sizing: border-box;
+  border: 0 solid var(--msg-tail-line);
+  background: var(--msg-tail);
+  pointer-events: none;
+}
+
+/* A square turned a quarter, cut to the half outside the box. Its base sits
+   on the rim's inner edge, so it covers the rim where they meet. */
+.aurora-message.tail-point .aurora-message-tail {
+  --msg-tail-edge: calc(var(--msg-bw) - 1px);
+  width: calc(11px * var(--msg-scale, 1));
+  height: calc(11px * var(--msg-scale, 1));
+  rotate: 45deg;
+}
+
+.aurora-message.tail-point[data-side="below"] .aurora-message-tail {
+  top: var(--msg-tail-edge);
+  left: var(--msg-tail-x, 50%);
+  translate: -50% -50%;
+  border-top-width: var(--msg-bw);
+  border-left-width: var(--msg-bw);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+.aurora-message.tail-point[data-side="above"] .aurora-message-tail {
+  bottom: var(--msg-tail-edge);
+  left: var(--msg-tail-x, 50%);
+  translate: -50% 50%;
+  border-right-width: var(--msg-bw);
+  border-bottom-width: var(--msg-bw);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+
+.aurora-message.tail-point[data-side="left"] .aurora-message-tail {
+  top: var(--msg-tail-y, 50%);
+  right: var(--msg-tail-edge);
+  translate: 50% -50%;
+  border-top-width: var(--msg-bw);
+  border-right-width: var(--msg-bw);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+
+.aurora-message.tail-point[data-side="right"] .aurora-message-tail {
+  top: var(--msg-tail-y, 50%);
+  left: var(--msg-tail-edge);
+  translate: -50% -50%;
+  border-bottom-width: var(--msg-bw);
+  border-left-width: var(--msg-bw);
+  clip-path: polygon(0 0, 100% 100%, 0 100%);
+}
+
+/* Two dots, the smaller further out, in the gap towards the fruit. */
+.aurora-message.tail-dots .aurora-message-tail {
+  --msg-dot-gap: calc(var(--msg-gap, 18px) * 0.15 + 1px);
+  width: calc(9px * var(--msg-scale, 1));
+  height: calc(9px * var(--msg-scale, 1));
+  border-width: var(--msg-bw);
+  border-radius: 50%;
+}
+
+.aurora-message.tail-dots .aurora-message-tail::after {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+  width: 60%;
+  height: 60%;
+  border: inherit;
+  border-radius: 50%;
+  background: inherit;
+}
+
+.aurora-message.tail-dots[data-side="below"] .aurora-message-tail {
+  top: 0;
+  left: var(--msg-tail-x, 50%);
+  translate: -50% calc(-100% - var(--msg-dot-gap));
+}
+
+.aurora-message.tail-dots[data-side="below"] .aurora-message-tail::after {
+  bottom: calc(100% + var(--msg-dot-gap));
+  left: 20%;
+}
+
+.aurora-message.tail-dots[data-side="above"] .aurora-message-tail {
+  bottom: 0;
+  left: var(--msg-tail-x, 50%);
+  translate: -50% calc(100% + var(--msg-dot-gap));
+}
+
+.aurora-message.tail-dots[data-side="above"] .aurora-message-tail::after {
+  top: calc(100% + var(--msg-dot-gap));
+  left: 20%;
+}
+
+.aurora-message.tail-dots[data-side="left"] .aurora-message-tail {
+  top: var(--msg-tail-y, 50%);
+  right: 0;
+  translate: calc(100% + var(--msg-dot-gap)) -50%;
+}
+
+.aurora-message.tail-dots[data-side="left"] .aurora-message-tail::after {
+  top: 20%;
+  left: calc(100% + var(--msg-dot-gap));
+}
+
+.aurora-message.tail-dots[data-side="right"] .aurora-message-tail {
+  top: var(--msg-tail-y, 50%);
+  left: 0;
+  translate: calc(-100% - var(--msg-dot-gap)) -50%;
+}
+
+.aurora-message.tail-dots[data-side="right"] .aurora-message-tail::after {
+  top: 20%;
+  right: calc(100% + var(--msg-dot-gap));
+}
+
+/* ---------- Writing itself out, with a pen of light ---------- */
+
+/* Uncovered left to right; after the end nothing is clipped, so the glow
+   round the words shows in full. */
+.aurora-message.is-typing[data-playing] .aurora-message-ink {
+  animation: aurora-message-write var(--msg-write) linear backwards;
+}
+
+/* The shimmer stays first in the list, so it carries on rather than starts
+   again when the writing is added or taken away. */
+.aurora-message.is-aurora.is-typing[data-playing] .aurora-message-ink {
+  animation:
+    aurora-message-shimmer 3.2s linear infinite,
+    aurora-message-write var(--msg-write) linear backwards;
+}
+
+.aurora-message.is-typing[data-playing] .aurora-message-text::after {
+  content: "";
+  position: absolute;
+  top: 6%;
+  bottom: 6%;
+  left: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: #fff;
+  box-shadow:
+    0 0 6px var(--msg-a),
+    0 0 12px var(--msg-b);
+  pointer-events: none;
+  animation: aurora-message-pen var(--msg-write) linear both;
+}
+
+@keyframes aurora-message-write {
+  from {
+    clip-path: inset(-1.5em 100% -1.5em -1.5em);
+  }
+
+  to {
+    clip-path: inset(-1.5em -1.5em -1.5em -1.5em);
+  }
+}
+
+@keyframes aurora-message-pen {
+  0% {
+    left: 0;
+    opacity: 1;
+  }
+
+  90% {
+    left: 100%;
+    opacity: 1;
+  }
+
+  100% {
+    left: 100%;
+    opacity: 0;
+  }
+}
+
+@keyframes aurora-message-shimmer {
+  to {
+    background-position: 100% 0;
+  }
+}
+
+@keyframes aurora-message-twinkle {
+  0%,
+  100% {
+    opacity: 0.85;
+    transform: scale(0.7) rotate(0deg);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.15) rotate(45deg);
+  }
+}
+
+@keyframes aurora-message-neon-on {
+  0%,
+  9%,
+  15%,
+  27% {
+    opacity: 0.25;
+  }
+
+  6%,
+  12%,
+  21%,
+  34%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes aurora-message-flow {
+  to {
+    background-position: 100% 0;
+  }
+}
+
+/* Still, with every word showing, when motion is reduced. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .aurora-message,
+  :root:not([data-motion="full"]) .aurora-message *,
+  :root:not([data-motion="full"]) .aurora-message::before,
+  :root:not([data-motion="full"]) .aurora-message::after {
+    animation: none !important;
+  }
+
+  :root:not([data-motion="full"]) .aurora-message-text::after {
+    content: none !important;
+  }
+}
+
+:root[data-motion="reduced"] .aurora-message,
+:root[data-motion="reduced"] .aurora-message *,
+:root[data-motion="reduced"] .aurora-message::before,
+:root[data-motion="reduced"] .aurora-message::after {
+  animation: none !important;
+}
+
+:root[data-motion="reduced"] .aurora-message-text::after {
+  content: none !important;
+}

@@ -88,8 +88,12 @@
   background: transparent;
 }
 
-.aurora-studio-icon-button:hover {
+.aurora-studio-icon-button:hover:not(:disabled) {
   background: var(--ui-selected);
+}
+
+.aurora-studio-icon-button:disabled {
+  opacity: 0.4;
 }
 
 .aurora-studio-icon-button .material-symbols-rounded {
@@ -240,11 +244,11 @@
   min-height: 0;
 }
 
-/* The four pages, as a segmented switch: the chosen one filled. */
+/* The five pages, as a segmented switch: the chosen one filled. */
 .aurora-studio-pages {
   display: grid;
   flex: none;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: calc(3px * var(--ui-scale, 1));
   padding: calc(3px * var(--ui-scale, 1));
   border: 1px solid var(--ui-separator);
@@ -275,6 +279,17 @@
 
 .aurora-studio-page-button .material-symbols-rounded {
   font-size: calc(16px * var(--ui-scale, 1));
+}
+
+/* Six pages: under this width the labels keep the room and the icons go. */
+.aurora-studio-pages {
+  container-type: inline-size;
+}
+
+@container (max-width: 560px) {
+  .aurora-studio-page-button .material-symbols-rounded {
+    display: none;
+  }
 }
 
 .aurora-studio-page {
@@ -490,6 +505,222 @@
   margin-bottom: calc(4px * var(--ui-scale, 1));
 }
 
+/* A few words to pick from (the loop, when the message shows), as a
+   segmented switch like the pages'. */
+.aurora-studio-choices {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: calc(3px * var(--ui-scale, 1));
+  padding: calc(3px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-separator);
+  border-radius: var(--ui-radius-group);
+  background: var(--ui-panel-raised);
+}
+
+.aurora-studio-choice {
+  min-width: 0;
+  min-height: calc(28px * var(--ui-scale, 1));
+  padding: 0 calc(6px * var(--ui-scale, 1));
+  border: 0;
+  background: transparent;
+  color: var(--ui-muted);
+  font-size: calc(12px * var(--ui-scale, 1));
+  white-space: nowrap;
+}
+
+.aurora-studio-choice:hover {
+  color: var(--ui-text);
+}
+
+.aurora-studio-choice[aria-pressed="true"] {
+  background: var(--ui-accent-selected);
+  color: var(--ui-accent-ink);
+}
+
+.aurora-studio-hint {
+  margin: calc(6px * var(--ui-scale, 1)) 0 0;
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+  line-height: 1.4;
+}
+
+/* ---------- The message page ---------- */
+
+.aurora-studio-field {
+  display: flex;
+  align-items: center;
+  gap: calc(2px * var(--ui-scale, 1));
+}
+
+.aurora-studio-input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: calc(32px * var(--ui-scale, 1));
+  box-sizing: border-box;
+  padding: 0 calc(10px * var(--ui-scale, 1));
+  border: 1px solid var(--ui-separator);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-input);
+  color: var(--ui-text);
+  font-size: calc(12px * var(--ui-scale, 1));
+}
+
+.aurora-studio-input::placeholder {
+  color: var(--ui-muted);
+}
+
+.aurora-studio-font-name {
+  margin-top: calc(6px * var(--ui-scale, 1));
+}
+
+/* Each style shown on a bit of the stage's dark, as the field tiles are. */
+.aurora-studio-style-sample {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: calc(46px * var(--ui-scale, 1));
+  border-radius: var(--ui-radius-small);
+  background: #060918;
+}
+
+.aurora-studio-font {
+  justify-content: center;
+  font-size: calc(13px * var(--ui-scale, 1));
+}
+
+/* The message by the fruit while its page is open: under it, over the move
+   bar, or on the side the look asks for. */
+.aurora-studio-preview {
+  position: absolute;
+  bottom: calc(68px * var(--ui-scale, 1));
+  left: 50%;
+  display: flex;
+  justify-content: center;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  translate: -50% 0;
+  pointer-events: none;
+}
+
+.aurora-studio-preview[data-place="above"] {
+  top: calc(48px * var(--ui-scale, 1));
+  bottom: auto;
+}
+
+.aurora-studio-preview[data-place="left"],
+.aurora-studio-preview[data-place="right"] {
+  top: 50%;
+  bottom: auto;
+  max-width: 34%;
+  translate: 0 -50%;
+}
+
+.aurora-studio-preview[data-place="left"] {
+  left: calc(14px * var(--ui-scale, 1));
+}
+
+.aurora-studio-preview[data-place="right"] {
+  right: calc(14px * var(--ui-scale, 1));
+  left: auto;
+}
+
+/* The words: a few lines, growing no wider than the page. */
+.aurora-studio-words {
+  min-height: calc(52px * var(--ui-scale, 1));
+  padding: calc(7px * var(--ui-scale, 1)) calc(10px * var(--ui-scale, 1));
+  font-family: inherit;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+/* A label over one control of a group that has several. */
+.aurora-studio-sublabel {
+  margin: calc(10px * var(--ui-scale, 1)) 0 calc(5px * var(--ui-scale, 1));
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+}
+
+.aurora-studio-group h3 + .aurora-studio-sublabel {
+  margin-top: 0;
+}
+
+.aurora-studio-group .aurora-studio-choices + .aurora-studio-slider,
+.aurora-studio-group .aurora-studio-slider + .aurora-studio-choices,
+.aurora-studio-group .aurora-studio-choices + .aurora-studio-choices,
+.aurora-studio-group .aurora-studio-swatches + .aurora-studio-slider {
+  margin-top: calc(8px * var(--ui-scale, 1));
+}
+
+/* Colour dots: the chosen one sits on the accent's fill. */
+.aurora-studio-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2px * var(--ui-scale, 1));
+}
+
+.aurora-studio-swatch-pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(4px * var(--ui-scale, 1));
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.aurora-studio-swatch-pick:hover {
+  background: var(--ui-selected);
+}
+
+.aurora-studio-swatch-pick[data-pressed] {
+  background: var(--ui-accent-selected);
+}
+
+.aurora-studio-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(22px * var(--ui-scale, 1));
+  height: calc(22px * var(--ui-scale, 1));
+  border-radius: 50%;
+  background: var(--ui-panel-raised);
+  box-shadow: var(--ui-swatch-shadow, inset 0 0 0 1px rgb(0 0 0 / 20%));
+  color: var(--ui-muted);
+  font-size: calc(14px * var(--ui-scale, 1));
+}
+
+/* "My colour": its colour inside a rainbow ring, so it reads as a picker. */
+.aurora-studio-dot.is-own {
+  box-sizing: border-box;
+  border: 2px solid transparent;
+  background:
+    linear-gradient(var(--own), var(--own)) padding-box,
+    conic-gradient(#f44, #fd3, #4d6, #3cf, #66f, #e4e, #f44) border-box;
+  box-shadow: none;
+}
+
+.aurora-studio-dot .material-symbols-rounded {
+  font-size: inherit;
+}
+
+/* The picker covers its dot, so a press anywhere on it opens it. */
+.aurora-studio-swatch-pick input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
 /* ---------- Footer ---------- */
 
 .aurora-studio-footer {
@@ -537,6 +768,16 @@
 
 /* ---------- Narrow: the stage above the pages ---------- */
 
+/* The pages side by side: their names under their icons when tight. */
+@container (max-width: 900px) {
+  .aurora-studio-page-button {
+    flex-direction: column;
+    gap: 0;
+    min-height: calc(42px * var(--ui-scale, 1));
+    font-size: calc(11px * var(--ui-scale, 1));
+  }
+}
+
 @container (max-width: 700px) {
   .aurora-studio-body {
     grid-template-columns: minmax(0, 1fr);
@@ -562,4 +803,118 @@
     width: 44px;
     height: 44px;
   }
+}
+
+/* "Random tips": the tips Mira picks from, quiet and in a short list. */
+.aurora-studio-tips-hint {
+  flex: 1;
+  margin: 0;
+}
+
+.aurora-studio-tips {
+  margin: calc(6px * var(--ui-scale, 1)) 0 0;
+  padding-left: calc(16px * var(--ui-scale, 1));
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+  line-height: 1.45;
+}
+
+.aurora-studio-tips li + li {
+  margin-top: calc(3px * var(--ui-scale, 1));
+}
+
+/* ---------- The saved looks page ---------- */
+
+.aurora-studio-field .aurora-studio-action {
+  flex: none;
+}
+
+.aurora-studio-saved-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(6px * var(--ui-scale, 1));
+  margin-top: calc(8px * var(--ui-scale, 1));
+}
+
+.aurora-studio-saved-list {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2px * var(--ui-scale, 1));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.aurora-studio-saved-look {
+  display: flex;
+  align-items: center;
+  gap: calc(2px * var(--ui-scale, 1));
+  min-height: calc(36px * var(--ui-scale, 1));
+}
+
+.aurora-studio-saved-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: calc(4px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  color: var(--ui-text);
+  font-size: calc(12px * var(--ui-scale, 1));
+  text-align: left;
+}
+
+.aurora-studio-saved-name:hover {
+  background: var(--ui-selected);
+}
+
+.aurora-studio-saved-name span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aurora-studio-saved-name small {
+  color: var(--ui-muted);
+  font-size: calc(10px * var(--ui-scale, 1));
+}
+
+/* Where look files go: the folder's name, and a button to change it. */
+.aurora-studio-look-folder {
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale, 1));
+  margin-top: calc(10px * var(--ui-scale, 1));
+  padding: calc(6px * var(--ui-scale, 1)) calc(4px * var(--ui-scale, 1))
+    calc(6px * var(--ui-scale, 1)) calc(10px * var(--ui-scale, 1));
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-input);
+}
+
+.aurora-studio-look-folder > .material-symbols-rounded {
+  color: var(--ui-muted);
+  font-size: calc(18px * var(--ui-scale, 1));
+}
+
+.aurora-studio-look-folder-place {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: calc(12px * var(--ui-scale, 1));
+}
+
+.aurora-studio-look-folder-place small {
+  color: var(--ui-muted);
+  font-size: calc(10px * var(--ui-scale, 1));
+}
+
+.aurora-studio-look-folder-place span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

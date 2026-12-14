@@ -156,7 +156,7 @@ function setup({ onTargetClick = vi.fn(), compact = false } = {}) {
 
 function openAssistant() {
   const launcher = screen.getByRole("button", {
-    name: "Open curator assistant",
+    name: "Open Mira Assistant",
   });
   launcher.focus();
   fireEvent.click(launcher);
@@ -222,13 +222,13 @@ describe("curator assistant integration", () => {
     document.addEventListener("keypress", keypress);
     try {
       const launcher = screen.getByRole("button", {
-        name: "Open curator assistant",
+        name: "Open Mira Assistant",
       });
       fireEvent.keyDown(launcher, { key: "Tab" });
       fireEvent.keyUp(launcher, { key: "Tab" });
       const input = openAssistant();
       const closeButton = screen.getByRole("button", {
-        name: "Close curator assistant",
+        name: "Close Mira Assistant",
       });
       for (const node of [input, closeButton]) {
         for (const key of ["Tab", "ArrowLeft", "ArrowRight", "g"]) {
@@ -257,7 +257,7 @@ describe("curator assistant integration", () => {
     fireEvent.change(input, { target: { value: "Unsent synthetic question" } });
     fireEvent.keyDown(input, { key: "Escape" });
     const launcher = screen.getByRole("button", {
-      name: "Open curator assistant",
+      name: "Open Mira Assistant",
     });
     await waitFor(() => expect(document.activeElement).toBe(launcher));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -275,7 +275,7 @@ describe("curator assistant integration", () => {
     const input = openAssistant();
     fireEvent.change(input, { target: { value: "How do I zoom?" } });
     const logo = screen.getByRole("button", {
-      name: "Close curator assistant messages",
+      name: "Close Mira Assistant messages",
     });
     const panel = document.getElementById("curator-assistant-panel");
     const before = {
@@ -338,7 +338,7 @@ describe("curator assistant integration", () => {
     expect(panel.style.height).toBe("520px");
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Close curator assistant",
+        name: "Close Mira Assistant",
         exact: true,
       }),
     );
@@ -355,9 +355,9 @@ describe("curator assistant integration", () => {
     const input = openAssistant();
     fireEvent.change(input, { target: { value: "How do I zoom?" } });
     const heading = screen.getByRole("group", {
-      name: "Move curator assistant",
+      name: "Move Mira Assistant",
     });
-    const title = screen.getByRole("heading", { name: "Curator assistant" });
+    const title = screen.getByRole("heading", { name: "Mira Assistant" });
     const panel = document.getElementById("curator-assistant-panel");
     const logo = document.querySelector(".curator-launcher-anchor");
     const before = {
@@ -381,7 +381,7 @@ describe("curator assistant integration", () => {
     expect(document.querySelector(".curator-backdrop")).toBeNull();
 
     const launcher = screen.getByRole("button", {
-      name: "Close curator assistant messages",
+      name: "Close Mira Assistant messages",
     });
     windowPointer(launcher, "pointerdown", 1300, 200);
     windowPointer(launcher, "pointermove", 1260, 220);
@@ -396,7 +396,7 @@ describe("curator assistant integration", () => {
     setup();
     openAssistant();
     const heading = screen.getByRole("group", {
-      name: "Move curator assistant",
+      name: "Move Mira Assistant",
     });
     const panel = document.getElementById("curator-assistant-panel");
     const logo = document.querySelector(".curator-launcher-anchor");
@@ -420,7 +420,7 @@ describe("curator assistant integration", () => {
     expect(panel.style.cssText).toBe(stopped);
     expect(heading.classList.contains("is-moving")).toBe(false);
     const close = screen.getByRole("button", {
-      name: "Close curator assistant",
+      name: "Close Mira Assistant",
       exact: true,
     });
     windowPointer(close, "pointerdown", 100, 100);
@@ -437,7 +437,7 @@ describe("curator assistant integration", () => {
     setup();
     openAssistant();
     const heading = screen.getByRole("group", {
-      name: "Move curator assistant",
+      name: "Move Mira Assistant",
     });
     const logo = document.querySelector(".curator-launcher-anchor");
     const before = parseFloat(logo.style.left);
@@ -516,7 +516,7 @@ describe("curator assistant integration", () => {
     fireEvent.keyDown(region, { key: "Escape" });
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        screen.getByRole("button", { name: "Open curator assistant" }),
+        screen.getByRole("button", { name: "Open Mira Assistant" }),
       ),
     );
   });
@@ -615,7 +615,7 @@ describe("curator assistant integration", () => {
     expect(screen.queryByRole("region", { name: "Click guidance" })).toBeNull();
     expect(document.querySelector(".curator-guide-ring")).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Open curator assistant" }),
+      screen.getByRole("button", { name: "Open Mira Assistant" }),
     ).toBeTruthy();
   });
 

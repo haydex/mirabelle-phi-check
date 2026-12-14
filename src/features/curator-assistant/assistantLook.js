@@ -6,7 +6,12 @@
 
 import { useSyncExternalStore } from "react";
 
-import { isOneOf, readSavedChoice, saveChoice } from "@/lib/savedChoice";
+import {
+  defaultChoice,
+  isOneOf,
+  readSavedChoice,
+  saveChoice,
+} from "@/lib/savedChoice";
 
 export const ASSISTANT_LOOK_KEY = "mirabelle.assistant.look";
 
@@ -23,6 +28,11 @@ let current = null;
 export function getAssistantLook() {
   current ??= readSavedChoice(ASSISTANT_LOOK_KEY, "plum", isAssistantLook);
   return current;
+}
+
+/** Mirabelle's default look: the default setup's, else the plum. */
+export function defaultAssistantLook() {
+  return defaultChoice(ASSISTANT_LOOK_KEY, "plum", isAssistantLook);
 }
 
 /** @param {"plum" | "aurora"} look */

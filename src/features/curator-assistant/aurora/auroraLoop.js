@@ -6,8 +6,9 @@
  * @param {object} options
  * @param {object} options.scene - From createAuroraScene.
  * @param {() => void} options.draw - Paints the scene as it now stands.
- * @param {number} [options.maxFps] - At most this many frames a second while
- *   running; 0 for the screen's own rate.
+ * @param {number | (() => number)} [options.maxFps] - At most this many
+ *   frames a second while running; 0 for the screen's own rate. A function
+ *   is asked again each frame.
  */
 export function createAuroraLoop({ scene, draw, maxFps = 0 }) {
   let handle = 0;
@@ -24,7 +25,8 @@ export function createAuroraLoop({ scene, draw, maxFps = 0 }) {
   function tick(now) {
     handle = 0;
     if (!alive || (!running && !dirty)) return;
-    const frameGap = maxFps ? 1000 / maxFps - 1 : 0;
+    const fps = typeof maxFps === "function" ? maxFps() : maxFps;
+    const frameGap = fps ? 1000 / fps - 1 : 0;
     if (running && lastDrawn && now - lastDrawn < frameGap) {
       schedule();
       return;

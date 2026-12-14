@@ -14,8 +14,16 @@ import {
 } from "@/lib/savedChoice";
 
 import AuroraFruit from "./aurora/AuroraFruit";
+import AuroraMessage from "./aurora/AuroraMessage";
+import { MIRABELLE_LOOK, randomTip } from "./aurora/auroraLook";
+import { useAuroraLook } from "./aurora/auroraStore";
 import { openAuroraStudio } from "./aurora/openAuroraStudio";
 import { useAssistantLook } from "./assistantLook";
+import { useAssistantOptions } from "./assistantOptions";
+import {
+  publishAssistantState,
+  setAssistantCommandHandler,
+} from "./assistantRemote";
 import LauncherGlyph from "./LauncherGlyph";
 import MirabellePlum from "./MirabellePlum";
 
@@ -49,10 +57,25 @@ const STOWED_STORAGE_KEY = "mirabelle.assistantHidden";
 // this browser too. The place is pulled back inside the window when read.
 const POSITION_STORAGE_KEY = "mirabelle.assistant.position";
 const SIZE_STORAGE_KEY = "mirabelle.assistant.size";
-// Aurora's greeting: this far under the fruit's box, clear of the handles
-// below it, and at least CAPTION_MARGIN inside the window.
-const CAPTION_GAP = 18;
+// Aurora's greeting: on the side of the fruit's box the look asks for, as
+// far from it as the look asks, and at least CAPTION_MARGIN inside the window.
 const CAPTION_MARGIN = 4;
+const OPPOSITE_SIDE = Object.freeze({
+  below: "above",
+  above: "below",
+  left: "right",
+  right: "left",
+});
+// How near the ends of a side the tail may point, in px.
+const TAIL_INSET = 14;
+// The row of buttons under the assistant (AssistantLauncher.css): from the
+// box's edge to the row's far side, plus a little air, in px. Without that
+// room below the box, as at the bottom of the window, the row goes above it.
+const BUTTON_ROW_ROOM = 38;
+// How long the greeting keeps playing after the pointer leaves: as long as
+// it takes to fade (AssistantLauncher.css), so crossing to a button doesn't
+// start its writing over or jump its shimmer back.
+const GREETING_LINGER_MS = 660;
 
 function contain(point, size = DEFAULT_SIZE) {
   return {
@@ -136,21 +159,116 @@ function wheelPixels(event) {
   return inLines ? event.deltaY * WHEEL_LINE_PIXELS : event.deltaY;
 }
 
+const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
+
+/** Whether a caption this big fits on `side` of the fruit's box. */
+function captionFits(side, box, width, height, gap) {
+  const room = {
+    below: window.innerHeight - (box.y + box.size + gap),
+    above: box.y - gap,
+    left: box.x - gap,
+    right: window.innerWidth - (box.x + box.size + gap),
+  }[side];
+  const needed = side === "left" || side === "right" ? width : height;
+  return needed + CAPTION_MARGIN <= room;
+}
+
 /**
- * Centres the greeting under the fruit, or over it when the window has no
- * room below, and slides it sideways to keep it inside the window.
+ * The side the look asks for, else its opposite, else below or above, else
+ * the side asked for anyway. `gapFor(side)` is the distance on that side.
  */
-function placeCaption(caption, position, size) {
-  const width = caption.offsetWidth;
-  const centred = position.x + size / 2 - width / 2;
-  const left = Math.max(
-    CAPTION_MARGIN,
-    Math.min(centred, window.innerWidth - width - CAPTION_MARGIN),
+function chooseCaptionSide(preferred, box, width, height, gapFor) {
+  const order = [preferred, OPPOSITE_SIDE[preferred], "below", "above"];
+  return (
+    order.find((side) => captionFits(side, box, width, height, gapFor(side))) ??
+    preferred
   );
-  const bottom = position.y + size + CAPTION_GAP + caption.offsetHeight;
-  caption.style.left = `${left - position.x}px`;
-  caption.dataset.side =
-    bottom + CAPTION_MARGIN <= window.innerHeight ? "below" : "above";
+}
+
+/** The caption's top-left corner in the window, kept inside it. */
+function captionCorner(side, box, width, height, gap) {
+  const middle = { x: box.x + box.size / 2, y: box.y + box.size / 2 };
+  const corner = {
+    below: { x: middle.x - width / 2, y: box.y + box.size + gap },
+    above: { x: middle.x - width / 2, y: box.y - gap - height },
+    left: { x: box.x - gap - width, y: middle.y - height / 2 },
+    right: { x: box.x + box.size + gap, y: middle.y - height / 2 },
+  }[side];
+  return {
+    x: clamp(
+      corner.x,
+      CAPTION_MARGIN,
+      window.innerWidth - width - CAPTION_MARGIN,
+    ),
+    y: clamp(
+      corner.y,
+      CAPTION_MARGIN,
+      window.innerHeight - height - CAPTION_MARGIN,
+    ),
+  };
+}
+
+/**
+ * Puts the greeting on the look's side of the fruit (the other side when the
+ * window has no room), slid along to stay inside the window, with its tail
+ * aimed at the fruit's middle. On the side the row of buttons is on
+ * (`buttonRow`, or null), it keeps clear of the row. Returns the side it
+ * went on.
+ */
+function placeCaption(caption, position, size, look, buttonRow) {
+  const width = caption.offsetWidth;
+  const height = caption.offsetHeight;
+  const gapFor = (side) =>
+    side === buttonRow
+      ? Math.max(look.messageGap, BUTTON_ROW_ROOM)
+      : look.messageGap;
+  const box = { ...position, size };
+  const side = chooseCaptionSide(look.messagePlace, box, width, height, gapFor);
+  const corner = captionCorner(side, box, width, height, gapFor(side));
+  const tailX = position.x + size / 2 - corner.x;
+  const tailY = position.y + size / 2 - corner.y;
+  caption.style.left = `${corner.x - position.x}px`;
+  caption.style.top = `${corner.y - position.y}px`;
+  caption.style.setProperty(
+    "--msg-tail-x",
+    `${clamp(tailX, TAIL_INSET, width - TAIL_INSET)}px`,
+  );
+  caption.style.setProperty(
+    "--msg-tail-y",
+    `${clamp(tailY, TAIL_INSET, height - TAIL_INSET)}px`,
+  );
+  caption.dataset.side = side;
+  return side;
+}
+
+/**
+ * The room the assistant keeps under its box, in px: the window's edge, its
+ * row of buttons (Under it), and a message placed below, clear of the row.
+ * `caption` is the message's node, or null when there is none.
+ */
+function roomBelow(options, caption, look) {
+  const row = options.buttons === "under" ? BUTTON_ROW_ROOM : 0;
+  const message =
+    caption && look.messagePlace === "below"
+      ? Math.max(look.messageGap, row) + caption.offsetHeight + CAPTION_MARGIN
+      : 0;
+  return Math.max(EDGE, row, message);
+}
+
+/**
+ * How far the row of `count` buttons moves sideways from the box's middle to
+ * stay inside the window, in px (0 when it fits). Each button is 24 px with
+ * 6 px between (AssistantLauncher.css).
+ */
+function buttonRowShift(position, size, count) {
+  const width = count * 24 + (count - 1) * 6;
+  const left = position.x + size / 2 - width / 2;
+  const kept = clamp(
+    left,
+    CAPTION_MARGIN,
+    window.innerWidth - width - CAPTION_MARGIN,
+  );
+  return Math.round(kept - left);
 }
 
 /**
@@ -186,7 +304,25 @@ export default function AssistantLauncher({
   const [hovered, setHovered] = useState(false);
   const [keyboardFocus, setKeyboardFocus] = useState(false);
   const aurora = useAssistantLook() === "aurora";
+  const auroraLook = useAuroraLook();
+  const options = useAssistantOptions();
+  // Where the row of buttons sits: under the box, or over it when the window
+  // has no room below; null when they sit round its corners.
+  const buttonRow =
+    options.buttons !== "under"
+      ? null
+      : position.y + size + BUTTON_ROW_ROOM <= window.innerHeight
+        ? "below"
+        : "above";
+  const rowShift = buttonRow
+    ? buttonRowShift(position, size, aurora ? 5 : 4)
+    : 0;
   const caption = useRef(null);
+  // The side of the fruit the greeting went on, so its tail points back.
+  const [captionSide, setCaptionSide] = useState("below");
+  // The greeting plays while the pointer or keyboard is on the assistant,
+  // and a moment after (GREETING_LINGER_MS).
+  const [greeting, setGreeting] = useState(false);
   const drag = useRef(null);
   const plum = useRef(null);
   const wheelRemainder = useRef(0);
@@ -214,10 +350,73 @@ export default function AssistantLauncher({
     onGeometryChange?.({ x: position.x, y: position.y, size });
   }, [position.x, position.y, size, onGeometryChange]);
 
-  // After every render, since a resized window renders again (keepInView).
+  // After every render, since a resized window renders again (keepInView),
+  // and the words' new size needs measuring. The side is set only when it
+  // changes, so this settles after one more render at most.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
-    if (caption.current) placeCaption(caption.current, position, size);
+    if (caption.current) {
+      setCaptionSide(
+        placeCaption(caption.current, position, size, auroraLook, buttonRow),
+      );
+    }
   });
+
+  // At the window's bottom the assistant rises until its row of buttons and
+  // a message placed below fit under it, so they stay under it. It only ever
+  // rises: when the message goes (the box opens), it stays where it is.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const room = roomBelow(options, caption.current, auroraLook);
+    const lowest = Math.max(EDGE, window.innerHeight - size - room);
+    if (position.y > lowest) {
+      setPosition((previous) =>
+        previous.y > lowest ? { ...previous, y: lowest } : previous,
+      );
+    }
+  });
+
+  const lookedAt = hovered || keyboardFocus;
+  // With "Random tips", Mira's greeting shows first (in the intro, or on the
+  // first hover when there is none), then a new tip each time the pointer or
+  // keyboard arrives; it stays while the message lingers after. `tip` is null
+  // while the greeting is the one to show.
+  const [tip, setTip] = useState(null);
+  const greetingSeen = useRef(false);
+  useEffect(() => {
+    if (lookedAt) {
+      if (greetingSeen.current) setTip((previous) => randomTip(previous));
+      greetingSeen.current = true;
+      setGreeting(true);
+      return undefined;
+    }
+    const timer = setTimeout(() => setGreeting(false), GREETING_LINGER_MS);
+    return () => clearTimeout(timer);
+  }, [lookedAt]);
+
+  // With "On hover", Aurora's message also shows by itself for the look's
+  // first seconds when the assistant appears, and again when that time is
+  // changed, to show it.
+  const [introducing, setIntroducing] = useState(true);
+  const firstSeconds = auroraLook.messageFirst;
+  useEffect(() => {
+    if (!aurora || stowed || firstSeconds === 0) return undefined;
+    setIntroducing(true);
+    const timer = setTimeout(() => {
+      setIntroducing(false);
+      greetingSeen.current = true;
+    }, firstSeconds * 1000);
+    return () => clearTimeout(timer);
+  }, [aurora, stowed, firstSeconds]);
+  const introOn = introducing && firstSeconds > 0;
+  // The curator's words are the greeting; empty, the usual one stands in.
+  const greetingWords = auroraLook.messageText.trim()
+    ? auroraLook.messageText
+    : MIRABELLE_LOOK.messageText;
+  const messageWords =
+    auroraLook.messageWords === "tips"
+      ? (tip ?? greetingWords)
+      : auroraLook.messageText;
 
   // Kept once a move or resize has ended, not on every step of it.
   useEffect(() => {
@@ -313,6 +512,26 @@ export default function AssistantLauncher({
       contain({ x: previous.x + shift, y: previous.y + shift }, next),
     );
   }
+
+  // Settings works the same buttons (assistantRemote.js). The handler is
+  // set on every render so it always sees the current state.
+  setAssistantCommandHandler((command, value) => {
+    if (command === "reset") resetView();
+    else if (command === "toggleStowed") toggleStowed();
+    else if (command === "turn") plum.current?.spin(QUARTER_TURN);
+    else if (command === "size") changeSizeAboutCenter(value);
+    else console.warn(`[assistant] unknown command "${command}"`);
+  });
+  useEffect(() => {
+    publishAssistantState({ stowed, size, min: MIN_SIZE, max: MAX_SIZE });
+  }, [stowed, size]);
+  useEffect(
+    () => () => {
+      setAssistantCommandHandler(null);
+      publishAssistantState(null);
+    },
+    [],
+  );
 
   /** Dragging by the plum's width turns it half way round. */
   function turnWithPointer(gesture, event) {
@@ -475,6 +694,7 @@ export default function AssistantLauncher({
       className={`curator-launcher-anchor is-floating${dragging ? " is-dragging" : ""}${resizing ? " is-resizing" : ""}${rotating ? " is-rotating" : ""}${stowed ? " is-stowed" : ""}${aurora ? " is-aurora" : ""}`}
       data-floating="true"
       data-dragging={dragging}
+      data-movement={options.movement}
       style={{
         left: position.x,
         top: position.y,
@@ -497,8 +717,8 @@ export default function AssistantLauncher({
         className="curator-launcher"
         aria-label={
           expanded
-            ? "Close curator assistant messages"
-            : "Open curator assistant"
+            ? "Close Mira Assistant messages"
+            : "Open Mira Assistant"
         }
         aria-expanded={expanded}
         aria-haspopup="dialog"
@@ -506,6 +726,8 @@ export default function AssistantLauncher({
         aria-describedby={descriptionId}
         // Aurora greets the curator instead (the caption below).
         title={aurora ? undefined : "Ask Mirabelle · drag to move"}
+        // An empty data-tip keeps the app tooltip (aria-label) off it too.
+        data-tip={aurora ? "" : undefined}
         ref={launcherRef}
         onPointerDown={(event) => pointerDown(event)}
         onPointerMove={pointerMove}
@@ -534,124 +756,150 @@ export default function AssistantLauncher({
               plumRef={plum}
               awake={awake}
               paused={hidden}
+              still={options.movement === "paused"}
             />
           ) : (
-            <MirabellePlum size={size} plumRef={plum} />
+            <MirabellePlum
+              size={size}
+              plumRef={plum}
+              paused={options.movement === "paused"}
+              xray={options.xray}
+            />
           ))}
       </button>
-      {aurora && !stowed && !expanded && (
-        <span
-          ref={caption}
-          className="curator-launcher-caption"
-          aria-hidden="true"
-        >
-          How may I help you?
-        </span>
-      )}
-      {aurora && (
+      {/* Aurora's message: on hover, always, or never (Aurora studio). */}
+      {aurora &&
+        !stowed &&
+        !expanded &&
+        auroraLook.messageShow !== "off" &&
+        messageWords.trim() && (
+          <span
+            ref={caption}
+            className={`curator-launcher-caption${auroraLook.messageShow === "always" ? " is-always" : ""}${introOn ? " is-intro" : ""}${auroraLook.messageLayer === "behind" ? " is-behind" : ""}${auroraLook.messageDrag === "hide" ? " is-drag-hide" : ""}`}
+            aria-hidden="true"
+          >
+            <AuroraMessage
+              look={auroraLook}
+              text={messageWords}
+              side={captionSide}
+              playing={greeting || introOn}
+            />
+          </span>
+        )}
+      {/* The small buttons: in a row under the assistant (over it at the
+          window's bottom), or round its corners (Settings › Assistant). */}
+      <div
+        className={`curator-handles is-${buttonRow ? "row" : "around"}`}
+        data-row={buttonRow ?? undefined}
+        style={
+          rowShift ? { "--curator-row-shift": `${rowShift}px` } : undefined
+        }
+      >
+        {aurora && (
+          <button
+            type="button"
+            className="curator-handle curator-studio-handle"
+            aria-label="Open Aurora studio"
+            title="Aurora studio"
+            onPointerDown={stopPointer}
+            onKeyDown={stopKey}
+            onKeyUp={stopKey}
+            onKeyPress={stopKey}
+            onClick={(event) => {
+              event.stopPropagation();
+              openAuroraStudio();
+            }}
+          >
+            <LauncherGlyph name="studio" />
+          </button>
+        )}
         <button
           type="button"
-          className="curator-handle curator-studio-handle"
-          aria-label="Open Aurora studio"
-          title="Aurora studio"
+          className="curator-handle curator-reset-view"
+          aria-label="Reset 3D view"
+          title="Reset 3D view"
           onPointerDown={stopPointer}
           onKeyDown={stopKey}
           onKeyUp={stopKey}
           onKeyPress={stopKey}
           onClick={(event) => {
             event.stopPropagation();
-            openAuroraStudio();
+            resetView();
           }}
         >
-          <LauncherGlyph name="studio" />
+          <LauncherGlyph name="reset" />
         </button>
-      )}
-      <button
-        type="button"
-        className="curator-handle curator-reset-view"
-        aria-label="Reset 3D view"
-        title="Reset 3D view"
-        onPointerDown={stopPointer}
-        onKeyDown={stopKey}
-        onKeyUp={stopKey}
-        onKeyPress={stopKey}
-        onClick={(event) => {
-          event.stopPropagation();
-          resetView();
-        }}
-      >
-        <LauncherGlyph name="reset" />
-      </button>
-      <button
-        type="button"
-        className="curator-handle curator-stow-toggle"
-        aria-label={stowed ? "Show Mirabelle" : "Hide Mirabelle"}
-        title={stowed ? "Show Mirabelle" : "Hide Mirabelle"}
-        onPointerDown={stopPointer}
-        onKeyDown={stopKey}
-        onKeyUp={stopKey}
-        onKeyPress={stopKey}
-        onClick={(event) => {
-          event.stopPropagation();
-          toggleStowed();
-        }}
-      >
-        <LauncherGlyph name={stowed ? "show" : "hide"} />
-      </button>
-      <button
-        type="button"
-        className="curator-handle curator-rotate-handle"
-        aria-label="Turn Mirabelle"
-        title="Drag to turn · click for a quarter turn"
-        onPointerDown={(event) => pointerDown(event, "rotate")}
-        onPointerMove={pointerMove}
-        onPointerUp={finishPointer}
-        onPointerCancel={(event) => finishPointer(event, true)}
-        onLostPointerCapture={(event) => finishPointer(event, true)}
-        onKeyDown={rotateKeyDown}
-        onKeyUp={stopKey}
-        onKeyPress={stopKey}
-        onClick={(event) => {
-          event.stopPropagation();
-          if (suppressClick.current) {
-            suppressClick.current = false;
-            return;
-          }
-          plum.current?.spin(QUARTER_TURN);
-        }}
-      >
-        <LauncherGlyph name="rotate" />
-      </button>
-      <div
-        className="curator-handle curator-resize-handle"
-        role="slider"
-        tabIndex={0}
-        aria-label="Assistant size"
-        aria-valuemin={MIN_SIZE}
-        aria-valuemax={MAX_SIZE}
-        aria-valuenow={size}
-        aria-valuetext={`${size} pixels`}
-        aria-orientation="horizontal"
-        title={`Drag to resize (${MIN_SIZE}–${MAX_SIZE} px)`}
-        onPointerDown={(event) => pointerDown(event, "resize")}
-        onPointerMove={pointerMove}
-        onPointerUp={finishPointer}
-        onPointerCancel={(event) => finishPointer(event, true)}
-        onLostPointerCapture={(event) => finishPointer(event, true)}
-        onKeyDown={resizeKeyDown}
-        onKeyUp={stopKey}
-        onKeyPress={stopKey}
-        onClick={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-        }}
-      >
-        <LauncherGlyph name="resize" />
+        <button
+          type="button"
+          className="curator-handle curator-stow-toggle"
+          aria-label={stowed ? "Show Mirabelle" : "Hide Mirabelle"}
+          title={stowed ? "Show Mirabelle" : "Hide Mirabelle"}
+          onPointerDown={stopPointer}
+          onKeyDown={stopKey}
+          onKeyUp={stopKey}
+          onKeyPress={stopKey}
+          onClick={(event) => {
+            event.stopPropagation();
+            toggleStowed();
+          }}
+        >
+          <LauncherGlyph name={stowed ? "show" : "hide"} />
+        </button>
+        <button
+          type="button"
+          className="curator-handle curator-rotate-handle"
+          aria-label="Turn Mirabelle"
+          title="Drag to turn · click for a quarter turn"
+          onPointerDown={(event) => pointerDown(event, "rotate")}
+          onPointerMove={pointerMove}
+          onPointerUp={finishPointer}
+          onPointerCancel={(event) => finishPointer(event, true)}
+          onLostPointerCapture={(event) => finishPointer(event, true)}
+          onKeyDown={rotateKeyDown}
+          onKeyUp={stopKey}
+          onKeyPress={stopKey}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (suppressClick.current) {
+              suppressClick.current = false;
+              return;
+            }
+            plum.current?.spin(QUARTER_TURN);
+          }}
+        >
+          <LauncherGlyph name="rotate" />
+        </button>
+        <div
+          className="curator-handle curator-resize-handle"
+          role="slider"
+          tabIndex={0}
+          aria-label="Assistant size"
+          aria-valuemin={MIN_SIZE}
+          aria-valuemax={MAX_SIZE}
+          aria-valuenow={size}
+          aria-valuetext={`${size} pixels`}
+          aria-orientation="horizontal"
+          title={`Drag to resize (${MIN_SIZE}–${MAX_SIZE} px)`}
+          onPointerDown={(event) => pointerDown(event, "resize")}
+          onPointerMove={pointerMove}
+          onPointerUp={finishPointer}
+          onPointerCancel={(event) => finishPointer(event, true)}
+          onLostPointerCapture={(event) => finishPointer(event, true)}
+          onKeyDown={resizeKeyDown}
+          onKeyUp={stopKey}
+          onKeyPress={stopKey}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+        >
+          <LauncherGlyph name="resize" />
+        </div>
       </div>
       <span id={descriptionId} className="curator-sr-only">
         Mirabelle assistant. Click to ask for help. Drag it to move it, or use
         Alt and the arrow keys. Drag the Turn button to turn it, or use the
-        arrow keys; Reset 3D view puts back its pose and size. Drag the corner
+        arrow keys; Reset 3D view puts back its pose and size. Drag the size
         handle or scroll over the plum to resize it, or press plus and minus,
         from {MIN_SIZE} to {MAX_SIZE} pixels. Press Home or Escape to reset its
         position. Hide Mirabelle puts it away until it is shown again.

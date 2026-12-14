@@ -32,3 +32,33 @@
   stroke-linejoin: round;
   pointer-events: none;
 }
+
+/* The backdrop behind the fruit and the lens under its body (FruitBackdrop),
+   both centred on the body by placeBackdrop on every frame. */
+.aurora-fruit-plate,
+.aurora-fruit-lens {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.aurora-fruit-plate {
+  transition: opacity calc(220ms * var(--motion-scale, 1)) ease;
+}
+
+.aurora-fruit-plate[data-hover-only]:not([data-awake]) {
+  opacity: 0;
+}
+
+.aurora-fruit-lens {
+  border-radius: 50%;
+}
+
+.aurora-fruit-filters {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}

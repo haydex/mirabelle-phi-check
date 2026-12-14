@@ -66,6 +66,7 @@ export const MOTIONS = Object.freeze(
     ["Pulse", "M1 12H6L9 3L14 21L18 12H23"],
     ["Float", "M2 9Q7 4 12 9T22 9M2 15Q7 10 12 15T22 15"],
     ["Twirl", "M12 12C12 9 17 9 17 13S7 20 6 12S21 0 21 12S3 25 2 12"],
+    ["Up and down", "M12 3V21M7 8L12 3L17 8M7 16L12 21L17 16"],
   ].map(([name, symbol]) => Object.freeze({ name, symbol })),
 );
 
@@ -128,6 +129,87 @@ export const ORIGINAL_LOOK = Object.freeze({
   // The move (MOTIONS) and whether the fruit turns by itself.
   motion: 0,
   spin: false,
+  // How long the floating fruit keeps moving (LOOP_CHOICES): for ever, as
+  // the curator asked on 2026-12-14.
+  loop: "forever",
+  // Changes without a jump: the field carries on where it was when the move
+  // changes, cycled fields fade into each other, and the pulse loop's ring
+  // waits for its turn. Off, it changes at once, as on the Studio page.
+  smooth: true,
+  // Light around the fruit (SWITCH_GROUPS.effects), and how bright it is.
+  halo: false,
+  rays: false,
+  ripples: false,
+  fireflies: false,
+  twinkles: false,
+  comet: false,
+  effects: 100,
+  // The words by the floating fruit (MESSAGE_SHOW, MESSAGE_STYLES,
+  // MESSAGE_FONTS), with a font of the curator's own when it is "custom".
+  messageShow: "hover",
+  // With "On hover", it also shows by itself for this many seconds when the
+  // assistant first appears (0: never).
+  messageFirst: 5,
+  messageText: "Hi, I'm Mira! Need a hand? Just ask.",
+  // The words above, or a different help tip each time it shows
+  // (MESSAGE_WORDS, MIRA_TIPS).
+  messageWords: "mine",
+  messageStyle: "aurora",
+  messageFont: "mirabelle",
+  messageFontCustom: "",
+  messageSize: 100,
+  messageBold: false,
+  messageItalic: false,
+  messageType: true,
+  // How the words sit (MESSAGE_LINES, MESSAGE_ALIGN), where by the fruit
+  // (MESSAGE_PLACES, messageGap), and the bubble round them (MESSAGE_SHAPES,
+  // MESSAGE_TAILS, MESSAGE_BORDERS). "style" keeps what the style draws.
+  messageLines: "wrap",
+  messageWidth: 300,
+  messageAlign: "center",
+  messagePlace: "below",
+  messageGap: 18,
+  // Behind the fruit, so its glow lies over the words, or in front of it
+  // (MESSAGE_LAYERS): behind, as the curator asked on 2026-12-14.
+  messageLayer: "behind",
+  // Whether the message stays up while the assistant is dragged, turned or
+  // resized (MESSAGE_DRAG): it stays, as the curator asked on 2026-12-14.
+  messageDrag: "show",
+  messageShape: "style",
+  messageTail: "none",
+  messageBorder: "style",
+  // The words' and the bubble's colours (MESSAGE_INKS, MESSAGE_FILLS), with
+  // a colour of the curator's own for "custom".
+  messageInk: "style",
+  messageInkColor: "#ffffff",
+  messageFill: "style",
+  messageFillColor: "#141a33",
+  messageFillAlpha: 85,
+  // What sits behind the floating fruit, to part it from a busy picture
+  // (BACKDROP_SHAPES, BACKDROP_SHOW, BACKDROP_COLORS, BACKDROP_RIMS): its
+  // strength, size (of the fruit's body) and soft edge, and what it does to
+  // the picture behind it: blur, darken and take the colour out.
+  backdrop: "none",
+  backdropShow: "always",
+  backdropColor: "black",
+  backdropColorOwn: "#0b0f1d",
+  backdropAlpha: 70,
+  backdropSize: 170,
+  backdropSoftness: 35,
+  backdropBlur: 0,
+  backdropDim: 0,
+  backdropMute: 0,
+  backdropRim: "none",
+  // The glass: the whole fruit's opacity, how far one sees through its body,
+  // its reflections, and how its body bends what is behind it (LENS_SHAPES),
+  // with a colour fringe and frost.
+  fruitOpacity: 100,
+  clarity: 0,
+  shine: 100,
+  refraction: 0,
+  lens: "convex",
+  fringe: 0,
+  frost: 0,
 });
 
 /**
@@ -153,6 +235,48 @@ export const SLIDERS = Object.freeze({
   opacity: { label: "Overlay light", min: 5, max: 90, step: 5, unit: "%" },
   rate: { label: "Speed", min: 20, max: 240, step: 5, unit: "×" },
   rotation: { label: "Spin speed", min: 10, max: 300, step: 10, unit: "×" },
+  effects: { label: "Effect light", min: 10, max: 180, step: 5, unit: "%" },
+  messageSize: { label: "Text size", min: 70, max: 180, step: 5, unit: "%" },
+  messageFirst: {
+    label: "Show at first",
+    min: 0,
+    max: 30,
+    step: 1,
+    unit: " s",
+  },
+  messageWidth: { label: "Width", min: 140, max: 520, step: 10, unit: " px" },
+  messageGap: { label: "Distance", min: 0, max: 60, step: 2, unit: " px" },
+  messageFillAlpha: {
+    label: "Background strength",
+    min: 10,
+    max: 100,
+    step: 5,
+    unit: "%",
+  },
+  backdropAlpha: { label: "Darkness", min: 0, max: 100, step: 5, unit: "%" },
+  backdropSize: { label: "Size", min: 100, max: 300, step: 5, unit: "%" },
+  backdropSoftness: {
+    label: "Soft edge",
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: "%",
+  },
+  backdropBlur: { label: "Blur behind", min: 0, max: 40, step: 1, unit: " px" },
+  backdropDim: { label: "Darken behind", min: 0, max: 90, step: 5, unit: "%" },
+  backdropMute: {
+    label: "Colour out behind",
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: "%",
+  },
+  fruitOpacity: { label: "Opacity", min: 10, max: 100, step: 5, unit: "%" },
+  clarity: { label: "See-through", min: 0, max: 100, step: 5, unit: "%" },
+  shine: { label: "Reflections", min: 0, max: 200, step: 5, unit: "%" },
+  refraction: { label: "Refraction", min: 0, max: 100, step: 5, unit: "%" },
+  fringe: { label: "Colour fringe", min: 0, max: 100, step: 5, unit: "%" },
+  frost: { label: "Frost", min: 0, max: 20, step: 1, unit: " px" },
 });
 
 /** The Studio's switches, by the group they are listed in. */
@@ -175,12 +299,304 @@ export const SWITCH_GROUPS = Object.freeze({
     trim: "Surface shimmer",
   },
   surround: { stars: "Starfield", symbols: "Reaction symbols" },
+  effects: {
+    halo: "Halo",
+    rays: "Light rays",
+    ripples: "Ripples",
+    fireflies: "Fireflies",
+    twinkles: "Twinkles",
+    comet: "Comet",
+  },
   auto: {
     beat: "Pulse loop",
     cycle: "Cycle motions",
     cycleField: "Cycle fields",
   },
 });
+
+/** How long the floating fruit moves before it rests. */
+export const LOOP_CHOICES = Object.freeze([
+  { value: "once", label: "Once" },
+  { value: "while", label: "A while" },
+  { value: "forever", label: "Forever" },
+]);
+
+/** When the words by the floating fruit show. */
+export const MESSAGE_SHOW = Object.freeze([
+  { value: "off", label: "Off" },
+  { value: "hover", label: "On hover" },
+  { value: "always", label: "Always" },
+]);
+
+/** Whose words the message shows: the curator's, or a random tip. */
+export const MESSAGE_WORDS = Object.freeze([
+  { value: "mine", label: "My words" },
+  { value: "tips", label: "Random tips" },
+]);
+
+/**
+ * Help tips Mira shows with "Random tips", one each time the message shows.
+ * Keys here must match shortcuts.js.
+ */
+export const MIRA_TIPS = Object.freeze([
+  "Hi there! Click me any time you have a question.",
+  "Lost a tool? Press ⌘K or Ctrl+K to search exams, tools and settings.",
+  "Press ? to see every keyboard shortcut.",
+  "Shift+← and Shift+→ jump to the first and last exam.",
+  "Shift+P plays or pauses the slideshow through the exams.",
+  "G for Good, B for Bad: review an exam without the mouse.",
+  "Side panels move: drag one to another column, or reorder them.",
+  "The camera button takes a screenshot with the images hidden or blurred.",
+  "Settings › Saved setups keeps your theme and layout under a name.",
+  "Made a mask by mistake? ⌘Z or Ctrl+Z undoes it.",
+  "Drag me anywhere, and scroll over me to make me bigger or smaller.",
+  "In the way? The eye button under me hides me, and brings me back.",
+]);
+
+/** A tip from MIRA_TIPS, never the same as `previous` when there's a choice. */
+export function randomTip(previous) {
+  const others = MIRA_TIPS.filter((tip) => tip !== previous);
+  return others[Math.floor(Math.random() * others.length)];
+}
+
+/** How the words look (AuroraMessage.css). */
+export const MESSAGE_STYLES = Object.freeze([
+  { value: "aurora", label: "Aurora" },
+  { value: "neon", label: "Neon" },
+  { value: "fill", label: "Fill" },
+  { value: "glass", label: "Glass" },
+  { value: "plain", label: "Plain" },
+]);
+
+const choices = (pairs) =>
+  Object.freeze(pairs.map(([value, label]) => Object.freeze({ value, label })));
+
+/** One line, or wrapped at the message's width and at the curator's breaks. */
+export const MESSAGE_LINES = choices([
+  ["one", "One line"],
+  ["wrap", "Wrap"],
+]);
+
+export const MESSAGE_ALIGN = choices([
+  ["left", "Left"],
+  ["center", "Center"],
+  ["right", "Right"],
+]);
+
+/** Which side of the fruit; the other side when the window has no room. */
+export const MESSAGE_PLACES = choices([
+  ["below", "Below"],
+  ["above", "Above"],
+  ["left", "Left"],
+  ["right", "Right"],
+]);
+
+/** Whether the words sit behind the fruit's light or over it. */
+export const MESSAGE_LAYERS = choices([
+  ["behind", "Behind"],
+  ["front", "In front"],
+]);
+
+/** Whether the message stays up while the assistant is moved. */
+export const MESSAGE_DRAG = choices([
+  ["show", "Show"],
+  ["hide", "Hide"],
+]);
+
+export const MESSAGE_SHAPES = choices([
+  ["style", "Style's own"],
+  ["pill", "Pill"],
+  ["round", "Rounded"],
+  ["square", "Square"],
+]);
+
+/** A speech bubble's point, or a thought bubble's dots, towards the fruit. */
+export const MESSAGE_TAILS = choices([
+  ["none", "None"],
+  ["point", "Speech"],
+  ["dots", "Thought"],
+]);
+
+export const MESSAGE_BORDERS = choices([
+  ["style", "Style's own"],
+  ["none", "Hide"],
+  ["thin", "Thin"],
+  ["bold", "Bold"],
+]);
+
+// The words' colours and the bubble's: the style's own, fixed ones, the
+// palette's three and its blend, or the curator's own ("custom").
+export const MESSAGE_INKS = choices([
+  ["style", "Style's own"],
+  ["white", "White"],
+  ["dark", "Dark"],
+  ["a", "Palette start"],
+  ["b", "Palette center"],
+  ["c", "Palette end"],
+  ["gradient", "Palette blend"],
+  ["custom", "My colour"],
+]);
+
+export const MESSAGE_FILLS = choices([
+  ["style", "Style's own"],
+  ["none", "Clear"],
+  ["dark", "Dark"],
+  ["light", "Light"],
+  ["a", "Palette start"],
+  ["b", "Palette center"],
+  ["c", "Palette end"],
+  ["gradient", "Palette blend"],
+  ["custom", "My colour"],
+]);
+
+/** What sits behind the floating fruit. */
+export const BACKDROP_SHAPES = choices([
+  ["none", "None"],
+  ["shadow", "Soft shadow"],
+  ["circle", "Circle"],
+  ["rounded", "Rounded"],
+  ["square", "Square"],
+]);
+
+export const BACKDROP_SHOW = choices([
+  ["always", "Always"],
+  ["hover", "On hover"],
+]);
+
+export const BACKDROP_COLORS = choices([
+  ["black", "Black"],
+  ["night", "Night blue"],
+  ["charcoal", "Charcoal"],
+  ["deep", "Palette, deep"],
+  ["glow", "Palette glow"],
+  ["light", "Light"],
+  ["custom", "My colour"],
+]);
+
+export const BACKDROP_RIMS = choices([
+  ["none", "None"],
+  ["thin", "Thin"],
+  ["glow", "Glow"],
+]);
+
+/** How the fruit's body bends what is behind it (FruitLens.jsx). */
+export const LENS_SHAPES = choices([
+  ["convex", "Magnify"],
+  ["concave", "Shrink"],
+  ["edge", "Liquid edge"],
+  ["ripple", "Ripple"],
+]);
+
+const FIXED_BACKDROP_COLORS = Object.freeze({
+  black: "#000000",
+  night: "#070a18",
+  charcoal: "#1c1e24",
+  light: "#f3f5fb",
+});
+
+/**
+ * The backdrop's colour as CSS at `alpha` (0 to 1): a plain colour, or for
+ * "glow" the palette's deep middle colour fading to black at the edge.
+ */
+export function backdropPaint(look, alpha) {
+  const { backdropColor: choice } = look;
+  if (choice === "glow") {
+    const inner = withAlpha(mixColor(look.colors[1], "#000000", 0.62), alpha);
+    const outer = withAlpha("#02030a", alpha);
+    return `radial-gradient(closest-side, ${inner}, ${outer})`;
+  }
+  return withAlpha(backdropColor(look), alpha);
+}
+
+/** The backdrop's one colour (for "glow", its middle). */
+export function backdropColor(look) {
+  const { backdropColor: choice } = look;
+  if (choice === "custom") return look.backdropColorOwn;
+  if (choice === "deep") return mixColor(look.colors[1], "#000000", 0.8);
+  if (choice === "glow") return mixColor(look.colors[1], "#000000", 0.62);
+  return FIXED_BACKDROP_COLORS[choice] ?? "#000000";
+}
+
+const FIXED_MESSAGE_COLORS = Object.freeze({
+  white: "#ffffff",
+  dark: "#0d1020",
+  light: "#f3f5fb",
+});
+
+/**
+ * A plain colour for one of MESSAGE_INKS' or MESSAGE_FILLS' choices, or null
+ * for "style", "none" and "gradient", which aren't one colour.
+ */
+export function messageColor(look, choice, own) {
+  if (choice === "custom") return own;
+  if (choice in FIXED_MESSAGE_COLORS) return FIXED_MESSAGE_COLORS[choice];
+  const index = ["a", "b", "c"].indexOf(choice);
+  return index >= 0 ? look.colors[index] : null;
+}
+
+/** `hex` at `alpha` (0 to 1), as CSS. */
+export function withAlpha(hex, alpha) {
+  const [red, green, blue] = hexToRgb(hex);
+  return `rgb(${red} ${green} ${blue} / ${Math.round(alpha * 100)}%)`;
+}
+
+// Fonts already on the curator's computer: nothing is downloaded. Each lists
+// the Mac's font first, then look-alikes on Windows and elsewhere.
+export const MESSAGE_FONTS = Object.freeze(
+  [
+    ["mirabelle", "Mirabelle", "inherit"],
+    [
+      "rounded",
+      "Rounded",
+      // Chrome can't reach the Mac's SF Rounded, and Arial Rounded MT Bold
+      // has only a bold face, so Bold would change nothing: Hiragino Maru
+      // Gothic (on every Mac) comes first, a regular face Bold can thicken.
+      'ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", system-ui, sans-serif',
+    ],
+    [
+      "serif",
+      "Serif",
+      'ui-serif, "New York", Georgia, "Times New Roman", serif',
+    ],
+    ["elegant", "Elegant", 'Didot, "Bodoni 72", "Bodoni MT", Georgia, serif'],
+    [
+      "script",
+      "Script",
+      '"Snell Roundhand", "Apple Chancery", "Segoe Script", "Brush Script MT", cursive',
+    ],
+    [
+      "hand",
+      "Handwritten",
+      '"Bradley Hand", "Chalkboard SE", "Segoe Print", "Comic Sans MS", cursive',
+    ],
+    [
+      "geometric",
+      "Geometric",
+      'Futura, "Avenir Next", "Century Gothic", "Trebuchet MS", sans-serif',
+    ],
+    ["marker", "Marker", '"Marker Felt", Chalkduster, "Segoe Print", fantasy'],
+    ["mono", "Mono", 'ui-monospace, "SF Mono", Menlo, Consolas, monospace'],
+    ["custom", "My font", "inherit"],
+  ].map(([value, label, stack]) => Object.freeze({ value, label, stack })),
+);
+
+export const MESSAGE_TEXT_LIMIT = 160;
+export const FONT_NAME_LIMIT = 48;
+// A font's name: letters, digits, spaces, hyphens and dots, nothing that
+// could end the CSS value it goes in.
+const FONT_NAME = /^[\p{L}\p{N} .-]*$/u;
+
+/** The CSS font-family for the look's message. */
+export function messageFontStack(look) {
+  if (look.messageFont === "custom") {
+    const name = look.messageFontCustom.trim();
+    return name ? `"${name}", system-ui, sans-serif` : "inherit";
+  }
+  return (
+    MESSAGE_FONTS.find(({ value }) => value === look.messageFont)?.stack ??
+    "inherit"
+  );
+}
 
 // ————— Colours —————
 
@@ -259,6 +675,37 @@ const NUMBER_RANGES = Object.freeze({
   ),
 });
 
+// Keys that hold one of a few words, and the words.
+const CHOICES = Object.freeze({
+  loop: LOOP_CHOICES,
+  messageShow: MESSAGE_SHOW,
+  messageStyle: MESSAGE_STYLES,
+  messageFont: MESSAGE_FONTS,
+  messageLines: MESSAGE_LINES,
+  messageAlign: MESSAGE_ALIGN,
+  messageWords: MESSAGE_WORDS,
+  messagePlace: MESSAGE_PLACES,
+  messageLayer: MESSAGE_LAYERS,
+  messageDrag: MESSAGE_DRAG,
+  messageShape: MESSAGE_SHAPES,
+  messageTail: MESSAGE_TAILS,
+  messageBorder: MESSAGE_BORDERS,
+  messageInk: MESSAGE_INKS,
+  messageFill: MESSAGE_FILLS,
+  backdrop: BACKDROP_SHAPES,
+  backdropShow: BACKDROP_SHOW,
+  backdropColor: BACKDROP_COLORS,
+  backdropRim: BACKDROP_RIMS,
+  lens: LENS_SHAPES,
+});
+
+// Keys that hold the curator's own words: the longest each may be, and
+// whether it passes.
+const TEXTS = Object.freeze({
+  messageText: [MESSAGE_TEXT_LIMIT, () => true],
+  messageFontCustom: [FONT_NAME_LIMIT, (text) => FONT_NAME.test(text)],
+});
+
 function cleanValue(key, value, fallback) {
   if (key === "colors") {
     const usable =
@@ -268,6 +715,17 @@ function cleanValue(key, value, fallback) {
   if (key in NUMBER_RANGES) {
     const [min, max] = NUMBER_RANGES[key];
     return isWholeBetween(value, min, max) ? value : fallback;
+  }
+  if (key in CHOICES) {
+    return CHOICES[key].some((choice) => choice.value === value)
+      ? value
+      : fallback;
+  }
+  if (key in TEXTS) {
+    const [limit, passes] = TEXTS[key];
+    return typeof value === "string" && value.length <= limit && passes(value)
+      ? value
+      : fallback;
   }
   if (typeof fallback === "boolean") {
     return typeof value === "boolean" ? value : fallback;

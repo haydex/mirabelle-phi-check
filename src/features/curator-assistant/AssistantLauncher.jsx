@@ -13,6 +13,9 @@ import {
   saveChoice,
 } from "@/lib/savedChoice";
 
+import AuroraFruit from "./aurora/AuroraFruit";
+import { openAuroraStudio } from "./aurora/openAuroraStudio";
+import { useAssistantLook } from "./assistantLook";
 import LauncherGlyph from "./LauncherGlyph";
 import MirabellePlum from "./MirabellePlum";
 
@@ -46,6 +49,10 @@ const STOWED_STORAGE_KEY = "mirabelle.assistantHidden";
 // this browser too. The place is pulled back inside the window when read.
 const POSITION_STORAGE_KEY = "mirabelle.assistant.position";
 const SIZE_STORAGE_KEY = "mirabelle.assistant.size";
+// Aurora's greeting: this far under the fruit's box, clear of the handles
+// below it, and at least CAPTION_MARGIN inside the window.
+const CAPTION_GAP = 18;
+const CAPTION_MARGIN = 4;
 
 function contain(point, size = DEFAULT_SIZE) {
   return {
@@ -130,6 +137,23 @@ function wheelPixels(event) {
 }
 
 /**
+ * Centres the greeting under the fruit, or over it when the window has no
+ * room below, and slides it sideways to keep it inside the window.
+ */
+function placeCaption(caption, position, size) {
+  const width = caption.offsetWidth;
+  const centred = position.x + size / 2 - width / 2;
+  const left = Math.max(
+    CAPTION_MARGIN,
+    Math.min(centred, window.innerWidth - width - CAPTION_MARGIN),
+  );
+  const bottom = position.y + size + CAPTION_GAP + caption.offsetHeight;
+  caption.style.left = `${left - position.x}px`;
+  caption.dataset.side =
+    bottom + CAPTION_MARGIN <= window.innerHeight ? "below" : "above";
+}
+
+/**
  * The turning speed over the pointer's last moments, in radians per
  * millisecond, or null when it had stopped before letting go.
  */
@@ -158,6 +182,11 @@ export default function AssistantLauncher({
   const [resizing, setResizing] = useState(false);
   const [rotating, setRotating] = useState(false);
   const [stowed, setStowed] = useState(readStowed);
+  // Pointer over it, or keyboard focus on it: Aurora keeps moving and greets.
+  const [hovered, setHovered] = useState(false);
+  const [keyboardFocus, setKeyboardFocus] = useState(false);
+  const aurora = useAssistantLook() === "aurora";
+  const caption = useRef(null);
   const drag = useRef(null);
   const plum = useRef(null);
   const wheelRemainder = useRef(0);
@@ -184,6 +213,11 @@ export default function AssistantLauncher({
   useLayoutEffect(() => {
     onGeometryChange?.({ x: position.x, y: position.y, size });
   }, [position.x, position.y, size, onGeometryChange]);
+
+  // After every render, since a resized window renders again (keepInView).
+  useLayoutEffect(() => {
+    if (caption.current) placeCaption(caption.current, position, size);
+  });
 
   // Kept once a move or resize has ended, not on every step of it.
   useEffect(() => {
@@ -216,6 +250,7 @@ export default function AssistantLauncher({
     setDragging(false);
     setResizing(false);
     setRotating(false);
+    plum.current?.hold?.(false);
     if (node.hasPointerCapture?.(pointerId)) {
       node.releasePointerCapture(pointerId);
     }
@@ -314,7 +349,11 @@ export default function AssistantLauncher({
       node: event.currentTarget,
       moved: false,
     };
-    if (kind === "rotate") plum.current?.stop();
+    if (kind === "rotate") {
+      plum.current?.stop();
+      // Aurora's own spin and glide wait while it is held (the plum has none).
+      plum.current?.hold?.(true);
+    }
     event.currentTarget.focus({ preventScroll: true });
     event.currentTarget.setPointerCapture?.(event.pointerId);
   }
@@ -359,6 +398,7 @@ export default function AssistantLauncher({
       gesture.kind === "rotate" && !cancelled
         ? releaseSpeed(gesture.samples, event.timeStamp)
         : null;
+    if (gesture.kind === "rotate") plum.current?.hold?.(false);
     if (speed) plum.current?.glide(speed.yaw, speed.pitch);
     setDragging(false);
     setResizing(false);
@@ -428,9 +468,11 @@ export default function AssistantLauncher({
     }
   }
 
+  const awake = hovered || keyboardFocus || dragging || rotating || resizing;
+
   return (
     <div
-      className={`curator-launcher-anchor is-floating${dragging ? " is-dragging" : ""}${resizing ? " is-resizing" : ""}${rotating ? " is-rotating" : ""}${stowed ? " is-stowed" : ""}`}
+      className={`curator-launcher-anchor is-floating${dragging ? " is-dragging" : ""}${resizing ? " is-resizing" : ""}${rotating ? " is-rotating" : ""}${stowed ? " is-stowed" : ""}${aurora ? " is-aurora" : ""}`}
       data-floating="true"
       data-dragging={dragging}
       style={{
@@ -439,6 +481,16 @@ export default function AssistantLauncher({
         "--curator-launcher-size": `${size}px`,
       }}
       hidden={hidden}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={(event) =>
+        setKeyboardFocus(event.target.matches(":focus-visible"))
+      }
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setKeyboardFocus(false);
+        }
+      }}
     >
       <button
         type="button"
@@ -452,7 +504,8 @@ export default function AssistantLauncher({
         aria-haspopup="dialog"
         aria-controls="curator-assistant-panel"
         aria-describedby={descriptionId}
-        title="Ask Mirabelle · drag to move"
+        // Aurora greets the curator instead (the caption below).
+        title={aurora ? undefined : "Ask Mirabelle · drag to move"}
         ref={launcherRef}
         onPointerDown={(event) => pointerDown(event)}
         onPointerMove={pointerMove}
@@ -469,12 +522,50 @@ export default function AssistantLauncher({
             event.preventDefault();
             return;
           }
+          plum.current?.pulse?.();
           onOpen();
         }}
       >
         {/* Hidden, the plum is taken down, which frees its 3D memory. */}
-        {!stowed && <MirabellePlum size={size} plumRef={plum} />}
+        {!stowed &&
+          (aurora ? (
+            <AuroraFruit
+              size={size}
+              plumRef={plum}
+              awake={awake}
+              paused={hidden}
+            />
+          ) : (
+            <MirabellePlum size={size} plumRef={plum} />
+          ))}
       </button>
+      {aurora && !stowed && !expanded && (
+        <span
+          ref={caption}
+          className="curator-launcher-caption"
+          aria-hidden="true"
+        >
+          How may I help you?
+        </span>
+      )}
+      {aurora && (
+        <button
+          type="button"
+          className="curator-handle curator-studio-handle"
+          aria-label="Open Aurora studio"
+          title="Aurora studio"
+          onPointerDown={stopPointer}
+          onKeyDown={stopKey}
+          onKeyUp={stopKey}
+          onKeyPress={stopKey}
+          onClick={(event) => {
+            event.stopPropagation();
+            openAuroraStudio();
+          }}
+        >
+          <LauncherGlyph name="studio" />
+        </button>
+      )}
       <button
         type="button"
         className="curator-handle curator-reset-view"
@@ -564,6 +655,7 @@ export default function AssistantLauncher({
         handle or scroll over the plum to resize it, or press plus and minus,
         from {MIN_SIZE} to {MAX_SIZE} pixels. Press Home or Escape to reset its
         position. Hide Mirabelle puts it away until it is shown again.
+        {aurora && " Aurora studio changes how it looks."}
       </span>
     </div>
   );

@@ -75,18 +75,73 @@ html[data-safe-shot] .curator-launcher-anchor {
 
 /* The plum swells a little under the pointer. Only the finished picture is
    scaled, so this costs no 3D drawing. */
-.curator-launcher .mirabelle-plum {
+.curator-launcher .mirabelle-plum,
+.curator-launcher .aurora-fruit {
   transition: scale calc(200ms * var(--motion-scale, 1))
     cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .curator-launcher:hover .mirabelle-plum,
-.curator-launcher:focus-visible .mirabelle-plum {
+.curator-launcher:focus-visible .mirabelle-plum,
+.curator-launcher:hover .aurora-fruit,
+.curator-launcher:focus-visible .aurora-fruit {
   scale: 1.06;
 }
 
-.curator-launcher:active .mirabelle-plum {
+.curator-launcher:active .mirabelle-plum,
+.curator-launcher:active .aurora-fruit {
   scale: 0.97;
+}
+
+/* Aurora bobs by itself as it glows, so the button only pops in. */
+.curator-launcher-anchor.is-aurora .curator-launcher {
+  animation: curator-pop 480ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+
+/* Aurora's greeting, shown with the handles. Placed by placeCaption in
+   AssistantLauncher.jsx: CAPTION_GAP (18px) under the box, or over it. */
+.curator-launcher-caption {
+  position: absolute;
+  top: calc(100% + 18px);
+  left: 0;
+  padding: 4px 10px;
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-panel-raised);
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  translate: 0 -3px;
+  pointer-events: none;
+  transition:
+    opacity calc(160ms * var(--motion-scale, 1)) ease 500ms,
+    translate calc(160ms * var(--motion-scale, 1)) ease 500ms,
+    visibility 0s linear 660ms;
+}
+
+.curator-launcher-caption[data-side="above"] {
+  top: auto;
+  bottom: calc(100% + 16px);
+  translate: 0 3px;
+}
+
+.curator-launcher-anchor:hover .curator-launcher-caption,
+.curator-launcher-anchor:has(:focus-visible) .curator-launcher-caption {
+  opacity: 1;
+  visibility: visible;
+  translate: none;
+  transition-delay: 0s;
+}
+
+.curator-launcher-anchor:is(.is-dragging, .is-resizing, .is-rotating)
+  .curator-launcher-caption {
+  opacity: 0;
+  visibility: hidden;
+  transition: none;
 }
 
 .curator-launcher:focus-visible {
@@ -160,6 +215,12 @@ html[data-safe-shot] .curator-launcher-anchor {
 .curator-resize-handle {
   right: -10px;
   bottom: -14px;
+}
+
+/* Aurora only: its Studio, alone at the bottom left. */
+.curator-studio-handle {
+  bottom: -14px;
+  left: -10px;
 }
 
 .curator-launcher-anchor .curator-rotate-handle {
@@ -240,17 +301,22 @@ html[data-safe-shot] .curator-launcher-anchor {
 
 .is-rotating .curator-launcher .mirabelle-plum,
 .is-dragging .curator-launcher .mirabelle-plum,
-.is-resizing .curator-launcher .mirabelle-plum {
+.is-resizing .curator-launcher .mirabelle-plum,
+.is-rotating .curator-launcher .aurora-fruit,
+.is-dragging .curator-launcher .aurora-fruit,
+.is-resizing .curator-launcher .aurora-fruit {
   scale: none;
   transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .curator-launcher {
+  .curator-launcher,
+  .curator-launcher-anchor.is-aurora .curator-launcher {
     animation: none;
   }
 
-  .curator-launcher .mirabelle-plum {
+  .curator-launcher .mirabelle-plum,
+  .curator-launcher .aurora-fruit {
     scale: none;
     transition: none;
   }
@@ -265,6 +331,9 @@ html[data-safe-shot] .curator-launcher-anchor {
 /* None at all under the app's own Reduced motion setting (Appearance), which
    only took transitions off. Left running, an endless animation keeps an idle
    page busy. */
-:root[data-motion="reduced"] .curator-launcher {
+:root[data-motion="reduced"] .curator-launcher,
+:root[data-motion="reduced"]
+  .curator-launcher-anchor.is-aurora
+  .curator-launcher {
   animation: none;
 }

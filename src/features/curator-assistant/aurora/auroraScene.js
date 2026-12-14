@@ -1,0 +1,1149 @@
+/**
+ * The Aurora fruit's scene: its plum-shaped glass body, stem and leaf, the
+ * move it is making, its clock, and the painter that draws one frame of it on
+ * a 2D canvas.
+ *
+ * three.js only holds the parts and works out where they are; nothing is drawn
+ * with WebGL. Ported from the curator's Aurora Studio page, whose numbers these
+ * are, so the fruit looks and moves the same here.
+ */
+
+import { Object3D } from "three";
+
+import { drawField } from "./auroraFields";
+import { createGlassPainter, GLASS_SPAN, meshNormals } from "./auroraGlass";
+import {
+  FIELDS,
+  MIRABELLE_LOOK,
+  MOTIONS,
+  lookColors,
+  mixColor,
+} from "./auroraLook";
+
+const { PI, sin, cos, exp, max, min, abs, sqrt, atan2 } = Math;
+const TAU = PI * 2;
+const clamp = (value, low, high) => min(high, max(low, value));
+
+// Where the fruit leans for each move (MOTIONS): its turn, tilt and roll, and
+// how far it sits right and up, in the fruit's units.
+const MOTION_POSES = [
+  [0.406, 0.142, 0.128, -0.052, -0.18],
+  [0.24, -0.06, 0.35, -0.08, 0.015],
+  [-0.32, 0.22, -0.45, -0.1, 0.035],
+  [0.36, 0.41, -0.49, -0.11, -0.24],
+  [1.075, 0.09, -0.08, -0.11, -0.12],
+  [0.66, -0.13, 0.26, -0.13, -0.09],
+  [0.085, 0.083, 0, -0.12, -0.13],
+  [0.28, 0.14, -0.18, -0.18, -0.16],
+  [3.36, 0, -0.18, 0.02, -0.1],
+  [0, 0.18, 0.04, 0, -0.18],
+  [0.18, 0.08, -0.11, 0, -0.12],
+  [0.05, 0.11, 0.09, 0, -0.17],
+  [0.32, 0.16, 0, 0, -0.17],
+  [0.17, 0.12, 0.06, 0, -0.13],
+  [0.25, 0.13, 0, 0, -0.18],
+];
+// How high each move's reaction symbol floats beside the fruit.
+const SYMBOL_HEIGHTS = [
+  -0.13, 0.57, 0.19, -0.63, 0.62, -0.5, -0.09, -0.61, 0.38, 0.25, 0.37, 0.22,
+  -0.19, 0.49, 0.46,
+];
+const WAIT = 0;
+const OFFLINE = 4;
+const RETRY = 5;
+const GOODBYE = 8;
+
+const START_CLOCK = 1.26;
+// CSS pixels to the fruit's unit on the curator's full-window Studio page.
+const FULL_SIZE_UNIT = 258;
+const PITCH_LIMIT = 1.46;
+export const ZOOM_RANGE = Object.freeze({ min: 0.58, max: 2.35 });
+
+/**
+ * The plum's surface at `down` (0 at the stem to PI underneath) and `around`
+ * (0 to 2 PI): round, a little taller than wide, with a soft groove down one
+ * side and a dimple where the stem meets it.
+ */
+export function plumShape(down, around) {
+  const up = cos(down);
+  const ring = max(0, sin(down));
+  const side = ring * sin(around);
+  const front = ring * cos(around);
+  const fromGroove = side + 0.16 * front * up - 0.048 * front;
+  const groove =
+    exp(-fromGroove * fromGroove * 88) *
+    max(0, front) *
+    (0.029 + 0.035 * up * up);
+  const swell =
+    1 -
+    0.011 * up +
+    0.008 * up * up +
+    0.023 * side * up +
+    0.014 * front * side -
+    groove;
+  const dimple =
+    up > 0
+      ? 0.286 * up * up * exp(-10.4 * side * side - 2.85 * front * front)
+      : -0.003 * up * up * exp(-8 * ring * ring);
+  return [
+    side * swell - 0.023 * up,
+    up * 1.047 - dimple - 0.053 * side * up + 0.018 * front * up,
+    front * swell * 0.97,
+  ];
+}
+
+// ————— Shared by every fruit on the page —————
+
+// The plum's surface grid: the page's own for a full-size fruit, and a grid
+// with a quarter of the points for a small one, which looks the same at the
+// assistant's sizes and draws its glass in about half the time.
+const MESH_SIZES = Object.freeze({
+  full: { rows: 96, columns: 160 },
+  small: { rows: 48, columns: 80 },
+});
+const OUTLINE_STEPS = 320;
+const RIBBON_LAYERS = 21;
+const SHIMMER_DOTS = 1250;
+
+const sharedMeshes = {};
+
+/** The plum's surface as a grid of points, made once for each detail. */
+function plumMesh(detail) {
+  if (sharedMeshes[detail]) return sharedMeshes[detail];
+  const { rows, columns } = MESH_SIZES[detail];
+  const rowLength = columns + 1;
+  const count = rowLength * (rows + 1);
+  const positions = new Float32Array(count * 3);
+  for (let row = 0; row <= rows; row++) {
+    for (let column = 0; column <= columns; column++) {
+      positions.set(
+        plumShape((row * PI) / rows, (column * TAU) / columns),
+        (row * rowLength + column) * 3,
+      );
+    }
+  }
+  sharedMeshes[detail] = {
+    rows,
+    columns,
+    count,
+    positions,
+    normals: meshNormals(plumShape, rows, columns),
+    // Working space for the outline, filled afresh on every frame.
+    angles: new Float32Array(count),
+    reaches: new Float32Array(count),
+  };
+  return sharedMeshes[detail];
+}
+
+/** The starfield: always the same 470 stars, from a fixed seed. */
+const STARS = (() => {
+  let seed = 793;
+  const next = () => {
+    seed = (1664525 * seed + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const stars = [];
+  for (let i = 0; i < 470; i++) {
+    stars.push(next() * 8 - 4, next() * 5 - 2.5, next() * -3 - 2);
+  }
+  return stars;
+})();
+
+/**
+ * CSS pixels to the fruit's unit on a `width` x `height` stage, framed as the
+ * Studio page frames it: the fruit, its leaf and glow fit with room around.
+ */
+export function stageUnit(width, height) {
+  return min(width / (width < 540 ? 2.94 : 3.26), height / 3.38);
+}
+
+/**
+ * A fruit to draw: its parts, its look, its clock and its pose.
+ *
+ * @param {object} [options]
+ * @param {object} [options.look] - The look to start with (auroraLook).
+ * @param {"full" | "small"} [options.detail] - "small" for a fruit drawn at
+ *   the assistant's sizes: a lighter surface grid that looks the same there.
+ */
+export function createAuroraScene({
+  look: startLook = MIRABELLE_LOOK,
+  detail = "full",
+} = {}) {
+  const root = new Object3D();
+  // The curator's view of it, then the move's lean, the body, stem and leaf.
+  const viewTurn = new Object3D();
+  const moveTurn = new Object3D();
+  const body = new Object3D();
+  const stem = new Object3D();
+  const leaf = new Object3D();
+  root.add(viewTurn);
+  viewTurn.add(moveTurn);
+  moveTurn.add(body);
+  body.add(stem);
+  stem.add(leaf);
+  stem.position.set(-0.023, 0.761, 0);
+  leaf.position.set(0.162, 0.467, 0);
+  moveTurn.rotation.order = "ZXY";
+  viewTurn.rotation.order = "YXZ";
+
+  const mesh = plumMesh(detail);
+  let glass = null;
+  let glassResolution = 0;
+
+  const state = {
+    look: startLook,
+    colors: lookColors(startLook),
+    // The look as drawn: its field can run ahead when "Cycle fields" is on.
+    drawnLook: startLook,
+    field: startLook.mode,
+    motion: startLook.motion,
+    clock: START_CLOCK,
+    age: 0,
+    surgeAt: -10,
+    pitch: 0,
+    yaw: 0,
+    yawSpeed: 0,
+    turnLeft: 0,
+    zoom: 1,
+    dim: 1,
+    motionTimer: 0,
+    fieldTimer: 0,
+    holding: false,
+    // This move's beat: where it is in its 3.8 s loop, and its swell.
+    beat: 0,
+    swell: 0,
+  };
+
+  function updateDrawnLook() {
+    const { look, field } = state;
+    state.drawnLook =
+      field === look.mode ? look : { ...look, mode: field, core: true };
+  }
+
+  function setMotion(motion) {
+    state.motion = motion;
+    state.age = 0;
+    state.motionTimer = 0;
+  }
+
+  function setLook(look) {
+    const previous = state.look;
+    state.look = look;
+    state.colors = lookColors(look);
+    if (look.motion !== previous.motion) setMotion(look.motion);
+    if (look.mode !== previous.mode) {
+      state.field = look.mode;
+      state.fieldTimer = 0;
+    }
+    updateDrawnLook();
+  }
+
+  /**
+   * Moves the clock on by `seconds` of real time (at the look's speed):
+   * cycling, spinning and gliding as the look asks. Returns the look's time.
+   */
+  function advance(seconds) {
+    const { look } = state;
+    const step = seconds * (look.rate / 100);
+    state.clock += step;
+    state.age += step;
+    if (!state.holding) {
+      if (look.cycle && (state.motionTimer += step) >= 5.8) {
+        setMotion((state.motion + 1) % MOTIONS.length);
+      }
+      if (look.cycleField && (state.fieldTimer += step) >= 7.5) {
+        state.field = (state.field + 1) % FIELDS.length;
+        state.fieldTimer = 0;
+        updateDrawnLook();
+      }
+      if (look.spin) state.yaw += (step * 0.53 * look.rotation) / 100;
+      state.yaw += state.yawSpeed * step * 30;
+      state.yawSpeed *= exp(-step * 9);
+    }
+    // A requested turn eases in over about a third of a second.
+    const turned = state.turnLeft * (1 - exp(-seconds * 8));
+    state.yaw += turned;
+    state.turnLeft -= turned;
+    if (abs(state.turnLeft) < 1e-4) state.turnLeft = 0;
+    return step;
+  }
+
+  /** The move's target pose this instant: lean, offset, squash, dim, leaf. */
+  function motionTarget() {
+    const { motion, clock, age, look } = state;
+    const beat = age % 3.8;
+    const bump = beat < 1 ? sin(PI * beat) ** 2 : 0;
+    const wobble = exp(-beat * 3.7) * sin(beat * 10);
+    let [turn, tilt, roll, right, up] = MOTION_POSES[motion];
+    let stretch = 1;
+    let stemLean = 0;
+    let dim = 1;
+    let leafLean = 0;
+    let bob = 0.038 * sin(clock * 1.85);
+    switch (motion) {
+      case 0:
+        up += 0.009 * sin(clock * 2.4);
+        stretch = 0.995 + 0.004 * cos(clock * 2.2);
+        stemLean = 0.05;
+        break;
+      case 1:
+        up += 0.245 * bump - 0.06 * wobble;
+        roll += bump * 0.17;
+        stemLean = 0.33;
+        leafLean = 2.94;
+        dim += 0.25 * bump;
+        break;
+      case 2:
+        up += 0.28 * wobble;
+        right -= 0.32 * wobble;
+        roll += wobble * 0.48;
+        tilt = -0.14;
+        stemLean = 0.18;
+        break;
+      case 3:
+        tilt += wobble * 0.5;
+        stemLean = 0.05;
+        break;
+      case 4:
+        dim = 0.53;
+        stemLean = 0.53;
+        leafLean = 3.67;
+        bob *= 0.25;
+        break;
+      case 5:
+        up += 0.16 * bump;
+        turn +=
+          0.16 * sin(clock * 2.2) -
+          TAU * (beat < 1 ? 0.5 - 0.5 * cos(beat * PI) : 1);
+        stemLean = 0.6;
+        leafLean = 2.89;
+        break;
+      case 7:
+        stemLean = -0.09;
+        leafLean = -0.8;
+        break;
+      case 8:
+        turn += 0.35 * sin(age * 2.2);
+        right += 0.34 * sin(age * 2.2);
+        stemLean = -0.2;
+        leafLean = 0.12;
+        break;
+      case 9:
+        turn = 0.31 * sin(age * 1.52);
+        roll += 0.14 * sin(age * 1.52);
+        tilt += 0.12 * cos(age * 1.52);
+        stemLean = 0.13 * sin(age * 2);
+        break;
+      case 10:
+        turn += 0.67 * cos(age * 1.57);
+        roll += 0.2 * sin(age * 1.57);
+        tilt += 0.29 * sin(age * 1.57);
+        stemLean = -0.2;
+        break;
+      case 11:
+        stretch = 1 + 0.022 * sin(age * 6) + 0.018 * cos(age * 10);
+        up += 0.042 * sin(age * 5);
+        stemLean = 0.09 * sin(age * 4);
+        break;
+      case 12:
+        stretch = 1 + 0.043 * cos(clock * TAU * 0.61);
+        dim = 1 - 0.17 * cos(clock * TAU * 0.61);
+        break;
+      case 13:
+        up += 0.16 * sin(clock * 1.6);
+        right += 0.27 * sin(clock * 0.8);
+        roll += 0.19 * sin(clock * 0.8);
+        break;
+      case 14:
+        turn += TAU * (age / 4 - sin((TAU * age) / 4) / TAU);
+        roll += 0.27 * cos((TAU * age) / 4);
+        up += 0.12 * sin((TAU * age) / 4);
+        break;
+      default:
+        break;
+    }
+    // Without a leaf the fruit sits higher; without symbols, a little right.
+    if (!look.leaf) up += 0.23;
+    if (!look.symbols && motion < GOODBYE) right += 0.045;
+    if (motion === 1) up -= 0.115;
+    if (motion === 2) up -= 0.06;
+    state.beat = beat;
+    state.swell = bump;
+    const stemTurn =
+      motion === OFFLINE
+        ? -1.3
+        : motion === GOODBYE
+          ? -0.37
+          : motion === RETRY
+            ? -0.47
+            : 0;
+    return {
+      turn,
+      tilt,
+      roll,
+      right,
+      up,
+      stretch,
+      stemLean,
+      dim,
+      leafLean,
+      bob,
+      stemTurn,
+    };
+  }
+
+  /**
+   * Eases every part towards the move's pose: `seconds` of easing, or all
+   * the way with `snap`. Then sets the curator's own view on top.
+   */
+  function pose(seconds, snap = false) {
+    const target = motionTarget();
+    const share = snap ? 1 : 1 - exp(-seconds * 10);
+    const follow = (object, key, value) => {
+      object[key] += share * (value - object[key]);
+    };
+    const { clock } = state;
+    const lean = moveTurn.rotation;
+    lean.y +=
+      share * atan2(sin(target.turn - lean.y), cos(target.turn - lean.y));
+    follow(lean, "x", target.tilt);
+    follow(lean, "z", target.roll + 0.026 * sin(clock * 2.28));
+    follow(viewTurn.position, "x", target.right);
+    follow(viewTurn.position, "y", target.up + target.bob - 0.12);
+    follow(body.scale, "y", target.stretch);
+    body.scale.x = 1 / sqrt(body.scale.y);
+    follow(stem.rotation, "y", target.stemTurn);
+    follow(stem.rotation, "z", target.stemLean + 0.064 * sin(clock * 2.5));
+    follow(leaf.rotation, "z", target.leafLean - target.stemLean * 0.94);
+    state.dim += share * (target.dim - state.dim);
+    viewTurn.rotation.set(state.pitch, state.yaw, 0);
+  }
+
+  function glassPainter(resolution) {
+    if (!glass || resolution !== glassResolution) {
+      glass = createGlassPainter(mesh, resolution);
+      glassResolution = resolution;
+    }
+    return glass;
+  }
+
+  return {
+    get motion() {
+      return state.motion;
+    },
+    get field() {
+      return state.field;
+    },
+    get zoom() {
+      return state.zoom;
+    },
+    get look() {
+      return state.look;
+    },
+    setLook,
+    setMotion,
+    advance,
+    pose,
+    /** Pressed or touched: no cycling or gliding while held. */
+    hold(isHeld) {
+      state.holding = isHeld;
+    },
+    /** Turns by `yaw` and tilts by `pitch` radians, as a drag does. */
+    rotateBy(yaw, pitch) {
+      state.yaw += yaw;
+      state.pitch = clamp(state.pitch + pitch, -PITCH_LIMIT, PITCH_LIMIT);
+    },
+    /**
+     * A drag on the Studio's stage by (dx, dy) CSS pixels: turns with the
+     * pointer's speed, which carries on as a glide once let go, and tilts.
+     */
+    dragBy(dx, dy) {
+      state.yawSpeed = clamp(dx * 0.009, -0.14, 0.14);
+      state.yaw += state.yawSpeed;
+      state.pitch = clamp(state.pitch + dy * 0.008, -PITCH_LIMIT, PITCH_LIMIT);
+    },
+    /** Lets go of a turn at `yawSpeed` radians per millisecond. */
+    glide(yawSpeed) {
+      state.yawSpeed = clamp((yawSpeed * 1000) / 30, -0.14, 0.14);
+    },
+    /** Turns by `yaw` radians, easing in. */
+    spin(yaw) {
+      state.turnLeft += yaw;
+    },
+    stop() {
+      state.yawSpeed = 0;
+      state.turnLeft = 0;
+    },
+    zoomBy(factor) {
+      state.zoom = clamp(state.zoom * factor, ZOOM_RANGE.min, ZOOM_RANGE.max);
+    },
+    setView({ pitch = 0, yaw = 0, zoom = 1 } = {}) {
+      state.pitch = clamp(pitch, -PITCH_LIMIT, PITCH_LIMIT);
+      state.yaw = yaw;
+      state.zoom = clamp(zoom, ZOOM_RANGE.min, ZOOM_RANGE.max);
+    },
+    get view() {
+      return { pitch: state.pitch, yaw: state.yaw, zoom: state.zoom };
+    },
+    /** Back to facing the curator, unzoomed and still. */
+    resetView() {
+      state.pitch = 0;
+      state.yaw = 0;
+      state.yawSpeed = 0;
+      state.turnLeft = 0;
+      state.zoom = 1;
+    },
+    /** The energy pulse: rings spread out and the lightning flares. */
+    pulse() {
+      state.surgeAt = state.clock;
+    },
+    /** Back to the start of the clock and the move, as on a fresh page. */
+    restart() {
+      state.clock = START_CLOCK;
+      state.surgeAt = -10;
+      state.field = state.look.mode;
+      state.fieldTimer = 0;
+      setMotion(state.look.motion);
+      updateDrawnLook();
+      pose(0, true);
+    },
+    /**
+     * Where the move's reaction symbol goes on a `width` x `height` stage
+     * whose fruit is `unit` CSS pixels to its unit, or null when it hides.
+     */
+    symbolPlacement(width, height, unit, lift = 0) {
+      const { look, motion, clock, beat, swell, zoom, yaw, pitch, holding } =
+        state;
+      const shows =
+        look.symbols &&
+        zoom < 1.32 &&
+        !holding &&
+        abs(sin(yaw / 2)) < 0.55 &&
+        abs(pitch) < 0.65;
+      if (!shows) return null;
+      const scale = unit * zoom;
+      const spin =
+        motion === WAIT
+          ? 180 * clamp((beat - 1.4) * 2, 0, 1)
+          : motion === RETRY
+            ? 360 * swell
+            : 0;
+      return {
+        left: width / 2 + scale * (motion === GOODBYE ? -1.34 : 1.23),
+        top:
+          height / 2 -
+          scale * (lift + SYMBOL_HEIGHTS[motion] + 0.045 * sin(2 * clock)),
+        rotate: spin,
+        scale: 1 + swell * 0.14,
+      };
+    },
+    /**
+     * Draws the fruit on `g`'s whole canvas, `unit` CSS pixels to the fruit's
+     * unit at `ratio` device pixels to the CSS pixel. `glassPixels` sizes the
+     * glass picture: smaller is faster, and softer. `lift` raises the whole
+     * picture by that many of the fruit's units. Without `backdrop` the
+     * starfield is left out, for a fruit floating on the page.
+     */
+    paint(g, { unit, ratio, glassPixels, lift = 0, backdrop = true }) {
+      root.updateMatrixWorld();
+      paintScene(g, {
+        scale: unit * state.zoom * ratio,
+        lift,
+        backdrop,
+        ratio,
+        state,
+        body,
+        stem,
+        leaf,
+        mesh,
+        paintGlass: glassPainter(glassPixels),
+      });
+    },
+    /** How many glass pixels match the page's own softness at this size. */
+    glassPixelsFor(unit, ratio) {
+      const drawn = GLASS_SPAN * unit * state.zoom * ratio;
+      return clamp(Math.round(drawn / 2.44 / 16) * 16, 96, 480);
+    },
+  };
+}
+
+// ————— The painter —————
+
+function canvasHelpers(g) {
+  const trace = (points, close = false) => {
+    g.beginPath();
+    g.moveTo(points[0][0], points[0][1]);
+    for (let i = 1; i < points.length; i++)
+      g.lineTo(points[i][0], points[i][1]);
+    if (close) g.closePath();
+  };
+  const fill = (style) => {
+    g.fillStyle = style;
+    g.fill();
+  };
+  const stroke = (style, width) => {
+    g.strokeStyle = style;
+    g.lineWidth = width;
+    g.stroke();
+  };
+  const dot = (x, y, radius, style) => {
+    g.beginPath();
+    g.arc(x, y, radius, 0, TAU);
+    fill(style);
+  };
+  const grad = (from, to, stops) => {
+    const gradient = g.createLinearGradient(from[0], from[1], to[0], to[1]);
+    stops.forEach((color, i) =>
+      gradient.addColorStop(i / (stops.length - 1), color),
+    );
+    return gradient;
+  };
+  const ray = (point, radius, color) => {
+    const [x, y] = point;
+    const gradient = g.createRadialGradient(x, y, 0, x, y, radius);
+    gradient.addColorStop(0, color);
+    gradient.addColorStop(1, `${color.slice(0, 7)}00`);
+    dot(x, y, radius, gradient);
+  };
+  const colorline = (points, style, width, alpha) => {
+    trace(points);
+    g.globalAlpha = clamp(alpha, 0, 1);
+    stroke(style, width);
+  };
+  /** A line with a soft glow of wider, fainter copies around it. */
+  const strandOf = (look) => (points, stops, width, alpha, boost) => {
+    const paint = grad(points[0], points[points.length - 1], stops);
+    if (look.glow) {
+      for (let k = 2; k <= 10; k++) {
+        colorline(
+          points,
+          paint,
+          width * k * 1.55,
+          alpha * 0.103 * boost * exp(-0.048 * k * k),
+        );
+      }
+    }
+    colorline(points, paint, width * 5, alpha * 0.067 * boost);
+    colorline(points, paint, width * 2.5, alpha * 0.21 * boost);
+    colorline(points, paint, width, alpha);
+  };
+  return { trace, fill, stroke, dot, grad, ray, colorline, strandOf };
+}
+
+/** A point in `object`'s units, on the canvas (y down) with its depth. */
+function toCanvas(object, x = 0, y = 0, z = 0) {
+  const e = object.matrixWorld.elements;
+  return [
+    e[0] * x + e[4] * y + e[8] * z + e[12],
+    -(e[1] * x + e[5] * y + e[9] * z + e[13]),
+    e[2] * x + e[6] * y + e[10] * z + e[14],
+  ];
+}
+
+/** The fruit's outline as seen: the farthest its surface reaches each way. */
+function outlineOf(mesh, m, cx, cy) {
+  const { positions, count, columns, angles, reaches } = mesh;
+  const outline = new Float32Array(OUTLINE_STEPS);
+  const perRadian = OUTLINE_STEPS / TAU;
+  const spread = (a, b) => {
+    if (reaches[a] < 0.27 || reaches[b] < 0.27) return;
+    let from = angles[a];
+    let to = angles[b];
+    if (to - from > OUTLINE_STEPS / 2) from += OUTLINE_STEPS;
+    if (from - to > OUTLINE_STEPS / 2) to += OUTLINE_STEPS;
+    for (let k = Math.ceil(min(from, to)); k <= max(from, to); k++) {
+      const share = (k - from) / (to - from || 1);
+      const slot = k % OUTLINE_STEPS;
+      outline[slot] = max(
+        outline[slot],
+        reaches[a] + (reaches[b] - reaches[a]) * share,
+      );
+    }
+  };
+  for (let i = 0; i < count; i++) {
+    const p = i * 3;
+    const x =
+      m[0] * positions[p] + m[4] * positions[p + 1] + m[8] * positions[p + 2];
+    const y =
+      -m[1] * positions[p] - m[5] * positions[p + 1] - m[9] * positions[p + 2];
+    reaches[i] = x * x + y * y;
+    angles[i] = atan2(y, x) * perRadian + OUTLINE_STEPS;
+    if (i % (columns + 1)) spread(i - 1, i);
+    if (i > columns) spread(i - columns - 1, i);
+  }
+  const at = (k) => outline[(k + OUTLINE_STEPS) % OUTLINE_STEPS];
+  return Array.from(outline, (value, k) => {
+    const angle = k / perRadian;
+    const radius = sqrt(
+      (at(k - 2) + 4 * at(k - 1) + 6 * value + 4 * at(k + 1) + at(k + 2)) / 16,
+    );
+    return [cx + radius * cos(angle), cy + radius * sin(angle)];
+  });
+}
+
+function paintStars(g, dot, clock) {
+  for (let i = 0; i < STARS.length; i += 3) {
+    dot(
+      STARS[i] + 0.045 * sin(i + clock),
+      STARS[i + 1] + 0.08 * cos(i + clock * 0.4),
+      0.0015 + (0.0018 * (i % 7)) / 6,
+      `rgba(156,185,255,${0.25 + 0.21 * sin(clock + i)})`,
+    );
+  }
+}
+
+/** A bright four-pointed star with a soft halo, as on the stem's tip. */
+function flamePainter(g, helpers, colors) {
+  const { ray, trace, fill } = helpers;
+  return (point, size, alpha) => {
+    g.save();
+    g.globalCompositeOperation = "lighter";
+    g.globalAlpha = alpha;
+    ray(point, size * 2, `${colors.start}eb`);
+    ray(point, size, "#fff5ffdb");
+    for (let k = 0; k < 4; k++) {
+      const angle = (k * PI) / 2 + 0.57;
+      const reach = size * (k % 2 ? 1.25 : 2.3);
+      const half = size * 0.09;
+      trace(
+        [
+          [point[0] - sin(angle) * half, point[1] + cos(angle) * half],
+          [point[0] + cos(angle) * reach, point[1] + sin(angle) * reach],
+          [point[0] + sin(angle) * half, point[1] - cos(angle) * half],
+        ],
+        true,
+      );
+      fill("#fffaff");
+    }
+    g.restore();
+  };
+}
+
+/** A translucent sheet between two edges of `curveAt`, edged with a strand. */
+function sheetPainter(g, helpers, strand) {
+  const { trace, fill, grad, colorline } = helpers;
+  return (curveAt, stops, alpha, widthScale = 1) => {
+    const edge = (across) =>
+      Array.from({ length: 76 }, (_, k) => curveAt(k / 75, across));
+    let previous = edge(0);
+    const last = edge(1);
+    const paint = grad(previous[0], previous[75], stops);
+    for (let k = 1; k <= 12; k++) {
+      const share = k / 12;
+      const current = k === 12 ? last : edge(share);
+      trace(previous.concat(current.slice().reverse()), true);
+      g.globalAlpha =
+        alpha *
+        (0.116 + 0.4 * (1 - share) ** 2 + 0.065 * cos(share * PI * 1.5));
+      fill(paint);
+      colorline(current, paint, 0.0035, alpha * (k === 12 ? 0.32 : 0.081));
+      previous = current;
+    }
+    strand(edge(0), stops, 0.009 * widthScale, alpha, 1);
+  };
+}
+
+/** The silk ribbon round the fruit, its back half or its front half. */
+function paintRibbon(g, helpers, scene, behind) {
+  const { look, colors, body, cx, cy, time, strength } = scene;
+  const { grad, colorline, dot } = helpers;
+  const drift = time * 0.63;
+  const ribbonPoint = (angle, share) => {
+    let radius =
+      1.107 +
+      0.052 * sin(angle * 3 + drift) +
+      0.076 * share * cos(angle * 2 + drift);
+    const height =
+      -0.562 +
+      0.215 * sin(angle + 0.35 * sin(drift)) +
+      0.142 * sin(2 * angle + drift) +
+      0.185 * share * (0.28 + 0.72 * sin(angle - drift * 0.6) ** 2);
+    radius *= sqrt(1 - 0.84 * height * height);
+    return toCanvas(body, radius * sin(angle), height, radius * cos(angle));
+  };
+  const stops = [
+    colors.end,
+    mixColor(colors.end, "#ffffff", 0.34),
+    colors.center,
+    colors.start,
+    mixColor(colors.start, "#ffffff", 0.19),
+  ];
+  g.save();
+  g.globalCompositeOperation = "lighter";
+  for (let layer = 0; layer <= RIBBON_LAYERS; layer++) {
+    const share = layer / RIBBON_LAYERS;
+    const drawRun = (run) => {
+      if (run.length < 2) return;
+      const paint = grad([cx - 1.3, cy], [cx + 1.3, cy], stops);
+      colorline(
+        run,
+        paint,
+        0.09 / RIBBON_LAYERS,
+        (0.054 + 0.24 * (1 - share) ** 3) * strength,
+      );
+      if (layer === 0 || layer === RIBBON_LAYERS) {
+        colorline(run, paint, 0.044, 0.064 * strength);
+        colorline(run, paint, 0.018, 0.18 * strength);
+        colorline(run, paint, 0.004, (layer === 0 ? 0.9 : 0.43) * strength);
+      }
+    };
+    const run = [];
+    for (let k = 0; k <= 192; k++) {
+      const point = ribbonPoint(-PI + (TAU * k) / 192, share);
+      if (behind ? point[2] < 0.016 : point[2] > -0.016) run.push(point);
+      else if (run.length) {
+        drawRun(run);
+        run.length = 0;
+      }
+    }
+    drawRun(run);
+  }
+  if (look.sparks) {
+    for (let k = 0; k < 175; k++) {
+      const point = ribbonPoint(
+        k * 2.39996 + time * 0.22,
+        0.4 + 0.8 * sin(k * 6.14),
+      );
+      if (point[2] < 0 !== behind) continue;
+      g.globalAlpha = strength * (0.35 + 0.33 * sin(k * 353 + time * 2));
+      dot(
+        point[0],
+        point[1] + 0.04 * sin(k * 92),
+        0.0019 + (0.0029 * (k % 5)) / 4,
+        "#def8ff",
+      );
+    }
+  }
+  g.restore();
+}
+
+/** The glass body: dark fill, glass shading, light sheets, seam and shimmer. */
+function paintShell(g, helpers, scene) {
+  const {
+    look,
+    colors,
+    body,
+    cx,
+    cy,
+    time,
+    strength,
+    matrix,
+    outline,
+    glowBlur,
+  } = scene;
+  const { trace, fill, dot, strand, sheet } = helpers;
+  const { primary, mid, accent } = colors;
+  const drift = time * 0.63;
+  g.save();
+  trace(outline, true);
+  g.shadowBlur = look.glow ? glowBlur : 0;
+  g.shadowColor = mid;
+  fill(mixColor(mid, "#030522", 0.51));
+  g.shadowBlur = 0;
+  g.shadowColor = "transparent";
+  g.clip();
+  scene.paintGlass(g, matrix, cx, cy, time, colors.glass);
+  g.globalCompositeOperation = "lighter";
+  const facing = atan2(matrix[2], matrix[10]);
+  const onPlum = (down, around) => toCanvas(body, ...plumShape(down, around));
+  for (const side of [-1, 1]) {
+    sheet(
+      (along, across) =>
+        onPlum(
+          along * PI,
+          facing +
+            side *
+              (0.87 +
+                0.58 * sin(3.86 * along + 0.34 * sin(drift + side)) +
+                0.52 * across +
+                0.13 * cos(6 * along + drift)),
+        ),
+      ["#ecffff", `${primary}8f`, `${mid}00`, `${accent}48`, `${mid}ce`],
+      0.43 * strength,
+      0.66,
+    );
+  }
+  for (const side of [-1, 1]) {
+    sheet(
+      (along, across) =>
+        onPlum(
+          along * PI,
+          facing +
+            side *
+              (0.65 +
+                0.72 * sin(3.4 * along + 0.19 * sin(drift + side)) +
+                0.52 * across +
+                0.36 * cos(5 * along + drift * 0.35)),
+        ),
+      [primary, `${mid}b6`, `${mid}00`, `${accent}6c`, `${primary}de`],
+      0.6 * strength,
+      0.55,
+    );
+  }
+  const seam = Array.from({ length: 160 }, (_, k) => {
+    const down = (k / 159) * PI;
+    return onPlum(down, Math.atan(0.048 - 0.16 * cos(down)));
+  });
+  if (seam[80][2] > 0) {
+    strand(
+      seam,
+      ["#ffffff", `${primary}6a`, `${mid}15`, `${mid}36`, primary],
+      0.003,
+      0.46 * strength,
+      1.3,
+    );
+  }
+  if (look.trim) {
+    for (let k = 0; k < SHIMMER_DOTS; k++) {
+      const height = ((k * 0.7642231) % 1) * 2 - 1;
+      const point = onPlum(
+        Math.acos(height),
+        k * 2.399963 + sin(k * 193) * 0.166,
+      );
+      if (point[2] < 0) continue;
+      const twinkle = sin(k * 274.73 + time * 0.87);
+      g.globalAlpha = strength * (0.07 + 0.46 * twinkle ** 8);
+      dot(
+        point[0],
+        point[1],
+        (67e-5 + (0.00132 * (k % 11)) / 10) * (k % 97 === 0 ? 2.6 : 1),
+        k % 4 ? primary : accent,
+      );
+    }
+  }
+  g.restore();
+  // The rim, in four quarters that blend into each other.
+  g.save();
+  g.globalCompositeOperation = "lighter";
+  const rimColors = [primary, accent, mid, primary, primary];
+  for (let k = 0; k < 4; k++) {
+    const quarter = outline.slice(
+      (k * OUTLINE_STEPS) / 4,
+      ((k + 1) * OUTLINE_STEPS) / 4 + 1,
+    );
+    strand(
+      quarter,
+      [
+        rimColors[k],
+        mixColor(rimColors[k + 1], "#ffffff", 0.33),
+        rimColors[k + 1],
+      ],
+      0.004,
+      0.68 * strength,
+      1.2,
+    );
+  }
+  g.restore();
+}
+
+/** The stem, and the leaf with its veins. */
+function paintStemAndLeaf(g, helpers, scene) {
+  const { look, colors, stem, leaf, time, strength, stemBase } = scene;
+  const { fill, stroke, trace, grad, colorline, strand, sheet, flame } =
+    helpers;
+  const { primary, mid, petal } = colors;
+  const leafPoint = (along, across) => {
+    const width = max(0, sin(PI * along)) ** 0.86 * (1.14 - 0.31 * along);
+    const offset = across - 0.5;
+    return toCanvas(
+      leaf,
+      0.993 * along + 0.079 * width * offset,
+      0.215 * along +
+        0.082 * sin(TAU * along) +
+        0.41 * width * offset +
+        0.04 * along * sin(time * 1.68 + along * 3),
+      width * (0.069 - 0.195 * abs(offset)) +
+        0.21 * width * offset * cos(PI * along) +
+        0.126 * sin(4 * along),
+    );
+  };
+  g.save();
+  const stemCurve = Array.from({ length: 100 }, (_, k) => {
+    const t = k / 99;
+    return toCanvas(
+      stem,
+      0.162 * t ** 3 - 0.076 * sin(t * PI),
+      0.467 * (1 - (1 - t) ** 1.47),
+      0.042 * sin(PI * t),
+    );
+  });
+  trace(stemCurve);
+  stroke(
+    grad(stemBase, stemCurve[99], [
+      primary,
+      mid,
+      petal,
+      mixColor(petal, "#ffffff", 0.51),
+    ]),
+    0.033,
+  );
+  g.globalCompositeOperation = "lighter";
+  strand(stemCurve, [primary, "#cbfaff", petal, "#ffefff"], 0.009, 0.87, 1.12);
+  g.globalCompositeOperation = "source-over";
+  const leafEdge = (across) =>
+    Array.from({ length: 150 }, (_, k) => leafPoint(k / 149, across));
+  const edgeA = leafEdge(0);
+  const edgeB = leafEdge(1);
+  const midrib = leafEdge(0.5);
+  trace(edgeA.concat(edgeB.slice().reverse()), true);
+  fill(
+    grad(
+      edgeA[0],
+      edgeA[149],
+      [0.58, 0.38, 0.28, 0.39, 0.68].map((share) =>
+        mixColor("#050928", petal, share),
+      ),
+    ),
+  );
+  g.globalCompositeOperation = "lighter";
+  for (const side of [-1, 1]) {
+    sheet(
+      (along, across) => leafPoint(along, 0.5 + side * 0.5 * (1 - across)),
+      [
+        mixColor(petal, "#ffffff", 0.51),
+        petal,
+        mixColor(petal, look.match ? mid : petal, 0.42),
+        petal,
+      ],
+      0.89,
+      0.7,
+    );
+    for (let vein = 0; vein < 12; vein++) {
+      const from = 0.024 + vein * 0.071 + 0.013 * side;
+      const veinAt = (t) =>
+        leafPoint(
+          from + (0.245 - 0.183 * from) * t,
+          0.5 + side * 0.493 * t ** 1.58,
+        );
+      strand(
+        Array.from({ length: 32 }, (_, k) => veinAt(k / 31)),
+        ["#ffffff", petal, `${petal}32`],
+        0.003,
+        0.6,
+        1.1,
+      );
+      for (let twig = 1; twig <= 4; twig++) {
+        const startAt = twig * 0.173;
+        const twigCurve = Array.from({ length: 12 }, (_, k) => {
+          const t = startAt + ((1 - startAt) * k) / 11;
+          return leafPoint(
+            from + (0.245 - 0.183 * from) * t - 0.048 * (t - startAt),
+            0.5 + side * 0.493 * t ** 1.58,
+          );
+        });
+        colorline(twigCurve, petal, 0.0015, 0.26);
+      }
+    }
+  }
+  strand(midrib, ["#fffaff", petal, petal, "#fffaff"], 0.004, 0.92, 1.24);
+  g.restore();
+  flame(stemBase, 0.046 + 0.007 * sin(time * 2.3), 0.87 * strength);
+}
+
+function paintScene(
+  g,
+  { scale, lift, backdrop, ratio, state, body, stem, leaf, mesh, paintGlass },
+) {
+  const { canvas } = g;
+  const { drawnLook: look, colors, clock, age, motion, surgeAt } = state;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, canvas.width, canvas.height);
+  g.setTransform(
+    scale,
+    0,
+    0,
+    scale,
+    canvas.width / 2,
+    canvas.height / 2 - lift * scale,
+  );
+  g.globalAlpha = 1;
+  g.globalCompositeOperation = "source-over";
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  const base = canvasHelpers(g);
+  const strand = base.strandOf(look);
+  const helpers = {
+    ...base,
+    strand,
+    sheet: sheetPainter(g, base, strand),
+    flame: flamePainter(g, base, colors),
+  };
+  const [cx, cy] = toCanvas(body);
+  const time = clock;
+  if (look.stars && backdrop) paintStars(g, base.dot, clock);
+  if (look.glow) base.ray([cx, cy], 1.62, `${colors.mid}3d`);
+  g.globalAlpha = min(1, state.dim);
+  const matrix = body.matrixWorld.elements;
+  const outline = outlineOf(mesh, matrix, cx, cy);
+  const strength = min(1, state.dim);
+  const scene = {
+    look,
+    colors,
+    body,
+    stem,
+    leaf,
+    cx,
+    cy,
+    time,
+    strength,
+    matrix,
+    outline,
+    // The page blurs its glow 18 device pixels round a fruit about 258 CSS
+    // pixels to the unit; a smaller fruit gets a glow in proportion.
+    glowBlur: 18 * ratio * min(1, scale / ratio / FULL_SIZE_UNIT),
+    paintGlass,
+    stemBase: toCanvas(stem),
+  };
+  if (look.veil) paintRibbon(g, helpers, scene, true);
+  if (look.shell) paintShell(g, helpers, scene);
+  const since = clock - surgeAt;
+  const frame = {
+    g,
+    x: cx,
+    y: cy,
+    samples: outline,
+    point: toCanvas,
+    body,
+    time,
+    motion,
+    quality: 1,
+    trace: base.trace,
+    ray: base.ray,
+    grad: base.grad,
+    colorline: base.colorline,
+    dot: base.dot,
+    flame: helpers.flame,
+    strength,
+    age,
+    kick: since < 1.5 ? sin((PI * since) / 1.5) ** 2 : 0,
+    since,
+  };
+  if (look.overlay >= 0) {
+    const overlayLook = {
+      ...look,
+      second: true,
+      mode: look.overlay,
+      gain: look.opacity,
+      size: look.size * 0.81,
+      complexity: 60,
+      core: true,
+      wings: false,
+      arcs: false,
+      sparks: false,
+    };
+    drawField({ ...frame, time: 5.14 - time * 0.52, kick: 0 }, overlayLook, {
+      start: colors.end,
+      center: colors.center,
+      end: colors.start,
+    });
+  }
+  drawField(frame, look, colors);
+  if (look.veil) paintRibbon(g, helpers, scene, false);
+  const { stemBase } = scene;
+  const stemShows =
+    !look.shell ||
+    stemBase[2] > -0.27 ||
+    Math.hypot(stemBase[0] - cx, stemBase[1] - cy) > 0.56;
+  if (look.leaf && stemShows) paintStemAndLeaf(g, helpers, scene);
+  g.globalAlpha = 1;
+}

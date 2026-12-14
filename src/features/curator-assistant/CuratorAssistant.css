@@ -87,6 +87,11 @@ html[data-safe-shot] .curator-guide-card {
   -webkit-user-select: none;
 }
 
+/* Aurora's picture reaches past the box, as on the launcher. */
+.curator-agent-icon.is-aurora {
+  position: relative;
+}
+
 .curator-panel-heading h2,
 .curator-guide-card h2 {
   margin: 0;

@@ -15,6 +15,9 @@ import { requestAssistantTopic } from "./assistantClient";
 import { ASSISTANT_TOPIC_EVENT } from "./assistantEvents";
 import { prepareAssistantTarget } from "./assistantNavigation";
 import AssistantLauncher from "./AssistantLauncher";
+import { useAssistantLook } from "./assistantLook";
+import AuroraFruit from "./aurora/AuroraFruit";
+import AuroraStudioHost from "./aurora/AuroraStudioHost";
 import {
   DEFAULT_WINDOW_SIZE,
   getAssistantWindowRect,
@@ -324,6 +327,7 @@ function Guide({ topic, initialStep, onStop, onHelp, navigationExpected }) {
 export default function CuratorAssistant() {
   const dispatch = useDispatch();
   const location = useLocation();
+  const assistantLook = useAssistantLook();
   const [open, setOpen] = useState(false);
   const [topic, setTopic] = useState(() => getAssistantTopic("overview"));
   const [busy, setBusy] = useState(false);
@@ -653,6 +657,7 @@ export default function CuratorAssistant() {
         onGeometryChange={setLogoGeometry}
         movementRef={launcherMovementRef}
       />
+      <AuroraStudioHost />
       {open && (
         <>
           <section
@@ -705,9 +710,15 @@ export default function CuratorAssistant() {
                 }
               }}
             >
-              <div className="curator-agent-icon">
-                <img src={plumPoster} alt="" draggable={false} />
-              </div>
+              {assistantLook === "aurora" ? (
+                <div className="curator-agent-icon is-aurora">
+                  <AuroraFruit size={42} still />
+                </div>
+              ) : (
+                <div className="curator-agent-icon">
+                  <img src={plumPoster} alt="" draggable={false} />
+                </div>
+              )}
               <div>
                 <h2 id="curator-assistant-title">Curator assistant</h2>
                 <p>Local guide · no AI service connected</p>

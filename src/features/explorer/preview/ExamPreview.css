@@ -9,6 +9,129 @@
   flex-direction: column;
   gap: calc(10px * var(--ui-scale, 1));
   min-width: 0;
+  /* The flat views' row is a third of the width tall: the 3D gives way. */
+  container-type: inline-size;
+}
+
+.exam-preview.has-planes .exam-preview__stage {
+  max-height: calc(100dvh - 380px * var(--ui-scale, 1) - 34cqi);
+}
+
+/* ————— The three flat views, in a row under the 3D ————— */
+
+.exam-preview__planes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(6px * var(--ui-scale, 1));
+  margin-top: calc(-4px * var(--ui-scale, 1));
+}
+
+.exam-preview__plane {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--ui-radius-control);
+  background: #000;
+  touch-action: none;
+}
+
+.exam-preview__plane canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+/* The view's name, with a stroke of its crosshair colour, and its cut. */
+.exam-preview__plane-label {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 5px 1px 4px;
+  border-radius: 4px;
+  background: rgb(15 23 42 / 55%);
+  color: rgb(226 232 240 / 90%);
+  font-size: calc(10px * var(--ui-scale, 1));
+  font-weight: 600;
+  line-height: 1.4;
+  pointer-events: none;
+  user-select: none;
+}
+
+.exam-preview__plane-label::before {
+  width: 2px;
+  height: 0.9em;
+  border-radius: 1px;
+  background: var(--view-color);
+  content: "";
+}
+
+.exam-preview__plane-label output {
+  color: rgb(226 232 240 / 62%);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The kinds of box over the exam: a click hides or shows one kind. */
+.exam-preview__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(4px * var(--ui-scale, 1));
+  margin-top: calc(-4px * var(--ui-scale, 1));
+}
+
+#explorer .exam-preview__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale, 1));
+  min-height: calc(24px * var(--ui-scale, 1));
+  padding: 0 calc(8px * var(--ui-scale, 1));
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  color: var(--ui-text);
+  font-size: calc(11.5px * var(--ui-scale, 1));
+  font-weight: 550;
+}
+
+#explorer .exam-preview__legend-item:hover {
+  background: var(--ui-accent-soft);
+}
+
+#explorer .exam-preview__legend-item[aria-pressed="false"] {
+  color: var(--ui-muted);
+}
+
+.exam-preview__swatch {
+  width: calc(12px * var(--ui-scale, 1));
+  height: calc(9px * var(--ui-scale, 1));
+  border: 1.5px solid var(--mark-color);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--mark-color) 22%, transparent);
+}
+
+.is-dashed > .exam-preview__swatch {
+  border-style: dashed;
+}
+
+[aria-pressed="false"] > .exam-preview__swatch {
+  border-color: var(--ui-muted);
+  background: transparent;
+  opacity: 0.6;
+}
+
+/* Small panes keep the picture: the cut's number shows on hover. */
+@container (max-width: 380px) {
+  .exam-preview__plane-label output {
+    display: none;
+  }
+
+  .exam-preview__plane:hover .exam-preview__plane-label output {
+    display: inline;
+  }
 }
 
 .exam-preview__stage {
@@ -159,6 +282,60 @@
   font-size: calc(17px * var(--ui-scale, 1));
 }
 
+/* The exam's PHI signs (ExamFacts' ExamPhiFlag), floating over the picture's
+   foot, above the bottom edge letter: a button into the viewer's check. The
+   one outlined thing on the picture, in the check's own tones. */
+#explorer .exam-preview__phi {
+  position: absolute;
+  right: 8px;
+  bottom: calc(24px * var(--ui-scale, 1));
+  left: 8px;
+  display: flex;
+  align-items: flex-start;
+  gap: calc(6px * var(--ui-scale, 1));
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  margin-inline: auto;
+  padding: calc(6px * var(--ui-scale, 1)) calc(9px * var(--ui-scale, 1));
+  border: 1px solid color-mix(in srgb, var(--phi-tone) 55%, transparent);
+  border-radius: var(--ui-radius-control);
+  background: color-mix(in srgb, var(--phi-tone) 16%, rgb(15 23 42 / 82%));
+  backdrop-filter: blur(6px);
+  color: rgb(241 245 249 / 95%);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+#explorer .exam-preview__phi:hover {
+  border-color: var(--phi-tone);
+  background: color-mix(in srgb, var(--phi-tone) 26%, rgb(15 23 42 / 88%));
+  color: #fff;
+}
+
+/* Two lines at most; the tooltip has every word. */
+.exam-preview__phi > span:not(.material-symbols-rounded) {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.exam-preview__phi .material-symbols-rounded {
+  flex: none;
+  color: var(--phi-tone);
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+
+.exam-preview__phi .material-symbols-rounded:last-child {
+  color: rgb(226 232 240 / 70%);
+  font-size: calc(14px * var(--ui-scale, 1));
+  margin-top: 1px;
+}
+
 .exam-preview__progress {
   position: absolute;
   right: 0;
@@ -173,6 +350,12 @@
   height: 100%;
   background: var(--ui-accent);
   transition: width 0.2s ease;
+}
+
+/* The sharper copy loading behind a preview that is already whole. */
+.exam-preview__progress.is-sharpening {
+  height: 2px;
+  opacity: 0.55;
 }
 
 .exam-preview__note {

@@ -21,10 +21,15 @@ import MaterialIcon from "@/components/MaterialIcon";
 import ModalityChip from "@/components/ModalityChip";
 import { useNavigationSlot } from "@/components/navigationLayout";
 import useGridKeys from "@/components/useGridKeys";
+import { useCards3d } from "@/features/explorer/preview/cards3d";
+import CardHover3D, {
+  Cards3dButton,
+} from "@/features/explorer/preview/CardHover3D";
 import { getExamSummary, usePhiSnapshot } from "@/features/phi/phiStore";
 import { setCompactPanel } from "@/features/presentationSlice";
 import { settingValue, useSettings } from "@/features/settings/settingsStore";
 import { describeError } from "@/lib/describeError";
+import { examTypeOf } from "@/lib/examType";
 import {
   getCachedSizeEstimate,
   getCachedThumbnail,
@@ -369,6 +374,8 @@ const ExplorerTile = memo(function ExplorerTile({
   phiTitle,
   sizeLabel,
   showCaption,
+  showType,
+  hover3d,
   onSelect,
   onOpen,
 }) {
@@ -377,6 +384,7 @@ const ExplorerTile = memo(function ExplorerTile({
   const { src, failure } = useExamThumbnail(kind, id, { retryKey: loaded });
 
   const series = info?.secondary;
+  const type = showType ? examTypeOf(info) : null;
   return (
     <button
       type="button"
@@ -418,6 +426,10 @@ const ExplorerTile = memo(function ExplorerTile({
             />
           </span>
         )}
+        {/* A stack of separate images has no 3D to turn. */}
+        {hover3d && info?.volumetric !== false && (
+          <CardHover3D kind={kind} id={id} />
+        )}
         {status && <span className={`iec-tile__status is-${status}`} />}
         {(hasDraft || loaded || phiSeverity) && (
           <span className="iec-tile__badges">
@@ -448,6 +460,12 @@ const ExplorerTile = memo(function ExplorerTile({
         )}
         <span className="iec-tile__label">
           <span className="iec-tile__id">{id}</span>
+          {type && (
+            <span className="iec-tile__kind" title={type.title}>
+              <MaterialIcon icon={type.icon} />
+              {type.label}
+            </span>
+          )}
           {info?.count != null && (
             <span className="iec-tile__count">{info.count}</span>
           )}
@@ -648,6 +666,8 @@ export function ExplorerCard({
 }) {
   const dispatch = useDispatch();
   const isPage = layout === "page";
+  // On a page, tiles can turn in 3D under the pointer (the "3D" switch).
+  const [cards3dOn] = useCards3d("review");
   const listLoading = !Array.isArray(items);
   const ids = useMemo(
     () => (Array.isArray(items) ? items.map(idOf).filter(Boolean) : []),
@@ -1368,6 +1388,7 @@ export function ExplorerCard({
       <div className="iec-explorer__toolbar">
         {search}
         {sizeControl}
+        <Cards3dButton list="review" />
       </div>
       {statusControl}
       {showControl}
@@ -1542,6 +1563,8 @@ export function ExplorerCard({
                       phiTitle={phi?.title ?? null}
                       sizeLabel={caption ? sizeLabelFor(id) : null}
                       showCaption={caption}
+                      showType={isPage}
+                      hover3d={isPage && cards3dOn}
                       onSelect={selectExam}
                       onOpen={onOpen ? openExam : undefined}
                     />

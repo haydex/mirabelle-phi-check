@@ -287,6 +287,16 @@ export function hasMaskDraft(iec) {
 }
 
 /**
+ * The IEC's unsaved selection, for showing it elsewhere (the Explorer's
+ * preview): `{ i, j, k }` bounds with k in full-series slice numbers, or
+ * null. A copy: changing it changes nothing here.
+ */
+export function getMaskDraft(iec) {
+  const draft = iec == null ? null : drafts.get(String(iec));
+  return draft ? structuredClone(draft) : null;
+}
+
+/**
  * Apply an arbitrary IJK bounding box as the exam's selection — the write
  * path for restoring a draft. Fires the segmentation-data-modified event
  * on success so the selection box overlays redraw. Returns whether it was

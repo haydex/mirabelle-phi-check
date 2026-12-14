@@ -88,9 +88,16 @@ export function explorerPathOf({ format, workflow = "review", id }) {
  *
  * @returns {string | null}
  */
-export function viewerPathOf({ scope, format, workflow, id }, examId = null) {
+export function viewerPathOf(
+  { scope, format, workflow, id, vr },
+  examId = null,
+) {
   const walk = walkOf(format, workflow);
   if (!walk) return null;
+  // An exam seen inside a review (recentPlaces.js) opens there again.
+  if (scope === "exam" && vr) {
+    return viewerPathOf({ scope: "vr", format, workflow, id: vr }, id);
+  }
   if (scope === "exam") {
     return `/${walk.page}/${format === "nifti" ? "file" : "iec"}/${id}`;
   }

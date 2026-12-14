@@ -9,6 +9,8 @@ import {
   getThumbnailFailure,
   requestThumbnail,
 } from "@/lib/iecExplorerData";
+import { examTypeOf } from "@/lib/examType";
+import { whoWhenLine } from "@/lib/whoWhen";
 
 import {
   examLabel,
@@ -16,12 +18,15 @@ import {
   viewerPathOf,
   walkOf,
 } from "./explorerPlaces";
-import { rememberExplorerReturn } from "./explorerReturn";
 import { FORMAT_LOOKS, SCOPE_ICONS, WORKFLOW_LOOKS } from "./explorerTones";
+import { useCardChoice } from "./libraryChoice";
+import { cardListOf, useCards3d } from "./preview/cards3d";
+import CardHover3D from "./preview/CardHover3D";
 import {
   getExamIds,
   getReviewActivity,
   getReviewCounts,
+  getReviewCreated,
 } from "./reviewDirectory";
 import { reviewedShare, usePromised, useSeenOnScreen } from "./reviewSummary";
 
@@ -47,7 +52,7 @@ function coverExamIds(place, seen, examIds) {
 }
 
 /** One exam's thumbnail, drawn by the IEC Explorer's own queue. */
-function CoverPicture({ kind, id }) {
+export function CoverPicture({ kind, id }) {
   const [src, setSrc] = useState(() => getCachedThumbnail(kind, id));
   const [failed, setFailed] = useState(() =>
     Boolean(getThumbnailFailure(kind, id)),
@@ -72,8 +77,9 @@ function CoverPicture({ kind, id }) {
 // `examIds` is undefined until the card's exams are known, and null if
 // they couldn't be asked for. On top of the pictures: a tick once every
 // exam is reviewed, and, while the pointer or the keyboard is on the card,
-// where it leads (a review's grid, or the viewer).
-function Cover({ place, examIds, share }) {
+// where it leads (a review's grid, or the viewer). With `hover3d`, an
+// exam's picture turns in 3D while the pointer rests on it.
+function Cover({ place, examIds, share, hover3d }) {
   const { kind } = walkOf(place.format, place.workflow);
   const isReview = place.scope === "vr";
   return (
@@ -91,6 +97,7 @@ function Cover({ place, examIds, share }) {
       {examIds?.map((id) => (
         <CoverPicture key={id} kind={kind} id={id} />
       ))}
+      {hover3d && <CardHover3D kind={kind} id={place.id} />}
       {share === 1 && (
         <MaterialIcon
           icon="check_circle"
@@ -101,6 +108,7 @@ function Cover({ place, examIds, share }) {
       <MaterialIcon
         icon={isReview ? "arrow_forward" : "open_in_new"}
         className="place-card__go"
+        title={isReview ? "Open this VR" : "Open in the viewer"}
       />
       {share != null && (
         <span className="place-card__progress" aria-hidden="true">
@@ -138,7 +146,28 @@ function useReviewFacts(place, seen) {
       seen && isReview && format === "dicom" ? getReviewActivity(id) : null,
     [seen, isReview, format, id],
   );
-  return { examIds, counts, activity };
+  // Posda says who scheduled a DICOM review; a NIfTI one it doesn't tell.
+  const created = usePromised(
+    () =>
+      seen && isReview && format === "dicom" ? getReviewCreated(id) : null,
+    [seen, isReview, format, id],
+  );
+  return { examIds, counts, activity, created };
+}
+
+/**
+ * Who made the place what it is, and when: who scheduled a review, or who
+ * last rated an exam. Null when Posda doesn't say.
+ */
+function bylineOf(place, created, examInfo) {
+  if (place.scope === "vr") {
+    return whoWhenLine({ verb: "Created", ...created });
+  }
+  return whoWhenLine({
+    verb: "Reviewed",
+    who: examInfo?.reviewedBy,
+    when: examInfo?.reviewedAt,
+  });
 }
 
 // What a review's card says on its first line's right: how many are
@@ -161,6 +190,29 @@ function useExamFacts(place, seen) {
   );
 }
 
+/** "Created by jsmith · 3 Dec 2026" under the card's line, when known. */
+function Byline({ text }) {
+  if (!text) return null;
+  return (
+    <span className="place-card__byline">
+      <MaterialIcon icon="person" />
+      {text}
+    </span>
+  );
+}
+
+/** How an exam opens (Volume, Stack, Tomo…), before its modality. */
+function ExamType({ info }) {
+  const type = examTypeOf(info);
+  if (!type) return null;
+  return (
+    <span className="place-card__type" title={type.title}>
+      <MaterialIcon icon={type.icon} />
+      {type.label}
+    </span>
+  );
+}
+
 /**
  * One place of the Explorer's library as a card: up to four of its exams'
  * pictures, its kind as an icon in its format's colour, its number, and one
@@ -178,7 +230,7 @@ function useExamFacts(place, seen) {
  */
 export default function PlaceCard({ place, from, findExam, note }) {
   const [ref, seen] = useSeenOnScreen();
-  const { examIds, counts, activity } = useReviewFacts(place, seen);
+  const { examIds, counts, activity, created } = useReviewFacts(place, seen);
   const examInfo = useExamFacts(place, seen);
   const isReview = place.scope === "vr";
   const walk = walkOf(place.format, place.workflow);
@@ -202,16 +254,27 @@ export default function PlaceCard({ place, from, findExam, note }) {
     : (note ??
       (examInfo?.modality ? examInfo.description : examInfo?.secondary));
 
+  const { chosen, ...choosing } = useCardChoice(place, from, to);
+  // A stack of separate images has no 3D to turn.
+  const [cards3dOn] = useCards3d(cardListOf(from));
+  const hover3d = cards3dOn && !isReview && examInfo?.volumetric !== false;
+
   return (
     <Link
       ref={ref}
       to={to}
-      className={`place-card is-${place.scope} is-${place.format}`}
-      onClick={() => {
-        if (!isReview) rememberExplorerReturn(place, from);
-      }}
+      className={`place-card is-${place.scope} is-${place.format}${
+        chosen ? " is-chosen" : ""
+      }`}
+      aria-current={chosen || undefined}
+      {...choosing}
     >
-      <Cover place={place} examIds={coverIds} share={reviewedShare(counts)} />
+      <Cover
+        place={place}
+        examIds={coverIds}
+        share={reviewedShare(counts)}
+        hover3d={hover3d}
+      />
       <span className="place-card__body">
         <span className="place-card__head">
           <span
@@ -232,11 +295,15 @@ export default function PlaceCard({ place, from, findExam, note }) {
             {isReview ? (
               reviewCount(place.format, counts)
             ) : (
-              <ModalityChip modality={examInfo?.modality} />
+              <>
+                <ExamType info={examInfo} />
+                <ModalityChip modality={examInfo?.modality} />
+              </>
             )}
           </span>
         </span>
         <span className="place-card__note">{line}</span>
+        <Byline text={bylineOf(place, created, examInfo)} />
       </span>
     </Link>
   );

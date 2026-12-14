@@ -1,10 +1,11 @@
 /**
  * The reviews and exams this browser opened lately, newest first, for the
- * Explorer's "Recent" list.
+ * Explorer's and the home page's recent lists: images first, then VRs.
  *
  * Kept in localStorage so the list outlasts a reload. Each entry is a place
  * (explorerPlaces.js) and when it was opened: numbers from the address only,
- * never anything read from an exam.
+ * never anything read from an exam. An exam seen inside a review also keeps
+ * that review's number (`vr`), so it reopens there.
  */
 import { useEffect, useSyncExternalStore } from "react";
 import { useLocation } from "react-router-dom";
@@ -13,6 +14,8 @@ import { describeError } from "@/lib/describeError";
 import { placeKey, placeOfViewerPath } from "./explorerPlaces";
 
 const STORAGE_KEY = "mirabelle.explorer.recent";
+// Kept for each of images and reviews, so walking a long review doesn't push
+// every review off the list.
 const MAX_RECENT = 48;
 
 let places = null; // read once, then kept in step with the storage
@@ -25,7 +28,8 @@ function isPlace(entry) {
     ["vr", "exam"].includes(entry.scope) &&
     ["dicom", "nifti"].includes(entry.format) &&
     typeof entry.workflow === "string" &&
-    typeof entry.id === "string"
+    typeof entry.id === "string" &&
+    (entry.vr === undefined || typeof entry.vr === "string")
   );
 }
 
@@ -65,26 +69,52 @@ export function subscribeRecentPlaces(listener) {
   return () => listeners.delete(listener);
 }
 
+/** The newest MAX_RECENT images and the newest MAX_RECENT reviews. */
+function newestOfEach(list) {
+  const kept = { vr: 0, exam: 0 };
+  return list.filter((place) => {
+    kept[place.scope] += 1;
+    return kept[place.scope] <= MAX_RECENT;
+  });
+}
+
 /**
  * Put a place at the top of the list. A review or exam is listed once: the
- * workflow it was last opened in replaces the earlier one.
+ * workflow (and review) it was last opened in replaces the earlier one.
  *
- * @param {{ scope: string, format: string, workflow: string, id: string }} place
+ * @param {{ scope: string, format: string, workflow: string, id: string,
+ *   vr?: string }} place `vr` is the review an exam was seen in
  */
-export function recordRecentPlace({ scope, format, workflow, id }) {
+export function recordRecentPlace({ scope, format, workflow, id, vr }) {
   const entry = { scope, format, workflow, id, at: Date.now() };
-  const [newest] = getRecentPlaces();
+  if (scope === "exam" && vr) entry.vr = vr;
+  const newest = getRecentPlaces().find((place) => place.scope === scope);
   const unchanged =
     newest &&
     placeKey(newest) === placeKey(entry) &&
-    newest.workflow === workflow;
+    newest.workflow === workflow &&
+    newest.vr === entry.vr;
   if (unchanged) return;
   const others = getRecentPlaces().filter(
     (place) => placeKey(place) !== placeKey(entry),
   );
-  places = [entry, ...others].slice(0, MAX_RECENT);
+  places = newestOfEach([entry, ...others]);
   writePlaces();
   listeners.forEach((listener) => listener());
+}
+
+/**
+ * A recent list as its two parts, each newest first: `images` (exams, on
+ * their own or seen in a review) and `reviews` (VRs).
+ *
+ * @param {object[]} list places of this list
+ * @returns {{ images: object[], reviews: object[] }}
+ */
+export function splitRecent(list) {
+  return {
+    images: list.filter((place) => place.scope === "exam"),
+    reviews: list.filter((place) => place.scope === "vr"),
+  };
 }
 
 /** Take one place off the list. */
@@ -109,13 +139,23 @@ export function useRecentPlaces() {
 
 /**
  * Records every review or exam the curator opens in a viewer, however they
- * got there (the Explorer, a link from Posda, the home page). Mounted once,
- * around every page.
+ * got there (the Explorer, a link from Posda, the home page), and each exam
+ * they look at inside a review as an image of its own. Mounted once, around
+ * every page.
  */
 export function useRecordVisitedPlaces() {
   const { pathname } = useLocation();
   useEffect(() => {
     const place = placeOfViewerPath(pathname);
-    if (place) recordRecentPlace(place);
+    if (!place) return;
+    recordRecentPlace(place);
+    if (place.scope === "vr" && place.examId) {
+      recordRecentPlace({
+        ...place,
+        scope: "exam",
+        id: place.examId,
+        vr: place.id,
+      });
+    }
   }, [pathname]);
 }

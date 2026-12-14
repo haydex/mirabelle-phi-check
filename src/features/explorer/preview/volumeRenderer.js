@@ -3,7 +3,8 @@
  * the scan, with a ray marched through it for every pixel. Two looks: a
  * shaded surface where the values first reach a threshold, and a maximum
  * intensity projection. The curator turns it by dragging and zooms with the
- * wheel (three's OrbitControls).
+ * wheel (three's OrbitControls). A SEG's segments, when given, show solid in
+ * their own colours, with the surface faded over them.
  *
  * It is the Explorer's own and shares nothing with the viewer's rendering:
  * its own WebGL context, given back when the preview closes (`dispose`).
@@ -11,12 +12,18 @@
 import {
   BackSide,
   BoxGeometry,
+  BufferGeometry,
   Color,
   Data3DTexture,
+  Float32BufferAttribute,
   GLSL3,
+  Group,
+  LineBasicMaterial,
+  LineSegments,
   LinearFilter,
   Matrix4,
   Mesh,
+  NearestFilter,
   PerspectiveCamera,
   RedFormat,
   Scene,
@@ -28,13 +35,19 @@ import {
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
+import { describeError } from "@/lib/describeError";
+import {
+  cappedPixelRatio,
+  getGraphicsProfile,
+  subscribeGraphics,
+} from "@/lib/graphicsQuality";
+
 import { filledSliceFor } from "./previewVolume";
 
 const FIELD_OF_VIEW = 28;
 // Where the camera starts: in front of the patient, a little to their left
 // and above, so the first look already reads as a solid.
 const START_DIRECTION = new Vector3(0.42, 0.22, 1).normalize();
-const MAX_PIXEL_RATIO = 2;
 
 export const MODES = Object.freeze({ surface: 0, mip: 1 });
 
@@ -62,7 +75,15 @@ const VERTEX_SHADER = /* glsl */ `
   }
 `;
 
+// How many segments' colours the shader holds; more share the last.
+const SEGMENT_COLORS = 32;
+
 const FRAGMENT_SHADER = /* glsl */ `
+  #define SEGMENT_COLORS ${SEGMENT_COLORS}
+  // How much of the surface shows over the segments, and how strongly a
+  // segment tints the projection.
+  #define BODY_FADE 0.3
+  #define SEGMENT_TINT 0.55
   precision highp float;
   precision highp sampler3D;
 
@@ -76,15 +97,29 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform int uMap;
   uniform vec3 uTint;
   uniform vec3 uRim;
+  // The SEG's segments: whether there are any, where they are (smooth, for
+  // their surface), and which segment each voxel is in (its colour).
+  uniform bool uHasSegments;
+  // Graphics quality: steps per voxel, and the longest side counted.
+  uniform float uDetail;
+  uniform float uMaxVoxels;
+  uniform sampler3D uSegmentMask;
+  uniform sampler3D uSegmentLabels;
+  uniform vec3 uSegmentColors[SEGMENT_COLORS];
 
   in vec3 vOrigin;
   in vec3 vDirection;
   out vec4 outColor;
 
-  const int MAX_STEPS = 420;
+  // Enough for a sharp copy crossed corner to corner (see main).
+  const int MAX_STEPS = 640;
 
   float valueAt(vec3 point) {
     return texture(uVolume, point + 0.5).r;
+  }
+
+  float segmentAt(vec3 point) {
+    return texture(uSegmentMask, point + 0.5).r;
   }
 
   // Where the ray enters and leaves the box.
@@ -112,6 +147,27 @@ const FRAGMENT_SHADER = /* glsl */ `
     ) * uVoxels / 3.0;
   }
 
+  vec3 segmentSlopeAt(vec3 point) {
+    vec3 reach = 1.5 / uVoxels;
+    return vec3(
+      segmentAt(point + vec3(reach.x, 0.0, 0.0)) - segmentAt(point - vec3(reach.x, 0.0, 0.0)),
+      segmentAt(point + vec3(0.0, reach.y, 0.0)) - segmentAt(point - vec3(0.0, reach.y, 0.0)),
+      segmentAt(point + vec3(0.0, 0.0, reach.z)) - segmentAt(point - vec3(0.0, 0.0, reach.z))
+    ) * uVoxels / 3.0;
+  }
+
+  // The colour of the segment a ray has just entered. Its smooth edge can lie
+  // a little before the first voxel marked, so the look goes a few voxels on.
+  vec3 segmentColorAt(vec3 point, vec3 direction) {
+    vec3 voxel = direction / uVoxels;
+    for (int ahead = 0; ahead < 4; ahead++) {
+      float label = texture(uSegmentLabels, point + voxel * float(ahead) + 0.5).r;
+      int index = int(label * 255.0 + 0.5);
+      if (index > 0) return uSegmentColors[min(index, SEGMENT_COLORS) - 1];
+    }
+    return uSegmentColors[0];
+  }
+
   vec3 ramp(float share) {
     if (uMap == 1) {
       return mix(vec3(0.0, 0.05, 0.08), vec3(0.45, 0.93, 0.96), share)
@@ -137,8 +193,7 @@ const FRAGMENT_SHADER = /* glsl */ `
 
   // With cut, the ray met the surface as it entered the box: the scan ends
   // there, inside a body, so what shows is the flat face of the box.
-  vec3 shade(vec3 point, float depth, bool cut) {
-    vec3 slope = slopeAt(point);
+  vec3 shade(vec3 point, vec3 slope, float depth, bool cut, vec3 tint) {
     bool level = cut || dot(slope, slope) < 0.000001;
     vec3 normal = normalize(normalMatrix * (level ? faceAt(point) : -slope));
     vec3 toEye = normalize(-(modelViewMatrix * vec4(point, 1.0)).xyz);
@@ -148,10 +203,62 @@ const FRAGMENT_SHADER = /* glsl */ `
     float facing = max(dot(normal, toEye), 0.0);
     float lit = 0.2 + 0.8 * max(dot(normal, light), 0.0);
     float shine = pow(max(dot(normal, normalize(light + toEye)), 0.0), 28.0);
-    vec3 color = uTint * lit + vec3(0.22) * shine;
+    vec3 color = tint * lit + vec3(0.22) * shine;
     color += uRim * pow(1.0 - facing, 3.0) * 0.55;
     // Further in is a little darker, which separates what overlaps.
     return color * mix(1.0, 0.68, depth);
+  }
+
+  // Where along the ray, between before and after, a surface is met.
+  float refineValue(vec3 direction, float before, float after) {
+    for (int refine = 0; refine < 5; refine++) {
+      float middle = 0.5 * (before + after);
+      if (valueAt(vOrigin + direction * middle) >= uThreshold) after = middle;
+      else before = middle;
+    }
+    return after;
+  }
+
+  float refineSegment(vec3 direction, float before, float after) {
+    for (int refine = 0; refine < 5; refine++) {
+      float middle = 0.5 * (before + after);
+      if (segmentAt(vOrigin + direction * middle) >= 0.5) after = middle;
+      else before = middle;
+    }
+    return after;
+  }
+
+  // The surface faded, and the segments solid inside it: each time the ray
+  // enters the body a faint layer is laid down, until it meets a segment.
+  vec4 throughSegments(vec3 direction, vec2 span, float along, float stride) {
+    vec3 color = vec3(0.0);
+    float cover = 0.0;
+    bool inside = false;
+    for (int count = 0; count < MAX_STEPS; count++) {
+      if (along > span.y || cover > 0.97) break;
+      vec3 point = vOrigin + direction * along;
+      float depthShare = (along - span.x) / max(span.y - span.x, 0.0001);
+      bool cut = along - span.x < stride * 1.01;
+      if (segmentAt(point) >= 0.5) {
+        float at = cut ? along : refineSegment(direction, along - stride, along);
+        vec3 hit = vOrigin + direction * at;
+        vec3 tint = segmentColorAt(hit, direction);
+        color += (1.0 - cover) * shade(hit, segmentSlopeAt(hit), depthShare, cut, tint);
+        cover = 1.0;
+        break;
+      }
+      bool body = valueAt(point) >= uThreshold;
+      if (body && !inside) {
+        float at = cut ? along : refineValue(direction, along - stride, along);
+        vec3 hit = vOrigin + direction * at;
+        float layer = (1.0 - cover) * BODY_FADE;
+        color += layer * shade(hit, slopeAt(hit), depthShare, cut, uTint);
+        cover += layer;
+      }
+      inside = body;
+      along += stride;
+    }
+    return vec4(color, cover);
   }
 
   void main() {
@@ -160,21 +267,41 @@ const FRAGMENT_SHADER = /* glsl */ `
     span.x = max(span.x, 0.0);
     if (span.x >= span.y) discard;
 
-    float longest = max(max(uVoxels.x, uVoxels.y), uVoxels.z);
-    float stride = 1.0 / (longest * 1.6);
+    // Steps finer than a voxel, but no finer than a 200-voxel side needs:
+    // a sharp copy's 256 would cost a third more for no visible gain.
+    float longest = min(max(max(uVoxels.x, uVoxels.y), uVoxels.z), uMaxVoxels);
+    float stride = 1.0 / (longest * uDetail);
     // A different start for each pixel hides the steps as fine grain.
     float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
     float along = span.x + stride * grain;
 
     if (uMode == 1) {
       float most = 0.0;
+      // The first segment the ray passes through tints the projection.
+      bool crossed = false;
+      vec3 segmentTint = vec3(0.0);
       for (int count = 0; count < MAX_STEPS; count++) {
         if (along > span.y) break;
-        most = max(most, valueAt(vOrigin + direction * along));
+        vec3 point = vOrigin + direction * along;
+        most = max(most, valueAt(point));
+        if (uHasSegments && !crossed && segmentAt(point) >= 0.5) {
+          crossed = true;
+          segmentTint = segmentColorAt(point, direction);
+        }
         along += stride;
       }
       float share = smoothstep(uWindow.x, uWindow.y, most);
-      outColor = vec4(ramp(share), 1.0);
+      vec3 projected = ramp(share);
+      if (crossed) projected = mix(projected, segmentTint, SEGMENT_TINT);
+      outColor = vec4(projected, 1.0);
+      return;
+    }
+
+    if (uHasSegments) {
+      vec4 seen = throughSegments(direction, span, along, stride);
+      if (seen.a <= 0.0) discard;
+      // Over the black background, what isn't covered stays black.
+      outColor = vec4(seen.rgb, 1.0);
       return;
     }
 
@@ -182,16 +309,11 @@ const FRAGMENT_SHADER = /* glsl */ `
       if (along > span.y) break;
       if (valueAt(vOrigin + direction * along) >= uThreshold) {
         // Halve back to the surface itself.
-        float before = along - stride;
-        float after = along;
-        for (int refine = 0; refine < 5; refine++) {
-          float middle = 0.5 * (before + after);
-          if (valueAt(vOrigin + direction * middle) >= uThreshold) after = middle;
-          else before = middle;
-        }
+        float after = refineValue(direction, along - stride, along);
         float depth = (after - span.x) / max(span.y - span.x, 0.0001);
         bool cut = after - span.x < stride * 1.01;
-        outColor = vec4(shade(vOrigin + direction * after, depth, cut), 1.0);
+        vec3 hit = vOrigin + direction * after;
+        outColor = vec4(shade(hit, slopeAt(hit), depth, cut, uTint), 1.0);
         return;
       }
       along += stride;
@@ -217,6 +339,75 @@ function directionLetter(direction) {
     Math.abs(axis[0]) > Math.abs(best[0]) ? axis : best,
   );
   return amount >= 0 ? positive : negative;
+}
+
+// ————— Lines over the picture: the flat views' cuts and the boxes —————
+
+// A box's twelve edges, between shares of the copy's extent (box space runs
+// -0.5 to 0.5 along each voxel axis).
+function boxEdges(min, max) {
+  const corner = (bits) =>
+    [0, 1, 2].map((axis) => (bits & (1 << axis) ? max[axis] : min[axis]) - 0.5);
+  const edges = [];
+  for (let bits = 0; bits < 8; bits += 1) {
+    for (let axis = 0; axis < 3; axis += 1) {
+      if (bits & (1 << axis)) continue;
+      edges.push(...corner(bits), ...corner(bits | (1 << axis)));
+    }
+  }
+  return edges;
+}
+
+// A cut across voxel axis `axis` at `share`, as a frame round the box.
+function cutEdges(axis, share) {
+  const [first, second] = [0, 1, 2].filter((other) => other !== axis);
+  const point = (a, b) => {
+    const at = [0, 0, 0];
+    at[axis] = share - 0.5;
+    at[first] = a - 0.5;
+    at[second] = b - 0.5;
+    return at;
+  };
+  const corners = [point(0, 0), point(1, 0), point(1, 1), point(0, 1)];
+  return corners.flatMap((corner, index) => [
+    ...corner,
+    ...corners[(index + 1) % 4],
+  ]);
+}
+
+function linesOf(points, color, opacity) {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new Float32BufferAttribute(points, 3));
+  const material = new LineBasicMaterial({
+    color,
+    transparent: true,
+    opacity,
+    // Drawn over the picture: a cut or a box behind the surface still shows.
+    depthTest: false,
+  });
+  const lines = new LineSegments(geometry, material);
+  lines.renderOrder = 1;
+  return lines;
+}
+
+function emptyGroup(group) {
+  for (const child of [...group.children]) {
+    group.remove(child);
+    child.geometry.dispose();
+    child.material.dispose();
+  }
+}
+
+// A byte a voxel, sampled as `filter` does.
+function byteTexture(data, [width, height, depth], filter) {
+  const texture = new Data3DTexture(data, width, height, depth);
+  texture.format = RedFormat;
+  texture.type = UnsignedByteType;
+  texture.minFilter = filter;
+  texture.magFilter = filter;
+  texture.unpackAlignment = 1;
+  texture.needsUpdate = true;
+  return texture;
 }
 
 /** The copy's values as the texture's bytes, 0 to 255 across its range. */
@@ -249,12 +440,19 @@ function textureBytes(volume, bytes) {
  * @param {HTMLCanvasElement} canvas
  * @param {object} [options]
  * @param {(edges: object) => void} [options.onOrientation]
+ * @param {boolean} [options.zoom] false: only turning, no zoom or move
  */
-export function createVolumeRenderer(canvas, { onOrientation } = {}) {
-  const renderer = new WebGLRenderer({ canvas, antialias: false });
-  renderer.setPixelRatio(
-    Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO),
-  );
+export function createVolumeRenderer(
+  canvas,
+  { onOrientation, zoom = true } = {},
+) {
+  const renderer = new WebGLRenderer({
+    canvas,
+    antialias: false,
+    powerPreference: "low-power",
+  });
+  let profile = getGraphicsProfile();
+  renderer.setPixelRatio(cappedPixelRatio(profile.pixelRatio));
   renderer.setClearColor(new Color("#000000"), 1);
 
   const scene = new Scene();
@@ -273,6 +471,14 @@ export function createVolumeRenderer(canvas, { onOrientation } = {}) {
       uMap: { value: 0 },
       uTint: { value: new Color(PALETTES.natural.tint) },
       uRim: { value: new Color(PALETTES.natural.rim) },
+      uHasSegments: { value: false },
+      uDetail: { value: profile.volumeDetail },
+      uMaxVoxels: { value: profile.volumeVoxels },
+      uSegmentMask: { value: null },
+      uSegmentLabels: { value: null },
+      uSegmentColors: {
+        value: Array.from({ length: SEGMENT_COLORS }, () => new Color()),
+      },
     },
   });
   const geometry = new BoxGeometry(1, 1, 1);
@@ -280,6 +486,33 @@ export function createVolumeRenderer(canvas, { onOrientation } = {}) {
   box.matrixAutoUpdate = false;
   box.visible = false;
   scene.add(box);
+  // The flat views' cuts and the boxes, in the box's own space.
+  const guides = new Group();
+  guides.matrixAutoUpdate = false;
+  guides.visible = false;
+  scene.add(guides);
+
+  // The shaders are made in the background (the browser's parallel shader
+  // compile), and nothing is drawn until they are ready. Made on the first
+  // draw instead, they held the page up for a quarter of a second on an
+  // M2 Max, and longer on older graphics cards. Every cut and box shares the
+  // shader of this line, kept out of the scene so it is never drawn.
+  let shadersReady = false;
+  const shaderLine = linesOf([0, 0, 0, 0, 0, 0], "#000000", 1);
+  Promise.all([
+    renderer.compileAsync(scene, camera),
+    renderer.compileAsync(shaderLine, camera, scene),
+  ])
+    .catch((error) => {
+      console.warn(
+        "[volumeRenderer] shaders not made ahead:",
+        describeError(error),
+      );
+    })
+    .finally(() => {
+      shadersReady = true;
+      requestDraw();
+    });
 
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
@@ -287,9 +520,13 @@ export function createVolumeRenderer(canvas, { onOrientation } = {}) {
   controls.rotateSpeed = 0.9;
   controls.zoomSpeed = 0.9;
   controls.autoRotateSpeed = 2.2;
+  // On a card the wheel scrolls the page, and a right drag does nothing.
+  controls.enableZoom = zoom;
+  controls.enablePan = zoom;
 
   let texture = null;
   let bytes = null;
+  let segmentTextures = [];
   let fitDistance = 4;
   let frame = 0;
   let disposed = false;
@@ -311,19 +548,76 @@ export function createVolumeRenderer(canvas, { onOrientation } = {}) {
     onOrientation(next);
   }
 
-  function draw() {
+  let lastDrawn = 0;
+  let sharpTimer = 0;
+  let dragging = false;
+
+  // While the picture moves it is drawn with fewer pixels; once it rests,
+  // it is drawn sharp again.
+  function applyRatio(cap) {
+    const ratio = cappedPixelRatio(cap);
+    if (renderer.getPixelRatio() === ratio) return;
+    const size = renderer.getSize(new Vector2());
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(size.x, size.y, false);
+  }
+
+  function sharpenLater() {
+    clearTimeout(sharpTimer);
+    sharpTimer = setTimeout(() => {
+      if (disposed || controls.autoRotate || dragging) return;
+      applyRatio(profile.pixelRatio);
+      requestDraw();
+    }, 180);
+  }
+
+  function draw(now = performance.now()) {
     frame = 0;
-    if (disposed) return;
-    const moved = controls.update();
+    if (disposed || !shadersReady) return;
+    // Turning by itself is held to the profile's frame rate.
+    if (
+      controls.autoRotate &&
+      !dragging &&
+      now - lastDrawn < 1000 / profile.fps - 2
+    ) {
+      requestDraw();
+      return;
+    }
+    // Turning by itself goes by the time passed, so a capped frame rate
+    // doesn't slow it down.
+    const seconds = lastDrawn ? Math.min(0.1, (now - lastDrawn) / 1000) : 0;
+    lastDrawn = now;
+    const moved = controls.update(seconds);
+    const moving = moved || controls.autoRotate || dragging;
+    applyRatio(moving ? profile.movingRatio : profile.pixelRatio);
     renderer.render(scene, camera);
     reportOrientation();
     // Easing after a drag, or turning by itself, wants another frame.
     if (moved || controls.autoRotate) requestDraw();
+    else sharpenLater();
   }
 
   function requestDraw() {
     if (!frame && !disposed) frame = requestAnimationFrame(draw);
   }
+
+  const onStart = () => {
+    dragging = true;
+  };
+  const onEnd = () => {
+    dragging = false;
+    requestDraw();
+  };
+  controls.addEventListener("start", onStart);
+  controls.addEventListener("end", onEnd);
+
+  const stopFollowingGraphics = subscribeGraphics(() => {
+    profile = getGraphicsProfile();
+    material.uniforms.uDetail.value = profile.volumeDetail;
+    material.uniforms.uMaxVoxels.value = profile.volumeVoxels;
+    applyRatio(profile.pixelRatio);
+    requestDraw();
+  });
 
   controls.addEventListener("change", requestDraw);
 
@@ -348,6 +642,8 @@ export function createVolumeRenderer(canvas, { onOrientation } = {}) {
     );
     box.matrix.copy(new Matrix4().makeBasis(sides[0], sides[1], sides[2]));
     box.matrixWorldNeedsUpdate = true;
+    guides.matrix.copy(box.matrix);
+    guides.matrixWorldNeedsUpdate = true;
     const radius = 0.5 * Math.hypot(...extent.map((side) => side / largest));
     const halfAngle = (FIELD_OF_VIEW * Math.PI) / 360;
     return (radius / Math.sin(halfAngle)) * 1.04;
@@ -356,21 +652,18 @@ export function createVolumeRenderer(canvas, { onOrientation } = {}) {
   return {
     /**
      * Show a preview copy, or show it again with more of its slices in. The
-     * view is kept unless the copy is a different scan's.
+     * view is kept unless the copy is a different scan's; `sameScan` says a
+     * copy of another size is still the scan on screen (its sharper copy).
      */
-    setVolume(volume) {
+    setVolume(volume, { sameScan = false } = {}) {
       const [width, height, depth] = volume.size;
       const length = width * height * depth;
-      const isNewScan = !texture || bytes.length !== length;
-      if (isNewScan) {
+      const resized = !texture || bytes.length !== length;
+      const isNewScan = resized && !sameScan;
+      if (resized) {
         texture?.dispose();
         bytes = new Uint8Array(length);
-        texture = new Data3DTexture(bytes, width, height, depth);
-        texture.format = RedFormat;
-        texture.type = UnsignedByteType;
-        texture.minFilter = LinearFilter;
-        texture.magFilter = LinearFilter;
-        texture.unpackAlignment = 1;
+        texture = byteTexture(bytes, volume.size, LinearFilter);
         material.uniforms.uVolume.value = texture;
         material.uniforms.uVoxels.value.set(width, height, depth);
       }
@@ -378,6 +671,7 @@ export function createVolumeRenderer(canvas, { onOrientation } = {}) {
       texture.needsUpdate = true;
       const distance = shapeBox(volume);
       box.visible = true;
+      guides.visible = true;
       // The shape settles as slices arrive; the view follows until then.
       if (isNewScan || Math.abs(distance - fitDistance) > 1e-3) {
         const zoom = isNewScan
@@ -395,6 +689,53 @@ export function createVolumeRenderer(canvas, { onOrientation } = {}) {
     /** Empty the picture (no exam chosen). */
     clear() {
       box.visible = false;
+      guides.visible = false;
+      requestDraw();
+    },
+
+    /**
+     * Lines over the picture: each flat view's cut (`cuts`: its voxel axis,
+     * the share it is at, and its colour) and the boxes it outlines
+     * (`boxes`: `min`, `max` as shares of each voxel axis, and `color`).
+     */
+    setGuides({ cuts = [], boxes = [] }) {
+      emptyGroup(guides);
+      for (const cut of cuts) {
+        guides.add(linesOf(cutEdges(cut.axis, cut.share), cut.color, 0.75));
+      }
+      for (const outline of boxes) {
+        guides.add(
+          linesOf(boxEdges(outline.min, outline.max), outline.color, 0.95),
+        );
+      }
+      guides.visible = box.visible;
+      requestDraw();
+    },
+
+    /**
+     * A SEG's segments on the copy shown (previewSegments' segLabelsFor:
+     * `labels`, a byte a voxel, and `colors`), or null for none.
+     */
+    setSegments(segments) {
+      for (const made of segmentTextures) made.dispose();
+      segmentTextures = [];
+      const { uniforms } = material;
+      uniforms.uHasSegments.value = Boolean(segments);
+      uniforms.uSegmentMask.value = null;
+      uniforms.uSegmentLabels.value = null;
+      if (segments) {
+        const { labels, colors, volume } = segments;
+        const mask = labels.map((label) => (label ? 255 : 0));
+        const maskTexture = byteTexture(mask, volume.size, LinearFilter);
+        const labelTexture = byteTexture(labels, volume.size, NearestFilter);
+        segmentTextures = [maskTexture, labelTexture];
+        uniforms.uSegmentMask.value = maskTexture;
+        uniforms.uSegmentLabels.value = labelTexture;
+        uniforms.uSegmentColors.value.forEach((color, index) => {
+          const [red, green, blue] = colors[Math.min(index, colors.length - 1)];
+          color.setRGB(red, green, blue);
+        });
+      }
       requestDraw();
     },
 
@@ -459,9 +800,17 @@ export function createVolumeRenderer(canvas, { onOrientation } = {}) {
     dispose() {
       disposed = true;
       cancelAnimationFrame(frame);
+      clearTimeout(sharpTimer);
+      stopFollowingGraphics();
       controls.removeEventListener("change", requestDraw);
+      controls.removeEventListener("start", onStart);
+      controls.removeEventListener("end", onEnd);
       controls.dispose();
+      emptyGroup(guides);
+      shaderLine.geometry.dispose();
+      shaderLine.material.dispose();
       texture?.dispose();
+      for (const made of segmentTextures) made.dispose();
       geometry.dispose();
       material.dispose();
       renderer.dispose();

@@ -13,8 +13,9 @@ import { shortcutProps, useShortcut } from "@/features/shortcuts";
 import { describeError } from "@/lib/describeError";
 import { getRowInfo, peekRowInfo } from "@/lib/iecExplorerData";
 import { lastExamId } from "@/lib/lastExamInVr";
+import { whoWhenLine } from "@/lib/whoWhen";
 
-import ExamFacts from "./ExamFacts";
+import ExamFacts, { ExamPhiFlag } from "./ExamFacts";
 import ExplorerGlyph from "./ExplorerGlyph";
 import ExplorerKeys, { KeyHintsButton, useKeyHints } from "./ExplorerKeys";
 import {
@@ -35,6 +36,7 @@ import {
   getMaskingCounts,
   getReviewActivity,
   getReviewCounts,
+  getReviewCreated,
   peekExamIds,
 } from "./reviewDirectory";
 import { reviewedShare, usePromised } from "./reviewSummary";
@@ -119,8 +121,11 @@ function useChosenExam(memoryKey, startWith) {
   return [id, choose];
 }
 
-/** Whether the preview has the wider column: remembered in this browser. */
-function useWidePreview() {
+/**
+ * Whether the preview has the wider column: remembered in this browser, and
+ * shared with the library's preview.
+ */
+export function useWidePreview() {
   const [wide, setWide] = useState(() => {
     try {
       return localStorage.getItem(WIDE_KEY) === "1";
@@ -261,6 +266,12 @@ export default function ExplorerReview({ format, vr, workflow }) {
     () => (format === "dicom" ? getReviewActivity(vr, { urgent: true }) : null),
     [format, vr],
   );
+  // Who scheduled it and when; Posda tells only for DICOM reviews.
+  const created = usePromised(
+    () => (format === "dicom" ? getReviewCreated(vr, { urgent: true }) : null),
+    [format, vr],
+  );
+  const createdLine = whoWhenLine({ verb: "Created", ...created });
 
   const listed = Array.isArray(ids);
   const canOpen = listed && ids.length > 0;
@@ -333,6 +344,12 @@ export default function ExplorerReview({ format, vr, workflow }) {
             </span>
             {activity && (
               <span className="explorer-top__activity">{activity}</span>
+            )}
+            {createdLine && (
+              <span className="explorer-top__activity explorer-top__byline">
+                <MaterialIcon icon="person" />
+                {createdLine}
+              </span>
             )}
           </p>
           {workflows.length > 1 && (
@@ -418,10 +435,18 @@ export default function ExplorerReview({ format, vr, workflow }) {
             kind={walk.kind}
             id={shownExam}
             volumetric={info?.volumetric}
+            modality={info?.modality}
             expanded={wide}
             onToggleExpanded={flipWide}
             onClose={togglePreview}
-          />
+          >
+            <ExamPhiFlag
+              kind={walk.kind}
+              id={shownExam}
+              bodyPart={info?.bodyPart}
+              onOpen={openExam}
+            />
+          </ExamPreview>
           <ExamFacts
             kind={walk.kind}
             id={shownExam}

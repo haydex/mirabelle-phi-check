@@ -198,6 +198,18 @@
   white-space: nowrap;
 }
 
+/* Who scheduled the review, and when, after its activity. */
+.explorer-top__byline {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(4px * var(--ui-scale, 1));
+}
+
+.explorer-top__byline .material-symbols-rounded {
+  flex: none;
+  font-size: calc(15px * var(--ui-scale, 1));
+}
+
 /* How far along the review is: the row's own bottom line, filled in. */
 .explorer-progress {
   position: absolute;
@@ -496,6 +508,25 @@
   font-weight: 650;
 }
 
+/* How the exam opens (Volume, Stack, Tomo…), at the picture's foot across
+   from its number. */
+.iec-explorer--page .iec-tile__kind {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: calc(3px * var(--ui-scale, 1));
+  overflow: hidden;
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0.9;
+}
+
+.iec-explorer--page .iec-tile__kind .material-symbols-rounded {
+  flex: none;
+  font-size: calc(13px * var(--ui-scale, 1));
+}
+
 .iec-explorer--page .iec-tile__caption {
   padding-top: calc(5px * var(--ui-scale, 1));
   font-size: calc(12px * var(--ui-scale, 1));
@@ -627,6 +658,22 @@
   overflow-wrap: anywhere;
 }
 
+/* Who last rated the exam, and when. */
+.explorer-facts__byline {
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale, 1));
+  color: var(--ui-muted);
+  font-size: calc(12.5px * var(--ui-scale, 1));
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.explorer-facts__byline .material-symbols-rounded {
+  flex: none;
+  font-size: calc(15px * var(--ui-scale, 1));
+}
+
 /* What it is and how much of it: each with its icon, on its colour. */
 .explorer-facts__amounts {
   display: flex;
@@ -651,32 +698,22 @@
   font-size: calc(14px * var(--ui-scale, 1));
 }
 
-/* What the PHI check has seen on it so far, in the check's own tones. */
-.explorer-facts__phi {
-  display: flex;
-  align-items: flex-start;
-  gap: calc(6px * var(--ui-scale, 1));
-  padding: calc(7px * var(--ui-scale, 1)) calc(9px * var(--ui-scale, 1));
-  border-radius: var(--ui-radius-control);
-  background: color-mix(
-    in srgb,
-    var(--phi-tone, var(--ui-warning)) 13%,
-    transparent
-  );
-  font-size: calc(12px * var(--ui-scale, 1));
-  line-height: 1.45;
-}
-
-.explorer-facts__phi .material-symbols-rounded {
-  flex: none;
-  color: var(--phi-tone, var(--ui-warning));
-  font-size: calc(16px * var(--ui-scale, 1));
-}
-
 #explorer .explorer-open {
   width: 100%;
   margin-top: calc(6px * var(--ui-scale, 1));
   padding-inline: calc(12px * var(--ui-scale, 1));
+}
+
+/* Open stays at the foot of the preview's column while the column scrolls.
+   Its halo is the panel's own colour, so what scrolls under it is hidden
+   rather than peeking out round its edges. */
+#explorer .explorer-side > .explorer-open {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  flex: none;
+  margin-top: 0;
+  box-shadow: 0 0 0 calc(12px * var(--ui-scale, 1)) var(--ui-panel);
 }
 
 .explorer-status {
@@ -1212,6 +1249,7 @@
   box-shadow: 0 2px 10px rgb(0 0 0 / 40%);
   color: var(--ui-action-text);
   font-size: calc(17px * var(--ui-scale, 1));
+  pointer-events: auto;
   opacity: 0;
   transition: opacity var(--motion-fast, 0.15s) ease;
 }
@@ -1288,6 +1326,19 @@
   white-space: nowrap;
 }
 
+/* An exam's type, quiet, before its coloured modality. */
+.place-card__type {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(3px * var(--ui-scale, 1));
+  margin-right: calc(7px * var(--ui-scale, 1));
+  vertical-align: middle;
+}
+
+.place-card__type .material-symbols-rounded {
+  font-size: calc(14px * var(--ui-scale, 1));
+}
+
 /* One line, always as tall, so the cards below don't move as it arrives. */
 .place-card__note {
   min-height: 1.5em;
@@ -1297,6 +1348,25 @@
   line-height: 1.5;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Who scheduled a review or last rated an exam, and when. */
+.place-card__byline {
+  display: flex;
+  align-items: center;
+  gap: calc(4px * var(--ui-scale, 1));
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ui-muted);
+  font-size: calc(11.5px * var(--ui-scale, 1));
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.place-card__byline .material-symbols-rounded {
+  flex: none;
+  font-size: calc(14px * var(--ui-scale, 1));
 }
 
 /* ————— Safe screenshots —————

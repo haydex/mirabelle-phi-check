@@ -293,26 +293,113 @@ function getActivityNames() {
   return activityNames;
 }
 
-const activityIdRequests = new Map(); // vr -> Promise<activity id>
+// ————— Who scheduled a review, and when —————
+//
+// The same answer that names a review's activity says who scheduled it and
+// when; both are kept, in the browser too, so a review is asked about once.
+// A username and a time, never anything read from an exam.
 
-async function fetchActivityId(vr, turn) {
-  const rows = await inTurn(
-    () => requestJSON(`/papi/v1/visualreviews/${vr}`),
-    turn,
-  );
-  const reason = Array.isArray(rows) ? rows[0]?.visual_review_reason : null;
-  const named = ACTIVITY_REASON.exec(reason ?? "")?.[1];
-  const activityId = named ? Number(named) : NO_ACTIVITY;
-  rememberActivityId(vr, activityId);
-  return activityId;
+const REVIEW_CREATED_KEY = "mirabelle.explorer.reviewCreated";
+
+let reviewCreated = null; // Map<vr, { who, when }>, read once from the browser
+let createdSaveTimer = null;
+
+const isTextOrNull = (value) => value === null || typeof value === "string";
+
+function rememberedReviewCreated() {
+  if (reviewCreated) return reviewCreated;
+  reviewCreated = new Map();
+  try {
+    const stored = JSON.parse(localStorage.getItem(REVIEW_CREATED_KEY) ?? "{}");
+    Object.entries(stored ?? {}).forEach(([vr, pair]) => {
+      const [who, when] = Array.isArray(pair) ? pair : [];
+      if (isTextOrNull(who) && isTextOrNull(when)) {
+        reviewCreated.set(vr, { who, when });
+      }
+    });
+  } catch (error) {
+    console.warn(
+      "[reviewDirectory] couldn't read who scheduled the reviews:",
+      describeError(error),
+    );
+  }
+  return reviewCreated;
 }
 
-function getActivityId(vr, turn = "normal") {
+function saveReviewCreated() {
+  createdSaveTimer = null;
+  const pairs = [...rememberedReviewCreated()].map(([vr, { who, when }]) => [
+    vr,
+    [who, when],
+  ]);
+  try {
+    localStorage.setItem(
+      REVIEW_CREATED_KEY,
+      JSON.stringify(Object.fromEntries(pairs)),
+    );
+  } catch (error) {
+    // Private mode or a full quota: they're asked for again next time.
+    console.warn(
+      "[reviewDirectory] couldn't remember who scheduled the reviews:",
+      describeError(error),
+    );
+  }
+}
+
+function rememberReviewCreated(vr, row) {
+  rememberedReviewCreated().set(String(vr), {
+    who: row?.visual_review_scheduler ?? null,
+    when: row?.when_visual_review_scheduled ?? null,
+  });
+  if (createdSaveTimer === null) {
+    createdSaveTimer = setTimeout(saveReviewCreated, SAVE_DELAY_MS);
+  }
+}
+
+const reviewRowRequests = new Map(); // vr -> Promise<void>
+
+/** Asks Posda about a review once, keeping its activity and who/when. */
+function askAboutReview(vr, turn) {
+  return rememberedRequest(reviewRowRequests, String(vr), async () => {
+    const rows = await inTurn(
+      () => requestJSON(`/papi/v1/visualreviews/${vr}`),
+      turn,
+    );
+    const row = Array.isArray(rows) ? rows[0] : null;
+    const named = ACTIVITY_REASON.exec(row?.visual_review_reason ?? "")?.[1];
+    rememberActivityId(vr, named ? Number(named) : NO_ACTIVITY);
+    rememberReviewCreated(vr, row);
+  });
+}
+
+function isFullyKnown(vr) {
+  const key = String(vr);
+  return rememberedActivityIds().has(key) && rememberedReviewCreated().has(key);
+}
+
+async function getActivityId(vr, turn = "normal") {
   const known = rememberedActivityIds().get(String(vr));
-  if (known !== undefined) return Promise.resolve(known);
-  return rememberedRequest(activityIdRequests, String(vr), () =>
-    fetchActivityId(vr, turn),
-  );
+  if (known !== undefined) return known;
+  await askAboutReview(vr, turn);
+  return rememberedActivityIds().get(String(vr)) ?? NO_ACTIVITY;
+}
+
+/**
+ * Who scheduled a DICOM review and when, as Posda wrote them:
+ * `{ who, when }`, either null when Posda has none.
+ *
+ * @returns {Promise<{ who: string | null, when: string | null }>}
+ */
+export async function getReviewCreated(vr, { urgent = false } = {}) {
+  const known = rememberedReviewCreated().get(String(vr));
+  if (known) return known;
+  await askAboutReview(vr, turnOf(urgent));
+  return rememberedReviewCreated().get(String(vr)) ?? { who: null, when: null };
+}
+
+/** Who scheduled a review and when, if known without asking, else null. */
+export function peekReviewCreated(vr) {
+  return rememberedReviewCreated().get(String(vr)) ?? null;
 }
 
 /**
@@ -358,8 +445,7 @@ const PROGRESS_EVERY_MS = 400;
  * @returns {() => void}
  */
 export function loadReviewActivities(vrs, onProgress) {
-  const known = rememberedActivityIds();
-  const waiting = vrs.filter((vr) => !known.has(String(vr)));
+  const waiting = vrs.filter((vr) => !isFullyKnown(vr));
   let stopped = false;
   let asking = 0;
   let progressTimer = null;
@@ -378,7 +464,7 @@ export function loadReviewActivities(vrs, onProgress) {
       return;
     }
     asking += 1;
-    getActivityId(waiting.shift(), "background")
+    askAboutReview(waiting.shift(), "background")
       .then(reportProgress, () => {
         // One review not answering doesn't stop the others.
       })

@@ -36,7 +36,10 @@ function readReturn() {
  * @param {string} explorerPath
  */
 export function rememberExplorerReturn(place, explorerPath) {
-  const viewerPath = viewerPathOf(place);
+  // An exam seen in a review opens in it: close back from any of its exams.
+  const viewerPath = viewerPathOf(
+    place.vr ? { ...place, scope: "vr", id: place.vr } : place,
+  );
   if (!viewerPath) return;
   try {
     sessionStorage.setItem(

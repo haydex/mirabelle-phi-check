@@ -4,33 +4,32 @@ import { useNavigate } from "react-router-dom";
 import MaterialIcon from "@/components/MaterialIcon";
 import { WORKFLOWS } from "@/features/home-workflows/workflows";
 import { shortcutProps, useShortcut } from "@/features/shortcuts";
-import { describeError } from "@/lib/describeError";
 import { readSavedChoice, saveChoice } from "@/lib/savedChoice";
 
 import ExplorerGlyph from "./ExplorerGlyph";
 import ExplorerIntro from "./ExplorerIntro";
 import ExplorerKeys, { KeyHintsButton, useKeyHints } from "./ExplorerKeys";
+import { placeKey, placeOfViewerPath, viewerPathOf } from "./explorerPlaces";
 import {
-  examLabel,
-  numberId,
-  placeKey,
-  placeOfViewerPath,
-  viewerPathOf,
-  walkOf,
-} from "./explorerPlaces";
+  dicomReview,
+  lookupCards,
+  placeFilter,
+  takeHandedSearch,
+  useNumberLookup,
+  useReviewNames,
+} from "./explorerSearch";
 import { rememberExplorerReturn } from "./explorerReturn";
 import { FORMAT_LOOKS, SOURCE_LOOKS } from "./explorerTones";
+import { useWidePreview } from "./ExplorerReview";
+import { useLibraryChoice } from "./libraryChoice";
+import LibraryPreview from "./LibraryPreview";
+import { Cards3dButton } from "./preview/CardHover3D";
 import PlaceCard from "./PlaceCard";
-import { useRecentPlaces } from "./recentPlaces";
+import { splitRecent, useRecentPlaces } from "./recentPlaces";
 import Segmented from "./Segmented";
 import useCardKeys from "./useCardKeys";
-import {
-  countKnownActivities,
-  getOpenReviewIds,
-  loadReviewActivities,
-  lookUpNumber,
-  peekReviewActivity,
-} from "./reviewDirectory";
+import useOpenReviews from "./useOpenReviews";
+import { countKnownActivities } from "./reviewDirectory";
 
 import "./Explorer.css";
 
@@ -55,11 +54,6 @@ const SOURCES = [
 // curator asks: Posda can list over a thousand reviews.
 const SHOWN_AT_FIRST = 24;
 const SHOWN_PER_STEP = 48;
-// The reviews' activities are asked for once the page has had this long to
-// show its first cards.
-const NAMES_DELAY_MS = 1500;
-// A number is looked up once typing has paused this long.
-const LOOKUP_DELAY_MS = 350;
 
 function uniquePlaces(places) {
   const byKey = new Map();
@@ -82,7 +76,16 @@ const EXAMPLE_PLACES = uniquePlaces(
 const CHOICES_STORAGE_KEY = "mirabelle.explorerLibrary";
 const FORMAT_KEYS = FORMATS.map(({ key }) => key);
 const SOURCE_KEYS = SOURCES.map(({ key }) => key);
-const SECTION_IDS = ["lookup", "open", "recent", "examples"];
+// "recent" was one list before images and VRs had their own; kept so
+// choices saved then still load.
+const SECTION_IDS = [
+  "lookup",
+  "open",
+  "recent",
+  "recent-images",
+  "recent-vrs",
+  "examples",
+];
 
 const isLibraryChoices = (value) =>
   Boolean(value) &&
@@ -114,117 +117,6 @@ function saveLibraryChoices() {
   });
 }
 
-function dicomReview(id) {
-  return { scope: "vr", format: "dicom", workflow: "review", id };
-}
-
-/** The words a place can be found by: its number, its kind, its activity. */
-function searchTextOf(place) {
-  const isReview = place.scope === "vr";
-  return [
-    place.id,
-    place.format,
-    isReview ? "vr review" : `exam ${examLabel(place.format)}`,
-    walkOf(place.format, place.workflow)?.tab,
-    isReview && place.format === "dicom" && peekReviewActivity(place.id),
-  ]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
-}
-
-function placeFilter(query, format) {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  return (place) => {
-    if (format !== "all" && place.format !== format) return false;
-    const text = searchTextOf(place);
-    return words.every((word) => text.includes(word));
-  };
-}
-
-/** The reviews Posda still tracks as unfinished: null until they load. */
-function useOpenReviews() {
-  const [state, setState] = useState({ ids: null, failed: false });
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let current = true;
-    setState({ ids: null, failed: false });
-    getOpenReviewIds().then(
-      (ids) => {
-        if (current) setState({ ids, failed: false });
-      },
-      (error) => {
-        if (!current) return;
-        console.warn(
-          "[ExplorerLibrary] Posda's open reviews didn't load:",
-          describeError(error),
-        );
-        setState({ ids: null, failed: true });
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [attempt]);
-
-  return { ...state, retry: () => setAttempt((count) => count + 1) };
-}
-
-/**
- * What a number typed into the search box names on Posda: `{ id, places }`,
- * with `places` null while it's being looked up. `id` is null when the
- * search isn't a number.
- */
-function useNumberLookup(query) {
-  const id = numberId(query);
-  const [found, setFound] = useState({ id: null, places: null });
-
-  useEffect(() => {
-    setFound({ id, places: null });
-    if (!id) return undefined;
-    let current = true;
-    const timer = setTimeout(() => {
-      lookUpNumber(id).then((places) => {
-        if (current) setFound({ id, places });
-      });
-    }, LOOKUP_DELAY_MS);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [id]);
-
-  return found.id === id ? found : { id, places: null };
-}
-
-/**
- * Learns which activity each listed review belongs to, a little after the
- * list shows, so a search by name covers every review and not only the cards
- * seen so far. The browser remembers them, so this is quick after the first
- * visit. Returns `{ version }`, which changes as names arrive, for the list
- * to filter and count again.
- */
-function useReviewNames(reviewIds) {
-  const [version, setVersion] = useState(0);
-
-  useEffect(() => {
-    if (reviewIds.length === 0) return undefined;
-    let stop = null;
-    const timer = setTimeout(() => {
-      stop = loadReviewActivities(reviewIds, () =>
-        setVersion((count) => count + 1),
-      );
-    }, NAMES_DELAY_MS);
-    return () => {
-      clearTimeout(timer);
-      stop?.();
-    };
-  }, [reviewIds]);
-
-  return { version };
-}
-
 /** Whether the section named `id` is folded, and what folds or opens it. */
 function useFolded(id) {
   const [folded, setFolded] = useState(() => remembered.folded.has(id));
@@ -245,10 +137,17 @@ function useFolded(id) {
  *
  * @param {object} props
  * @param {string} props.id a list of SOURCE_LOOKS: "recent", "open"…
+ * @param {object} [props.look] its icon and colour, if not SOURCE_LOOKS[id]
  */
-function Section({ id, title, count, hint, children }) {
+function Section({
+  id,
+  look = SOURCE_LOOKS[id],
+  title,
+  count,
+  hint,
+  children,
+}) {
   const [folded, flip] = useFolded(id);
-  const look = SOURCE_LOOKS[id];
   return (
     <section className={`explorer-section${folded ? " is-folded" : ""}`}>
       <h2>
@@ -302,21 +201,6 @@ function Cards({ places }) {
       )}
     </>
   );
-}
-
-/** The cards for what a number names, with the review an IEC belongs to. */
-function lookupCards(found) {
-  return (found.places ?? []).flatMap((place) => {
-    const cards = [{ place }];
-    if (place.reviewId) {
-      cards.push({
-        place: dicomReview(place.reviewId),
-        findExam: place.id,
-        note: `Holds IEC ${place.id}`,
-      });
-    }
-    return cards;
-  });
 }
 
 function LookupSection({ found }) {
@@ -401,7 +285,18 @@ function OpenReviewsSection({ open, places, searching, namesKnown }) {
 export default function ExplorerLibrary() {
   const navigate = useNavigate();
   const [hintsShown, flipHints] = useKeyHints();
-  const [query, setQuery] = useState(remembered.query);
+  // The image whose card was clicked, shown in a preview column.
+  const [chosen, choose] = useLibraryChoice();
+  const [wide, flipWide] = useWidePreview();
+  useShortcut("panel.right", () => {
+    if (!chosen) return false;
+    choose(null);
+    return "Preview closed";
+  });
+  // A search started on the home page, else the one left here.
+  const [query, setQuery] = useState(
+    () => takeHandedSearch() ?? remembered.query,
+  );
   const [format, setFormat] = useState(remembered.format);
   const [source, setSource] = useState(remembered.source);
   useEffect(() => {
@@ -489,6 +384,7 @@ export default function ExplorerLibrary() {
     open: openPlaces.filter(matches),
     examples: EXAMPLE_PLACES.filter(matches),
   };
+  const recentShown = splitRecent(shown.recent);
   const countOf = (key) =>
     key === "all"
       ? shown.recent.length + shown.open.length + shown.examples.length
@@ -497,7 +393,12 @@ export default function ExplorerLibrary() {
   const nothingListed = countOf(source) === 0;
 
   return (
-    <main id="explorer" className="explorer explorer--library">
+    <main
+      id="explorer"
+      className={`explorer explorer--library${
+        chosen ? ` has-preview${wide ? " is-wide" : ""}` : ""
+      }`}
+    >
       <header className="explorer-top">
         <div className="explorer-search">
           <MaterialIcon icon="search" />
@@ -534,6 +435,7 @@ export default function ExplorerLibrary() {
             onClick: () => setFormat(key),
           }))}
         />
+        <Cards3dButton list="library" />
         {!hintsShown && <KeyHintsButton onShow={flipHints} />}
       </header>
 
@@ -542,9 +444,25 @@ export default function ExplorerLibrary() {
 
         <LookupSection found={found} />
 
-        {shows("recent") && shown.recent.length > 0 && (
-          <Section id="recent" title="Recent" count={shown.recent.length}>
-            <Cards places={shown.recent} />
+        {shows("recent") && recentShown.images.length > 0 && (
+          <Section
+            id="recent-images"
+            look={SOURCE_LOOKS.recent}
+            title="Recent images"
+            count={recentShown.images.length}
+          >
+            <Cards places={recentShown.images} />
+          </Section>
+        )}
+
+        {shows("recent") && recentShown.reviews.length > 0 && (
+          <Section
+            id="recent-vrs"
+            look={SOURCE_LOOKS.recent}
+            title="Recent VRs"
+            count={recentShown.reviews.length}
+          >
+            <Cards places={recentShown.reviews} />
           </Section>
         )}
 
@@ -581,6 +499,16 @@ export default function ExplorerLibrary() {
       </div>
 
       {hintsShown && <ExplorerKeys page="library" onHide={flipHints} />}
+
+      {chosen && (
+        <LibraryPreview
+          place={chosen}
+          from={HERE}
+          wide={wide}
+          onToggleWide={flipWide}
+          onClose={() => choose(null)}
+        />
+      )}
     </main>
   );
 }

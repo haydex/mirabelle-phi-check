@@ -738,6 +738,51 @@ export function getExamSummary(key) {
   return summaries.get(key);
 }
 
+/**
+ * Where the check's flags on exam `key` lie, for drawing them away from the
+ * viewer (the Explorer's preview): each flag the curator hasn't ruled out
+ * that has a place on the image, as a box in image pixels over a run of its
+ * slice images, named by imageId so any copy of the exam can place it. Null
+ * if the check has no record of the exam's images.
+ *
+ * @param {string} key
+ * @returns {{id: string, kind: string, severity: string, title: string,
+ *   decision: string | null, firstImageId: string, lastImageId: string,
+ *   box: {x: number, y: number, width: number, height: number}}[] | null}
+ */
+export function getExamFlagPlaces(key) {
+  const exam = exams.get(key);
+  if (!exam?.imageIds.length) return null;
+  const last = exam.imageIds.length - 1;
+  const imageAt = (slice) =>
+    exam.imageIds[Math.max(0, Math.min(Math.round(slice), last))];
+  return allFindings(exam)
+    .filter(
+      (finding) =>
+        finding.severity !== "note" &&
+        finding.decision !== DECISION.NOT_PHI &&
+        (finding.voxelBox || (finding.box && finding.sliceIndices?.length)),
+    )
+    .map((finding) => {
+      const { i, j, k } = volumeCoordsOf(finding);
+      return {
+        id: finding.id,
+        kind: finding.kind,
+        severity: finding.severity,
+        title: finding.title,
+        decision: finding.decision ?? null,
+        firstImageId: imageAt(k.min),
+        lastImageId: imageAt(k.max),
+        box: {
+          x: i.min,
+          y: j.min,
+          width: i.max - i.min + 1,
+          height: j.max - j.min + 1,
+        },
+      };
+    });
+}
+
 // Text seen on a slice, a flattened view or the 3D pane, open or confirmed.
 const isTextNotRuledOut = (finding) =>
   TEXT_FINDING_KINDS.has(finding.kind) && finding.decision !== DECISION.NOT_PHI;

@@ -30,6 +30,14 @@ colour comes from the theme, so light and dark follow Appearance.
 | [src/features/explorer/preview/ExamPreview.jsx](../src/features/explorer/preview/ExamPreview.jsx) | The Preview panel: the 3D picture, the slices, their controls and keys |
 | [src/features/explorer/preview/previewVolume.js](../src/features/explorer/preview/previewVolume.js) | The reduced copy of an exam the preview draws |
 | [src/features/explorer/preview/volumeRenderer.js](../src/features/explorer/preview/volumeRenderer.js) | The 3D drawing itself (three.js, a ray marched through the copy) |
+| [src/features/explorer/preview/PreviewPlanes.jsx](../src/features/explorer/preview/PreviewPlanes.jsx) | The three flat views under the 3D, and their crosshair |
+| [src/features/explorer/preview/planeGeometry.js](../src/features/explorer/preview/planeGeometry.js) | Which copy axis each flat view cuts, and where things land in it |
+| [src/features/explorer/preview/previewMarks.js](../src/features/explorer/preview/previewMarks.js) | The boxes over the exam: previous mask, unsaved mask, PHI found |
+| [src/features/explorer/preview/previewSegments.js](../src/features/explorer/preview/previewSegments.js) | A SEG's segments on the copy, and which series a SEG is shown over |
+| [src/features/explorer/LibraryPreview.jsx](../src/features/explorer/LibraryPreview.jsx) | The library page's preview of the chosen card |
+| [src/features/explorer/libraryChoice.js](../src/features/explorer/libraryChoice.js) | Which card is chosen on the library and the home page, and what a click on a card does |
+| [src/features/explorer/preview/CardHover3D.jsx](../src/features/explorer/preview/CardHover3D.jsx) | A card's picture turning in 3D under the pointer, and the lists' "3D" switch |
+| [src/features/explorer/preview/cards3d.js](../src/features/explorer/preview/cards3d.js) | Which lists' cards turn in 3D, and which one card is turning |
 | [src/features/explorer/PlaceCard.jsx](../src/features/explorer/PlaceCard.jsx) | A review or exam as a card with pictures and counts |
 | [src/features/explorer/Segmented.jsx](../src/features/explorer/Segmented.jsx) | Choices drawn as one control (tabs, lists, 3D or slices) |
 | [src/features/explorer/ExplorerCloseButton.jsx](../src/features/explorer/ExplorerCloseButton.jsx) | The viewer's way back, in the header |
@@ -152,8 +160,11 @@ icon and a colour of its own (section 5).
 - **The preview** (right), only while an exam is chosen: the picture first,
   then a row with 3D or Slices and Surface or MIP, one slider, and what is
   known of the exam (number and status, modality and series, then volume or
-  stack, images, body part and size, each with its icon, and any PHI
-  signs), then **Open in the viewer**. Turn, reset,
+  stack, images, body part and size, each with its icon), then **Open in
+  the viewer**, which stays at the column's foot while the column scrolls.
+  Any PHI signs float over the foot of the picture, in the PHI Check's
+  tones; a click on them opens the exam in the viewer, whose check lists
+  each flag. Turn, reset,
   colours, size and close sit over the picture's corner and show when the
   pointer is on it. Closing it (×, or `]`) gives the grid the whole width.
 
@@ -196,6 +207,51 @@ Choosing a tile shows that exam in the preview without opening it.
 - **Slices.** The same slices, to leaf through with the slider, the wheel or
   Shift+↑/↓. A stack of separate images (a radiograph, a screen capture)
   has only this view.
+- **Flat views.** Under the picture, Axial, Coronal and Sagittal in a row,
+  each with the other two cuts as coloured lines (red, green, blue). A press
+  moves the crosshair; a press near one line moves only that line; the
+  wheel steps through a view's own cuts. The cuts show in 3D as frames.
+- **What lies over the exam**, in the flat views and as outlines in 3D:
+  the **Previous mask** (amber, from Posda's masking record), an
+  **Unsaved mask** (dashed, a draft in this browser), **PHI found** (boxes
+  from a PHI check run in this tab), and a SEG's **Segments**. A chip for
+  each kind under the views hides or shows it, remembered in the browser.
+- **In the library and on the home page.** A click on an exam card in the
+  library, or in the home page's Explorer box, previews it on the right
+  instead of opening it; a double click, Enter or the Open button opens it.
+  Each page keeps its own choice for the visit (libraryChoice.js).
+- **Cards that turn in 3D.** A **3D** switch over each list of cards (the
+  home page's Recent images, the library's header, a review's grid toolbar)
+  makes an exam's card turn in 3D once the pointer has rested on it for
+  about half a second: a small copy (48 slices, 112 voxels across) drawn
+  with the preview's own look and colours. A drag turns it and chooses
+  nothing. Only one card turns at a time, and a stack of separate images
+  keeps its picture. Each switch is off until turned on, and kept in the
+  browser (`mirabelle.explorerCards3d`, in saved setups).
+
+**Sharper copy.** Once a DICOM volume's quick copy is whole, a denser one
+(up to 160 slices, 256 voxels across, no slice pictures) loads behind it,
+with a thin bar while it does, and takes its place only when complete. The
+view, crosshair and boxes are kept: they are held as shares of the scan's
+extent, not voxels. NIfTI keeps the quick copy.
+
+**Copies kept.** The last copies made stay in memory, up to 160 MB together
+(about three exams' quick and sharp copies), least recently shown going
+first (`keptCopies` in
+[previewVolume.js](../src/features/explorer/preview/previewVolume.js)).
+Back on such an exam its preview shows at once, with no download. A copy
+left half made when another exam was chosen carries on from the slices it
+had. Card copies are kept the same way.
+
+**SEG.** A SEG exam is shown over the series it was drawn on (the first
+other series in its frame of reference, as the viewer picks it); an image
+exam is shown with the first SEG beside it. Segments are placed by where
+each SEG frame lies in the patient, so a reduced copy, or a SEG of another
+size, still gets them on the right slices. In 3D the segments are solid in
+their own colours with the body faded over them; in MIP the first one a
+line passes tints it. Only uncompressed SEGs, a bit or a byte a voxel, are
+read; others show without segments (the viewer still shows them). Segment
+names are not shown: they are free text.
 
 **How it's made.** [previewVolume.js](../src/features/explorer/preview/previewVolume.js)
 builds a reduced copy of the exam: up to 72 of its slices, evenly spaced,
@@ -225,8 +281,8 @@ OrbitControls. It is the Explorer's own: it shares nothing with the viewer's
 rendering engine, tools or cache, and gives its WebGL context back when the
 panel closes. Its background is black, as the viewer's 3D pane is.
 
-It is a preview, not a reading tool: 72 slices of a 600-slice scan can miss
-a thin finding, and a 144-voxel face is coarse. Anything that matters is
+It is a preview, not a reading tool: even the sharper copy's 160 slices of
+a 600-slice scan can miss a thin finding, and its 256-voxel face is coarse. Anything that matters is
 checked in the viewer.
 
 ## 4. Shortcuts

@@ -6,11 +6,18 @@ import { describeError } from "@/lib/describeError";
 import { getCachedThumbnail } from "@/lib/iecExplorerData";
 
 import Segmented from "../Segmented";
+import { MIDDLE, viewsOf, voxelAt, voxelMiddle } from "./planeGeometry";
+import { MARK_LOOKS, usePreviewMarks } from "./previewMarks";
+import { releaseSegments, useSegLabels, useSegPlan } from "./previewSegments";
+import PreviewPlanes from "./PreviewPlanes";
 import {
   PreviewError,
+  SHARP,
   filledSliceFor,
   loadPreviewVolume,
+  peekPreviewVolume,
   releasePreviewDownloads,
+  sharperCopyHelps,
 } from "./previewVolume";
 import { PALETTES, createVolumeRenderer } from "./volumeRenderer";
 
@@ -32,9 +39,12 @@ const DEFAULT_PREFERENCES = {
   // null until the curator sets one. Both are shares of the slider's range.
   ctThreshold: null,
   brightness: 0.5,
+  // The kinds of box the curator hid (previewMarks.js MARK_LOOKS).
+  hiddenMarks: [],
 };
 
 const isShare = (value) => Number.isFinite(value) && value >= 0 && value <= 1;
+const isMarkKind = (kind) => Object.hasOwn(MARK_LOOKS, kind);
 
 // CT thresholds, as shares of its fixed range (-1024 to 2048 HU).
 const CT_SKIN = 0.236; // about -300 HU
@@ -50,6 +60,10 @@ function readPreferences() {
     }
     if (!isShare(preferences.brightness)) {
       preferences.brightness = DEFAULT_PREFERENCES.brightness;
+    }
+    const { hiddenMarks } = preferences;
+    if (!Array.isArray(hiddenMarks) || !hiddenMarks.every(isMarkKind)) {
+      preferences.hiddenMarks = DEFAULT_PREFERENCES.hiddenMarks;
     }
     return preferences;
   } catch (error) {
@@ -128,6 +142,23 @@ function lookFor(preference, volume) {
   return ["PT", "NM"].includes(volume?.modality) ? "mip" : "surface";
 }
 
+/**
+ * How a copy is drawn in 3D away from the preview (a card turning under the
+ * pointer, CardHover3D): with the preview's own look, colours, brightness
+ * and CT threshold, so the two match.
+ */
+export function previewStyleFor(volume) {
+  const preferences = readPreferences();
+  const isCt = volume.modality === "CT";
+  return {
+    mode: lookFor(preferences.look, volume),
+    threshold:
+      (isCt ? preferences.ctThreshold : null) ?? startingThreshold(volume),
+    brightness: preferences.brightness,
+    palette: preferences.palette,
+  };
+}
+
 function thresholdWords(volume, share) {
   if (volume?.modality !== "CT") return `${Math.round(share * 100)}%`;
   const [low, high] = volume.range;
@@ -150,6 +181,12 @@ function usePreviewVolume(kind, id) {
   useEffect(() => {
     if (!id) {
       setState({ volume: null, version: 0, failure: null, loading: false });
+      return undefined;
+    }
+    // A copy kept from an earlier look shows at once, without the dwell.
+    const kept = peekPreviewVolume(kind, id);
+    if (kept) {
+      setState({ volume: kept, version: 1, failure: null, loading: false });
       return undefined;
     }
     const stop = new AbortController();
@@ -203,6 +240,73 @@ function usePreviewVolume(kind, id) {
       stop.abort();
     };
   }, [kind, id]);
+
+  return state;
+}
+
+// How often the sharpening bar moves.
+const SHARPENING_MS = 400;
+const NOT_SHARP = { volume: null, version: 0, share: null };
+
+/**
+ * A DICOM volume's sharper copy, made once its quick copy is complete and
+ * only when it would show more: `{ volume, version, share }`. `volume` stays
+ * null until the copy is whole (half a sharp copy looks coarser than the
+ * quick one), and `share` says how far it has got meanwhile (null when no
+ * copy is being made).
+ */
+function useSharpVolume(kind, id, quick) {
+  const [state, setState] = useState(NOT_SHARP);
+  const wanted = Boolean(
+    quick?.done && quick.isSolid && sharperCopyHelps(quick),
+  );
+
+  useEffect(() => {
+    setState(NOT_SHARP);
+    if (!wanted || !id) return undefined;
+    const stop = new AbortController();
+    let timer = null;
+    let pending = null;
+    const showShare = () => {
+      timer = null;
+      const share = pending.arrived / pending.size[2];
+      setState((previous) => ({ ...previous, share }));
+    };
+    setState({ ...NOT_SHARP, share: 0 });
+    loadPreviewVolume(kind, id, {
+      signal: stop.signal,
+      detail: SHARP,
+      onProgress: (sharp) => {
+        pending = sharp;
+        if (!sharp.done) {
+          if (timer === null) timer = setTimeout(showShare, SHARPENING_MS);
+          return;
+        }
+        clearTimeout(timer);
+        // The quick copy's scale, so a threshold set on it means the same.
+        sharp.range = quick.range;
+        setState((previous) => ({
+          volume: sharp,
+          version: previous.version + 1,
+          share: null,
+        }));
+      },
+    }).catch((error) => {
+      if (stop.signal.aborted) return;
+      // The quick copy stays: it is only less sharp.
+      console.warn(
+        `[ExamPreview] no sharper copy of ${id}:`,
+        describeError(error),
+      );
+      setState(NOT_SHARP);
+    });
+    return () => {
+      clearTimeout(timer);
+      stop.abort();
+    };
+    // `quick` is read once it is complete, which `wanted` says.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, id, wanted]);
 
   return state;
 }
@@ -263,6 +367,56 @@ function EdgeLetters({ edges }) {
 }
 
 /**
+ * The kinds of box over the exam, each with its colour, as buttons that hide
+ * or show that kind in the flat views and the 3D.
+ */
+function MarkLegend({ marks, hidden, onFlip }) {
+  const firstOfKind = new Map();
+  marks.forEach((mark) => {
+    if (!firstOfKind.has(mark.kind)) firstOfKind.set(mark.kind, mark);
+  });
+  if (firstOfKind.size === 0) return null;
+  return (
+    <div className="exam-preview__legend" role="group" aria-label="Boxes shown">
+      {[...firstOfKind.values()].map((mark) => {
+        const shown = !hidden.includes(mark.kind);
+        return (
+          <button
+            key={mark.kind}
+            type="button"
+            className={`exam-preview__legend-item${
+              mark.dashed ? " is-dashed" : ""
+            }`}
+            style={{ "--mark-color": mark.color }}
+            aria-pressed={shown}
+            title={`${shown ? "Hide" : "Show"}: ${mark.label}`}
+            onClick={() => onFlip(mark.kind)}
+          >
+            <span className="exam-preview__swatch" aria-hidden="true" />
+            {mark.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// The legend's entry for a SEG's segments, in the first one's colour. The
+// SEG's own names for them are left out: they are free text.
+function segmentsLegendEntry(segments) {
+  const count = segments.colors.length;
+  const [red, green, blue] = segments.colors[0].map((channel) =>
+    Math.round(channel * 255),
+  );
+  return {
+    kind: "segments",
+    ...MARK_LOOKS.segments,
+    label: count === 1 ? "Segment" : `Segments (${count})`,
+    color: `rgb(${red}, ${green}, ${blue})`,
+  };
+}
+
+/**
  * A button over the picture's corner, as the viewer's panes have.
  */
 function StageButton({ icon, label, pressed, onClick, shortcut }) {
@@ -291,17 +445,23 @@ function StageButton({ icon, label, pressed, onClick, shortcut }) {
  * @param {string | null} props.id the chosen exam, or null
  * @param {boolean | undefined} props.volumetric what the exam's details say
  *   it is: false for a stack of separate images, which has no 3D view
+ * @param {string | null | undefined} props.modality what the exam's details
+ *   say it is: a SEG is shown over the images it was drawn on
  * @param {boolean} props.expanded whether the preview has the wide column
  * @param {() => void} props.onToggleExpanded
  * @param {() => void} props.onClose closes the preview
+ * @param {React.ReactNode} [props.children] what floats over the picture's
+ *   foot, such as the exam's PHI signs
  */
 export default function ExamPreview({
   kind,
   id,
-  volumetric,
+  volumetric: examVolumetric,
+  modality,
   expanded,
   onToggleExpanded,
   onClose,
+  children,
 }) {
   const [preferences, setPreferences] = useState(readPreferences);
   const choose = (changes) =>
@@ -311,7 +471,20 @@ export default function ExamPreview({
       return next;
     });
 
-  const { volume, version, failure, loading } = usePreviewVolume(kind, id);
+  // A SEG exam shows the images it was drawn on, with its segments over them.
+  const plan = useSegPlan(kind, id, modality, DWELL_MS);
+  const imagesId = plan.imagesId;
+  const ownImages = imagesId === id;
+  // A SEG's own details don't say what its images are.
+  const volumetric = ownImages ? examVolumetric : undefined;
+  const shown = usePreviewVolume(kind, imagesId);
+  const { volume, version, failure } = shown;
+  const loading = shown.loading || plan.waiting;
+  const sharp = useSharpVolume(kind, imagesId, volume);
+  // What the 3D and the flat views draw: the sharper copy once it is whole.
+  // The Slices view keeps the quick copy, which has the slices' pictures.
+  const drawn = sharp.volume ?? volume;
+  const drawnVersion = sharp.volume ? `sharp ${sharp.version}` : version;
   // The threshold the curator set, by the scale it is on: a CT's holds from
   // one CT to the next, and is kept with the other choices; anything else's
   // is its own.
@@ -319,12 +492,20 @@ export default function ExamPreview({
   const setCtThreshold = (value) => choose({ ctThreshold: value });
   const setBrightness = (value) => choose({ brightness: value });
   const [ownThreshold, setOwnThreshold] = useState(null);
-  const [slice, setSlice] = useState(null);
+  // The point the flat views cut through, as shares of each voxel axis. Its
+  // depth is also the slice the Slices view shows.
+  const [cursor, setCursor] = useState(MIDDLE);
   useEffect(() => {
     setOwnThreshold(null);
-    setSlice(null);
+    setCursor(MIDDLE);
   }, [kind, id]);
-  useEffect(() => releasePreviewDownloads, []);
+  useEffect(
+    () => () => {
+      releasePreviewDownloads();
+      releaseSegments();
+    },
+    [],
+  );
 
   const isCt = volume?.modality === "CT";
   // Worked out again as slices arrive, until the curator sets one.
@@ -349,10 +530,14 @@ export default function ExamPreview({
 
   useEffect(() => {
     if (!renderer) return;
-    if (volume?.isSolid) renderer.setVolume(volume);
-    else renderer.clear();
-    // `version` says the same volume has more slices in.
-  }, [renderer, volume, version]);
+    if (drawn?.isSolid) {
+      renderer.setVolume(drawn, { sameScan: drawn === sharp.volume });
+    } else {
+      renderer.clear();
+    }
+    // `drawnVersion` says the same copy has more slices in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [renderer, drawn, drawnVersion]);
   useEffect(() => {
     renderer?.setStyle({
       mode: look,
@@ -366,16 +551,76 @@ export default function ExamPreview({
   }, [renderer, preferences.turning]);
 
   const depth = volume?.size[2] ?? 0;
-  const chosenSlice = Math.min(
-    Math.max(0, depth - 1),
-    slice ?? Math.floor(depth / 2),
-  );
+  const chosenSlice = depth > 0 ? voxelAt(cursor[2], depth) : 0;
   const shownSlice = volume ? filledSliceFor(volume.filled, chosenSlice) : -1;
+  const setSlice = (index) =>
+    setCursor((previous) => {
+      const next = [...previous];
+      next[2] = voxelMiddle(index, depth);
+      return next;
+    });
   const stepSlice = (by) => {
     if (depth < 2) return false;
     setSlice(Math.min(depth - 1, Math.max(0, chosenSlice + by)));
     return undefined;
   };
+
+  // The three flat views, for a scan whose slices stack into a solid. Their
+  // axes settle as slices arrive.
+  const views = useMemo(
+    () => (drawn?.isSolid ? viewsOf(drawn) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [drawn, drawnVersion],
+  );
+  const showPlanes = Boolean(views) && volumetric !== false;
+  // The boxes over the exam, less the kinds the curator hid. A SEG's are its
+  // own, not its images', so none are drawn over them.
+  const allMarks = usePreviewMarks(
+    kind,
+    ownImages ? id : null,
+    drawn,
+    drawnVersion,
+    DWELL_MS,
+  );
+  const segments = useSegLabels(plan.segId, drawn, drawnVersion);
+  const shownSegments = preferences.hiddenMarks.includes("segments")
+    ? null
+    : segments;
+  const legendMarks = segments
+    ? [...allMarks, segmentsLegendEntry(segments)]
+    : allMarks;
+  const hiddenKey = preferences.hiddenMarks.join(" ");
+  const marks = useMemo(
+    () =>
+      allMarks.filter((mark) => !preferences.hiddenMarks.includes(mark.kind)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allMarks, hiddenKey],
+  );
+  const flipMarkKind = (markKind) => {
+    const hidden = preferences.hiddenMarks;
+    choose({
+      hiddenMarks: hidden.includes(markKind)
+        ? hidden.filter((other) => other !== markKind)
+        : [...hidden, markKind],
+    });
+  };
+  useEffect(() => {
+    if (!renderer || !drawn?.isSolid) return;
+    const cuts = showPlanes
+      ? views.map((view) => {
+          const count = drawn.size[view.across];
+          return {
+            axis: view.across,
+            share: voxelMiddle(voxelAt(cursor[view.across], count), count),
+            color: view.color,
+          };
+        })
+      : [];
+    renderer.setGuides({ cuts, boxes: marks });
+  }, [renderer, drawn, views, showPlanes, cursor, marks]);
+  useEffect(() => {
+    renderer?.setSegments(shownSegments);
+  }, [renderer, shownSegments]);
 
   // The wheel leafs through slices. (In 3D it is the renderer's zoom.)
   const stageRef = useRef(null);
@@ -509,7 +754,7 @@ export default function ExamPreview({
   return (
     <div
       id="explorer-preview"
-      className={`exam-preview is-${view}`}
+      className={`exam-preview is-${view}${showPlanes ? " has-planes" : ""}`}
       data-view={view}
     >
       <div className="exam-preview__stage" ref={stageRef}>
@@ -594,13 +839,41 @@ export default function ExamPreview({
             <span style={{ width: `${Math.max(4, arrivedShare * 100)}%` }} />
           </span>
         )}
+        {hasExam && !loading && sharp.share !== null && (
+          <span
+            className="exam-preview__progress is-sharpening"
+            title="Loading a sharper copy"
+          >
+            <span style={{ width: `${Math.max(4, sharp.share * 100)}%` }} />
+          </span>
+        )}
         {hasExam && failure && !volume && (
           <p className="exam-preview__note">
             <MaterialIcon icon="hide_image" />
             No preview: {failure}.
           </p>
         )}
+        {hasExam && children}
       </div>
+
+      {hasExam && showPlanes && (
+        <PreviewPlanes
+          volume={drawn}
+          version={drawnVersion}
+          views={views}
+          cursor={cursor}
+          onCursor={setCursor}
+          marks={marks}
+          segments={shownSegments}
+        />
+      )}
+      {hasExam && showPlanes && (
+        <MarkLegend
+          marks={legendMarks}
+          hidden={preferences.hiddenMarks}
+          onFlip={flipMarkKind}
+        />
+      )}
 
       {hasExam && (
         <div className="exam-preview__controls">

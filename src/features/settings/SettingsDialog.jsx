@@ -12,7 +12,13 @@
  * to change in place; Appearance, Memory and Saved setups are found by their
  * topics: Appearance and Memory show the matched controls themselves.
  */
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 import { useSelector } from "react-redux";
 
@@ -21,15 +27,54 @@ import CachePanel from "@/components/CachePanel";
 import DialogResizeGrip from "@/components/DialogResizeGrip";
 import MaterialIcon from "@/components/MaterialIcon";
 import useMovableDialog from "@/hooks/useMovableDialog";
-import { TINTED_PANELS } from "@/lib/appearance";
+import { TINTED_PANELS, resetAppearance } from "@/lib/appearance";
+import {
+  getMemoryLimit,
+  setMemoryLimit,
+  subscribeMemoryLimit,
+} from "@/lib/cacheSizing";
+import {
+  backdropClickCloses,
+  useDialogScroll,
+  useDialogSearch,
+} from "@/lib/dialogMemory";
+import {
+  GRAPHICS_CHOICES,
+  GRAPHICS_STORAGE_KEY,
+  setGraphicsChoice,
+  useGraphicsChoice,
+} from "@/lib/graphicsQuality";
+import { resetPanelLayout } from "@/lib/panelLayout";
+import { defaultChoice, isBoolean, isOneOf } from "@/lib/savedChoice";
+import {
+  areSavingDefaults,
+  getSavingOptions,
+  resetSavingOptions,
+  subscribeSavingOptions,
+} from "@/lib/savingOptions";
 import {
   ASSISTANT_LOOKS,
+  defaultAssistantLook,
   setAssistantLook,
   useAssistantLook,
 } from "@/features/curator-assistant/assistantLook";
+import {
+  BUTTON_PLACES,
+  MOVEMENTS,
+  XRAY_VIEWS,
+  changeAssistantOptions,
+  defaultAssistantOptions,
+  useAssistantOptions,
+} from "@/features/curator-assistant/assistantOptions";
 import { openAuroraStudio } from "@/features/curator-assistant/aurora/openAuroraStudio";
 import {
+  sendAssistantCommand,
+  useAssistantState,
+} from "@/features/curator-assistant/assistantRemote";
+import {
+  DEFAULT_FOCUS_STYLE,
   FOCUS_STYLES,
+  FOCUS_STYLE_EVENT,
   chooseFocusStyle,
   readFocusStyle,
 } from "@/features/focus-mode/FocusModeToggle";
@@ -40,6 +85,7 @@ import {
 } from "@/features/phi/phiStore";
 
 import SavedSetupsSection from "./SavedSetupsSection";
+import { DEFAULT_SETUP_VALUES } from "./defaultSetup";
 import { SCOPE_CHOICES, SETTINGS } from "./settingsCatalog";
 import {
   chosenValue,
@@ -106,6 +152,31 @@ const SECTIONS = Object.freeze([
     words: "curator help button",
     topics: [
       { label: "Assistant look", words: "3d plum aurora fruit light" },
+      {
+        label: "Movement",
+        words:
+          "float levitate levitation up down bob hover pause paused stop still rotate rotating spin animation",
+      },
+      {
+        label: "X-ray",
+        words: "xray x ray see through inside stone pit seed radiograph film",
+      },
+      { label: "Assistant size", words: "bigger smaller resize px" },
+      { label: "Show the assistant", words: "hide stow show" },
+      { label: "Turn", words: "rotate spin quarter" },
+      { label: "Reset 3D view", words: "pose rotation reset" },
+      {
+        label: "Assistant buttons",
+        words: "row under around corners controls reset hide turn size",
+      },
+      {
+        label: "Click outside closes the box",
+        words: "close dismiss conversation chat window outside click",
+      },
+      {
+        label: "Escape closes the box",
+        words: "close dismiss conversation chat window key esc",
+      },
       {
         label: "Aurora studio",
         words: "field color colour palette layers motion moves shuffle glow",
@@ -197,6 +268,16 @@ const SECTIONS = Object.freeze([
       { label: "Contrast" },
       { label: "Borders", words: "border opacity outline" },
       {
+        label: "Reopen dialogs",
+        words:
+          "remember restore keep save last place position size tab section page search scroll fresh modal window",
+      },
+      {
+        label: "Click outside a dialog",
+        words:
+          "backdrop background outside click clickable close dismiss modal window",
+      },
+      {
         label: "Dialog background",
         words:
           "modal backdrop blur frosted behind overlay strength colour color tint dim shade transparency transparent opacity",
@@ -220,6 +301,19 @@ const SECTIONS = Object.freeze([
         label: "Reset panel layout",
         words:
           "side panels columns move back start sizes dock mirabelle info tools",
+      },
+    ],
+  },
+  {
+    id: "graphics",
+    label: "Graphics",
+    icon: "speed",
+    note: "How hard the home page's 3D figure, the Explorer's 3D preview and the assistant work the graphics card. Changes show at once.",
+    words: "gpu quality performance fan hot slow freeze lag fps resolution",
+    topics: [
+      {
+        label: "Graphics quality",
+        words: "auto light balanced sharp low high speed smooth",
       },
     ],
   },
@@ -504,8 +598,19 @@ function EverydayTextRow({ row }) {
   );
 }
 
-function FocusStyleRow({ row }) {
+/** The Full screen style, following changes made anywhere. */
+function useFocusStyle() {
   const [style, setStyle] = useState(readFocusStyle);
+  useEffect(() => {
+    const onChosen = (event) => setStyle(event.detail);
+    window.addEventListener(FOCUS_STYLE_EVENT, onChosen);
+    return () => window.removeEventListener(FOCUS_STYLE_EVENT, onChosen);
+  }, []);
+  return style;
+}
+
+function FocusStyleRow({ row }) {
+  const style = useFocusStyle();
   const options = FOCUS_STYLES.map(({ id, icon, name, label }) => ({
     value: id,
     icon,
@@ -518,10 +623,7 @@ function FocusStyleRow({ row }) {
       hint={row.hint}
       options={options}
       value={style}
-      onChange={(next) => {
-        chooseFocusStyle(next);
-        setStyle(next);
-      }}
+      onChange={chooseFocusStyle}
     />
   );
 }
@@ -911,9 +1013,100 @@ function MemorySection({ onClose }) {
   );
 }
 
-/** Which assistant floats on the page, and the way into Aurora's Studio. */
+const CLOSES_OR_NOT = [
+  { value: true, label: "Closes it", icon: "close" },
+  { value: false, label: "Leaves it open", icon: "open_in_new" },
+];
+
+const ASSISTANT_SIZE = {
+  min: 48,
+  max: 240,
+  step: 4,
+  format: (px) => `${px} px`,
+};
+
+/** One row with a single button, like the Aurora studio row. */
+function ActionRow({ label, hint, action, onClick, disabled }) {
+  const labelId = useId();
+  return (
+    <div className="settings-row">
+      <RowText labelId={labelId} label={label} hint={hint} />
+      <div className="settings-row-controls">
+        <button
+          type="button"
+          className="settings-reset"
+          aria-describedby={labelId}
+          disabled={disabled}
+          onClick={onClick}
+        >
+          {action}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The same controls as the small buttons under the assistant: reset, hide or
+ * show, a quarter turn, and its size. They act on it at once.
+ */
+function AssistantButtonRows() {
+  const assistant = useAssistantState();
+  const sizeLabelId = useId();
+  const off = !assistant.mounted;
+  return (
+    <>
+      <div className="settings-row">
+        <RowText
+          labelId={sizeLabelId}
+          label="Assistant size"
+          hint="The same as dragging its size corner."
+        />
+        <div className="settings-row-controls">
+          <Range
+            setting={{
+              ...ASSISTANT_SIZE,
+              min: assistant.min || ASSISTANT_SIZE.min,
+              max: assistant.max || ASSISTANT_SIZE.max,
+            }}
+            labelId={sizeLabelId}
+            value={assistant.size || ASSISTANT_SIZE.min}
+            onChange={(px) => sendAssistantCommand("size", px)}
+          />
+        </div>
+      </div>
+      <ActionRow
+        label="Show the assistant"
+        hint="Hide it to a small tab, or bring it back."
+        action={assistant.stowed ? "Show Mirabelle" : "Hide Mirabelle"}
+        disabled={off}
+        onClick={() => sendAssistantCommand("toggleStowed")}
+      />
+      <ActionRow
+        label="Turn"
+        hint="A quarter turn, like clicking its Turn button."
+        action="Turn a quarter"
+        disabled={off}
+        onClick={() => sendAssistantCommand("turn")}
+      />
+      <ActionRow
+        label="Reset 3D view"
+        hint="Back to its resting pose and starting size, where it stands."
+        action="Reset view"
+        disabled={off}
+        onClick={() => sendAssistantCommand("reset")}
+      />
+    </>
+  );
+}
+
+/**
+ * Which assistant floats on the page, where its buttons sit, what closes its
+ * conversation box, and the way into Aurora's Studio.
+ */
 function AssistantSection({ onClose }) {
   const look = useAssistantLook();
+  const options = useAssistantOptions();
   const studioLabelId = useId();
   return (
     <div className="settings-rows">
@@ -923,6 +1116,42 @@ function AssistantSection({ onClose }) {
         options={ASSISTANT_LOOKS}
         value={look}
         onChange={setAssistantLook}
+      />
+      <LiveRow
+        label="Movement"
+        hint="Float bobs gently. Levitate rises higher and sinks back over its shadow, and holds still under the pointer. Paused never moves or turns by itself; dragging and Turn still turn it."
+        options={MOVEMENTS}
+        value={options.movement}
+        onChange={(movement) => changeAssistantOptions({ movement })}
+      />
+      <LiveRow
+        label="X-ray"
+        hint="See-through keeps the gold skin and lets the stone show inside. X-ray shows the whole plum as an X-ray: a dark film with a bright rim and a white stone. The 3D plum only."
+        options={XRAY_VIEWS}
+        value={options.xray}
+        onChange={(xray) => changeAssistantOptions({ xray })}
+      />
+      <LiveRow
+        label="Assistant buttons"
+        hint="Studio, reset, hide, turn and size: in a row under it, or round its corners."
+        options={BUTTON_PLACES}
+        value={options.buttons}
+        onChange={(buttons) => changeAssistantOptions({ buttons })}
+      />
+      <AssistantButtonRows />
+      <LiveRow
+        label="Click outside closes the box"
+        hint="A press anywhere outside the conversation box closes it."
+        options={CLOSES_OR_NOT}
+        value={options.closeOnOutsideClick}
+        onChange={(on) => changeAssistantOptions({ closeOnOutsideClick: on })}
+      />
+      <LiveRow
+        label="Escape closes the box"
+        hint="Escape closes the conversation box wherever the keyboard is."
+        options={CLOSES_OR_NOT}
+        value={options.closeOnEscape}
+        onChange={(on) => changeAssistantOptions({ closeOnEscape: on })}
       />
       <div className="settings-row">
         <RowText
@@ -949,7 +1178,24 @@ function AssistantSection({ onClose }) {
   );
 }
 
+/** One choice: how much the preview and decorative 3D ask of the computer. */
+function GraphicsSection() {
+  const choice = useGraphicsChoice();
+  return (
+    <div className="settings-rows">
+      <LiveRow
+        label="Graphics quality"
+        hint="Light suits older computers and keeps fans quiet: fewer pixels, no glow, fewer frames. Sharp draws at full detail. Auto picks Light on small computers, else Balanced. Pictures drop detail while they turn and sharpen when they stop. The exam viewer's panes are not changed."
+        options={GRAPHICS_CHOICES}
+        value={choice}
+        onChange={setGraphicsChoice}
+      />
+    </div>
+  );
+}
+
 function SectionBody({ sectionId, onClose }) {
+  if (sectionId === "graphics") return <GraphicsSection />;
   if (sectionId === "assistant") return <AssistantSection onClose={onClose} />;
   if (sectionId === "appearance") {
     return (
@@ -998,22 +1244,130 @@ function SectionNav({ section, found, onSection }) {
   );
 }
 
+// ————— Reset one tab —————
+//
+// Each tab's heading resets that tab only, back to Mirabelle's default setup
+// (defaultSetup.json) where it names a value, else the built-in one. The
+// catalog's rows reset through settingsStore; the tabs' own switches below.
+
+// The default setup keeps this key as plain text, not JSON.
+const FOCUS_STYLE_DEFAULT =
+  DEFAULT_SETUP_VALUES["mirabelle.focusControls"] ?? DEFAULT_FOCUS_STYLE;
+
+const GRAPHICS_DEFAULT = defaultChoice(
+  GRAPHICS_STORAGE_KEY,
+  "auto",
+  isOneOf(GRAPHICS_CHOICES.map(({ value }) => value)),
+);
+
+const PHI_MARKS_DEFAULT = defaultChoice(
+  "mirabelle.phi.marksVisible",
+  true,
+  isBoolean,
+);
+
+const EVERYDAY_TEXT_DEFAULT = defaultChoice(
+  "mirabelle.phi.everydayTextLabeled",
+  true,
+  isBoolean,
+);
+
+const sameOptions = (a, b) =>
+  Object.keys(b).every((key) => Object.is(a[key], b[key]));
+
+function useAssistantChanged() {
+  const look = useAssistantLook();
+  const options = useAssistantOptions();
+  return (
+    look !== defaultAssistantLook() ||
+    !sameOptions(options, defaultAssistantOptions())
+  );
+}
+
+function useMemoryChanged() {
+  const limit = useSyncExternalStore(subscribeMemoryLimit, getMemoryLimit);
+  const saving = useSyncExternalStore(subscribeSavingOptions, getSavingOptions);
+  return !limit.isDefault || !areSavingDefaults(saving);
+}
+
+function usePhiChanged() {
+  const { marksVisible, everydayTextLabeled } = usePhiSnapshot();
+  return (
+    marksVisible !== PHI_MARKS_DEFAULT ||
+    everydayTextLabeled !== EVERYDAY_TEXT_DEFAULT
+  );
+}
+
+const useNothingOwnChanged = () => false;
+
+/**
+ * What each tab resets besides its catalog rows, and whether any of it is off
+ * its default. Appearance has no cheap check, so its Reset is always on.
+ */
+const TAB_RESETS = Object.freeze({
+  viewing: {
+    useChanged: () => useFocusStyle() !== FOCUS_STYLE_DEFAULT,
+    reset: () => chooseFocusStyle(FOCUS_STYLE_DEFAULT),
+  },
+  phi: {
+    useChanged: usePhiChanged,
+    reset: () => {
+      setMarksVisible(PHI_MARKS_DEFAULT);
+      setEverydayTextLabeled(EVERYDAY_TEXT_DEFAULT);
+    },
+  },
+  assistant: {
+    useChanged: useAssistantChanged,
+    reset: () => {
+      setAssistantLook(defaultAssistantLook());
+      changeAssistantOptions(defaultAssistantOptions());
+    },
+  },
+  appearance: {
+    useChanged: () => true,
+    reset: () => {
+      resetAppearance();
+      resetPanelLayout();
+    },
+  },
+  graphics: {
+    useChanged: () => useGraphicsChoice() !== GRAPHICS_DEFAULT,
+    reset: () => setGraphicsChoice(GRAPHICS_DEFAULT),
+  },
+  memory: {
+    useChanged: useMemoryChanged,
+    reset: () => {
+      setMemoryLimit(null);
+      resetSavingOptions();
+    },
+  },
+});
+
+// SectionHeading is remounted for each tab (the content is keyed by it), so
+// the hook picked here stays the same for the heading's life.
 function SectionHeading({ sectionId, headingId }) {
-  const { label, note } = SECTIONS.find(({ id }) => id === sectionId);
+  const { label, note } = sectionById(sectionId);
   const ids = settingsIn(sectionId).map(({ id }) => id);
-  const anyChanged = ids.some(isCustomized);
+  const own = TAB_RESETS[sectionId];
+  const useOwnChanged = own?.useChanged ?? useNothingOwnChanged;
+  const ownChanged = useOwnChanged();
+  const anyChanged = ownChanged || ids.some(isCustomized);
+  const resetTab = () => {
+    if (ids.length > 0) resetSettings(ids);
+    own?.reset();
+  };
   return (
     <div className="settings-section-heading">
       <div>
         <h3 id={headingId}>{label}</h3>
         <p>{note}</p>
       </div>
-      {ids.length > 0 && (
+      {(own || ids.length > 0) && (
         <button
           type="button"
           className="settings-reset"
           disabled={!anyChanged}
-          onClick={() => resetSettings(ids)}
+          onClick={resetTab}
         >
           Reset {label}
         </button>
@@ -1064,14 +1418,17 @@ function markWords(container, words) {
  * Marks the search words in the results, and scrolls the first into view
  * once per search; the marks follow as the panels draw again.
  */
-function useSearchHighlight(contentRef, query) {
+function useSearchHighlight(contentRef, query, scrolledBackRef) {
   useEffect(() => {
+    // A search reopened where it was left stays there, not on its first find.
+    const keepPlace = scrolledBackRef.current;
+    scrolledBackRef.current = false;
     const container = contentRef.current;
     const words = searchWords(query);
     if (!window.CSS?.highlights || !container || words.length === 0) {
       return undefined;
     }
-    let scrolled = false;
+    let scrolled = keepPlace;
     const update = () => {
       const [first] = markWords(container, words);
       if (scrolled || !first) return;
@@ -1093,7 +1450,7 @@ function useSearchHighlight(contentRef, query) {
       observer.disconnect();
       CSS.highlights.delete(HIGHLIGHT_NAME);
     };
-  }, [contentRef, query]);
+  }, [contentRef, query, scrolledBackRef]);
 }
 
 const isFindKey = (event) =>
@@ -1116,6 +1473,8 @@ function useModalKeys(dialogRef, searchRef, onClose) {
       ? searchRef.current
       : dialogRef.current?.querySelector(".settings-nav-item[aria-current]");
     firstFocus?.focus();
+    // A search kept from last time is selected, so typing starts a new one.
+    if (firstFocus === searchRef.current) firstFocus?.select();
     const onKeyDown = (event) => {
       if (isFindKey(event)) {
         event.preventDefault();
@@ -1151,13 +1510,18 @@ export default function SettingsDialog({ section, onSection, onClose }) {
   const contentRef = useRef(null);
   const titleId = useId();
   const headingId = useId();
-  const [query, setQuery] = useState("");
-  useModalKeys(dialogRef, searchRef, onClose);
-  useSearchHighlight(contentRef, query);
-  const { dragProps, gripProps } = useMovableDialog(dialogRef, "settings");
-  const anyChanged = SETTINGS.some(({ id }) => isCustomized(id));
+  // The last search comes back with Appearance > Reopen dialogs: As left.
+  const [query, setQuery] = useDialogSearch("settings");
   const words = searchWords(query);
   const finds = words.length > 0 ? searchFinds(words) : null;
+  // What the content area shows. It is keyed by this, so the results and
+  // each section start at the top, unless reopened where they were left.
+  const shown = finds ? "search" : section;
+  useModalKeys(dialogRef, searchRef, onClose);
+  const { dragProps, gripProps } = useMovableDialog(dialogRef, "settings");
+  const scrolledBackRef = useDialogScroll(contentRef, "settings", shown);
+  useSearchHighlight(contentRef, query, scrolledBackRef);
+  const anyChanged = SETTINGS.some(({ id }) => isCustomized(id));
   const found = finds && new Set(finds.map(({ section: { id } }) => id));
   const openSection = (sectionId) => {
     setQuery("");
@@ -1165,7 +1529,10 @@ export default function SettingsDialog({ section, onSection, onClose }) {
   };
 
   return createPortal(
-    <div className="settings-backdrop" onPointerDown={onClose}>
+    <div
+      className="settings-backdrop"
+      onPointerDown={() => backdropClickCloses() && onClose()}
+    >
       <section
         ref={dialogRef}
         className="settings-dialog"
@@ -1197,9 +1564,8 @@ export default function SettingsDialog({ section, onSection, onClose }) {
         </header>
         <div className="settings-body">
           <SectionNav section={section} found={found} onSection={openSection} />
-          {/* Keyed so the results and each section start scrolled to the top. */}
           <div
-            key={finds ? "search" : section}
+            key={shown}
             ref={contentRef}
             className="settings-content"
             role="region"

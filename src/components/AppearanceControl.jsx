@@ -63,6 +63,15 @@ import {
   resetPanelLayout,
   subscribePanelLayout,
 } from "@/lib/panelLayout";
+import {
+  BACKDROP_CLICK_CHOICES,
+  BACKDROP_CLICK_KEY,
+  isBackdropClickChoice,
+  isReopenChoice,
+  REOPEN_DIALOGS_CHOICES,
+  REOPEN_DIALOGS_KEY,
+  useDialogScroll,
+} from "@/lib/dialogMemory";
 import { isOneOf, useSavedChoice } from "@/lib/savedChoice";
 
 import AppearanceCustomization from "./AppearanceCustomization";
@@ -266,6 +275,58 @@ function ChoiceField({ legend, name, value, options, notes, onChange }) {
       </div>
       {notes && <p className="appearance-mode-note">{notes[value]}</p>}
     </fieldset>
+  );
+}
+
+const REOPEN_DIALOGS_NOTES = Object.freeze({
+  asLeft:
+    "Dialogs open where you left them, at the size you gave them, on the same tab, scrolled as far, and with the same search.",
+  fresh:
+    "Dialogs open in the middle at their usual size, on their first tab at the top, with an empty search.",
+});
+
+/** Appearance > Reopen dialogs (lib/dialogMemory). Kept in its own key. */
+function ReopenDialogs({ panelId }) {
+  const [reopen, setReopen] = useSavedChoice(
+    REOPEN_DIALOGS_KEY,
+    "asLeft",
+    isReopenChoice,
+  );
+  return (
+    <ChoiceField
+      legend="Reopen dialogs"
+      name={`${panelId}-reopenDialogs`}
+      value={reopen}
+      options={REOPEN_DIALOGS_CHOICES}
+      notes={REOPEN_DIALOGS_NOTES}
+      onChange={setReopen}
+    />
+  );
+}
+
+const BACKDROP_CLICK_NOTES = Object.freeze({
+  closes:
+    "Clicking the page around a dialog closes it, like Escape or its close button.",
+  nothing:
+    "Clicking the page around a dialog does nothing; close it with Escape or its close button.",
+});
+
+/** Appearance > Click outside a dialog (lib/dialogMemory). Own key. */
+function BackdropClick({ panelId }) {
+  const [choice, setChoice] = useSavedChoice(
+    BACKDROP_CLICK_KEY,
+    "closes",
+    isBackdropClickChoice,
+  );
+  return (
+    <ChoiceField
+      legend="Click outside a dialog"
+      name={`${panelId}-backdropClick`}
+      value={choice}
+      options={BACKDROP_CLICK_CHOICES}
+      notes={BACKDROP_CLICK_NOTES}
+      onChange={setChoice}
+    />
   );
 }
 
@@ -638,6 +699,9 @@ export default function AppearanceControl({ inline = false, searchedPanel }) {
   const containerRef = useRef(null);
   const triggerRef = useRef(null);
   const panelRef = useRef(null);
+  const bodyRef = useRef(null);
+  // Each tab keeps its scroll place. Laid into Settings, that dialog scrolls.
+  useDialogScroll(bodyRef, inline ? null : "appearance", activeTab);
   const panelId = useId();
   const titleId = useId();
   const selectedTheme = APPEARANCE_THEMES.find(
@@ -770,7 +834,7 @@ export default function AppearanceControl({ inline = false, searchedPanel }) {
               </button>
             ))}
           </div>
-          <div className="appearance-body">
+          <div ref={bodyRef} className="appearance-body">
             <div
               role="tabpanel"
               id={panelId + "-presets"}
@@ -1220,6 +1284,8 @@ export default function AppearanceControl({ inline = false, searchedPanel }) {
                   opacity and blur, 0% turns it off.
                 </p>
               </fieldset>
+              <ReopenDialogs panelId={panelId} />
+              <BackdropClick panelId={panelId} />
               <RingColors
                 ringColors={appearance.ringColors}
                 setAppearance={setAppearance}

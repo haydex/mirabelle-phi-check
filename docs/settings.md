@@ -34,7 +34,9 @@ Saved in `localStorage["mirabelle.settings"]`, holding only what was changed.
 | 3D | Volume opacity, Threshold, 3D view turning, 3D preset per modality (CT, MR, PET, other) |
 | PHI Check | Marks on the images, everyday text labels |
 | Reviews | Resume a review at its last exam, or start at the first; how long the pointer stays on an exam while dragging the exam bar before it opens (0 = no delay, the default) |
+| Assistant | Look (3D plum / Aurora); Movement: Float (the gentle bob), Levitate (rises a fifth of its size and sinks back over a shrinking shadow, holds under the pointer), Paused (no float, no turn on arriving, no glide; Aurora becomes a still picture); X-ray for the 3D plum: Off / See-through (gold skin thins to show a stone) / X-ray (dark film, bright rim, white stone; the stone is drawn in plumScene.js, the model has none); buttons Under / Around; size, show, turn, reset; closing on a click outside or Escape; Aurora studio. Kept in `mirabelle.assistant.options` (assistantOptions.js) |
 | Appearance | The title bar's Appearance panel, laid in |
+| Graphics | Graphics quality: Auto / Light / Balanced / Sharp for the home 3D figure, the Explorer 3D preview and turning cards, and the Aurora assistant (src/lib/graphicsQuality.js). Moving pictures draw with fewer pixels and sharpen on rest; Light draws anything that moves by itself, Aurora included, at 20 frames a second (else 30). Exam viewer panes are unchanged |
 | Memory | The title bar's Memory panel, laid in |
 | Saved setups | Save the theme, screen layout and settings by name; apply, export, import (below) |
 
@@ -77,7 +79,7 @@ listed in `SETUP_PARTS`:
 | Part | Keys |
 | --- | --- |
 | Theme | `mirabelle.appearance`: every Appearance choice in use, including ones this browser never changed |
-| Screen layout | panel layout, side panels open (`sidePanelsOpen`), viewport panes + arrangement, folded Tools sections, More tools, folded Mirabelle Info card, Full screen style, slice strip and slice column widths, explorer tile sizes, folds, library format/list (`explorerLibrary`), dialog places and sizes (`dialogs`, by dialog name), assistant hidden, place, size and chat window, last tab in the Memory panel, Network chart, Settings section and Appearance menu (tab, panel picked), Safe Screenshot bar place and hints |
+| Screen layout | panel layout, side panels open (`sidePanelsOpen`), viewport panes + arrangement, folded Tools sections, More tools, folded Mirabelle Info card, Full screen style, slice strip and slice column widths, explorer tile sizes, folds, library format/list (`explorerLibrary`), dialog places and sizes (`dialogs`, by dialog name), Reopen dialogs (`dialogs.reopen`), Click outside a dialog (`dialogs.backdropClick`), Aurora Studio page (`dialogs.tabs`), assistant hidden, place, size and chat window, last tab in the Memory panel, Network chart, Settings section and Appearance menu (tab, panel picked), Safe Screenshot bar place and hints |
 | Settings | `mirabelle.settings`, Memory limit + switches, Mask mode + Auto PHI masks, PHI Check marks + everyday labels, explorer preview choices (CT threshold and brightness included), IEC Explorer filters, slice playback speed + PHI filter, `tomo`, `decimation` (the value only while Persistent is on), Segments look + body, Safe Screenshot mode + box color, home 3D figure (turning, mask, zoom) |
 
 Only those keys are read, written or exported. Keys that hold exam or review
@@ -85,7 +87,10 @@ ids, PHI Check decisions or cached exam lists (`lastExamInVr`,
 `phi.decisions.v1`, `iecExplorer.v1`, `explorer.recent`, `explorer.return`,
 `explorer.reviewActivities`) are never part of a setup, so a setup file carries
 no patient data. Nor is anything typed into a search: the explorer library's
-and IEC Explorer's search text stays in memory for the visit. A key with nothing stored is kept as
+and IEC Explorer's search text stays in memory for the visit; the Settings and
+Shortcuts dialogs' last search is kept in `mirabelle.dialogs.searches`, outside
+every setup, as are the dialogs' scroll places (`mirabelle.dialogs.scrolls`).
+A key with nothing stored is kept as
 `null`, and applying it removes the key, so that choice goes back to its
 default.
 
@@ -135,6 +140,7 @@ settings) that Mirabelle starts from. `defaultSetup.js` reads it:
   | Viewports > Reset to default | `settingsStore.js` `resetArrangement` | `defaultSetupArrangement` while the default layout is "Last used" |
   | Settings: a row, a section, Reset all defaults; Tools > Reset everything | `settingsStore.js` | `defaultValue`, `defaultScope` |
   | Memory > Reset to defaults | `cacheSizing.js`, `savingOptions.js` | `DEFAULT_CHOICE`, `SAVING_DEFAULTS` |
+  | Settings: Reset *tab* in every tab's heading (`TAB_RESETS` in `SettingsDialog.jsx`) | the tab's catalog rows, plus: Viewing → Full screen style; PHI Check → marks, everyday text; Assistant → look, buttons, closing, movement, X-ray; Appearance → Reset all + panel layout; Graphics → quality; Memory → as Memory > Reset to defaults | `defaultChoice` / the stores above |
   | Assistant: Home/Escape (place), its reset button (size) | `AssistantLauncher.jsx` | `homePosition`, `homeSize` (`defaultChoice`) |
   | Home 3D figure > Reset | `HomeCharacter.jsx` | `homeView` (zoom from `defaultChoice`) |
 
@@ -148,6 +154,37 @@ settings) that Mirabelle starts from. `defaultSetup.js` reads it:
 
 To change the default, export a setup with all three parts and replace
 `defaultSetup.json` with it (set `name` to "Mirabelle default").
+
+## Reopen dialogs
+
+Appearance > Reopen dialogs (`lib/dialogMemory.js`): **As left** (default) or
+**Fresh**. With As left, Settings, Shortcuts, Details, Sign-in and the Aurora
+Studio open where they were left and at the size they were given
+(`useMovableDialog`), Settings on its last section, the Aurora Studio on its
+last page, and Settings and Shortcuts with their last search, selected so
+typing starts a new one. Settings, Shortcuts and the Aurora Studio also come
+back scrolled as far down as they were left (`useDialogScroll`, in
+`mirabelle.dialogs.scrolls`, outside every setup): one place per section, page,
+tab or search. Switching tabs inside an open dialog always comes back to where
+that tab was left, whatever this choice; so do the Appearance popover's tabs
+and the Memory panel's tabs (laid into Settings, Settings scrolls for them).
+Fresh forgets every tab's place on opening. A search reopened this way stays
+where it was left instead of jumping to its first find. Details and Sign-in keep no scroll
+place: Details shows another file's dump each time, and Sign-in only scrolls
+in a very short window. With Fresh they open centred, at their usual size, on
+the first section or page, at the top, with an empty search. Dialogs note all
+of this either way, so switching back to As left brings back what was left
+last.
+
+## Click outside a dialog
+
+Appearance > Click outside a dialog (`lib/dialogMemory.js`,
+`mirabelle.dialogs.backdropClick`): **Closes it** (default) or **Does
+nothing**. Covers Settings, Shortcuts, Details, Sign-in and the Aurora Studio.
+Each reads it at the click (`backdropClickCloses()`), so a change counts at
+once. A press that starts inside and ends outside (a drag, a text selection)
+never closes one. Safe Screenshot's review is left out: a stray click there
+would lose the boxes drawn on it.
 
 ## Adding a setting
 

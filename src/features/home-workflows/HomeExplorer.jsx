@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import MaterialIcon from "@/components/MaterialIcon";
+import CardSizeControl from "@/features/explorer/CardSizeControl";
+import { useCardSize } from "@/features/explorer/cardSize";
 import ExplorerGlyph from "@/features/explorer/ExplorerGlyph";
 import { numberId, placeKey } from "@/features/explorer/explorerPlaces";
 import {
@@ -48,8 +50,9 @@ import "./HomeWorkflows.css";
  * chosen is held for this visit only, never saved.
  */
 
-// How many cards a list shows here; "See all" opens the Explorer.
-const CARDS_SHOWN = 4;
+// How many cards a list shows here, by their size: one full row on a wide
+// page (--cards-across in CardSizeControl.css). "See all" opens the Explorer.
+const CARDS_SHOWN = { small: 6, medium: 4, large: 3 };
 // Where an exam's viewer closes back to: here, where it was opened.
 const HERE = "/";
 
@@ -118,6 +121,8 @@ function PlaceList({
   onSeeAll,
   children,
 }) {
+  const [cardSize] = useCardSize();
+  const cardsShown = CARDS_SHOWN[cardSize];
   const count = places?.length ?? 0;
   const headingId = `home-places-${id}`;
   return (
@@ -131,7 +136,7 @@ function PlaceList({
           )}
         </h3>
         {tools}
-        {count > CARDS_SHOWN && (
+        {count > cardsShown && (
           <Link to={LIBRARY} className="home-places__all" onClick={onSeeAll}>
             See all
             <MaterialIcon icon="chevron_right" />
@@ -139,14 +144,15 @@ function PlaceList({
         )}
       </div>
       {count > 0 ? (
-        <div className="explorer-cards">
-          {places.slice(0, CARDS_SHOWN).map((place) => (
+        <div className="explorer-cards" data-card-size={cardSize}>
+          {places.slice(0, cardsShown).map((place) => (
             <PlaceCard
               key={`${placeKey(place)}:${place.findExam ?? ""}`}
               place={place}
               from={HERE}
               findExam={place.findExam}
               note={place.note}
+              steps
             />
           ))}
         </div>
@@ -282,7 +288,7 @@ function FilterMenu({ name, label, value, onChange }) {
 }
 
 /**
- * The Explorer's search box and the four filters. Enter opens the Explorer
+ * The Explorer's search box, the four filters and the cards' size. Enter opens the Explorer
  * on the same search.
  */
 function FindBar({ query, onQuery, filters, onFilter, onClear, onOpenAll }) {
@@ -336,6 +342,7 @@ function FindBar({ query, onQuery, filters, onFilter, onClear, onOpenAll }) {
           Clear
         </button>
       )}
+      <CardSizeControl />
     </div>
   );
 }
@@ -376,7 +383,7 @@ export default function HomeExplorer() {
 
   const recent = useRecentPlaces();
   const open = useOpenReviews();
-  // An image's card chosen here shows its preview beside the lists.
+  // The corner button of an image's card shows its preview.
   const [chosen, choose] = usePageChoice(HERE);
   const [wide, flipWide] = useWidePreview();
   // Activity names and schedulers, for the reviews in progress, are asked

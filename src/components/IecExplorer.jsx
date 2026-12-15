@@ -377,7 +377,7 @@ const ExplorerTile = memo(function ExplorerTile({
   showType,
   hover3d,
   onSelect,
-  onOpen,
+  onPreview,
 }) {
   // `loaded` asks again once the exam is in the cache: a frame of an exam
   // opened earlier is only drawn once that exam has it.
@@ -393,7 +393,6 @@ const ExplorerTile = memo(function ExplorerTile({
       }`}
       data-exam-id={id}
       onClick={() => onSelect(id)}
-      onDoubleClick={onOpen ? () => onOpen(id) : undefined}
       title={[
         id,
         series,
@@ -431,21 +430,23 @@ const ExplorerTile = memo(function ExplorerTile({
           <CardHover3D kind={kind} id={id} />
         )}
         {status && <span className={`iec-tile__status is-${status}`} />}
-        {onOpen && (
+        {onPreview && (
           // The tile is a button already, so this one is a span with the
-          // button role; stopping the click keeps it from choosing the tile.
+          // button role; stopping the click keeps it from opening the exam.
+          // The press is held back so the tile doesn't take the focus: Enter
+          // would then open it even after the arrows had moved on.
           <span
             role="button"
-            className="iec-tile__open"
-            title="Open in the viewer"
-            aria-label={`Open ${id} in the viewer`}
+            className="iec-tile__preview"
+            title="Preview"
+            aria-label={`Preview ${id}`}
+            onMouseDown={(event) => event.preventDefault()}
             onClick={(event) => {
               event.stopPropagation();
-              onOpen(id);
+              onPreview(id);
             }}
-            onDoubleClick={(event) => event.stopPropagation()}
           >
-            <MaterialIcon icon="open_in_new" />
+            <MaterialIcon icon="picture_in_picture" />
           </span>
         )}
         {(hasDraft || loaded || phiSeverity) && (
@@ -667,9 +668,10 @@ export default function IecExplorer() {
  * The grid itself. In a side panel it's a card (`layout` "card"). The
  * Explorer's pages (features/explorer) show the same grid as a whole page
  * (`layout` "page"): columns to fit the width, no title or fold of its own,
- * and its search and filters remembered under `memoryKey`. There a click
- * chooses a tile (`onSelect`), a double click or Enter opens it (`onOpen`),
- * and the arrow keys move the choice along the grid.
+ * and its search and filters remembered under `memoryKey`. There a click or
+ * Enter opens an exam (`onOpen`), the button in a tile's corner previews it
+ * (`onPreview`), and the arrow keys move the choice along the grid
+ * (`onSelect`).
  */
 export function ExplorerCard({
   kind,
@@ -677,6 +679,7 @@ export function ExplorerCard({
   currentId,
   onSelect,
   onOpen,
+  onPreview,
   idLabel = "IEC",
   layout = "card",
   memoryKey = null,
@@ -1137,6 +1140,9 @@ export function ExplorerCard({
   const onOpenRef = useRef(onOpen);
   onOpenRef.current = onOpen;
   const openExam = useCallback((id) => onOpenRef.current?.(id), []);
+  const onPreviewRef = useRef(onPreview);
+  onPreviewRef.current = onPreview;
+  const previewExam = useCallback((id) => onPreviewRef.current?.(id), []);
 
   // As a page, the keyboard moves the choice along the grid.
   const searchRef = useRef(null);
@@ -1582,8 +1588,8 @@ export function ExplorerCard({
                       showCaption={caption}
                       showType={isPage}
                       hover3d={isPage && cards3dOn}
-                      onSelect={selectExam}
-                      onOpen={onOpen ? openExam : undefined}
+                      onSelect={onOpen ? openExam : selectExam}
+                      onPreview={onPreview ? previewExam : undefined}
                     />
                   );
                 })}

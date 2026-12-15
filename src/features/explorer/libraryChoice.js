@@ -1,16 +1,15 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { useNavigate } from "react-router-dom";
 
 import { placeKey } from "./explorerPlaces";
 import { rememberExplorerReturn } from "./explorerReturn";
 
 /*
  * The chosen image on a page of cards that previews them: the library and
- * the home page. While such a page is up, a click on an image's card there
- * chooses it and shows its preview; a double click or Enter opens it.
- * Anywhere else a card opens at once. Each page's choice is its own, kept
- * for the visit, so coming back from the viewer finds it still chosen, as a
- * review's page does. A page is named by the address its cards are opened
+ * the home page. A click on an image's card opens it in its viewer. While
+ * such a page is up, the button in the card's corner chooses it instead and
+ * shows its preview. Each page's choice is its own, kept for the visit, so
+ * coming back from the viewer finds the same preview, as a review's page
+ * does. A page is named by the address its cards are opened
  * from (PlaceCard's `from`).
  */
 let state = { openPages: {}, chosen: {} };
@@ -61,48 +60,36 @@ const withModifier = (event) =>
   event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 
 /**
- * What a card's link does: on a page that previews (the library, the home
- * page), an image's card chooses it with a click and opens it with a double
- * click or Enter; anywhere else, and for a review's card, a click follows
- * the link. Returns `chosen` and the link's handlers.
+ * What a card's link does: a click or Enter follows it. On a page that
+ * previews (the library, the home page), the corner button of an image's
+ * card (`.place-card__go`) shows its preview instead. Returns whether the
+ * card `previews`, whether it is `chosen`, and the link's handler.
  *
  * @param {object} place
  * @param {string} from the Explorer address the card is on
- * @param {string} to where the card's link goes
  */
-export function useCardChoice(place, from, to) {
-  const navigate = useNavigate();
+export function useCardChoice(place, from) {
   const { openPages, chosen: chosenBy } = useChoiceState();
   const isExam = place.scope === "exam";
   const remember = () => {
     if (isExam) rememberExplorerReturn(place, from);
   };
   if (!(openPages[from] > 0) || !isExam) {
-    return { chosen: false, onClick: remember };
+    return { previews: false, chosen: false, onClick: remember };
   }
   const chosen = chosenBy[from];
 
-  const open = () => {
-    remember();
-    navigate(to);
-  };
   return {
+    previews: true,
     chosen: Boolean(chosen) && placeKey(chosen) === placeKey(place),
     onClick: (event) => {
-      // The corner "open" button, like a modifier click, lets the link
-      // take the reader to the viewer instead of choosing the card.
-      if (withModifier(event) || event.target.closest?.(".place-card__go")) {
+      const onCorner = event.target.closest?.(".place-card__go");
+      if (withModifier(event) || !onCorner) {
         remember();
         return;
       }
       event.preventDefault();
       choose(from, place);
-    },
-    onDoubleClick: open,
-    onKeyDown: (event) => {
-      if (event.key !== "Enter" || withModifier(event)) return;
-      event.preventDefault();
-      open();
     },
   };
 }

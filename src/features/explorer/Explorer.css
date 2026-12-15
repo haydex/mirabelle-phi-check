@@ -334,7 +334,7 @@
   opacity: 0.75;
 }
 
-/* ————— One review: the grid (the preview floats over it) ————— */
+/* ————— One review: the grid, and the preview (PreviewFrame.jsx) ————— */
 
 #explorer.explorer--review {
   display: grid;
@@ -359,7 +359,7 @@
 }
 
 /* The preview and what is known of the chosen exam: the one panel, the
-   body of the preview's floating window (FloatingPreview.css). */
+   body of the preview's column or window (PreviewBar.css). */
 .explorer-side {
   display: flex;
   flex-direction: column;
@@ -859,7 +859,7 @@
   display: grid;
   grid-template-columns: repeat(
     auto-fill,
-    minmax(calc(240px * var(--ui-scale, 1)), 1fr)
+    minmax(min(100%, calc(var(--card-min, 240px) * var(--ui-scale, 1))), 1fr)
   );
   gap: calc(16px * var(--ui-scale, 1));
   padding-top: calc(10px * var(--ui-scale, 1));
@@ -1250,6 +1250,13 @@
   opacity: 1;
 }
 
+/* A touch screen has no hover to show it. */
+@media (hover: none) {
+  .place-card.is-exam .place-card__go {
+    opacity: 1;
+  }
+}
+
 .place-card__body {
   display: flex;
   flex-direction: column;
@@ -1365,8 +1372,8 @@
    The preview can show a face, as the viewer's 3D pane can, and it has no
    layer of PHI marks to black anything out. So it is off in every setting,
    "Everything" included (which otherwise only blurs a canvas): its element
-   and whatever the renderer put in it. Its floating window hangs off the
-   body, outside #root, where every picture is off already. */
+   and whatever the renderer put in it. As a floating window it hangs
+   off the body, outside #root, where every picture is off already. */
 html[data-safe-shot]
   body
   #root

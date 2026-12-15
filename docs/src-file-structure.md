@@ -338,8 +338,14 @@ features/
 │   ├── ExplorerCloseButton.jsx      # The viewer's way back, in the header, on exams opened from the Explorer
 │   ├── ExplorerLibrary.jsx          # The front page: search, list and format in one row, number lookup, cards
 │   ├── ExplorerReview.jsx           # One review: a top row, the grid across the page, the chosen exam's preview
+│   ├── DockedPreview.css
+│   ├── DockedPreview.jsx            # The preview as a column of the page (the default)
 │   ├── FloatingPreview.css
-│   ├── FloatingPreview.jsx          # The preview's window over the page: dragged by its bar, resized, closed
+│   ├── FloatingPreview.jsx          # The preview as a window over the page: dragged by its bar, resized
+│   ├── PreviewBar.css
+│   ├── PreviewBar.jsx               # The bar over both: size and close
+│   ├── PreviewFrame.jsx             # Picks one of the two: Settings > Viewing > Explorer preview
+│   ├── ExamSteps.jsx                # Review | Mask at the foot of a home page IEC card (with ExamSteps.css)
 │   ├── PlaceCard.jsx                # A review or exam as a card: up to four pictures and one line
 │   ├── Segmented.jsx                # Choices drawn as one control (tabs, lists, 3D or slices)
 │   ├── explorerPlaces.js            # What a place is, and its Explorer and viewer addresses

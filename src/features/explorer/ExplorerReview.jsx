@@ -1,10 +1,4 @@
-import React, {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { ExplorerCard } from "@/components/IecExplorer";
@@ -122,9 +116,23 @@ function useChosenExam(memoryKey, startWith) {
   return [id, choose];
 }
 
+// Whether the preview was showing, so it still is when the curator comes
+// back from the viewer. This session only.
+let previewWasShown = false;
+
+/** Whether the chosen exam's preview shows, and what shows or closes it. */
+function usePreviewShown() {
+  const [shown, setShown] = useState(previewWasShown);
+  const show = (next) => {
+    previewWasShown = next;
+    setShown(next);
+  };
+  return [shown, show];
+}
+
 /**
- * Whether the preview's window has its larger size: remembered in this
- * browser, and shared with the library's preview.
+ * Whether the preview has its larger size: remembered in this browser, and
+ * shared with the library's preview.
  */
 export function useWidePreview() {
   const [wide, setWide] = useState(() => {
@@ -207,10 +215,10 @@ function ReviewProgress({ counts }) {
 }
 
 /**
- * One review: its exams as a grid of thumbnails across the page, and the
- * chosen exam's preview beside it. A click chooses an exam; a double click,
- * Enter or the preview's button opens it in the workflow's viewer, whose
- * Close button comes back here.
+ * One review: its exams as a grid of thumbnails across the page. A click,
+ * Enter or the preview's button opens an exam in the workflow's viewer, whose
+ * Close button comes back here. The button in a thumbnail's corner shows the
+ * exam's preview, which then follows the choice as the arrows move it.
  *
  * @param {object} props
  * @param {"dicom" | "nifti"} props.format
@@ -230,6 +238,7 @@ export default function ExplorerReview({ format, vr, workflow }) {
   const idLabel = examLabel(format);
   const { ids, failed, retry } = useExamList(place);
   const [wide, flipWide] = useWidePreview();
+  const [previewShown, showPreview] = usePreviewShown();
   const [hintsShown, flipHints] = useKeyHints();
 
   // The exam to start on: one asked for in the address (a search result),
@@ -279,7 +288,8 @@ export default function ExplorerReview({ format, vr, workflow }) {
   // An exam chosen before the list arrives is shown; one the list turns out
   // not to hold (it was rated away, or another tab's) is not.
   const shownExam = chosen && (!listed || ids.includes(chosen)) ? chosen : null;
-  const info = useRowInfo(walk.kind, shownExam);
+  const previewed = previewShown ? shownExam : null;
+  const info = useRowInfo(walk.kind, previewed);
 
   const openExam = (examId) => {
     rememberExplorerReturn(place, here);
@@ -293,18 +303,15 @@ export default function ExplorerReview({ format, vr, workflow }) {
     goToTab(name);
     return `${TABS[name].label} tab`;
   };
-  // The preview closes by letting go of the exam, and opens again on it.
-  const closedExam = useRef(null);
+  const previewExam = (examId) => {
+    choose(examId);
+    showPreview(true);
+  };
+  // Closing it leaves the exam chosen, so it can be brought back.
   const togglePreview = () => {
-    if (shownExam) {
-      closedExam.current = shownExam;
-      choose(null);
-      return "Preview closed";
-    }
-    const again = closedExam.current;
-    if (!again || !listed || !ids.includes(again)) return false;
-    choose(again);
-    return "Preview shown";
+    if (!shownExam) return false;
+    showPreview(!previewShown);
+    return previewShown ? "Preview closed" : "Preview shown";
   };
 
   useShortcut("explorer.review", tabKey("review"));
@@ -412,6 +419,7 @@ export default function ExplorerReview({ format, vr, workflow }) {
               currentId={shownExam}
               onSelect={choose}
               onOpen={openExam}
+              onPreview={previewExam}
               idLabel={idLabel}
             />
           )}
@@ -426,29 +434,29 @@ export default function ExplorerReview({ format, vr, workflow }) {
         )}
       </div>
 
-      {shownExam && (
+      {previewed && (
         <PreviewFrame
-          examId={shownExam}
+          examId={previewed}
           wide={wide}
           onToggleWide={flipWide}
           onClose={togglePreview}
         >
           <ExamPreview
             kind={walk.kind}
-            id={shownExam}
+            id={previewed}
             volumetric={info?.volumetric}
             modality={info?.modality}
           >
             <ExamPhiFlag
               kind={walk.kind}
-              id={shownExam}
+              id={previewed}
               bodyPart={info?.bodyPart}
               onOpen={openExam}
             />
           </ExamPreview>
           <ExamFacts
             kind={walk.kind}
-            id={shownExam}
+            id={previewed}
             info={info}
             idLabel={idLabel}
             onOpen={openExam}

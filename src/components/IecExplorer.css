@@ -670,8 +670,8 @@
   box-shadow: 0 0 0 2px rgb(0 0 0 / 60%);
 }
 
-/* Open in the viewer, top right; shown on hover or on the chosen tile. */
-.iec-tile__open {
+/* Preview, top right; shown on hover or on the chosen tile. */
+.iec-tile__preview {
   position: absolute;
   top: calc(6px * var(--ui-scale, 1));
   right: calc(6px * var(--ui-scale, 1));
@@ -681,7 +681,7 @@
   width: calc(28px * var(--ui-scale, 1));
   height: calc(28px * var(--ui-scale, 1));
   border-radius: 50%;
-  /* As the library cards' open button (.place-card__go). */
+  /* As the library cards' corner button (.place-card__go). */
   background: var(--ui-action-bg);
   box-shadow: 0 2px 10px rgb(0 0 0 / 40%);
   color: var(--ui-action-text);
@@ -690,23 +690,36 @@
   transition: opacity var(--motion-fast, 0.15s) ease;
 }
 
-.iec-tile__open .material-symbols-rounded {
+.iec-tile__preview .material-symbols-rounded {
   font-size: calc(17px * var(--ui-scale, 1));
 }
 
-.iec-tile:hover .iec-tile__open,
-.iec-tile.is-selected .iec-tile__open {
+.iec-tile:hover .iec-tile__preview,
+.iec-tile.is-selected .iec-tile__preview {
   opacity: 1;
 }
 
-/* While the open button shows, the badges step to its left, on its centre
+/* While the preview button shows, the badges step to its left, on its centre
    line (badge pill is 16px tall); otherwise they keep the corner. */
 .iec-tile:is(:hover, .is-selected)
-  .iec-tile__image:has(.iec-tile__open)
+  .iec-tile__image:has(.iec-tile__preview)
   .iec-tile__badges {
   top: calc(20px * var(--ui-scale, 1) - 8px);
   right: calc(40px * var(--ui-scale, 1));
   max-width: calc(100% - 22px - 36px * var(--ui-scale, 1));
+}
+
+/* A touch screen has no hover to show it. */
+@media (hover: none) {
+  .iec-tile .iec-tile__preview {
+    opacity: 1;
+  }
+
+  .iec-tile .iec-tile__image:has(.iec-tile__preview) .iec-tile__badges {
+    top: calc(20px * var(--ui-scale, 1) - 8px);
+    right: calc(40px * var(--ui-scale, 1));
+    max-width: calc(100% - 22px - 36px * var(--ui-scale, 1));
+  }
 }
 
 /* Unsubmitted selection and loaded, top right. */

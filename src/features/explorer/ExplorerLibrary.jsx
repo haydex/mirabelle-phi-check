@@ -6,6 +6,8 @@ import { WORKFLOWS } from "@/features/home-workflows/workflows";
 import { shortcutProps, useShortcut } from "@/features/shortcuts";
 import { readSavedChoice, saveChoice } from "@/lib/savedChoice";
 
+import CardSizeControl from "./CardSizeControl";
+import { useCardSize } from "./cardSize";
 import ExplorerGlyph from "./ExplorerGlyph";
 import ExplorerIntro from "./ExplorerIntro";
 import ExplorerKeys, { KeyHintsButton, useKeyHints } from "./ExplorerKeys";
@@ -285,7 +287,7 @@ function OpenReviewsSection({ open, places, searching, namesKnown }) {
 export default function ExplorerLibrary() {
   const navigate = useNavigate();
   const [hintsShown, flipHints] = useKeyHints();
-  // The image whose card was clicked, shown in a preview column.
+  // The image whose card's corner button was pressed, shown in the preview.
   const [chosen, choose] = useLibraryChoice();
   const [wide, flipWide] = useWidePreview();
   useShortcut("panel.right", () => {
@@ -336,6 +338,7 @@ export default function ExplorerLibrary() {
     return false;
   });
 
+  const [cardSize] = useCardSize();
   const cardsRef = useRef(null);
   useCardKeys(cardsRef);
 
@@ -393,8 +396,6 @@ export default function ExplorerLibrary() {
   const nothingListed = countOf(source) === 0;
 
   return (
-    // The preview floats over the page (FloatingPreview): the cards keep the
-    // page's whole width.
     <main id="explorer" className="explorer explorer--library">
       <header className="explorer-top">
         <div className="explorer-search">
@@ -432,11 +433,16 @@ export default function ExplorerLibrary() {
             onClick: () => setFormat(key),
           }))}
         />
+        <CardSizeControl />
         <Cards3dButton list="library" />
         {!hintsShown && <KeyHintsButton onShow={flipHints} />}
       </header>
 
-      <div className="explorer-library" ref={cardsRef}>
+      <div
+        className="explorer-library"
+        data-card-size={cardSize}
+        ref={cardsRef}
+      >
         {!searching && <ExplorerIntro latest={latest} from={HERE} />}
 
         <LookupSection found={found} />

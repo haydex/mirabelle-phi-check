@@ -1,20 +1,12 @@
 import useShortcut from "@/features/shortcuts/useShortcut";
 
-// A focused control other than a tile takes Enter for itself (a tab, a
-// filter): opening the chosen exam as well would be a surprise.
+// A focused control takes Enter for itself (a tab, a filter): opening the
+// chosen exam as well would be a surprise. A focused tile does too: Enter
+// clicks it, and the click opens it.
 function enterBelongsElsewhere() {
   const focused = document.activeElement;
   if (!(focused instanceof Element)) return false;
-  return Boolean(
-    focused.closest("button, a[href], [role='tab']") &&
-    !focused.closest(".iec-tile"),
-  );
-}
-
-// Enter on a focused tile means that tile, even before the click that
-// follows the key has chosen it.
-function focusedTileId() {
-  return document.activeElement?.closest?.(".iec-tile")?.dataset.examId ?? null;
+  return Boolean(focused.closest("button, a[href], [role='tab']"));
 }
 
 /**
@@ -58,8 +50,7 @@ export default function useGridKeys({
   };
   const openChosen = () => {
     if (enterBelongsElsewhere()) return false;
-    const id = focusedTileId() ?? current;
-    if (id != null && ids.includes(id)) onOpen?.(id);
+    if (current != null && ids.includes(current)) onOpen?.(current);
     return false;
   };
   const goToSearch = () => {

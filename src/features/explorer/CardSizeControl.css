@@ -1,0 +1,65 @@
+/* The thumbnail size of the place cards: the narrowest a card gets, and on
+   the home page also how many go across at most (HomeWorkflows.css). */
+[data-card-size="small"] {
+  --card-min: 160px;
+  --cards-across: 6;
+}
+
+[data-card-size="medium"] {
+  --card-min: 240px;
+  --cards-across: 4;
+}
+
+[data-card-size="large"] {
+  --card-min: 380px;
+  --cards-across: 3;
+}
+
+/* The three buttons: quiet, the chosen one filled, as the 3D switch is. */
+.card-sizes {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+}
+
+.card-sizes > button {
+  display: inline-grid;
+  place-items: center;
+  width: calc(30px * var(--ui-scale, 1));
+  height: calc(28px * var(--ui-scale, 1));
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  color: var(--ui-muted);
+  cursor: pointer;
+}
+
+.card-sizes > button:hover {
+  border-color: transparent;
+  background: var(--ui-accent-soft);
+  color: var(--ui-text);
+}
+
+.card-sizes > button[aria-pressed="true"],
+.card-sizes > button[aria-pressed="true"]:hover {
+  border-color: var(--ui-active-button-border);
+  background: var(--ui-active-button-bg);
+  color: var(--ui-active-button-text);
+}
+
+.card-sizes .material-symbols-rounded {
+  font-size: calc(17px * var(--ui-scale, 1));
+}
+
+/* The home page's search row: at its right end. */
+.home-explorer-find > .card-sizes {
+  margin-left: auto;
+}
+
+@media (pointer: coarse) {
+  .card-sizes > button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

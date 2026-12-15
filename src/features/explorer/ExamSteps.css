@@ -1,0 +1,60 @@
+/* Review | Mask at the foot of an exam's card (ExamSteps). A link can't hold
+   links, so the two lie over room the card leaves for them. */
+.place-card-frame {
+  --steps-height: calc(30px * var(--ui-scale, 1));
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+
+.place-card-frame > .place-card {
+  padding-bottom: calc(var(--steps-height) + 12px * var(--ui-scale, 1));
+}
+
+.exam-steps {
+  position: absolute;
+  right: calc(12px * var(--ui-scale, 1));
+  bottom: calc(12px * var(--ui-scale, 1));
+  left: calc(12px * var(--ui-scale, 1));
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(6px * var(--ui-scale, 1));
+}
+
+.exam-steps__step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(5px * var(--ui-scale, 1));
+  height: var(--steps-height);
+  min-width: 0;
+  border-radius: var(--ui-radius-control);
+  background: var(--tone-soft);
+  color: var(--ui-text);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color var(--motion-fast, 0.15s) ease;
+}
+
+.exam-steps__step:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--tone) 34%, transparent);
+  text-decoration: none;
+}
+
+.exam-steps__step .material-symbols-rounded {
+  color: var(--tone-ink);
+  font-size: calc(15px * var(--ui-scale, 1));
+}
+
+@media (pointer: coarse) {
+  .place-card-frame {
+    --steps-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exam-steps__step {
+    transition: none;
+  }
+}

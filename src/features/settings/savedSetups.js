@@ -71,6 +71,7 @@ export const SETUP_PARTS = Object.freeze([
       "mirabelle.iecExplorer.folded",
       "mirabelle.iecExplorer.tileSize",
       "mirabelle.explorerPage.tileSize",
+      "mirabelle.explorerCardSize",
       "mirabelle.explorerPreviewWide",
       "mirabelle.explorerKeysHidden",
       "mirabelle.assistantHidden",

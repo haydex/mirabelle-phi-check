@@ -12,6 +12,7 @@ import {
 import { examTypeOf } from "@/lib/examType";
 import { whoWhenLine } from "@/lib/whoWhen";
 
+import ExamSteps from "./ExamSteps";
 import {
   examLabel,
   explorerPathOf,
@@ -74,14 +75,22 @@ export function CoverPicture({ kind, id }) {
   );
 }
 
+function cornerLook(isReview, previews) {
+  if (isReview) return { icon: "arrow_forward", title: "Open this VR" };
+  if (previews) return { icon: "picture_in_picture", title: "Preview" };
+  return { icon: "open_in_new", title: "Open in the viewer" };
+}
+
 // `examIds` is undefined until the card's exams are known, and null if
 // they couldn't be asked for. On top of the pictures: a tick once every
 // exam is reviewed, and, while the pointer or the keyboard is on the card,
-// where it leads (a review's grid, or the viewer). With `hover3d`, an
-// exam's picture turns in 3D while the pointer rests on it.
-function Cover({ place, examIds, share, hover3d }) {
+// its corner button: where it leads (a review's grid, or the viewer), or on
+// a page that `previews`, the exam's preview. With `hover3d`, an exam's
+// picture turns in 3D while the pointer rests on it.
+function Cover({ place, examIds, share, previews, hover3d, warm3d }) {
   const { kind } = walkOf(place.format, place.workflow);
   const isReview = place.scope === "vr";
+  const corner = cornerLook(isReview, previews);
   return (
     <span className={`place-card__cover has-${examIds?.length || 1}`}>
       {examIds === undefined && (
@@ -97,7 +106,7 @@ function Cover({ place, examIds, share, hover3d }) {
       {examIds?.map((id) => (
         <CoverPicture key={id} kind={kind} id={id} />
       ))}
-      {hover3d && <CardHover3D kind={kind} id={place.id} />}
+      {hover3d && <CardHover3D kind={kind} id={place.id} warm={warm3d} />}
       {share === 1 && (
         <MaterialIcon
           icon="check_circle"
@@ -106,9 +115,9 @@ function Cover({ place, examIds, share, hover3d }) {
         />
       )}
       <MaterialIcon
-        icon={isReview ? "arrow_forward" : "open_in_new"}
+        icon={corner.icon}
         className="place-card__go"
-        title={isReview ? "Open this VR" : "Open in the viewer"}
+        title={corner.title}
       />
       {share != null && (
         <span className="place-card__progress" aria-hidden="true">
@@ -227,8 +236,10 @@ function ExamType({ info }) {
  * @param {string} props.from the Explorer address the card is shown on
  * @param {string} [props.findExam] an exam for the review's grid to choose
  * @param {string} [props.note] a line of the Explorer's own about the place
+ * @param {boolean} [props.steps] whether a DICOM exam's card also offers to
+ *   review or mask it (ExamSteps)
  */
-export default function PlaceCard({ place, from, findExam, note }) {
+export default function PlaceCard({ place, from, findExam, note, steps }) {
   const [ref, seen] = useSeenOnScreen();
   const { examIds, counts, activity, created } = useReviewFacts(place, seen);
   const examInfo = useExamFacts(place, seen);
@@ -254,12 +265,12 @@ export default function PlaceCard({ place, from, findExam, note }) {
     : (note ??
       (examInfo?.modality ? examInfo.description : examInfo?.secondary));
 
-  const { chosen, ...choosing } = useCardChoice(place, from, to);
+  const { previews, chosen, onClick } = useCardChoice(place, from);
   // A stack of separate images has no 3D to turn.
   const [cards3dOn] = useCards3d(cardListOf(from));
   const hover3d = cards3dOn && !isReview && examInfo?.volumetric !== false;
 
-  return (
+  const card = (
     <Link
       ref={ref}
       to={to}
@@ -267,13 +278,16 @@ export default function PlaceCard({ place, from, findExam, note }) {
         chosen ? " is-chosen" : ""
       }`}
       aria-current={chosen || undefined}
-      {...choosing}
+      onClick={onClick}
     >
       <Cover
         place={place}
         examIds={coverIds}
         share={reviewedShare(counts)}
+        previews={previews}
         hover3d={hover3d}
+        // Home's few cards make their 3D copies ahead, so hover is instant.
+        warm3d={from === "/"}
       />
       <span className="place-card__body">
         <span className="place-card__head">
@@ -306,5 +320,12 @@ export default function PlaceCard({ place, from, findExam, note }) {
         <Byline text={bylineOf(place, created, examInfo)} />
       </span>
     </Link>
+  );
+  if (!steps || isReview || place.format !== "dicom") return card;
+  return (
+    <div className="place-card-frame">
+      {card}
+      <ExamSteps place={place} from={from} />
+    </div>
   );
 }

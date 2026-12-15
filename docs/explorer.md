@@ -27,7 +27,10 @@ colour comes from the theme, so light and dark follow Appearance.
 | [src/features/explorer/ExplorerLibrary.jsx](../src/features/explorer/ExplorerLibrary.jsx) | The library page: which list, which format, search, number lookup |
 | [src/features/explorer/ExplorerReview.jsx](../src/features/explorer/ExplorerReview.jsx) | One review: the three columns, the tabs, the chosen exam, the page's keys |
 | [src/features/explorer/ExamFacts.jsx](../src/features/explorer/ExamFacts.jsx) | What is known of the chosen exam, under its preview, and its Open button |
-| [src/features/explorer/FloatingPreview.jsx](../src/features/explorer/FloatingPreview.jsx) | The preview's window, floating over the page: dragged, resized, closed |
+| [src/features/explorer/PreviewFrame.jsx](../src/features/explorer/PreviewFrame.jsx) | Where the preview shows, as Settings says: in the page or floating |
+| [src/features/explorer/DockedPreview.jsx](../src/features/explorer/DockedPreview.jsx) | The preview as a column of the page (the default): the images make room for it |
+| [src/features/explorer/FloatingPreview.jsx](../src/features/explorer/FloatingPreview.jsx) | The preview as a window floating over the page: dragged, resized |
+| [src/features/explorer/PreviewBar.jsx](../src/features/explorer/PreviewBar.jsx) | The bar over both: size and close |
 | [src/features/explorer/preview/ExamPreview.jsx](../src/features/explorer/preview/ExamPreview.jsx) | The Preview panel: the 3D picture, the slices, their controls and keys |
 | [src/features/explorer/preview/previewVolume.js](../src/features/explorer/preview/previewVolume.js) | The reduced copy of an exam the preview draws |
 | [src/features/explorer/preview/previewRenderer.js](../src/features/explorer/preview/previewRenderer.js) | Which renderer draws the 3D: the one Settings > Viewing > Viewer names |
@@ -40,6 +43,7 @@ colour comes from the theme, so light and dark follow Appearance.
 | [src/features/explorer/preview/previewSegments.js](../src/features/explorer/preview/previewSegments.js) | A SEG's segments on the copy, and which series a SEG is shown over |
 | [src/features/explorer/LibraryPreview.jsx](../src/features/explorer/LibraryPreview.jsx) | The library page's preview of the chosen card |
 | [src/features/explorer/libraryChoice.js](../src/features/explorer/libraryChoice.js) | Which card is chosen on the library and the home page, and what a click on a card does |
+| [src/features/explorer/CardSizeControl.jsx](../src/features/explorer/CardSizeControl.jsx), [cardSize.js](../src/features/explorer/cardSize.js) | The cards' thumbnail size on the library and the home page |
 | [src/features/explorer/preview/CardHover3D.jsx](../src/features/explorer/preview/CardHover3D.jsx) | A card's picture turning in 3D under the pointer, and the lists' "3D" switch |
 | [src/features/explorer/preview/cards3d.js](../src/features/explorer/preview/cards3d.js) | Which lists' cards turn in 3D, and which one card is turning |
 | [src/features/explorer/PlaceCard.jsx](../src/features/explorer/PlaceCard.jsx) | A review or exam as a card with pictures and counts |
@@ -59,9 +63,9 @@ The grid on a review's page is the IEC Explorer's own component
 dots and filters are the same code in both places. The page passes
 `layout="page"`, which changes these things: columns fit the width, the gap
 is wider, the card's own title and fold are left out, the search and filters
-are remembered for the session under `memoryKey`, a click chooses a tile
-(`onSelect`) where a double click opens it (`onOpen`), and the keyboard moves
-along the grid.
+are remembered for the session under `memoryKey`, a click opens an exam
+(`onOpen`), the button in a tile's corner previews it (`onPreview`), and the
+keyboard moves the choice along the grid (`onSelect`).
 
 ---
 
@@ -161,24 +165,31 @@ icon and a colour of its own (section 5).
   Loaded toggles and three tile sizes. A tile is its picture, its number and
   status dot on it, and one line under it: the modality in its colour and
   the series. The chosen tile is outlined.
-- **The preview**, only while an exam is chosen, in a window floating over
-  the page ([FloatingPreview.jsx](../src/features/explorer/FloatingPreview.jsx)):
-  dragged by its bar, resized from its corner, and put back where it was
-  left (`explorerPreview` in `mirabelle.dialogs`). Its bar has the larger
-  or smaller size (E) and close. Inside: the picture first,
+- **The preview**, once asked for with a tile's corner button. Settings > Viewing >
+  **Explorer preview** says where, here, in the library and on the home page
+  (`explorerPreviewPlace`, read by `usePreviewFloats`):
+  - **In the page** (the default): a column at the right. The images move
+    over to make room, so it covers none of them
+    ([DockedPreview.jsx](../src/features/explorer/DockedPreview.jsx)).
+  - **Floating window**: over the page, which keeps its whole width. Dragged
+    by its bar, resized from its corner, and put back where it was left
+    (`explorerPreview` in `mirabelle.dialogs`,
+    [FloatingPreview.jsx](../src/features/explorer/FloatingPreview.jsx)).
+
+  Its bar has the larger or smaller size (E) and close. Inside: the picture first,
   then a row with 3D or Slices and Surface or MIP, one slider, and what is
   known of the exam (number and status, modality and series, then volume or
   stack, images, body part and size, each with its icon), then **Open in
-  the viewer**, which stays at the window's foot while the window scrolls.
+  the viewer**, which stays at the preview's foot while the preview scrolls.
   Any PHI signs float over the foot of the picture, in the PHI Check's
   tones; a click on them opens the exam in the viewer, whose check lists
   each flag. Turn, reset and
   colours sit over the picture's corner and show when the pointer is on it.
-  The grid keeps the page's whole width; `]` closes the window and brings
-  the same exam's back.
+  `]` closes the preview and brings the same exam's back.
 
-**Choosing and opening.** A click chooses a tile: its preview shows. A
-double click, Enter, or the preview's Open button opens it in the
+**Opening and previewing.** The button in a tile's top right corner chooses
+it and shows its preview, which then follows the arrow keys until it is
+closed. A click on the tile, Enter, or the preview's Open button opens it in the
 tab's viewer (`/review/dicom/vr/…`, `/mask/vr/…`, `/mask/review/vr/…` or
 `/review/nifti/vr/…`), where Next and Previous work as usual.
 
@@ -199,11 +210,17 @@ Close leaves the exam as Next or the logo would: nothing is saved or
 discarded by it. The browser's Back button works too.
 
 **The home page** has a second button in the hero, **Explore images**, beside
-"Choose a workflow".
+"Choose a workflow". Each IEC's card there (Recent images, and a number
+looked up) ends in two buttons, **Review** and **Mask**
+([ExamSteps.jsx](../src/features/explorer/ExamSteps.jsx)): the exam opens in
+DICOM review or in masking. A click elsewhere on the card still opens it
+where it was last open. An exam seen inside a review opens there again, but
+from DICOM review to Mask it opens on its own, since a review's mask list has
+only the exams flagged for masking.
 
 ## 3. The 3D preview
 
-Choosing a tile shows that exam in the preview without opening it.
+A tile's corner button shows that exam in the preview without opening it.
 
 - **3D.** Drag to turn, scroll to zoom, right-drag to move. Two looks:
   **Surface** (a shaded surface where values reach a threshold, with a
@@ -227,10 +244,15 @@ Choosing a tile shows that exam in the preview without opening it.
   **Unsaved mask** (dashed, a draft in this browser), **PHI found** (boxes
   from a PHI check run in this tab), and a SEG's **Segments**. A chip for
   each kind under the views hides or shows it, remembered in the browser.
-- **In the library and on the home page.** A click on an exam card in the
-  library, or in the home page's Explorer box, previews it in the floating
-  window instead of opening it; a double click, Enter or the Open button opens it.
+- **In the library and on the home page.** A click on an exam card, or Enter,
+  opens it in its viewer. The button in the card's top right corner previews
+  it instead.
   Each page keeps its own choice for the visit (libraryChoice.js).
+- **Thumbnail size.** Small, medium (the default) or large cards, from three
+  buttons in the library's header and at the end of the home page's search
+  row. One choice for both pages, kept in the browser
+  (`mirabelle.explorerCardSize`, in saved setups). The home page shows one
+  full row of a list: 6, 4 or 3 cards. A review's grid has its own sizes.
 - **Cards that turn in 3D.** A **3D** switch over each list of cards (the
   home page's Recent images, the library's header, a review's grid toolbar)
   makes an exam's card turn in 3D once the pointer has rested on it for
@@ -313,7 +335,7 @@ in an SVG over the picture, placed with the renderer's own
 (`engine/labels/surfaceBuilder`). Its background is black, as the viewer's
 3D pane is.
 
-The window hangs off the document's body, not the page (a glass surface
+The floating window hangs off the document's body, not the page (a glass surface
 would hold a window inside it), and carries the Explorer page's id for its
 looks. Safe Screenshot hides the 3D in every setting, the cards' too.
 

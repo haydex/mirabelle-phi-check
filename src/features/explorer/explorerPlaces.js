@@ -108,6 +108,22 @@ export function viewerPathOf(
     : `${review}/${examId}/All/All`;
 }
 
+/**
+ * The same exam in another workflow. One seen inside a review stays in it,
+ * except on the way from DICOM review to masking: a review's mask list holds
+ * only the exams flagged for masking, so there it opens on its own.
+ *
+ * @param {object} place an exam's place
+ * @param {string} workflow "review", "mask" or "check"
+ * @returns {object} a place
+ */
+export function examInWorkflow(place, workflow) {
+  const { scope, format, id, vr } = place;
+  const staysInReview =
+    vr && (workflow === "review" || place.workflow !== "review");
+  return { scope, format, workflow, id, ...(staysInReview && { vr }) };
+}
+
 // "mask/review" before "mask", which it starts with.
 const WALKS_LONGEST_FIRST = Object.entries(WALKS).sort(
   ([, a], [, b]) => b.page.length - a.page.length,

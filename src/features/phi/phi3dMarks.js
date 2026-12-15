@@ -206,13 +206,13 @@ function boxClassName(finding, selected, flashing) {
 }
 
 // The label goes at the box's top corner, kept inside the pane.
-function placeLabel(label, points, element) {
+function placeLabel(label, points, paneWidth) {
   const top = points.reduce((best, point) =>
     point[1] < best[1] ? point : best,
   );
   const x = Math.min(
     Math.max(top[0] - LABEL_WIDTH_PX / 2, 2),
-    Math.max(element.clientWidth - LABEL_WIDTH_PX, 2),
+    Math.max(paneWidth - LABEL_WIDTH_PX, 2),
   );
   const y = Math.max(top[1] - LABEL_HEIGHT_PX, 2);
   label.style.left = `${x}px`;
@@ -320,7 +320,7 @@ export function attachPhi3dMarks(viewport, element) {
 
   const imageDataOf = () => viewport.getImageData()?.imageData;
 
-  function drawBoxes(snapshot) {
+  function drawBoxes(snapshot, paneWidth) {
     const imageData = imageDataOf();
     const shown =
       snapshot.active && snapshot.marksVisible && imageData?.indexToWorld
@@ -352,8 +352,10 @@ export function attachPhi3dMarks(viewport, element) {
       entry.label.className = `phi-mark-label phi-3d-label phi-tone-${finding.severity}`;
       applyOwnColor(entry.group, finding);
       applyOwnColor(entry.label, finding);
-      entry.label.textContent = labelFor(finding);
-      placeLabel(entry.label, drawing.points, element);
+      // Setting the same words again still replaces the text, and restyles for it.
+      const text = labelFor(finding);
+      if (entry.label.textContent !== text) entry.label.textContent = text;
+      placeLabel(entry.label, drawing.points, paneWidth);
     }
     boxes.forEach((entry, id) => {
       if (seen.has(id)) return;
@@ -363,8 +365,7 @@ export function attachPhi3dMarks(viewport, element) {
   }
 
   // Hits from checking the screen belong to the exact view they were seen in.
-  function drawScreenMarks(snapshot) {
-    const signature = cameraSignature(viewport);
+  function drawScreenMarks(snapshot, signature) {
     const shown =
       snapshot.active && snapshot.marksVisible
         ? snapshot.findings.filter(
@@ -409,10 +410,15 @@ export function attachPhi3dMarks(viewport, element) {
     });
   }
 
+  // This runs on every frame of a turning view. Both sizes are read before
+  // anything is written: a read after a write makes the browser lay the page out
+  // there and then, once per box.
   function draw() {
     const snapshot = getPhiSnapshot();
-    drawBoxes(snapshot);
-    drawScreenMarks(snapshot);
+    const paneWidth = element.clientWidth;
+    const signature = cameraSignature(viewport);
+    drawBoxes(snapshot, paneWidth);
+    drawScreenMarks(snapshot, signature);
   }
 
   function volumeCenter(imageData) {

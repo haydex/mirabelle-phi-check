@@ -251,7 +251,8 @@
 }
 
 /* The 3D pane: a box that turns with the view, drawn over the canvas. Solid edges
-   face the camera; dashed ones are behind the box. */
+   face the camera; dashed ones are behind the box. One shadow for all the boxes:
+   one each made a turning view slower with every box. */
 .phi-3d-svg {
   position: absolute;
   inset: 0;
@@ -259,9 +260,6 @@
   height: 100%;
   overflow: visible;
   pointer-events: none;
-}
-
-.phi-box3d {
   filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
 }
 
@@ -310,8 +308,10 @@
   }
 }
 
+/* A layer of its own, so a turning view moves the label without drawing it again. */
 .phi-mark-label.phi-3d-label {
   bottom: auto;
+  will-change: transform;
 }
 
 /* Notes over the 3D pane, in the corner a mark's label is least likely to use. */

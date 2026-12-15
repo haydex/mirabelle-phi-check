@@ -258,6 +258,14 @@ mm of it each side, so raised arms and the haze round the body drop out. An
 attenuation-corrected PET isn't searched that way, since there a hot liver, lesion or
 bladder below the scan's top can pass for a brain.
 
+On a PET whose brain is faint (many tracers other than FDG), a hot liver or the kidneys
+can be all the first search sees, and they're the size of a head, so the box used to
+land on the belly. A stretch with 60 mm or more of trunk above it is now turned down,
+and the body is searched again, cut low enough to show a faint head. This is checked
+on invented PETs only. It can still go wrong when the scan starts below the chest, when
+the head is fainter than the rest of the body, or on an uncorrected PET with very hot
+kidneys.
+
 A stack that isn't cut head to foot, on anything but CT, can have its slices much
 closer together than its pixels (a PET reformatted front to back, say). When they're
 1.5 times closer or more, its slices are read about a pixel apart: one stride over all

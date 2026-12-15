@@ -70,6 +70,14 @@ const UPTAKE_SAMPLES = 16384;
 const HOT_UPTAKE = 3;
 const MIN_HOT_SHARE = 0.6;
 const BRAIN_MM = 60;
+// On a PET whose brain is faint, hot organs (a liver, the kidneys) can be the only
+// thing the first search sees, and they're the size of a head. With this much trunk
+// above it, a stretch isn't a head.
+const MIN_TRUNK_ABOVE_MM = 60;
+// To see the trunk beside organs that hot, the body is looked for from this share of
+// the hottest uptake up, not petUptake's usual one. Only when the PET says it's
+// attenuation-corrected: otherwise the haze round the body is as bright.
+const FAINT_BODY_SHARE = 0.01;
 // Where the body, cut low, is wider than a head, a stretch starts only where it
 // spans at least this share of that body's depth.
 const MIN_HEAD_DEPTH_IN_BODY = 0.6;
@@ -362,8 +370,9 @@ function medianAbove(sorted, cut) {
 // Otsu's split can't be trusted on PET: the haze round a body that isn't
 // attenuation-corrected pulls it down into the haze, negative values put it below
 // zero, and a hot brain or bladder lifts it above the rest of the body. Cells that
-// aren't finite numbers are left out. Null when there's no body.
-function petUptake(grid) {
+// aren't finite numbers are left out. Null when there's no body. `floorShare` is
+// that 5%.
+function petUptake(grid, floorShare = 0.05) {
   const { values, size } = grid;
   const step = Math.max(
     1,
@@ -387,7 +396,7 @@ function petUptake(grid) {
   const finite = sample.subarray(0, n).sort();
   const top = finite[Math.floor(0.999 * (n - 1))];
   if (!(top > 0)) return null;
-  const bright = medianAbove(finite, 0.05 * top);
+  const bright = medianAbove(finite, floorShare * top);
   if (bright === null) return null;
   const typical = medianAbove(finite, 0.25 * bright);
   const body = 0.25 * Math.min(bright, typical);
@@ -759,16 +768,22 @@ function runBelow(found, crownStep, levelMm) {
 // above the head: then it's where the levels above the run start holding each
 // other, if the head grows below it, as it does from its top. A run reached only
 // past raised arms needs that crown: under a top cut flat it's no head.
-function findHeadRun(grid, axes, threshold, spacing) {
+// Arms are looked for on CT only, where the body is all that's denser than air.
+// Elsewhere it's what's above half of Otsu's split, and on PET that's often only
+// the hot organs, or the arms and the brain: there the arms search found few more
+// heads, and took children's chests for heads. findPetRun asks for it on a PET
+// whose body is cut low enough to show whole.
+function findHeadRun(
+  grid,
+  axes,
+  threshold,
+  spacing,
+  armsUp = threshold === CT_AIR_CUTOFF,
+) {
   const levelCount = grid.size[axes.superior.axis];
   const levelFromTop = (n) => (axes.superior.sign > 0 ? levelCount - 1 - n : n);
   const levelMm = spacing[axes.superior.axis] * grid.stride;
   const cellWidth = spacing[axes.left.axis] * grid.stride;
-  // Arms are looked for on CT only, where the body is all that's denser than air.
-  // Elsewhere it's what's above half of Otsu's split, and on PET that's often only
-  // the hot organs, or the arms and the brain: there the arms search found few more
-  // heads, and took children's chests for heads.
-  const armsUp = threshold === CT_AIR_CUTOFF;
 
   let topStep = null;
   let crown = null;
@@ -829,6 +844,40 @@ function findHeadRun(grid, axes, threshold, spacing) {
     runBelow(readings, crownStep, levelMm) ??
     runBelow(readings, topStep, levelMm)
   );
+}
+
+// Whether a trunk lies above a run on PET: MIN_TRUNK_ABOVE_MM or more of levels where
+// the body, cut at `bodyCut`, is wider than a head and raised arms don't make it so.
+function hasTrunkAbove(run, grid, axes, spacing, bodyCut) {
+  const levelCount = grid.size[axes.superior.axis];
+  const levelFromTop = (n) => (axes.superior.sign > 0 ? levelCount - 1 - n : n);
+  const levelMm = spacing[axes.superior.axis] * grid.stride;
+  const takesNoHead = () => false;
+  let trunkLevels = 0;
+  for (let step = 0; step < run.readings[0].step; step += 1) {
+    const level = levelFromTop(step);
+    const body = readLevel(grid, axes, level, bodyCut, spacing, takesNoHead);
+    if (body && widerThanHead(body) && !body.ofArms) trunkLevels += 1;
+  }
+  return trunkLevels * levelMm >= MIN_TRUNK_ABOVE_MM;
+}
+
+// A PET's head: what the first search finds, unless a trunk lies above it. Then the
+// body is searched again, cut low enough to show a faint head and the arms too, and
+// after that like a PET the first search found nothing in.
+function findPetRun(grid, axes, threshold, spacing, attenuationCorrected) {
+  const searchFromBrain = () =>
+    findPetHeadRun(grid, axes, spacing, attenuationCorrected === false);
+  const first = findHeadRun(grid, axes, threshold, spacing);
+  if (!first) return searchFromBrain();
+  const floorShare = attenuationCorrected ? FAINT_BODY_SHARE : undefined;
+  const bodyCut = petUptake(grid, floorShare)?.body;
+  if (!bodyCut) return first;
+  const isUnderTrunk = (run) =>
+    hasTrunkAbove(run, grid, axes, spacing, bodyCut);
+  if (!isUnderTrunk(first)) return first;
+  const whole = findHeadRun(grid, axes, bodyCut, spacing, true);
+  return whole && !isUnderTrunk(whole) ? whole : searchFromBrain();
 }
 
 // How far, in cells, the middle of `reading` is from the middle of `body`, across.
@@ -2803,11 +2852,11 @@ export function headFromBodyPart(bodyPart) {
  *   the header already says it's a head, and the face check with it
  * @param {string} [volume.modality] the series' DICOM modality, when known. A
  *   PET, or a volume with no modality whose field of view is a PET's, is searched
- *   again when the first search finds no head in it; anything named otherwise
- *   isn't.
+ *   again when the first search finds no head in it, or one with a trunk above
+ *   it; anything named otherwise isn't.
  * @param {boolean} [volume.attenuationCorrected] false for a PET that says it
  *   isn't attenuation-corrected (NAC): only that one is also searched from its
- *   brain.
+ *   brain. True for one that says it is: its faint body can be told from the air.
  * @returns {{box: object, crownInView: boolean, skullInView: boolean,
  *   faceInView: boolean} | null}
  *   `box` is in voxels, as `{i, j, k}` each with `min` and `max`. `skullInView`
@@ -2837,10 +2886,9 @@ export function findFaceZone({
       ? findBentHead({ spacing, dimensions, valueAt }, grid, axes, threshold)
       : null;
   const run =
-    findHeadRun(grid, axes, threshold, spacing) ??
-    (!isCt && isPet(modality, dimensions, spacing, axes)
-      ? findPetHeadRun(grid, axes, spacing, attenuationCorrected === false)
-      : null);
+    !isCt && isPet(modality, dimensions, spacing, axes)
+      ? findPetRun(grid, axes, threshold, spacing, attenuationCorrected)
+      : findHeadRun(grid, axes, threshold, spacing);
   if (!run) return bentHead();
   const skullPlan = () =>
     valueAt

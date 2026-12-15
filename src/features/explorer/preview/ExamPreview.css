@@ -171,10 +171,10 @@
 }
 
 /* What the renderer puts in its element (previewRenderer.js), here and on
-   the cards that turn in 3D: the Native renderer's canvas filling it
-   (Cornerstone's own element fills it by itself), and the lines drawn over
-   the picture. */
+   the cards that turn in 3D: the Native renderer's canvas or the Cornerstone
+   viewport's element filling it, and the lines drawn over the picture. */
 .exam-preview__gl,
+.exam-preview__cornerstone,
 .exam-preview__guides {
   position: absolute;
   inset: 0;

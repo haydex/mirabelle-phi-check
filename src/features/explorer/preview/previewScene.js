@@ -460,8 +460,10 @@ function cutEdges(axis, share) {
  * @param {HTMLElement} element the renderer's element; the layer goes in it
  * @param {(world: number[]) => number[]} project patient position to the
  *   picture's place, in CSS pixels
+ * @param {HTMLElement} [drawnIn] where the renderer says it drew a frame,
+ *   if not `element` (Cornerstone's events don't bubble)
  */
-export function createGuideLayer(element, project) {
+export function createGuideLayer(element, project, drawnIn = element) {
   const layer = document.createElementNS(SVG, "svg");
   layer.setAttribute("class", "exam-preview__guides");
   layer.setAttribute("aria-hidden", "true");
@@ -498,7 +500,7 @@ export function createGuideLayer(element, project) {
     }
   }
 
-  element.addEventListener(EVENTS.IMAGE_RENDERED, redraw);
+  drawnIn.addEventListener(EVENTS.IMAGE_RENDERED, redraw);
 
   return {
     /**
@@ -530,7 +532,7 @@ export function createGuideLayer(element, project) {
     },
     redraw,
     dispose() {
-      element.removeEventListener(EVENTS.IMAGE_RENDERED, redraw);
+      drawnIn.removeEventListener(EVENTS.IMAGE_RENDERED, redraw);
       layer.remove();
     },
   };

@@ -627,7 +627,11 @@ function resumableCopy(key, keptIds) {
   return same ? keptCopies.get(key) : null;
 }
 
-async function loadDicomPreview(kind, id, { signal, onProgress, detail }) {
+async function loadDicomPreview(
+  kind,
+  id,
+  { signal, onProgress, detail, background = false },
+) {
   const { files, totalFrames } = await getFrameList(kind, id);
   // Stopped while the list came: a later look may already be carrying on
   // with the kept copy, which this one mustn't touch.
@@ -639,7 +643,10 @@ async function loadDicomPreview(kind, id, { signal, onProgress, detail }) {
     Math.min(detail.slices, imageIds.length),
   );
   const keptIds = kept.map((frame) => imageIds[frame]);
-  allowDownloadsFor(detail === CARD ? "card" : "panel", keptIds);
+  // A copy made ahead of time takes its turn like any other download.
+  if (!background) {
+    allowDownloadsFor(detail === CARD ? "card" : "panel", keptIds);
+  }
 
   // A copy left half made carries on: only its missing slices are read.
   const key = keyOf(kind, id, detail);
@@ -845,7 +852,7 @@ async function loadNiftiPreview(id, { signal, onProgress }) {
 export function loadPreviewVolume(
   kind,
   id,
-  { signal, onProgress, detail = QUICK },
+  { signal, onProgress, detail = QUICK, background = false },
 ) {
   const kept = peekPreviewVolume(kind, id, detail);
   if (kept) {
@@ -854,7 +861,92 @@ export function loadPreviewVolume(
   }
   return kind === "nifti"
     ? loadNiftiPreview(id, { signal, onProgress })
-    : loadDicomPreview(kind, id, { signal, onProgress, detail });
+    : loadDicomPreview(kind, id, { signal, onProgress, detail, background });
+}
+
+// ————— Card copies made ahead —————
+
+// Cards whose CARD copy is still to be made, first in line first, and the
+// one being made now ({ kind, id, stop }). One at a time, so the list never
+// crowds out what is on screen.
+const warmQueue = [];
+let warming = null;
+let warmingPaused = false;
+
+const sameCard = (a, kind, id) => a?.kind === kind && a?.id === id;
+
+function hasWholeCardCopy(kind, id) {
+  const key = keyOf(kind, id, kind === "nifti" ? QUICK : CARD);
+  return keptCopies.get(key)?.volume.done === true;
+}
+
+function warmNextCard() {
+  if (warming || warmingPaused) return;
+  const next = warmQueue.shift();
+  if (!next) return;
+  if (hasWholeCardCopy(next.kind, next.id)) {
+    warmNextCard();
+    return;
+  }
+  const stop = new AbortController();
+  warming = { ...next, stop };
+  loadPreviewVolume(next.kind, next.id, {
+    signal: stop.signal,
+    detail: CARD,
+    background: true,
+    onProgress: () => {},
+  })
+    .catch((error) => {
+      console.warn(
+        `[previewVolume] no card copy for ${next.id}:`,
+        describeError(error),
+      );
+    })
+    .finally(() => {
+      if (warming?.stop !== stop) return;
+      warming = null;
+      warmNextCard();
+    });
+}
+
+/**
+ * Make this card's CARD copy ahead of time, so it turns in 3D the moment
+ * the pointer reaches it. Queued behind the others asked for.
+ *
+ * @param {string} kind
+ * @param {string} id
+ */
+export function warmCardCopy(kind, id) {
+  if (hasWholeCardCopy(kind, id)) return;
+  if (sameCard(warming, kind, id)) return;
+  if (warmQueue.some((card) => sameCard(card, kind, id))) return;
+  warmQueue.push({ kind, id });
+  warmNextCard();
+}
+
+/** The card is gone: its copy is no longer wanted ahead of time. */
+export function forgetCardWarming(kind, id) {
+  const index = warmQueue.findIndex((card) => sameCard(card, kind, id));
+  if (index >= 0) warmQueue.splice(index, 1);
+}
+
+/**
+ * A card is turning: the copies made ahead wait, so its own comes first.
+ * The one stopped half made goes back to the front and carries on later.
+ */
+export function pauseCardWarming() {
+  warmingPaused = true;
+  if (!warming) return;
+  const { kind, id, stop } = warming;
+  warming = null;
+  stop.abort();
+  warmQueue.unshift({ kind, id });
+}
+
+/** No card is turning: the copies made ahead carry on. */
+export function resumeCardWarming() {
+  warmingPaused = false;
+  warmNextCard();
 }
 
 /**

@@ -13,15 +13,20 @@ import {
 } from "./cards3d";
 import { previewStyleFor } from "./ExamPreview";
 import { createPreviewRenderer } from "./previewRenderer";
-import { CARD, loadPreviewVolume, releaseCardDownloads } from "./previewVolume";
+import {
+  CARD,
+  forgetCardWarming,
+  loadPreviewVolume,
+  pauseCardWarming,
+  releaseCardDownloads,
+  resumeCardWarming,
+  warmCardCopy,
+} from "./previewVolume";
 
 // The renderer tag's colours (RendererTag), as on the viewer's panes.
 import "@/components/ViewportLabel.css";
 import "./CardHover3D.css";
 
-// The pointer rests on a card this long before its copy is asked for, so
-// passing over a list asks for nothing.
-const DWELL_MS = 450;
 // It may leave the card this long (crossing a gap, say) before it stops.
 const LEAVE_MS = 150;
 // The picture follows arriving slices at most this often.
@@ -87,6 +92,8 @@ function TurningCopy({ kind, id }) {
         stop.abort();
       },
     );
+    // Copies made ahead wait while this one comes.
+    pauseCardWarming();
     loadPreviewVolume(kind, id, {
       signal: stop.signal,
       detail: CARD,
@@ -111,6 +118,7 @@ function TurningCopy({ kind, id }) {
       renderer?.dispose();
       setEngine(null);
       releaseCardDownloads();
+      resumeCardWarming();
     };
   }, [kind, id, native]);
 
@@ -163,36 +171,37 @@ function TurningCopy({ kind, id }) {
 }
 
 /**
- * Over a card's picture: the exam in 3D, once the pointer has rested on the
- * card for a moment. Put it inside the element that holds the picture (it
+ * Over a card's picture: the exam in 3D as soon as the pointer is on the
+ * card. With `warm`, its small copy is made ahead of time (one card at a
+ * time, previewVolume.js), so it shows at once. Put it inside the element that holds the picture (it
  * listens there), after the picture and before what is drawn over it. One
  * card turns at a time (cards3d.js).
  *
  * @param {object} props
  * @param {string} props.kind the list's name in lib/iecExplorerData
  * @param {string} props.id the exam
+ * @param {boolean} [props.warm] make its copy before the pointer comes
  */
-export default function CardHover3D({ kind, id }) {
+export default function CardHover3D({ kind, id, warm = false }) {
   const token = useId();
   const markerRef = useRef(null);
   const turning = useTurningCard(token);
 
   useEffect(() => {
+    if (!warm) return undefined;
+    warmCardCopy(kind, id);
+    return () => forgetCardWarming(kind, id);
+  }, [warm, kind, id]);
+
+  useEffect(() => {
     const area = markerRef.current?.parentElement;
     if (!area) return undefined;
-    let dwell = null;
     let leave = null;
     const enter = () => {
       clearTimeout(leave);
-      if (dwell !== null) return;
-      dwell = setTimeout(() => {
-        dwell = null;
-        startTurning(token);
-      }, DWELL_MS);
+      startTurning(token);
     };
     const exit = () => {
-      clearTimeout(dwell);
-      dwell = null;
       leave = setTimeout(() => stopTurning(token), LEAVE_MS);
     };
     area.addEventListener("pointerenter", enter);
@@ -200,7 +209,6 @@ export default function CardHover3D({ kind, id }) {
     return () => {
       area.removeEventListener("pointerenter", enter);
       area.removeEventListener("pointerleave", exit);
-      clearTimeout(dwell);
       clearTimeout(leave);
       stopTurning(token);
     };

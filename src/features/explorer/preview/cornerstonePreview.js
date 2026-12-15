@@ -39,6 +39,8 @@ const RENDERING_ENGINE_ID = "re1";
 // vtk.js's blend modes, set on the volume's mapper: Cornerstone's 3D
 // viewport leaves its own setBlendMode empty.
 const VTK_BLEND = Object.freeze({ composite: 0, maximum: 1 });
+// The viewport's own element, inside the one the preview draws in.
+const SURFACE_CLASS = "exam-preview__cornerstone";
 const { MouseBindings } = ToolsEnums;
 // The segments' surfaces, lit as the viewer's 3D pane lights a SEG's shapes.
 const SURFACE_SHADING = Object.freeze({
@@ -197,10 +199,16 @@ export async function createCornerstonePreview(
   const renderingEngine =
     cornerstone.getRenderingEngine(RENDERING_ENGINE_ID) ??
     new cornerstone.RenderingEngine(RENDERING_ENGINE_ID);
+  // The viewport's own element, filling `element`: Cornerstone leaves what
+  // it put in an element, and its marks on it, when the viewport closes, so
+  // each preview takes its away whole and another starts clean.
+  const surface = document.createElement("div");
+  surface.className = SURFACE_CLASS;
+  element.append(surface);
   renderingEngine.enableElement({
     viewportId,
     type: Enums.ViewportType.VOLUME_3D,
-    element,
+    element: surface,
     defaultOptions: { background: [0, 0, 0] },
   });
   const viewport = renderingEngine.getViewport(viewportId);
@@ -210,12 +218,14 @@ export async function createCornerstonePreview(
   const noMenu = (event) => event.preventDefault();
   element.addEventListener("contextmenu", noMenu);
   const stopKeepingToTurning = zoom ? () => {} : keepToTurning(element);
-  const guides = createGuideLayer(element, (world) =>
-    viewport.worldToCanvas(world),
+  const guides = createGuideLayer(
+    element,
+    (world) => viewport.worldToCanvas(world),
+    surface,
   );
   const presses = followPresses(element);
   const stopOrientation = followOrientation(
-    element,
+    surface,
     () => viewport.getCamera(),
     onOrientation,
   );
@@ -469,6 +479,7 @@ export async function createCornerstonePreview(
             describeError(error),
           );
         }
+        surface.remove();
         [...new Set([shown?.volumeId, attachedVolumeId])]
           .filter(Boolean)
           .forEach(forgetVolume);

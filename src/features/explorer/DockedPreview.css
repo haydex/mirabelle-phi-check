@@ -32,7 +32,10 @@
   column-gap: calc(16px * var(--ui-scale, 1));
 }
 
-#explorer.explorer--library:has(> .explorer-dock) > :not(.explorer-dock) {
+/* Only counts once the rule above makes the page a grid, so it needs no :has().
+   With one, and a target this open, the browser restyled the whole page for
+   every element added, removed or reworded, on every page of the app. */
+#explorer.explorer--library > :not(.explorer-dock) {
   grid-column: 1;
 }
 

@@ -57,3 +57,62 @@
     --mirabelle-ink: #3a2413;
   }
 }
+
+/* Appearance > Logo: the one-plum "solid" lockup (the default, from the
+   user's mirabelle-solid-on-dark/-on-light files) or the three "plums" above.
+   Solid is the base look, so nothing flashes before the setting is read.
+   Proportions are the files' own: the plum is 1.52x the tall letters, 0.29x
+   of them apart. Colours are the dark file's on dark grounds and the light
+   file's on light ones. */
+.mirabelle-logo {
+  --mirabelle-solid-ink: #ffffff;
+}
+
+.mirabelle-logo-plums,
+:root[data-logo="plums"] .mirabelle-logo-solid {
+  display: none;
+}
+
+:root[data-logo="plums"] .mirabelle-logo-plums {
+  display: block;
+}
+
+:root:not([data-logo="plums"]) .mirabelle-logo {
+  gap: calc(var(--mirabelle-letters) * 0.29);
+}
+
+.mirabelle-logo-mark.mirabelle-logo-solid {
+  height: calc(var(--mirabelle-letters) * 1.521);
+  aspect-ratio: 137 / 175;
+}
+
+.mirabelle-logo-word.mirabelle-logo-solid {
+  height: calc(var(--mirabelle-letters) * 1.035);
+  aspect-ratio: 332.9 / 60.6;
+}
+
+.mirabelle-logo-solid-part {
+  fill: var(--solid-dark);
+}
+
+.mirabelle-logo-solid-lettering {
+  fill: var(--mirabelle-solid-ink);
+}
+
+:root[data-theme="light"] .mirabelle-logo {
+  --mirabelle-solid-ink: #0d131d;
+}
+
+:root[data-theme="light"] .mirabelle-logo-solid-part {
+  fill: var(--solid-light);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) .mirabelle-logo {
+    --mirabelle-solid-ink: #0d131d;
+  }
+
+  :root:not([data-theme]) .mirabelle-logo-solid-part {
+    fill: var(--solid-light);
+  }
+}

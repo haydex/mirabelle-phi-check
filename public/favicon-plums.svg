@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <title>Mirabelle</title>
+  <style>
+    .stem { stroke: #7a4a22; }
+    @media (prefers-color-scheme: dark) { .stem { stroke: #c08a52; } }
+  </style>
+  <path class="stem" d="M48 21 C48 14,50 8,55 3" fill="none" stroke-width="5.5" stroke-linecap="round"/>
+  <circle cx="48" cy="42" r="22" fill="#F7C948"/>
+  <circle cx="30" cy="72" r="22" fill="#F5B31E"/>
+  <circle cx="68" cy="72" r="22" fill="#E8961A"/>
+</svg>

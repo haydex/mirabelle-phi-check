@@ -204,6 +204,10 @@ const SECTIONS = Object.freeze([
         label: "Scroll bars",
         words: "scrollbar always hover hidden list panel",
       },
+      {
+        label: "Logo",
+        words: "mirabelle plum plums brand mark one three solid",
+      },
       { label: "Display mode", words: "light dark system night" },
       { label: "Viewport background", words: "black blend custom colour" },
       { label: "3D viewport background", words: "black blend custom colour" },

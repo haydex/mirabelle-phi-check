@@ -363,6 +363,32 @@ export const SCROLLBAR_VISIBILITIES = [
       "A side panel shows its scroll bar when you point at it; other lists follow your system setting.",
   },
 ];
+// Which Mirabelle logo every copy draws (title bar, home footer, sign-in).
+// "solid" (the default, at the user's request) is their one-plum lockup;
+// "plums" is the three-plum "Cluster, stem" lockup. Sets data-logo on <html>;
+// see MirabelleLogo.css.
+export const LOGO_STYLES = [
+  {
+    id: "solid",
+    label: "One plum",
+    icon: "circle",
+    description: 'One solid plum beside "mirabelle".',
+  },
+  {
+    id: "plums",
+    label: "Three plums",
+    icon: "bubble_chart",
+    description: 'Three plums on a stem beside "mirabelle".',
+  },
+];
+// The tab icon follows the logo: public/favicon.svg is the one plum,
+// favicon-plums.svg the three.
+function applyLogoFavicon(logo) {
+  const icon = document.querySelector('link[rel="icon"]');
+  if (!icon) return;
+  const file = logo === "plums" ? "favicon-plums.svg" : "favicon.svg";
+  icon.href = icon.href.replace(/favicon(-plums)?\.svg/, file);
+}
 // The colour of the bold status lines in side panels (PHI summary and
 // finding titles, mask box count, Mirabelle Info status, Memory heading).
 // "plain" is the panel's text colour. See the Panel headlines rule in
@@ -806,6 +832,7 @@ const BUILT_IN_PREFERENCES = {
   ringColors: { memory: null, graphics: null, network: null },
   scrollbars: "always",
   panelHeadlines: "accent",
+  logo: "solid",
 };
 
 // What Appearance starts from and resets to: the default setup's theme
@@ -1276,6 +1303,7 @@ function readPreferences(value) {
         parsed?.panelHeadlines,
         DEFAULT_PREFERENCES.panelHeadlines,
       ),
+      logo: readChoice(LOGO_STYLES, parsed?.logo, DEFAULT_PREFERENCES.logo),
     };
   } catch {
     return { ...DEFAULT_PREFERENCES };
@@ -1364,6 +1392,7 @@ export function createAppearanceStore({
         JSON.stringify(snapshot.ringColors) ||
       preferences.scrollbars !== snapshot.scrollbars ||
       preferences.panelHeadlines !== snapshot.panelHeadlines ||
+      preferences.logo !== snapshot.logo ||
       JSON.stringify(preferences.customColors) !==
         JSON.stringify(snapshot.customColors) ||
       resolvedTheme !== snapshot.resolvedTheme;
@@ -1499,6 +1528,8 @@ export function createAppearanceStore({
       applyRingColors(root, preferences.ringColors);
       root.dataset.scrollbars = preferences.scrollbars;
       root.dataset.panelHeadlines = preferences.panelHeadlines;
+      root.dataset.logo = preferences.logo;
+      applyLogoFavicon(preferences.logo);
       const theme = APPEARANCE_THEMES.find(
         ({ id }) => id === preferences.palette,
       );

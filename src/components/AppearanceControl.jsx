@@ -49,6 +49,7 @@ import {
   NAVIGATION_LAYOUTS,
   SCROLLBAR_VISIBILITIES,
   PANEL_HEADLINE_COLORS,
+  LOGO_STYLES,
   getAppearance,
   getThemePreferences,
   getThemeResetPreferences,
@@ -923,6 +924,32 @@ export default function AppearanceControl({ inline = false, searchedPanel }) {
                     SCROLLBAR_VISIBILITIES.find(
                       ({ id }) => id === appearance.scrollbars,
                     )?.description
+                  }
+                </p>
+              </fieldset>
+              <fieldset className="appearance-layouts">
+                <legend>Logo</legend>
+                <div className="appearance-mode-options">
+                  {LOGO_STYLES.map((choice) => (
+                    <label key={choice.id} className="appearance-mode">
+                      <input
+                        type="radio"
+                        name={`${panelId}-logo`}
+                        value={choice.id}
+                        checked={appearance.logo === choice.id}
+                        onChange={() => setAppearance({ logo: choice.id })}
+                      />
+                      <span>
+                        <MaterialIcon icon={choice.icon} />
+                        {choice.label}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <p className="appearance-mode-note" aria-live="polite">
+                  {
+                    LOGO_STYLES.find(({ id }) => id === appearance.logo)
+                      ?.description
                   }
                 </p>
               </fieldset>

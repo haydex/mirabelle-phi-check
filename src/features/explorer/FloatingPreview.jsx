@@ -2,9 +2,9 @@ import React, { useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
 import DialogResizeGrip from "@/components/DialogResizeGrip";
-import MaterialIcon from "@/components/MaterialIcon";
-import { shortcutProps, useShortcut } from "@/features/shortcuts";
 import useMovableDialog from "@/hooks/useMovableDialog";
+
+import PreviewBar from "./PreviewBar";
 
 import "./FloatingPreview.css";
 
@@ -23,7 +23,8 @@ function belowHeader() {
  * (the library, a review's grid, the home page's Explorer box): dragged by
  * its bar, resized from its corner, and put back where it was left the next
  * time (useMovableDialog, under the name "explorerPreview"). The page under
- * it keeps its whole width.
+ * it keeps its whole width. Shown instead of DockedPreview when Settings >
+ * Viewing > Explorer preview is Floating window.
  *
  * It hangs off the document's body, not the page: a page's own surfaces can
  * be glass (a blur behind them), and a window inside one would be held to
@@ -67,15 +68,6 @@ export default function FloatingPreview({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wide]);
 
-  useShortcut(
-    "explorer.previewExpand",
-    () => {
-      onToggleWide();
-      return wide ? "Smaller preview" : "Larger preview";
-    },
-    { enabled: true },
-  );
-
   return createPortal(
     <div
       id="explorer"
@@ -85,30 +77,13 @@ export default function FloatingPreview({
       aria-modal="false"
       aria-label="Preview"
     >
-      <div className="explorer-float__bar" {...dragProps}>
-        <MaterialIcon icon="drag_indicator" />
-        <h2 className="explorer-float__title">Preview</h2>
-        <button
-          type="button"
-          className="explorer-float__button"
-          aria-label={wide ? "Smaller preview" : "Larger preview"}
-          aria-pressed={wide}
-          onClick={onToggleWide}
-          {...shortcutProps("explorer.previewExpand")}
-        >
-          <MaterialIcon icon={wide ? "close_fullscreen" : "open_in_full"} />
-        </button>
-        <button
-          type="button"
-          className="explorer-float__button"
-          aria-label="Close the preview"
-          onClick={onClose}
-          {...shortcutProps("panel.right")}
-        >
-          <MaterialIcon icon="close" />
-        </button>
-      </div>
-      <div className="explorer-side explorer-float__body">{children}</div>
+      <PreviewBar
+        wide={wide}
+        onToggleWide={onToggleWide}
+        onClose={onClose}
+        dragProps={dragProps}
+      />
+      <div className="explorer-side explorer-preview-body">{children}</div>
       <DialogResizeGrip {...gripProps} />
     </div>,
     document.body,

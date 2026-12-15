@@ -431,8 +431,6 @@ export default function HomeExplorer() {
           onClear={find.clear}
           onOpenAll={openAll}
         />
-        {/* The preview floats over the page (FloatingPreview): the lists
-            keep the box's whole width. */}
         <div className="home-explorer-body">
           <div className="home-explorer-lists">
             <LookupList found={found} onSeeAll={carrySearch} />
@@ -450,13 +448,18 @@ export default function HomeExplorer() {
             />
           </div>
           {chosen && (
-            <LibraryPreview
-              place={chosen}
-              from={HERE}
-              wide={wide}
-              onToggleWide={flipWide}
-              onClose={() => choose(null)}
-            />
+            // Under the Explorer page's id, so the preview's controls take
+            // the Explorer's looks (Explorer.css scopes them to #explorer).
+            // Empty while the preview floats (FloatingPreview).
+            <div id="explorer" className="home-explorer-side">
+              <LibraryPreview
+                place={chosen}
+                from={HERE}
+                wide={wide}
+                onToggleWide={flipWide}
+                onClose={() => choose(null)}
+              />
+            </div>
           )}
         </div>
       </ExplorerTile>

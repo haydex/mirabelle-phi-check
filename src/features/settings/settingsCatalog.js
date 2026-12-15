@@ -364,6 +364,22 @@ export const SETTINGS = Object.freeze([
     scope: SCOPES.REVIEW,
     option: "tomoPreferred",
   },
+  {
+    id: "explorerPreviewPlace",
+    section: "viewing",
+    label: "Explorer preview",
+    hint: "Where the 3D preview of a chosen image shows, on the home page and in the Explorer. In the page, the images move over to make room and none are covered. A floating window can be dragged anywhere and resized. Changes at once.",
+    type: "choice",
+    options: [
+      { value: "page", label: "In the page", icon: "view_sidebar" },
+      {
+        value: "floating",
+        label: "Floating window",
+        icon: "picture_in_picture",
+      },
+    ],
+    builtIn: "page",
+  },
 
   // ————— 3D —————
   {

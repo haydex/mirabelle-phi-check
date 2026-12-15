@@ -30,7 +30,7 @@ Saved in `localStorage["mirabelle.settings"]`, holding only what was changed.
 | --- | --- |
 | Masking | Mask mode, Auto PHI masks, Function, Shape, Noise, Fill, Result preview, Selection shown + opacity, Previous mask shown + opacity |
 | Mouse and touch | Left button on the Mask page, left button on review pages, right button |
-| Viewing | Viewports, view on volume exams (Volume / MIP / MinIP), Stack or Tomo for tomosynthesis, Full screen style |
+| Viewing | Viewports, view on volume exams (Volume / MIP / MinIP), Stack or Tomo for tomosynthesis, Explorer preview (In the page / Floating window, at once), Full screen style |
 | 3D | Volume opacity, Threshold, 3D view turning, 3D preset per modality (CT, MR, PET, other) |
 | PHI Check | Marks on the images, everyday text labels |
 | Reviews | Resume a review at its last exam, or start at the first; how long the pointer stays on an exam while dragging the exam bar before it opens (0 = no delay, the default) |

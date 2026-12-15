@@ -6,23 +6,22 @@ import { getRowInfo, peekRowInfo } from "@/lib/iecExplorerData";
 import ExamFacts, { ExamPhiFlag } from "./ExamFacts";
 import { examLabel, viewerPathOf, walkOf } from "./explorerPlaces";
 import { rememberExplorerReturn } from "./explorerReturn";
-import FloatingPreview from "./FloatingPreview";
 import ExamPreview from "./preview/ExamPreview";
+import PreviewFrame from "./PreviewFrame";
 import { usePromised } from "./reviewSummary";
 
 import "./LibraryPreview.css";
 
 /**
- * The library's preview of the image chosen among its cards: the same 3D
- * preview and facts as a review's page has over its grid, in a window
- * floating over the page (FloatingPreview). Its Open button, a double click
- * on the card or Enter opens the image in its viewer, whose Close comes back
- * to the library.
+ * The library's preview of the image whose card's corner button was pressed:
+ * the same 3D preview and facts as a review's page has, beside the cards or
+ * floating over them (PreviewFrame). Its Open button, or a click on the card,
+ * opens the image in its viewer, whose Close comes back to the library.
  *
  * @param {object} props
  * @param {object} props.place the chosen image (a place of scope "exam")
  * @param {string} props.from the library's address
- * @param {boolean} props.wide whether the window has its larger size
+ * @param {boolean} props.wide whether the preview has its larger size
  * @param {() => void} props.onToggleWide
  * @param {() => void} props.onClose
  */
@@ -45,7 +44,12 @@ export default function LibraryPreview({
     navigate(viewerPathOf(place));
   };
   return (
-    <FloatingPreview wide={wide} onToggleWide={onToggleWide} onClose={onClose}>
+    <PreviewFrame
+      examId={place.id}
+      wide={wide}
+      onToggleWide={onToggleWide}
+      onClose={onClose}
+    >
       <ExamPreview
         kind={kind}
         id={place.id}
@@ -66,6 +70,6 @@ export default function LibraryPreview({
         idLabel={examLabel(place.format)}
         onOpen={open}
       />
-    </FloatingPreview>
+    </PreviewFrame>
   );
 }

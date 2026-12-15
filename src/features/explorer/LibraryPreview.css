@@ -1,7 +1,3 @@
-/* The library with an image chosen (LibraryPreview.jsx). The preview floats
-   over the page (FloatingPreview.css), so the cards keep the page's whole
-   width. */
-
 /* The chosen card, as the review grid outlines its chosen tile. */
 .place-card.is-chosen {
   box-shadow:
@@ -9,8 +5,8 @@
     0 6px 22px color-mix(in srgb, var(--ui-accent) 32%, transparent);
 }
 
-/* The home page's Explorer box (HomeExplorer.jsx): its lists, with the
-   preview floating over the page when an image is chosen. */
+/* The home page's Explorer box (HomeExplorer.jsx): its lists, and
+   beside them the preview of a chosen image (DockedPreview.css). */
 .home-explorer-body {
   position: relative;
   z-index: 2;

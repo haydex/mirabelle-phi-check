@@ -1,0 +1,113 @@
+/* The preview as a column of the page (DockedPreview.jsx): the images beside
+   it give up the room, so nothing lies under it. */
+
+.explorer-dock {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: calc(340px * var(--ui-scale, 1));
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--ui-separator);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-panel);
+  box-shadow: var(--ui-panel-shadow);
+}
+
+.explorer-dock.is-wide {
+  width: min(48vw, calc(680px * var(--ui-scale, 1)));
+}
+
+/* ————— A review's page and the library: the images, then the column ————— */
+
+#explorer.explorer--review:has(> .explorer-dock) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+#explorer.explorer--library:has(> .explorer-dock) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: calc(16px * var(--ui-scale, 1));
+}
+
+#explorer.explorer--library:has(> .explorer-dock) > :not(.explorer-dock) {
+  grid-column: 1;
+}
+
+#explorer.explorer--library > .explorer-dock {
+  grid-row: 1 / -1;
+  grid-column: 2;
+}
+
+/* ————— The home page's Explorer box: the column beside its lists —————
+   It stays in view while the page scrolls past the lists. Its wrapper
+   carries the Explorer page's id for the looks and is otherwise only a box;
+   it is empty while the preview floats. */
+
+.home-explorer-body:has(.explorer-dock) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+
+#explorer.home-explorer-side {
+  position: sticky;
+  top: calc(12px * var(--ui-scale, 1));
+  display: block;
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+}
+
+#explorer.home-explorer-side:empty {
+  display: none;
+}
+
+#explorer.home-explorer-side > .explorer-dock {
+  max-height: calc(100dvh - 96px * var(--ui-scale, 1));
+}
+
+/* The box is narrower than the window: the lists keep about half of it. */
+#explorer.home-explorer-side > .explorer-dock.is-wide {
+  width: min(40vw, calc(560px * var(--ui-scale, 1)));
+}
+
+/* ————— Narrow screens: the page is one column that scrolls, and the
+   preview a row of it ————— */
+
+@media (max-width: 1100px) {
+  #explorer.explorer--review > .explorer-dock,
+  #explorer.explorer--library > .explorer-dock {
+    width: auto;
+  }
+
+  #explorer.explorer--library:has(> .explorer-dock) {
+    display: flex;
+  }
+
+  /* Under the search, over the cards. */
+  #explorer.explorer--library:has(> .explorer-dock) > .explorer-library {
+    order: 1;
+  }
+
+  #explorer.explorer--library:has(> .explorer-dock) > .explorer-keys {
+    order: 2;
+  }
+}
+
+@media (max-width: 800px) {
+  .home-explorer-body:has(.explorer-dock) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #explorer.home-explorer-side {
+    position: static;
+  }
+
+  #explorer.home-explorer-side > .explorer-dock,
+  #explorer.home-explorer-side > .explorer-dock.is-wide {
+    width: auto;
+    max-height: none;
+  }
+}

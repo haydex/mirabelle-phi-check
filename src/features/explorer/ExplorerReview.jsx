@@ -28,8 +28,8 @@ import {
 } from "./explorerPlaces";
 import { rememberExplorerReturn } from "./explorerReturn";
 import { FORMAT_LOOKS, SCOPE_ICONS, WORKFLOW_LOOKS } from "./explorerTones";
-import FloatingPreview from "./FloatingPreview";
 import ExamPreview from "./preview/ExamPreview";
+import PreviewFrame from "./PreviewFrame";
 import { recordRecentPlace } from "./recentPlaces";
 import {
   forgetReviewCounts,
@@ -316,8 +316,6 @@ export default function ExplorerReview({ format, vr, workflow }) {
 
   const tabCount = (name) => (name === "review" ? null : masking?.flagged);
   return (
-    // The preview floats over the page (FloatingPreview): the grid keeps the
-    // page's whole width.
     <main id="explorer" className="explorer explorer--review">
       <div className="explorer-main">
         <header className="explorer-top">
@@ -429,7 +427,8 @@ export default function ExplorerReview({ format, vr, workflow }) {
       </div>
 
       {shownExam && (
-        <FloatingPreview
+        <PreviewFrame
+          examId={shownExam}
           wide={wide}
           onToggleWide={flipWide}
           onClose={togglePreview}
@@ -454,7 +453,7 @@ export default function ExplorerReview({ format, vr, workflow }) {
             idLabel={idLabel}
             onOpen={openExam}
           />
-        </FloatingPreview>
+        </PreviewFrame>
       )}
     </main>
   );

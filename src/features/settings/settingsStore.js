@@ -357,6 +357,17 @@ export function useNativeEngineChoice() {
   return useSyncExternalStore(subscribeSettings, usesNativeEngine);
 }
 
+/**
+ * Whether the Explorer's preview floats over the page (Settings > Viewing >
+ * Explorer preview) instead of taking a column of it. Kept up to date.
+ */
+export function usePreviewFloats() {
+  return useSyncExternalStore(
+    subscribeSettings,
+    () => settingValue("explorerPreviewPlace") === "floating",
+  );
+}
+
 /** Whether the 3D pane turns on an exam opening, or null for the Motion setting. */
 export function defaultTurning() {
   const choice = settingValue("autoTurn3d");

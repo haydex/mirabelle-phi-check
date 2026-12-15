@@ -1,0 +1,63 @@
+/* The bar over the preview (PreviewBar.jsx), and what is under it, in the
+   page (DockedPreview) and in the floating window (FloatingPreview). */
+.explorer-preview-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale, 1));
+  padding: calc(6px * var(--ui-scale, 1)) calc(6px * var(--ui-scale, 1))
+    calc(2px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
+  color: var(--ui-muted);
+  user-select: none;
+}
+
+.explorer-preview-bar > .material-symbols-rounded {
+  font-size: calc(18px * var(--ui-scale, 1));
+}
+
+#explorer .explorer-preview-bar__title {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--ui-text);
+  font-size: calc(12.5px * var(--ui-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+#explorer .explorer-preview-bar__button {
+  display: inline-grid;
+  place-items: center;
+  width: calc(28px * var(--ui-scale, 1));
+  height: calc(28px * var(--ui-scale, 1));
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  color: var(--ui-muted);
+  cursor: pointer;
+}
+
+#explorer .explorer-preview-bar__button:hover {
+  background: var(--ui-accent-soft);
+  color: var(--ui-text);
+}
+
+#explorer .explorer-preview-bar__button[aria-pressed="true"] {
+  color: var(--ui-accent);
+}
+
+.explorer-preview-bar__button .material-symbols-rounded {
+  font-size: calc(17px * var(--ui-scale, 1));
+}
+
+/* The preview and the facts under the bar, scrolling inside the frame that
+   holds them, which is the panel. */
+#explorer .explorer-preview-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-top: calc(6px * var(--ui-scale, 1));
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}

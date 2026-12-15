@@ -462,7 +462,7 @@ function StageButton({ icon, label, pressed, onClick, shortcut }) {
  * @param {React.ReactNode} [props.children] what floats over the picture's
  *   foot, such as the exam's PHI signs
  *
- * Its size and closing are the floating window's (FloatingPreview).
+ * Its size and closing are on the bar over it (PreviewBar).
  */
 export default function ExamPreview({
   kind,

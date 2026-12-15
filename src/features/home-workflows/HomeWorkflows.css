@@ -455,9 +455,12 @@
   content: none;
 }
 
-/* The top's own bottom padding already parts it from the lists. */
+/* The top's own bottom padding already parts it from the lists. Clipped, not
+   hidden: hidden would keep the preview beside the lists (DockedPreview.css)
+   from staying in view as the page scrolls. */
 .home-tile--explore {
   gap: 0;
+  overflow: clip;
 }
 
 .home-explorer-top {
@@ -655,15 +658,18 @@
 }
 
 /* As many as fit on a line, stretched over it. */
-/* At most four across, as wide as four would be even when a search or a
-   filter leaves fewer, so a lone card doesn't stretch over the row. */
+/* At most a full row across (four at medium size, CardSizeControl.css), as
+   wide as in a full row (less a hair, for rounding) even when a search or a filter leaves fewer, so a lone card doesn't stretch over the row. */
 .home-places .explorer-cards {
   grid-template-columns: repeat(
     auto-fill,
     minmax(
       max(
-        min(100%, calc(240px * var(--ui-scale, 1))),
-        calc((100% - 3 * 16px * var(--ui-scale, 1)) / 4)
+        min(100%, calc(var(--card-min, 240px) * var(--ui-scale, 1))),
+        calc(
+          (100% - (var(--cards-across, 4) - 1) * 16px * var(--ui-scale, 1)) /
+            var(--cards-across, 4) - 0.1px
+        )
       ),
       1fr
     )

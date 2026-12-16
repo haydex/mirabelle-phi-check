@@ -330,7 +330,6 @@
 .side-panel.app-version-panel {
   flex: 0 1 auto;
   min-height: 0;
-  padding: calc(16px * var(--ui-scale, 1)) calc(14px * var(--ui-scale, 1));
   color: var(--ui-muted);
   font-size: calc(11px * var(--ui-scale, 1));
   line-height: 1.3;

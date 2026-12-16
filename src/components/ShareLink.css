@@ -13,8 +13,9 @@
 
 #navigation-panel .share-link {
   position: absolute;
-  top: calc(11px * var(--ui-scale, 1));
-  right: calc(10px * var(--ui-scale, 1));
+  /* Its middle on the title's, and as far from the side as from the top. */
+  top: calc(6px * var(--ui-scale, 1));
+  right: calc(7px * var(--ui-scale, 1));
 }
 
 #navigation-panel .share-link__button,
@@ -111,8 +112,8 @@
 
 @media (pointer: coarse) {
   #navigation-panel .share-link {
-    top: calc(4px * var(--ui-scale, 1));
-    right: calc(4px * var(--ui-scale, 1));
+    top: 0;
+    right: 0;
   }
 
   #navigation-panel .share-link__button,

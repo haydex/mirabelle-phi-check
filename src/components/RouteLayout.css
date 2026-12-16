@@ -21,7 +21,10 @@
   gap: calc(12px * var(--ui-scale, 1));
   width: 100%;
   min-height: 0;
-  padding: calc(16px * var(--ui-scale, 1)) calc(14px * var(--ui-scale, 1));
+  /* 14px on every side. The title's line is taller than its letters, so it
+     starts a little higher to look as far from the top as from the side. */
+  padding: calc(11px * var(--ui-scale, 1)) calc(14px * var(--ui-scale, 1))
+    calc(14px * var(--ui-scale, 1));
   overflow: hidden;
   border: 1px solid var(--ui-separator);
   border-radius: var(--ui-radius-panel);

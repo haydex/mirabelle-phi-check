@@ -35,7 +35,13 @@
 }
 
 #main .dock-frame > #navigation-panel.side-panel:has(+ .iec-explorer) {
-  border-radius: max(0px, calc(var(--ui-radius-panel) - var(--nav-card-inset)));
+  /* Its corners follow the card's, at the same distance all the way round.
+     !important: Appearance's round and square corners are set on every panel
+     with it (index.css). */
+  border-radius: max(
+    0px,
+    calc(var(--ui-radius-panel) - var(--nav-card-inset) - 1px)
+  ) !important;
   box-shadow: none;
 }
 

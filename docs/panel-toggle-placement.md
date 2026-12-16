@@ -45,6 +45,9 @@ plus that gap, so both curve together: half circles with Appearance's round
 corners. A new control in the title bar has to fit in 36px, or it makes the
 whole bar thicker than the others.
 
+The panels' cards follow the same rule with 14px, and Navigation's coloured box
+takes its corners from the card around it.
+
 ## Why not on the images
 
 The fold buttons used to be ‹ › tabs on the viewer's left and right edges. They

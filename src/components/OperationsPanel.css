@@ -8,7 +8,9 @@
   width: 100%;
   /* Its buttons never widen the column the images are in. */
   min-width: 0;
-  padding: calc(12px * var(--ui-scale, 1)) calc(14px * var(--ui-scale, 1));
+  /* The same on every side, so the first and last buttons sit in the corners
+     as far from the end as from the top. */
+  padding: calc(10px * var(--ui-scale, 1));
   border: 1px solid var(--ui-separator);
   border-radius: var(--ui-radius-panel);
   background: var(--ui-panel);
@@ -74,10 +76,11 @@
    names longest, and the PHI count keeps its words until the last level
    before the bar wraps. */
 
-/* 1: no heading, and less air. */
+/* 1: no heading, and less air. With no heading to start the row, the actions
+   are in the middle: the room left over is split between the two ends. */
 #operations-panel[data-fit~="1"] {
+  justify-content: safe center;
   gap: calc(6px * var(--ui-scale, 1));
-  padding-inline: calc(10px * var(--ui-scale, 1));
 }
 
 #operations-panel[data-fit~="1"] .operations-context {

@@ -129,7 +129,7 @@ html[data-focus-mode="clear"] #app > #main {
 }
 
 html[data-focus-mode="clear"] #operations-panel {
-  padding-block: calc(7px * var(--ui-scale, 1));
+  padding: calc(7px * var(--ui-scale, 1));
 }
 
 @media (min-width: 1101px) {

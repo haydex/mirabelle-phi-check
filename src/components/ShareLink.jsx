@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 
 import MaterialIcon from "@/components/MaterialIcon";
+import { inProduction, productionUrlOf } from "@/components/ProductionLink";
 import { messages } from "@/lib/messages";
 import { notify } from "@/lib/notify";
 import { anchorOf, placePopover } from "@/lib/placePopover";
@@ -12,10 +13,10 @@ const COPIED_FOR_MS = 1800;
 // Time for the pointer to cross the gap from the button to the card.
 const CLOSE_DELAY_MS = 220;
 
-/** Copies this page's address and says so. Gives back whether it worked. */
-async function copyPageLink() {
+/** Copies the address and says so. Gives back whether it worked. */
+async function copyLink(address) {
   try {
-    await navigator.clipboard.writeText(window.location.href);
+    await navigator.clipboard.writeText(address);
     notify.success(messages.navigation.linkCopied);
     return true;
   } catch (error) {
@@ -25,7 +26,7 @@ async function copyPageLink() {
 }
 
 /** Copies the link. Its icon turns into a tick for a moment. */
-function CopyButton() {
+function CopyButton({ address }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return undefined;
@@ -39,7 +40,7 @@ function CopyButton() {
       data-tip={messages.navigation.copyLink}
       aria-label={messages.navigation.copyLink}
       onClick={async () => {
-        if (await copyPageLink()) setCopied(true);
+        if (await copyLink(address)) setCopied(true);
       }}
     >
       <MaterialIcon icon={copied ? "check" : "content_copy"} />
@@ -48,14 +49,13 @@ function CopyButton() {
 }
 
 /**
- * The share button in Navigation's top right corner. Pointing at it, or
- * pressing it, shows the address of the exam on screen with a button at its
- * end that copies it. The card is an "auto" popover, so Escape or a press
- * elsewhere closes it; so does the pointer leaving both.
+ * An icon button with a card that shows an address: the address opens in a new
+ * tab, and a button at its end copies it. Pointing at the icon shows the card.
+ * Pressing it does too, or with `opens`, goes straight to the address. The
+ * card is an "auto" popover, so Escape or a press elsewhere closes it; so does
+ * the pointer leaving both.
  */
-export default function ShareLink() {
-  // Read for its changes: the address shown is the window's own.
-  useLocation();
+function LinkCard({ label, icon, address, opens = false, triggerClass }) {
   const buttonRef = useRef(null);
   const cardRef = useRef(null);
   const closeTimerRef = useRef(0);
@@ -80,42 +80,88 @@ export default function ShareLink() {
     }, CLOSE_DELAY_MS);
   };
 
+  const Trigger = opens ? "a" : "button";
+  const triggerProps = opens
+    ? { href: address, target: "_blank", rel: "noopener noreferrer" }
+    : { type: "button", onClick: show };
+
   return (
     <div
       className="share-link"
       onPointerEnter={(event) => event.pointerType !== "touch" && show()}
       onPointerLeave={closeSoon}
     >
-      <button
+      <Trigger
         ref={buttonRef}
-        type="button"
-        className="share-link__button"
+        {...triggerProps}
+        className={triggerClass}
         // The card says it: no tooltip over it.
         data-tip=""
-        aria-label={messages.navigation.shareLink}
+        aria-label={label}
         aria-expanded={open}
-        onClick={show}
       >
-        <MaterialIcon icon="share" />
-      </button>
+        <MaterialIcon icon={icon} />
+      </Trigger>
       <div
         ref={cardRef}
         className="share-link__card"
         popover="auto"
         role="group"
-        aria-label={messages.navigation.shareLink}
+        aria-label={label}
         onToggle={(event) => setOpen(event.newState === "open")}
       >
         <span className="share-link__details">
-          <span className="share-link__name">
-            {messages.navigation.shareLink}
-          </span>
-          <span className="share-link__address page-link">
-            {window.location.href}
-          </span>
+          <span className="share-link__name">{label}</span>
+          <a
+            className="share-link__address page-link"
+            href={address}
+            target="_blank"
+            rel="noopener noreferrer"
+            // It reads as the address: no tooltip over it.
+            data-tip=""
+          >
+            {address}
+          </a>
         </span>
-        <CopyButton />
+        <CopyButton address={address} />
       </div>
     </div>
+  );
+}
+
+/** The title bar's share button: the address of the page on screen. */
+export default function ShareLink() {
+  // Read for its changes: the address shown is the window's own.
+  useLocation();
+  return (
+    <LinkCard
+      label={messages.navigation.shareLink}
+      icon="share"
+      address={window.location.href}
+      // It looks like the gear in every style, so it shares the gear's class.
+      triggerClass="settings-button"
+    />
+  );
+}
+
+/**
+ * The button in Navigation's top right corner: the same exam in production
+ * Mirabelle. Not shown in production itself, where it would only reopen the
+ * page.
+ */
+export function ProductionLinkCard() {
+  const { pathname, search } = useLocation();
+  const url = productionUrlOf(pathname);
+  if (!url || inProduction()) return null;
+  return (
+    <LinkCard
+      label={messages.navigation.openInProduction}
+      icon="open_in_new"
+      // `search` carries the frame count (`?decimate=N`), which production
+      // reads too.
+      address={`${url}${search}`}
+      opens
+      triggerClass="share-link__button"
+    />
   );
 }

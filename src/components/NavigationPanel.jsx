@@ -9,7 +9,7 @@ import { useDispatch } from "react-redux";
 import { ExamPeek, ExamPeekCard } from "@/components/ExamPeek";
 import MaterialButtonSet from "@/components/MaterialButtonSet";
 import MaterialIcon from "@/components/MaterialIcon";
-import ShareLink from "@/components/ShareLink";
+import { ProductionLinkCard } from "@/components/ShareLink";
 import { IecExplorerContext, examIdOf } from "@/components/IecExplorerContext";
 import {
   getFocusStyle,
@@ -316,7 +316,7 @@ function NavigationPanel({
         <MaterialIcon icon="folder_open" />
         <span>Navigation</span>
       </h2>
-      {settingValue("copyLinkButton") && <ShareLink />}
+      {settingValue("copyLinkButton") && <ProductionLinkCard />}
       <NavigationExam examId={currentId} idLabel={idLabel} />
       {searchFirst && (
         <div

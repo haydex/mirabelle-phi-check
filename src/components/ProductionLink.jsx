@@ -14,6 +14,11 @@ import "./ProductionLink.css";
 const PRODUCTION_ORIGIN = "https://posda.uams.edu";
 const PRODUCTION_APP = `${PRODUCTION_ORIGIN}/mira`;
 
+/** Whether this is production Mirabelle itself. */
+export function inProduction() {
+  return window.location.origin === PRODUCTION_ORIGIN;
+}
+
 /** The viewer page of a review open in the Explorer, or null. */
 function viewerPathOfExplorer(pathname) {
   const [page, format, vr, workflow = "review"] = pathname
@@ -46,7 +51,7 @@ export function productionUrlOf(pathname) {
 export default function ProductionLink() {
   const { pathname } = useLocation();
   const url = productionUrlOf(pathname);
-  if (!url || window.location.origin === PRODUCTION_ORIGIN) return null;
+  if (!url || inProduction()) return null;
   return (
     // It looks like the gear in every style, so it shares the gear's class.
     <a

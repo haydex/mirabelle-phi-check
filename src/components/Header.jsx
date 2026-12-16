@@ -9,6 +9,7 @@ import CacheStatus from "./CacheStatus";
 import AccountMenu from "./AccountMenu";
 import HeaderCrumbs from "./HeaderCrumbs";
 import ProductionLink from "./ProductionLink";
+import ShareLink from "./ShareLink";
 import AppearanceControl from "@/components/AppearanceControl";
 import { SafeScreenshot } from "@/features/safe-screenshot";
 import { ExplorerCloseButton } from "@/features/explorer";
@@ -134,6 +135,7 @@ function Header() {
       <ViewportPanesControl available={page.showsImages} />
       <FocusModeToggle available={page.showsImages} />
       <SafeScreenshot />
+      <ShareLink />
       <ProductionLink />
       <ShortcutsButton />
       <SettingsButton />

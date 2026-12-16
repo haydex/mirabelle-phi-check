@@ -523,11 +523,11 @@ export const SETTINGS = Object.freeze([
   {
     id: "copyLinkButton",
     section: "reviews",
-    label: "Link in Navigation",
-    hint: "A share button in its corner: point at it for the address of the exam on screen, with a button that copies it.",
+    label: "Production link in Navigation",
+    hint: "A button in its corner that opens the exam on screen in production Mirabelle. Point at it for the address, with a button that copies it.",
     type: "choice",
     options: [
-      { value: true, label: "Show", icon: "share" },
+      { value: true, label: "Show", icon: "open_in_new" },
       { value: false, label: "Hide", icon: "link_off" },
     ],
     builtIn: true,

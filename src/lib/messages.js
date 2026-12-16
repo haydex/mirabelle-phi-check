@@ -206,6 +206,7 @@ export const messages = {
     openedAlone: (noun, id) =>
       `Opened ${noun} ${id} on its own, outside a visual review.`,
     shareLink: "Link to this page",
+    openInProduction: "Open in production Mirabelle",
     copyLink: "Copy link",
     linkCopied: "Link copied",
     linkNotCopied: "Couldn't copy the link. Copy it from the address bar.",

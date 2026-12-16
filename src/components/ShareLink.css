@@ -1,5 +1,16 @@
-/* The share button in Navigation's top right corner, on the title's line,
-   and the card it shows (ShareLink.jsx). */
+/* The title bar's share button, the production button in Navigation's top
+   right corner, on the title's line, and the card each shows (ShareLink.jsx). */
+#header .share-link {
+  flex: none;
+}
+
+/* The phone's title bar is a fixed grid with no place for it. */
+@media (max-width: 760px) {
+  #header .share-link {
+    display: none;
+  }
+}
+
 #navigation-panel .share-link {
   position: absolute;
   top: calc(11px * var(--ui-scale, 1));
@@ -29,7 +40,13 @@
   color: var(--ui-navigation-text);
 }
 
-.share-link .material-symbols-rounded {
+#navigation-panel .share-link__button:hover {
+  text-decoration: none;
+}
+
+.share-link
+  :is(.share-link__button, .share-link__copy)
+  .material-symbols-rounded {
   font-size: calc(17px * var(--ui-scale, 1));
 }
 
@@ -75,7 +92,12 @@
   font-variant-numeric: tabular-nums;
   line-height: 1.4;
   overflow-wrap: anywhere;
-  user-select: all;
+  text-decoration: none;
+}
+
+.share-link__card .share-link__address:is(:hover, :focus-visible) {
+  color: var(--ui-text);
+  text-decoration: underline;
 }
 
 .share-link__copy {

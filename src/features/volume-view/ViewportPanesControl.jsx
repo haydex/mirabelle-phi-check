@@ -17,6 +17,7 @@ import { resetArrangement } from "@/features/settings/settingsStore";
 import { messages } from "@/lib/messages";
 
 import { sameArrangement } from "./paneArrangement";
+import { setSlicePlanesShown, useSlicePlanesShown } from "./slicePlanes3d";
 import usePaneArrangement from "./usePaneArrangement";
 import usePanePlacement from "./usePanePlacement";
 import useShownPanes from "./useShownPanes";
@@ -113,6 +114,30 @@ function PaneToggles({ shownPanes, setShownPanes }) {
   );
 }
 
+/** Whether the 3D viewport draws the other three's slices. Off by default. */
+function SlicePlanesSwitch({ is3dShown }) {
+  const slicePlanesShown = useSlicePlanesShown();
+  return (
+    <label
+      className="viewport-layout-switch"
+      title={is3dShown ? undefined : text.slicePlanesNeed3d}
+    >
+      <span className="viewport-layout-words">
+        {text.slicePlanes}
+        <span>{text.slicePlanesDetail}</span>
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={slicePlanesShown}
+        disabled={!is3dShown}
+        onChange={(event) => setSlicePlanesShown(event.target.checked)}
+      />
+      <span className="viewport-layout-switch-track" aria-hidden="true" />
+    </label>
+  );
+}
+
 function LayoutMenu({ menuId, shownPanes, setShownPanes, onChosen }) {
   const [arrangement, setArrangement] = usePaneArrangement();
   const current = layoutArranged(arrangement);
@@ -147,6 +172,7 @@ function LayoutMenu({ menuId, shownPanes, setShownPanes, onChosen }) {
         <span>{text.pickOwn}</span>
         <PaneToggles shownPanes={shownPanes} setShownPanes={setShownPanes} />
       </div>
+      <SlicePlanesSwitch is3dShown={shownPanes.includes(PANE_3D)} />
       <button
         type="button"
         className="viewport-layout-reset"

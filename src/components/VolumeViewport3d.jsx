@@ -16,6 +16,7 @@ import { setOption } from "@/features/optionSlice";
 import { describeError } from "@/lib/describeError";
 import { getViewportBackground } from "@/lib/viewportBackground";
 import { attachViewMemory } from "@/lib/viewportMemory";
+import { attachSlicePlanes3d } from "@/features/volume-view/slicePlanes3d";
 import { currentExamKey } from "@/features/volume-view/viewportPanes";
 import { toggleViewportExpanded } from "@/lib/viewportView";
 import { presetNamed, thresholdedOpacityCurve } from "@/lib/volumePresets";
@@ -103,6 +104,7 @@ function VolumeViewport3d({
   const [expanded, setExpanded] = useState(false);
   const phiMarksDetachRef = useRef(null);
   const segmentSurfacesDetachRef = useRef(null);
+  const slicePlanesDetachRef = useRef(null);
   const viewMemoryDetachRef = useRef(null);
   // The preset this exam opens with, for Reset everything.
   const openingPresetRef = useRef(null);
@@ -318,6 +320,11 @@ function VolumeViewport3d({
       // A SEG's segments, as shapes inside the volume. Nothing on other exams.
       segmentSurfacesDetachRef.current?.();
       segmentSurfacesDetachRef.current = attachSegmentSurfaces(viewport);
+      slicePlanesDetachRef.current?.();
+      slicePlanesDetachRef.current = attachSlicePlanes3d(
+        viewport,
+        elementRef.current,
+      );
       setReadyVolumeId(volumeId);
     };
 
@@ -349,6 +356,8 @@ function VolumeViewport3d({
       viewMemoryDetachRef.current = null;
       segmentSurfacesDetachRef.current?.();
       segmentSurfacesDetachRef.current = null;
+      slicePlanesDetachRef.current?.();
+      slicePlanesDetachRef.current = null;
     };
   }, [elementRef, volumeId]);
 

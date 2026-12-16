@@ -13,18 +13,11 @@ import { useSelector } from "react-redux";
 import { NativeVolumeViewport3d } from "@/features/native-3d";
 import { Enums } from "@/features/presentationSlice";
 import PaneGrid, { usePaneGrid } from "@/features/volume-view/PaneGrid";
+import { PLANE_COLOURS } from "@/features/volume-view/slicePlanes3d";
 
 import { createSliceGroup } from "@/engine/slice/sliceGroup";
 
 import NativeVolumeViewport from "./NativeVolumeViewport";
-
-// Each plane's colour where the other two draw it as a crosshair line: the
-// colours the Cornerstone crosshairs had.
-const LINE_COLOURS = Object.freeze({
-  axial2d: "rgb(200, 0, 0)",
-  sagittal2d: "rgb(200, 200, 0)",
-  coronal2d: "rgb(0, 200, 0)",
-});
 
 /**
  * @param {object} props
@@ -63,7 +56,7 @@ export default function NativeVolumeView({
       volumeId={volumeId}
       orientation={orientation}
       group={group}
-      lineColour={LINE_COLOURS[viewportId]}
+      lineColour={PLANE_COLOURS[viewportId]}
       segmentationId={segmentationId}
     />
   );

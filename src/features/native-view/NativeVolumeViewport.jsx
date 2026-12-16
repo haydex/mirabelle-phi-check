@@ -25,6 +25,7 @@ import { attachPhiMarks } from "@/features/phi";
 import { Enums } from "@/features/presentationSlice";
 import { niftiViewWindow } from "@/features/nifti-review/niftiViewWindow";
 import PaneHandle from "@/features/volume-view/PaneHandle";
+import { attachSlicePlane } from "@/features/volume-view/slicePlanes3d";
 import { currentExamKey } from "@/features/volume-view/viewportPanes";
 import { subscribeAppearance } from "@/lib/appearance";
 import { describeError } from "@/lib/describeError";
@@ -228,6 +229,7 @@ function NativeVolumeViewport({
     const detachScrollbar = attachSliceScrollbar(pane, element);
     // After the scrollbar: its ticks go on the scrollbar's track.
     const detachPhiMarks = attachPhiMarks(pane, element);
+    const detachSlicePlane = attachSlicePlane(pane, element);
     setReadyVolumeId(volumeId);
     // What follows the panes (the version line) hears that this one has an
     // exam now.
@@ -238,6 +240,7 @@ function NativeVolumeViewport({
       detachFrame?.();
       detachScrollbar?.();
       detachPhiMarks?.();
+      detachSlicePlane();
     };
   }, [volumeId, orientation]);
 

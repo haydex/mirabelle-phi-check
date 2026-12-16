@@ -16,6 +16,7 @@ import { attachDataFrame, removeMaskBox2D } from "@/lib/viewportFrame";
 import { attachSliceScrollbar } from "@/lib/sliceScrollbar";
 import { getViewportBackground } from "@/lib/viewportBackground";
 import { attachViewMemory } from "@/lib/viewportMemory";
+import { attachSlicePlane } from "@/features/volume-view/slicePlanes3d";
 import { currentExamKey } from "@/features/volume-view/viewportPanes";
 import { attachPhiMarks } from "@/features/phi";
 import { syncSegmentPane } from "@/features/seg";
@@ -92,6 +93,7 @@ function VolumeViewport({
   const frameDetachRef = useRef(null);
   const scrollbarDetachRef = useRef(null);
   const phiMarksDetachRef = useRef(null);
+  const slicePlaneDetachRef = useRef(null);
   const viewMemoryDetachRef = useRef(null);
   const volumeLoadedListenerRef = useRef(null);
 
@@ -375,6 +377,11 @@ function VolumeViewport({
       // After the scrollbar: its ticks go on the scrollbar's track.
       phiMarksDetachRef.current?.();
       phiMarksDetachRef.current = attachPhiMarks(viewport, elementRef.current);
+      slicePlaneDetachRef.current?.();
+      slicePlaneDetachRef.current = attachSlicePlane(
+        viewport,
+        elementRef.current,
+      );
       removeMaskBox2D(viewport);
 
       // On a cached revisit the volume is already loaded, so VolumeReallyLoaded
@@ -419,6 +426,8 @@ function VolumeViewport({
       scrollbarDetachRef.current = null;
       phiMarksDetachRef.current?.();
       phiMarksDetachRef.current = null;
+      slicePlaneDetachRef.current?.();
+      slicePlaneDetachRef.current = null;
       eventTarget.removeEventListener(
         "VolumeReallyLoaded",
         volumeLoadedListenerRef.current,

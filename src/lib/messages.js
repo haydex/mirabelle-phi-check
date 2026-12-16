@@ -102,6 +102,9 @@ export const messages = {
     show: (name) => `Show the ${name} viewport`,
     hide: (name) => `Hide the ${name} viewport`,
     lastOne: "One viewport always stays on.",
+    slicePlanes: "Slice planes in 3D",
+    slicePlanesDetail: "Axial, coronal and sagittal outlines",
+    slicePlanesNeed3d: "Turn the 3D viewport on to see them.",
     arrange:
       "Drag a viewport by its name to move it, or the line between two to resize them.",
     reset: "Reset to default",

@@ -1,0 +1,16 @@
+/* Under the PHI marks (z-index 12), so a flag is never covered. */
+.slice-planes-3d {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.slice-planes-3d polygon {
+  fill: color-mix(in srgb, var(--plane-colour) 10%, transparent);
+  stroke: var(--plane-colour);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}

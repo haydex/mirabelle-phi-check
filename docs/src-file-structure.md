@@ -511,6 +511,8 @@ features/
     ├── ViewportPanesControl.css
     ├── ViewportPanesControl.jsx     # Title bar's Viewports button and layout menu
     ├── index.js                     # Module exports
+    ├── slicePlanes3d.css
+    ├── slicePlanes3d.js             # The 2D panes' slices drawn on the 3D pane, and the choice to show them
     ├── useShownPanes.js             # Reads and changes that choice
     └── viewportPanes.js             # The four viewports, ready-made layouts, saved choice
 ```

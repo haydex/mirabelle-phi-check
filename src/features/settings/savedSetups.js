@@ -59,11 +59,12 @@ export const SETUP_PARTS = Object.freeze([
     id: "layout",
     label: "Screen layout",
     icon: "dashboard",
-    hint: "Where the side panels sit, their sizes and whether they are open, the viewports shown and how they are arranged, the slice column's width, where dialogs and the assistant were left and their sizes, folded sections and cards, the tabs last open, the Full screen style and tile sizes.",
+    hint: "Where the side panels sit, their sizes and whether they are open, the viewports shown and how they are arranged, the slice planes in 3D, the slice column's width, where dialogs and the assistant were left and their sizes, folded sections and cards, the tabs last open, the Full screen style and tile sizes.",
     keys: Object.freeze([
       "mirabelle.panelLayout",
       "mirabelle.viewportPanes",
       "mirabelle.viewportArrangement",
+      "mirabelle.slicePlanes3d",
       "mirabelle.toolsFolded",
       "mirabelle.appInfo.folded",
       "mirabelle.focusControls",

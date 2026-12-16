@@ -53,7 +53,7 @@ const HEADER_SETTINGS = [
     id: "viewports",
     label: "Viewports",
     icon: "grid_view",
-    words: "layout panes axial sagittal coronal 3d",
+    words: "layout panes axial sagittal coronal 3d slice planes boxes",
     trigger: ".viewport-layout-trigger",
   },
   {

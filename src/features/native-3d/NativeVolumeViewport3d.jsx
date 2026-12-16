@@ -28,6 +28,7 @@ import { attachSegmentSurfaces, useBodyOpacity } from "@/features/seg";
 import { presetForModality } from "@/features/settings/settingsStore";
 import PaneHandle from "@/features/volume-view/PaneHandle";
 import { useAutoTurn3d } from "@/features/volume-view/useAutoTurn3d";
+import { attachSlicePlanes3d } from "@/features/volume-view/slicePlanes3d";
 import { currentExamKey } from "@/features/volume-view/viewportPanes";
 import { subscribeAppearance } from "@/lib/appearance";
 import { describeError } from "@/lib/describeError";
@@ -210,6 +211,7 @@ function NativeVolumeViewport3d({
     // The same marks, picture check and SEG shapes as the Cornerstone pane.
     const detachPhiMarks = attachPhi3dMarks(pane, elementRef.current);
     const detachSegmentSurfaces = attachSegmentSurfaces(pane);
+    const detachSlicePlanes = attachSlicePlanes3d(pane, elementRef.current);
     setReadyVolumeId(volumeId);
     // The mask boxes are drawn by the page, which has to hear that this
     // pane can carry them now.
@@ -221,6 +223,7 @@ function NativeVolumeViewport3d({
       detachViewMemory();
       detachPhiMarks();
       detachSegmentSurfaces();
+      detachSlicePlanes();
     };
   }, [volumeId, contextCount]);
 

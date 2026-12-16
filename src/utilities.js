@@ -21,6 +21,7 @@ import { rememberExamFiles } from "@/lib/examFiles";
 import { streamDicomFile, trackFramesArrived } from "@/lib/dicomFileStreams";
 import { appBytesCounted, subscribeAppMemory } from "@/lib/appMemory";
 import {
+  PAGE_CEILING_BYTES,
   getMemoryLimit,
   pixelCeilingBytes,
   subscribeMemoryLimit,
@@ -690,33 +691,47 @@ function bytesAvailable() {
   );
 }
 
+// Room left under what the browser lets one page hold (PAGE_CEILING_BYTES).
+// 3D textures are on the graphics card, so they take none of it.
+function pageBytesAvailable() {
+  const { pixels, files } = examMemoryInUse();
+  return PAGE_CEILING_BYTES - pixels - files;
+}
+
+function hasRoomFor(bytesNeeded) {
+  return (
+    bytesAvailable() >= bytesNeeded && pageBytesAvailable() >= bytesNeeded
+  );
+}
+
 // The 3D textures the Native renderer keeps for exams that aren't on screen
 // go before any exam does, least recently viewed first. Without its texture
 // an exam comes back a moment slower (its slices are sent to the graphics
 // card again). Without its slices it has to be downloaded again.
-function releaseTexturesUntil(hasRoom, exams) {
+// Letting them go makes room under the memory limit only, not in the page.
+function releaseTexturesFor(bytesNeeded, exams) {
   for (const { key, kind } of exams) {
-    if (hasRoom()) return;
+    if (bytesAvailable() >= bytesNeeded) return;
     if (kind === "volume") releaseKeptTexture(getNativeVolume(key));
   }
 }
 
-// Make room, least recently viewed first, until `hasRoom` says there is
-// enough: by the kept 3D textures of the exams not in keepKeys, then by
-// evicting those exams, until only the ones in keepKeys are left.
-function evictUntil(hasRoom, keepKeys) {
-  if (hasRoom()) return;
+// Make room for `bytesNeeded`, least recently viewed first: by the kept 3D
+// textures of the exams not in keepKeys, then by evicting those exams, until
+// only the ones in keepKeys are left.
+function evictFor(bytesNeeded, keepKeys) {
+  if (hasRoomFor(bytesNeeded)) return;
   const exams = listEvictableExams(keepKeys);
-  releaseTexturesUntil(hasRoom, exams);
+  releaseTexturesFor(bytesNeeded, exams);
   for (const exam of exams) {
-    if (hasRoom()) return;
+    if (hasRoomFor(bytesNeeded)) return;
     evictExam(exam);
   }
 }
 
 function makeRoom(bytesNeeded, keepKeys) {
   onScreenKeys = keepKeys;
-  evictUntil(() => bytesAvailable() >= bytesNeeded, keepKeys);
+  evictFor(bytesNeeded, keepKeys);
   // Still not enough room: this exam is larger than the limit by itself. It
   // loads anyway, as the only exam cached. Past what Cornerstone will hold
   // (the pixel ceiling in lib/cacheSizing), Cornerstone reports the failure.
@@ -754,8 +769,8 @@ function keysInUse() {
  * until the cached exams fit the memory limit again.
  */
 export function trimExamCache() {
-  if (bytesAvailable() >= 0) return;
-  evictUntil(() => bytesAvailable() >= 0, keysInUse());
+  if (hasRoomFor(0)) return;
+  evictFor(0, keysInUse());
 }
 
 let trimTimer = null;

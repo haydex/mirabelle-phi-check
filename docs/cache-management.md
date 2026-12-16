@@ -308,7 +308,8 @@ exams are counted.
 | Low | 1 GB | **the default**: low-spec computers, such as a laptop with 8 GB or less |
 | Medium | 2 GB | most computers |
 | High | 4 GB | 16 GB of memory or more |
-| Max | 8 GB | workstations with 32 GB or more |
+| Extra | 8 GB | workstations with 32 GB or more |
+| Max | 16 GB | workstations with 64 GB or more |
 | Auto | a quarter of the reported memory, 1 to 8 GB | going by the computer |
 
 Low is the default so that a curator's low-spec computer copes without anyone
@@ -318,6 +319,15 @@ rounds down and caps. Where it is missing (Firefox, Safari) Auto is 2 GB. The
 choice is saved in `localStorage["mirabelle.cacheGB"]` as a number of GB or
 `auto`, and nothing saved means the default. A number from 0.5 to 32 that
 matches no level still applies, and the panel lists it as Custom.
+
+**Why nothing above 16 GB.** Chrome gives one tab at most 16 GB of buffers,
+however much memory the computer has, and rounds each buffer up. On a 64 GB Mac
+(Chrome 159), CT-slice-sized buffers (0.5 MB) ran out at 12 GB and 2 MB ones at
+8 GB. Past that, images fail to load. So, whatever the limit, exams also make
+way once their pixels and files reach 7 GB (`PAGE_CEILING_BYTES`). 3D textures
+are outside it: 7 GB of volumes with their textures is about 14 GB in all. The
+computer's true memory can't be read either: `navigator.deviceMemory` said 32
+on that Mac.
 
 **This key used to mean something else.** Before the limit counted files and
 textures, `mirabelle.cacheGB` and the automatic size were decoded pixels only,

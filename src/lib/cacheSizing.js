@@ -40,6 +40,16 @@ const PIXEL_CEILING_MIN_GB = 0.5;
 const PIXEL_CEILING_MAX_GB = 4;
 const PIXEL_CEILING_UNKNOWN_GB = 3;
 
+/**
+ * The most bytes of pixels and files the cached exams may hold in the page,
+ * whatever the limit. Chrome gives one tab at most 16 GB of buffers, however
+ * much memory the computer has, and rounds each one up: CT slices (0.5 MB)
+ * ran out at 12 GB and 2 MB images at 8 GB (measured, Chrome 159, 64 GB Mac).
+ * Past that, images fail to load. 3D textures are outside it, so they count
+ * against the limit only. This is why no level goes past 16 GB.
+ */
+export const PAGE_CEILING_BYTES = 7 * ONE_GB;
+
 /** The choice that goes by the computer's memory. */
 export const AUTO_LIMIT = "auto";
 
@@ -51,7 +61,8 @@ export const MEMORY_LEVELS = Object.freeze([
   Object.freeze({ id: "low", label: "Low", gb: 1 }),
   Object.freeze({ id: "medium", label: "Medium", gb: 2 }),
   Object.freeze({ id: "high", label: "High", gb: 4 }),
-  Object.freeze({ id: "max", label: "Max", gb: 8 }),
+  Object.freeze({ id: "extra", label: "Extra", gb: 8 }),
+  Object.freeze({ id: "max", label: "Max", gb: 16 }),
 ]);
 
 const listeners = new Set();

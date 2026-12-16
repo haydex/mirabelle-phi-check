@@ -98,7 +98,8 @@ const LEVEL_NOTES = Object.freeze({
   low: "The default, and the least memory: for low-spec computers, such as a laptop with 8 GB or less. A few exams stay ready.",
   medium: "For most computers. A handful of exams stay ready.",
   high: "For computers with 16 GB of memory or more.",
-  max: "For workstations with 32 GB of memory or more.",
+  extra: "For workstations with 32 GB of memory or more.",
+  max: "For workstations with 64 GB of memory or more. The most a browser tab can use, whatever the computer has.",
 });
 
 /** A number of bytes for reading: "640 MB", "1.4 GB". */

@@ -224,6 +224,9 @@ export const SHORTCUTS = Object.freeze({
     "]",
     { useKey: true },
   ),
+  "panel.all": bound("Panels and screen", "Hide or show all four sides", "\\", {
+    useKey: true,
+  }),
   "screen.focus": bound("Panels and screen", "Full screen", "shift+f"),
   "screen.style": bound(
     "Panels and screen",

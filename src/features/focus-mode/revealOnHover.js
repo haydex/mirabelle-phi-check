@@ -28,9 +28,8 @@ const SHOW_DELAY = 110;
 // part of it, so pointing at the tab shows the side and keeps it shown.
 const EDGE_PARTS = {
   top: "#header, .workspace-mobile-toolbar, [data-focus-edge='top']",
-  left: "#left-panel, #viewer-resizer .left-btn, [data-focus-edge='left']",
-  right:
-    "#right-panel, #viewer-resizer .right-btn, .slice-browser, [data-focus-edge='right']",
+  left: "#left-panel, [data-focus-edge='left']",
+  right: "#right-panel, .slice-browser, [data-focus-edge='right']",
   bottom: "#operations-panel, [data-focus-edge='bottom']",
 };
 const EDGES = Object.keys(EDGE_PARTS);
@@ -43,13 +42,14 @@ export const PAGE_PARTS = {
   slices: ".slice-browser",
 };
 
-// Which of them each Full screen style folds. Anywhere else they are plain
-// parts of the page, and pointing at one opens nothing.
-const FOLDED_PARTS = {
-  icons: ["actions", "slices"],
-  // The review actions stay on screen there, as the bottom dock.
-  dock: ["slices"],
-};
+// Which of them are folded now: both in Full screen's Icons style, and the
+// slices wherever the right side is a dock (sideDocks.js). Anywhere else they
+// are plain parts of the page, and pointing at one opens nothing.
+function foldedParts() {
+  const { focusMode, docks = "" } = document.documentElement.dataset;
+  if (focusMode === "icons") return ["actions", "slices"];
+  return docks.split(" ").includes("right") ? ["slices"] : [];
+}
 
 // A field a curator is working in holds its part open however it got focus.
 const TEXT_ENTRY =
@@ -84,8 +84,7 @@ function partHolding(element) {
   // A side panel counts only where it has flown out of a rail.
   const frame = element.closest(".is-rail .dock-frame[data-panel]");
   if (frame) return [frame.dataset.panel];
-  const folded = FOLDED_PARTS[document.documentElement.dataset.focusMode] ?? [];
-  const part = folded.find((id) => element.closest(PAGE_PARTS[id]));
+  const part = foldedParts().find((id) => element.closest(PAGE_PARTS[id]));
   return part ? [part] : [];
 }
 

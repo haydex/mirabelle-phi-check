@@ -19,6 +19,7 @@ import {
   readAutoMaskPreference,
   readMaskModePreference,
 } from "@/lib/maskViewPrefs";
+import { readLastShownSides } from "@/lib/shownSides";
 import {
   THRESHOLD_MAX,
   THRESHOLD_OFF,
@@ -98,6 +99,23 @@ const OFF_ON = Object.freeze([
 function modeName(mode) {
   return mode === "multi" ? "Multi" : "Single";
 }
+
+/** How one side of the exam pages starts (lib/shownSides). It applies at once. */
+const sideSetting = (side, label, hint) =>
+  Object.freeze({
+    id: `${side}SideShown`,
+    section: "panels",
+    label,
+    hint,
+    type: "choice",
+    live: true,
+    options: [
+      lastUsed(() => (readLastShownSides()[side] ? "Shown" : "Hidden")),
+      ...SHOWN_HIDDEN,
+    ],
+    builtIn: LAST_USED,
+    lastUsed: () => readLastShownSides()[side],
+  });
 
 /** @type {ReadonlyArray<object>} */
 export const SETTINGS = Object.freeze([
@@ -381,6 +399,28 @@ export const SETTINGS = Object.freeze([
     ],
     builtIn: "page",
   },
+
+  // ————— Panels —————
+  sideSetting(
+    "top",
+    "Title bar",
+    "Hidden: its buttons float at the top of the images.",
+  ),
+  sideSetting(
+    "left",
+    "Left panels",
+    "Hidden: an icon for each panel floats on the left. Point at one to open it.",
+  ),
+  sideSetting(
+    "right",
+    "Right panels",
+    "Hidden: an icon for each panel, and for the slices, floats on the right.",
+  ),
+  sideSetting(
+    "bottom",
+    "Review actions",
+    "Hidden: the decisions float at the bottom of the images.",
+  ),
 
   // ————— 3D —————
   {

@@ -117,7 +117,8 @@
    A floating bar of glass with round ends. Full screen lays the bar out its
    own way, and the homepage's bar keeps the home page's own colour (they
    were matched on purpose: lib/homePalette). */
-:root[data-ui-style="glass"]:not([data-focus-mode]) #header:not(.home-palette) {
+:root[data-ui-style="glass"]:not([data-focus-mode], [data-docks~="top"])
+  #header:not(.home-palette) {
   background: color-mix(
     in srgb,
     var(--ui-header-bg) var(--glass-alpha),
@@ -147,7 +148,7 @@
 
 /* Previous and Next, in the bar while the side panels are in menus: round
    buttons in a group of their own. */
-:root[data-ui-style="glass"] #navigation-panel.in-header .material-button-set {
+:root[data-ui-style="glass"] #navigation-bar.in-header .material-button-set {
   padding: calc(2px * var(--ui-scale, 1));
   border-radius: 999px;
   background: color-mix(
@@ -158,14 +159,14 @@
 }
 
 :root[data-ui-style="glass"]
-  #navigation-panel.in-header
+  #navigation-bar.in-header
   .material-button-set
   button {
   border-radius: 999px;
 }
 
 :root[data-ui-style="glass"]
-  #navigation-panel.in-header
+  #navigation-bar.in-header
   .material-button-set
   button:hover {
   background: color-mix(
@@ -300,7 +301,8 @@
 /* ————— Review actions —————
    The bar under the images: glass, with capsule buttons inside it. Full
    screen's docks keep their own look. */
-:root[data-ui-style="glass"]:not([data-focus-mode]) #operations-panel {
+:root[data-ui-style="glass"]:not([data-focus-mode], [data-docks~="bottom"])
+  #operations-panel {
   border-color: transparent;
   border-radius: calc(var(--ui-radius-panel) + 4px);
   background: color-mix(
@@ -317,7 +319,7 @@
 
 /* The decisions but the main one: no outline, a fill of gray glass; Bad's
    fill takes its red. The main decision keeps its solid accent. */
-:root[data-ui-style="glass"]:not([data-focus-mode])
+:root[data-ui-style="glass"]:not([data-focus-mode], [data-docks~="bottom"])
   #operations-panel
   button:not(.operation-primary) {
   border-color: transparent;
@@ -329,7 +331,7 @@
   box-shadow: none;
 }
 
-:root[data-ui-style="glass"]:not([data-focus-mode])
+:root[data-ui-style="glass"]:not([data-focus-mode], [data-docks~="bottom"])
   #operations-panel
   button:not(.operation-primary):hover {
   border-color: transparent;
@@ -340,19 +342,19 @@
   );
 }
 
-:root[data-ui-style="glass"]:not([data-focus-mode])
+:root[data-ui-style="glass"]:not([data-focus-mode], [data-docks~="bottom"])
   #operations-panel
   button.operation-danger {
   background: color-mix(in srgb, var(--ui-danger) 14%, transparent);
 }
 
-:root[data-ui-style="glass"]:not([data-focus-mode])
+:root[data-ui-style="glass"]:not([data-focus-mode], [data-docks~="bottom"])
   #operations-panel
   button.operation-danger:hover {
   background: color-mix(in srgb, var(--ui-danger) 22%, transparent);
 }
 
-:root[data-ui-style="glass"]:not([data-focus-mode])
+:root[data-ui-style="glass"]:not([data-focus-mode], [data-docks~="bottom"])
   #operations-panel
   button.operation-primary {
   border-color: transparent;
@@ -360,9 +362,8 @@
 
 /* ————— Title bar buttons —————
    Round, no outline, a fill of gray glass; an open menu's button is filled
-   in the accent. The PHI chip keeps its outline and the Mask | Review
-   switch its own look (neither is in this list). */
-:root[data-ui-style="glass"]:not([data-focus-mode])
+   in the accent. The PHI chip keeps its outline (it isn't in this list). */
+:root[data-ui-style="glass"]:not([data-focus-mode], [data-docks~="top"])
   #header:not(.home-palette)
   :is(
     .filter-fold-button,
@@ -386,7 +387,7 @@
   box-shadow: none;
 }
 
-:root[data-ui-style="glass"]:not([data-focus-mode])
+:root[data-ui-style="glass"]:not([data-focus-mode], [data-docks~="top"])
   #header:not(.home-palette)
   :is(
     .filter-fold-button,
@@ -408,7 +409,7 @@
   );
 }
 
-:root[data-ui-style="glass"]:not([data-focus-mode])
+:root[data-ui-style="glass"]:not([data-focus-mode], [data-docks~="top"])
   #header:not(.home-palette)
   :is(
     .filter-fold-button,
@@ -428,7 +429,7 @@
 }
 
 /* The search field: a capsule of gray glass, as in Apple's toolbars. */
-:root[data-ui-style="glass"]:not([data-focus-mode])
+:root[data-ui-style="glass"]:not([data-focus-mode], [data-docks~="top"])
   #header:not(.home-palette)
   .header-search
   input {

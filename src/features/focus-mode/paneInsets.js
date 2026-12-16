@@ -15,9 +15,9 @@
 const COVERS = {
   floating: {
     top: "#app > #header",
-    left: "#left-panel:not(.is-rail), #left-panel.is-rail > .panel-rail, #viewer-resizer .left-btn",
+    left: "#left-panel:not(.is-rail), #left-panel.is-rail > .panel-rail",
     right:
-      "#right-panel:not(.is-rail), #right-panel.is-rail > .panel-rail, #viewer-resizer .right-btn, #stack-view > .slice-browser",
+      "#right-panel:not(.is-rail), #right-panel.is-rail > .panel-rail, #stack-view > .slice-browser",
     bottom: "#middle-panel > #operations-panel",
   },
   icons: {

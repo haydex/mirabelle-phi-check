@@ -1,12 +1,7 @@
 import { createSlice } from "@reduxjs/toolkit";
 import { VOLUME_PRESETS } from "@/lib/volumePresets";
-import { isBoolean, readSavedChoice } from "@/lib/savedChoice";
-
-// Whether each side column is open or folded to icons, kept in this browser
-// (store.js saves it): one choice for every exam page.
-export const SIDE_PANELS_OPEN_KEY = "mirabelle.sidePanelsOpen";
-const isPanelsOpen = (value) =>
-  isBoolean(value?.left) && isBoolean(value?.right);
+import { settingValue } from "@/features/settings/settingsStore";
+import { SIDES } from "@/lib/shownSides";
 
 export const Enums = {
   ViewOptions: Object.freeze({
@@ -53,11 +48,10 @@ const presentationSlice = createSlice({
         navigation: false,
         search: false,
       },
-      // Left as the curator last left it: the exam pages don't reopen them.
-      open: readSavedChoice(
-        SIDE_PANELS_OPEN_KEY,
-        { left: true, right: true },
-        isPanelsOpen,
+      // Which sides of the exam pages are shown (lib/shownSides): one choice
+      // for every exam page, starting as Settings > Panels says.
+      open: Object.fromEntries(
+        SIDES.map(({ id, setting }) => [id, settingValue(setting)]),
       ),
     },
     // Tools Configuration
@@ -220,6 +214,9 @@ const presentationSlice = createSlice({
       const initial = presentationSlice.getInitialState();
       return {
         ...initial,
+        // Every exam starts with this, and the sides stay as the curator has
+        // them now, not as they were when Mirabelle opened.
+        panelConfig: { ...initial.panelConfig, open: state.panelConfig.open },
       };
     },
 
@@ -247,6 +244,10 @@ const presentationSlice = createSlice({
     },
     toggleRightPanel(state) {
       state.panelConfig.open.right = !state.panelConfig.open.right;
+    },
+    /** Shows or hides some sides: { top: false, left: true }. */
+    setSidesShown(state, action) {
+      Object.assign(state.panelConfig.open, action.payload);
     },
     setCompactPanel(state, action) {
       state.panelConfig.compactPanel = action.payload;
@@ -461,6 +462,7 @@ export const {
   reset,
   toggleLeftPanel,
   toggleRightPanel,
+  setSidesShown,
   setCompactPanel,
   setMaskerConfig,
   setMaskerReviewConfig,

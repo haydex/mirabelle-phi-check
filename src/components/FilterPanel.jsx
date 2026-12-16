@@ -12,10 +12,10 @@ import { useSelector } from "react-redux";
 import { getValuesForDicomVR } from "@/utilities";
 import MaterialIcon from "@/components/MaterialIcon";
 import {
-  FILTER_FOLD_STYLES,
   getFocusStyle,
   subscribeFocusStyle,
 } from "@/features/focus-mode/focusStore";
+import { useIsDocked } from "@/features/focus-mode/sideDocks";
 
 import "./FilterPanel.css";
 
@@ -241,13 +241,16 @@ function FilterPanel({
 
   const slot = useHeaderSlot();
   const focusStyle = useSyncExternalStore(subscribeFocusStyle, getFocusStyle);
+  const docked = useIsDocked("top");
   const layoutKey = [
     Object.keys(shown).join(),
     dicomTypeOptions.join(),
     focusStyle,
+    docked,
   ].join("|");
-  // Two Full screen styles fold the filters whatever the room.
-  const foldedByStyle = FILTER_FOLD_STYLES.has(focusStyle);
+  // A title bar that is a dock, and Full screen's Icons style, fold the
+  // filters whatever the room.
+  const foldedByStyle = docked || focusStyle === "icons";
   const fits =
     useFieldsFit(slot, formRef, layoutKey, !foldedByStyle) && !foldedByStyle;
   useCloseOnOutside(open, setOpen, formRef, triggerRef);

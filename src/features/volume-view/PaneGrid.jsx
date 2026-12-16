@@ -7,7 +7,6 @@ import React, { useLayoutEffect, useRef } from "react";
 import { useSelector } from "react-redux";
 import { useParams } from "react-router-dom";
 
-import ViewerResizer from "@/components/ViewerResizer";
 import { examStartArrangement } from "@/features/settings/settingsStore";
 
 import PaneDividers from "./PaneDividers";
@@ -90,7 +89,6 @@ export default function PaneGrid({ grid, children }) {
       data-arranged={placement ? "" : undefined}
       style={placement ? gridProperties(placement) : undefined}
     >
-      <ViewerResizer />
       {children}
       {placement && <PaneDividers dividers={placement.dividers} />}
     </div>

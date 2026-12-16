@@ -1,51 +1,52 @@
-# Panel Toggle Placement — Implementation Notes
+# Hiding the Sides of the Page — Implementation Notes
 
-The round ‹ › buttons that collapse the side panels no longer cover the slice
-scrollbar of the edge panes.
+A curator can hide any side of an exam page: the title bar, the left and right
+panels, and the review actions. A hidden side leaves the page's layout, so the
+images take its room, and its buttons float over them as a bar, the same as in
+Full screen's Dock style. With all four hidden the images fill the window.
 
-**Branch:** `image-navigation-fix-develop-main`
-
-**Commit:** Keep the panel toggle buttons off the slice scrollbar
-
-**Audience:** developers touching the viewer layout.
-
-**Modules:**
+**Audience:** developers touching the title bar, the panels or the viewer
+layout.
 
 | File | Responsibility |
 |---|---|
-| [src/components/ViewerResizer.css](../src/components/ViewerResizer.css) | Size and offset of the side-panel toggle buttons |
+| [src/components/SidePanelToggles.jsx](../src/components/SidePanelToggles.jsx) | The title bar's buttons: fold left, fold right, and the menu for all four sides |
+| [src/lib/shownSides.js](../src/lib/shownSides.js) | The four sides, and how they were last left |
+| [src/features/focus-mode/sideDocks.js](../src/features/focus-mode/sideDocks.js) | Works out which sides are docks and names them in `<html data-docks>` |
+| [src/features/focus-mode/sideDocks.css](../src/features/focus-mode/sideDocks.css) | Places the hidden sides in the normal window |
+| [src/features/focus-mode/focusDock.css](../src/features/focus-mode/focusDock.css) | What a floating bar looks like, here and in Full screen |
 
----
+## Behaviour
 
-## 1. The problem
+- The two side buttons are a window with that side marked; the arrow points the
+  way the panels will go. The third button opens a menu with a switch for each
+  side, *Hide all sides*, and a way to the settings.
+- Keys: `[` and `]` for the side panels, `\` for all four sides.
+- **Settings > Panels** says how each side starts: last used (the default),
+  shown or hidden. A change there applies at once.
+- The sides stay as they are from one exam to the next.
+- Pointing at an icon on a side bar opens its panel beside it. With the title
+  bar and Navigation's column both hidden, the title bar also has Navigation's
+  buttons; the whole card still opens from its icon.
+- Only on exam pages, and only wider than 1100px. Narrower screens have
+  drawers, and ignore what is hidden.
 
-`#viewer-resizer` is an `absolute inset-0` overlay inside `.viewer`, so its
-edges are the viewer's padding box: inside the 4px border, with 8px of padding
-before the panes. The buttons sat at the vertical middle of each edge:
+`presentation.panelConfig.open` holds `{ top, left, right, bottom }`.
+`store.js` saves it under `mirabelle.sidePanelsOpen`; values saved before the
+top and bottom could be hidden have only left and right, and a missing side
+reads as shown.
 
-- 40px wide (`p-2` around a 24px icon), offset `-1.4rem` (22.4px);
-- so 17.6px of each button was inside the padding box, 9.6px of it over the
-  edge pane;
-- the scrollbar runs 4–12px in from the pane's right edge, so the right button
-  covered almost all of it, including the thumb.
+## Spacing
 
-## 2. The fix
+Every button in a floating bar is `--dock-icon` (36px) with `--dock-pad` (6px)
+on all four sides, so the four bars are equally thick and the gap at a bar's
+ends is the gap along its edges. The bar's corners are the buttons' corners
+plus that gap, so both curve together: half circles with Appearance's round
+corners. A new control in the title bar has to fit in 36px, or it makes the
+whole bar thicker than the others.
 
-- `p-2` → `p-1`: the buttons are 32px.
-- `-1.4rem` → `-1.5rem` (24px): 8px of each button stays inside, which is
-  exactly the viewer's padding.
+## Why not on the images
 
-The inner edge now stops at the pane's edge, with the scrollbar's 4px inset as
-clearance. On the outside the buttons reach about 2px further toward the side
-panels than before.
-
-## 3. Testing
-
-Manual — no automated tests were added.
-
-1. Open a volume exam. The ‹ › buttons sit on the viewer's left and right
-   edges, and the right panes' scrollbars and thumbs are fully visible and
-   draggable next to them.
-2. Open a stack exam. The same holds for its single pane.
-3. Click each button: the side panels still collapse and reopen, and the
-   chevron still flips.
+The fold buttons used to be ‹ › tabs on the viewer's left and right edges. They
+covered part of the edge panes, next to the slice scrollbar, and every Full
+screen style needed its own rules to place or hide them.

@@ -297,7 +297,7 @@ const topics = [
         target: "tools",
         label: "Open Tools",
         explanation:
-          "Find the Tools side panel. If it is folded to icons, point at its icon on the rail, or use the panel toggle beside the images to bring the panels back; on a small screen, tap Tools above the workspace.",
+          "Find the Tools side panel. If it is folded to icons, point at its icon on the rail, or use the side-panel buttons in the header to bring the panels back; on a small screen, tap Tools above the workspace.",
       },
     ],
     related: ["window", "zoom", "pan", "views", "reset"],

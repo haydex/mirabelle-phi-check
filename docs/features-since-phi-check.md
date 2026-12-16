@@ -217,6 +217,10 @@ Dates show when each feature was first committed. Later changes are listed with 
   Posda answers, or what is wrong. On hover, a card shows the way from you to
   Posda to the Masker, the last 30 checks and *Check now*; a click opens the
   same with every detail (16 Dec).
+- **Hidden sides**: the title bar, the side panels and the review actions can
+  each be hidden, or all at once (`\`). Their buttons then float over the images
+  as in Full screen's Dock style. Settings > Panels says what starts hidden
+  (16 Dec).
 - **Mirabelle Info** card: its own dock panel, resizable, shown as an icon row
   when folded (9 Dec).
 - **Panel scrolling**: panels fade where content continues, round up/down

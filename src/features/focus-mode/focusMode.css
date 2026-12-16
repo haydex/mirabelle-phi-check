@@ -23,13 +23,13 @@
   opacity: 0.45;
 }
 
-/* Full screen, every style: the logo is just the plums. The link keeps its
+/* Full screen, every style, and a hidden title bar: the logo is just the plums. The link keeps its
    "Mirabelle home" name for screen readers. */
-html[data-focus-mode] #header .mirabelle-logo-text {
+html:is([data-focus-mode], [data-docks~="top"]) #header .mirabelle-logo-text {
   display: none;
 }
 
-html[data-focus-mode] #header #logo {
+html:is([data-focus-mode], [data-docks~="top"]) #header #logo {
   width: auto;
 }
 
@@ -75,7 +75,7 @@ html[data-focus-mode] #header #logo {
   }
 }
 
-html[data-focus-mode] {
+html:is([data-focus-mode], [data-docks]) {
   --focus-gap: calc(10px * var(--ui-scale, 1));
   --focus-icon: calc(40px * var(--ui-scale, 1));
   --focus-glass: color-mix(in srgb, var(--ui-panel) 86%, transparent);
@@ -133,11 +133,6 @@ html[data-focus-mode="clear"] #operations-panel {
 }
 
 @media (min-width: 1101px) {
-  /* Both columns are rails here, so there is nothing to tuck away. */
-  html[data-focus-mode="clear"] #viewer-resizer {
-    display: none;
-  }
-
   /* Viewer and actions only: the exam filters are in the header. */
   html[data-focus-mode="clear"] #main #middle-panel {
     grid-template-rows: minmax(0, 1fr) auto;
@@ -278,43 +273,53 @@ html[data-focus-overlay] #stack-view > .slice-browser {
 
 /* Each pane's own controls move in from under whatever lies over the pane.
    paneInsets.js measures by how much, in the styles that leave something
-   there all the time (Floating and Icons). */
-html[data-focus-overlay] .viewport-label {
+   there all the time, and around the docks of the normal window. */
+html:is([data-focus-overlay], [data-docks]) .viewport-label {
   top: calc(6px + var(--pane-inset-top, 0px));
   left: calc(8px + var(--pane-inset-left, 0px));
 }
 
-html[data-focus-overlay] .viewport-expand-button,
-html[data-focus-overlay] .viewport-fit-button,
-html[data-focus-overlay] .viewport-reset-button,
-html[data-focus-overlay] .viewport-turn-button {
+html:is([data-focus-overlay], [data-docks]) .viewport-expand-button,
+html:is([data-focus-overlay], [data-docks]) .viewport-fit-button,
+html:is([data-focus-overlay], [data-docks]) .viewport-reset-button,
+html:is([data-focus-overlay], [data-docks]) .viewport-turn-button {
   top: calc(6px + var(--pane-inset-top, 0px));
   right: calc(var(--corner-button-right) + var(--pane-inset-right, 0px));
 }
 
-html[data-focus-overlay] .viewport-slice-scrollbar {
+html:is([data-focus-overlay], [data-docks]) .viewport-turn-speed {
+  top: calc(var(--turn-speed-top) + var(--pane-inset-top, 0px));
+  right: calc(6px + var(--pane-inset-right, 0px));
+}
+
+html:is([data-focus-overlay], [data-docks]) .viewport-frame-rate {
+  top: calc(var(--frame-rate-top) + var(--pane-inset-top, 0px));
+  right: calc(6px + var(--pane-inset-right, 0px));
+}
+
+html:is([data-focus-overlay], [data-docks]) .viewport-slice-scrollbar {
   top: calc(var(--slice-scrollbar-top) + var(--pane-inset-top, 0px));
   right: calc(4px + var(--pane-inset-right, 0px));
   bottom: calc(8px + var(--pane-inset-bottom, 0px));
 }
 
-html[data-focus-overlay] .viewport-slice-counter {
+html:is([data-focus-overlay], [data-docks]) .viewport-slice-counter {
   top: calc(6px + var(--pane-inset-top, 0px));
   right: calc(var(--slice-counter-right) + var(--pane-inset-right, 0px));
 }
 
-html[data-focus-overlay] .phi-pane-note {
+html:is([data-focus-overlay], [data-docks]) .phi-pane-note {
   top: calc(30px + var(--pane-inset-top, 0px));
   left: calc(8px + var(--pane-inset-left, 0px));
 }
 
-html[data-focus-overlay] .phi-pane-notes {
+html:is([data-focus-overlay], [data-docks]) .phi-pane-notes {
   bottom: calc(8px + var(--pane-inset-bottom, 0px));
   left: calc(8px + var(--pane-inset-left, 0px));
 }
 
 @media (pointer: coarse) {
-  html[data-focus-overlay] .viewport-slice-scrollbar {
+  html:is([data-focus-overlay], [data-docks]) .viewport-slice-scrollbar {
     top: calc(54px + var(--pane-inset-top, 0px));
   }
 }
@@ -348,36 +353,6 @@ html[data-focus-overlay] .phi-pane-notes {
     border-radius: 0;
     background: none;
     box-shadow: none;
-  }
-
-  /* The panel toggles sit on each panel's inner edge, above the panels, or
-     on the rail's when the panel is tucked away. */
-  html[data-focus-overlay] #viewer-resizer {
-    z-index: 65;
-  }
-
-  html[data-focus-overlay] #viewer-resizer .left-btn {
-    left: calc(
-      var(--focus-gap) + var(--left-panel-width) - 12px * var(--ui-scale, 1)
-    );
-  }
-
-  html[data-focus-overlay] #viewer-resizer .right-btn {
-    right: calc(
-      var(--focus-gap) + var(--right-panel-width) - 12px * var(--ui-scale, 1)
-    );
-  }
-
-  html[data-focus-overlay] #main:has(> #left-panel.is-rail) .left-btn {
-    left: calc(
-      var(--focus-gap) + var(--focus-icon) - 12px * var(--ui-scale, 1)
-    );
-  }
-
-  html[data-focus-overlay] #main:has(> #right-panel.is-rail) .right-btn {
-    right: calc(
-      var(--focus-gap) + var(--focus-icon) - 12px * var(--ui-scale, 1)
-    );
   }
 }
 
@@ -475,21 +450,23 @@ html[data-focus-overlay] .rail-icon .material-symbols-rounded {
    drawers, which stay as they are. */
 @media (hover: hover) and (min-width: 1101px) {
   html[data-focus-mode="auto-hide"]
-    :is(#main > #left-panel, #main > #right-panel, #viewer-resizer button) {
+    :is(#main > #left-panel, #main > #right-panel) {
     transition:
       opacity 0.18s ease,
       translate 0.18s ease;
   }
 
   html[data-focus-mode="auto-hide"]:not([data-focus-show~="left"])
-    :is(#main > #left-panel, #viewer-resizer .left-btn) {
+    #main
+    > #left-panel {
     opacity: 0;
     translate: -12px 0;
     pointer-events: none;
   }
 
   html[data-focus-mode="auto-hide"]:not([data-focus-show~="right"])
-    :is(#main > #right-panel, #viewer-resizer .right-btn) {
+    #main
+    > #right-panel {
     opacity: 0;
     translate: 12px 0;
     pointer-events: none;
@@ -754,11 +731,6 @@ html[data-focus-overlay] .rail-icon .material-symbols-rounded {
 /* So do the Filters bar and the slice browser, where there are rails to
    hold their icons. Narrow screens have none, and keep both on screen. */
 @media (hover: hover) and (min-width: 1101px) {
-  /* Both columns are rails here, so there is nothing to tuck away. */
-  html[data-focus-mode="icons"] #viewer-resizer {
-    display: none;
-  }
-
   html[data-focus-mode="icons"] .rail-icon--page {
     display: flex;
   }

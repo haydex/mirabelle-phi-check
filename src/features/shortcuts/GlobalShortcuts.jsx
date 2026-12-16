@@ -10,10 +10,12 @@ import { getViewport } from "@/engine";
 import { RAIL_STYLES, getFocusStyle } from "@/features/focus-mode/focusStore";
 import { setOption } from "@/features/optionSlice";
 import {
+  setSidesShown,
   toggleLeftPanel,
   toggleRightPanel,
 } from "@/features/presentationSlice";
 import { getPageHeader } from "@/lib/pageHeader";
+import { SIDES } from "@/lib/shownSides";
 
 import useShortcut from "./useShortcut";
 
@@ -56,6 +58,20 @@ function usePanelShortcuts(onViewer) {
   useShortcut("panel.right", toggle("Right", toggleRightPanel), {
     enabled: onViewer && right,
   });
+  useShortcut(
+    "panel.all",
+    () => {
+      // Full screen says where the controls go by itself.
+      if (getFocusStyle() !== null) return false;
+      const { open } = store.getState().presentation.panelConfig;
+      const shown = !SIDES.some(({ id }) => open[id]);
+      dispatch(
+        setSidesShown(Object.fromEntries(SIDES.map(({ id }) => [id, shown]))),
+      );
+      return shown ? "All sides shown" : "All sides hidden";
+    },
+    { enabled: onViewer },
+  );
 }
 
 function useMaskOverlayShortcuts(onViewer) {

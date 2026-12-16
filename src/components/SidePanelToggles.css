@@ -1,0 +1,39 @@
+/* SidePanelToggles.css: the title bar's buttons for the sides of the page,
+   close together as a set. Their size, fill and hover are the gear's
+   (.settings-button), and the menu is the Viewports one's
+   (ViewportPanesControl.css). */
+
+.side-panel-toggles {
+  display: flex;
+  flex: none;
+  gap: calc(4px * var(--ui-scale, 1));
+}
+
+.sides-menu-holder {
+  position: relative;
+}
+
+.viewport-layout-menu.sides-menu {
+  width: calc(250px * var(--ui-scale, 1));
+}
+
+.sides-menu .material-symbols-rounded {
+  color: var(--ui-muted);
+  font-size: calc(18px * var(--ui-scale, 1));
+}
+
+.sides-menu-name {
+  flex: 1;
+  font-size: calc(13px * var(--ui-scale, 1));
+}
+
+.sides-menu .sides-menu-all {
+  margin-top: 4px;
+}
+
+/* Narrow screens open the panels as drawers, from their own toolbar. */
+@media (max-width: 1100px) {
+  .side-panel-toggles {
+    display: none;
+  }
+}

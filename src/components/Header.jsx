@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useSyncExternalStore } from "react";
+import React, { useEffect, useRef } from "react";
 import { useSelector } from "react-redux";
 
 import { Link, useLocation } from "react-router-dom";
@@ -10,15 +10,12 @@ import AccountMenu from "./AccountMenu";
 import HeaderCrumbs from "./HeaderCrumbs";
 import ProductionLink from "./ProductionLink";
 import ShareLink from "./ShareLink";
+import SidePanelToggles from "./SidePanelToggles";
 import AppearanceControl from "@/components/AppearanceControl";
 import { SafeScreenshot } from "@/features/safe-screenshot";
 import { ExplorerCloseButton } from "@/features/explorer";
 import { FocusModeToggle } from "@/features/focus-mode";
-import {
-  dockFitLevel,
-  getFocusStyle,
-  subscribeFocusStyle,
-} from "@/features/focus-mode/focusStore";
+import { useIsDocked, useSideDocks } from "@/features/focus-mode/sideDocks";
 import { ShortcutsButton } from "@/features/shortcuts";
 import { SettingsButton } from "@/features/settings";
 import { NotificationsButton } from "@/features/notifications";
@@ -37,8 +34,9 @@ import "./HeaderFit.css";
 
 // How many times the bar can give up room (the levels are in HeaderFit.css).
 const FIT_LEVELS = 7;
-// Where Full screen's Dock style starts the bar: search, Appearance,
-// Viewports, Memory and the account are their icons.
+// Where the bar starts as a dock over the images (Full screen's Dock style, or
+// hidden): search, Appearance, Viewports, Memory and the account are their
+// icons.
 const DOCK_FIT_LEVEL = 4;
 // Where Glass starts it: a toolbar of icons, as in Apple's apps (Appearance,
 // Viewports, Memory and the account), each opening its own menu. The search
@@ -78,20 +76,18 @@ function headerIsCramped(header) {
 
 function Header() {
   const headerRef = useRef(null);
-  const focusStyle = useSyncExternalStore(subscribeFocusStyle, getFocusStyle);
+  const { pathname } = useLocation();
+  const view = useSelector((state) => state.options.view);
+  const page = getPageHeader(pathname, view);
+  useSideDocks(page.showsImages);
+  const docked = useIsDocked("top");
   const glass = useGlassStyle();
   useFitLevel(
     headerRef,
     FIT_LEVELS,
     headerIsCramped,
-    Math.max(
-      dockFitLevel(focusStyle, DOCK_FIT_LEVEL),
-      glass ? GLASS_FIT_LEVEL : 0,
-    ),
+    Math.max(docked ? DOCK_FIT_LEVEL : 0, glass ? GLASS_FIT_LEVEL : 0),
   );
-  const { pathname } = useLocation();
-  const view = useSelector((state) => state.options.view);
-  const page = getPageHeader(pathname, view);
   // On the homepage the header wears the page's palette so the two match.
   const homePalette = useHomePalette();
   const onHome = pathname === "/";
@@ -132,6 +128,7 @@ function Header() {
           (components/NavigationPanel). */}
       <div id={HEADER_NAVIGATION_SLOT} className="header-navigation" />
       <HeaderSearch />
+      <SidePanelToggles available={page.showsImages} />
       <ViewportPanesControl available={page.showsImages} />
       <FocusModeToggle available={page.showsImages} />
       <SafeScreenshot />

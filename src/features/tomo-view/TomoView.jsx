@@ -12,7 +12,6 @@ import { useDispatch, useSelector } from "react-redux";
 import { cornerstone } from "@/engine/cornerstoneLink";
 
 import StackViewport from "@/components/StackViewport";
-import ViewerResizer from "@/components/ViewerResizer";
 import ViewportPlaceholder from "@/components/ViewportPlaceholder";
 import NativeStackViewport from "@/features/native-view/NativeStackViewport";
 import { setOption } from "@/features/optionSlice";
@@ -119,8 +118,6 @@ export default function TomoView({
       id="tomo-view"
       className={`viewer${isMontageLayout ? " is-montage" : ""}`}
     >
-      <ViewerResizer />
-
       {overview && (
         <TomoOverview
           viewport={viewport}

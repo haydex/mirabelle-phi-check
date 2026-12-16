@@ -84,9 +84,11 @@ import {
   usePhiSnapshot,
 } from "@/features/phi/phiStore";
 
+import { SIDES } from "@/lib/shownSides";
+
 import SavedSetupsSection from "./SavedSetupsSection";
 import { DEFAULT_SETUP_VALUES } from "./defaultSetup";
-import { SCOPE_CHOICES, SETTINGS } from "./settingsCatalog";
+import { LAST_USED, SCOPE_CHOICES, SETTINGS } from "./settingsCatalog";
 import {
   chosenValue,
   isCustomized,
@@ -122,6 +124,13 @@ const SECTIONS = Object.freeze([
     icon: "grid_view",
     note: "How exams open.",
     words: "open",
+  },
+  {
+    id: "panels",
+    label: "Panels",
+    icon: "web_asset",
+    note: "Which sides show around the images when Mirabelle opens. A hidden side floats over them as buttons.",
+    words: "sides show hide hidden header top bottom left right floating",
   },
   {
     id: "3d",
@@ -336,7 +345,10 @@ const SECTIONS = Object.freeze([
       { label: "Memory limit", words: "auto custom gb" },
       { label: "Free downloaded files" },
       { label: "Rest the assistant button" },
-      { label: "Turn the 3D view at 30 frames a second", words: "fps" },
+      {
+        label: "Limit the 3D view's turning to 30 frames a second",
+        words: "fps frame rate spinning smooth",
+      },
       { label: "Count the whole app against the limit", words: "tab browser" },
       { label: "Exams kept ready", words: "cached" },
       {
@@ -637,8 +649,43 @@ function FocusStyleRow({ row }) {
   );
 }
 
-/** Rows for the page's own switches, after the catalog's in their section. */
+const ALL_SIDES_CHOICES = [
+  { value: LAST_USED, label: "Last used" },
+  { value: true, label: "All shown", icon: "web_asset" },
+  { value: false, label: "All hidden", icon: "web_asset_off" },
+];
+
+/** Sets the four sides' rows under it at once. None is picked when they differ. */
+function AllSidesRow({ row }) {
+  const starts = SIDES.map(({ setting }) => chosenValue(setting));
+  const same = starts.every((start) => start === starts[0]);
+  return (
+    <LiveRow
+      label={row.label}
+      hint={row.hint}
+      options={ALL_SIDES_CHOICES}
+      value={same ? starts[0] : undefined}
+      onChange={(start) =>
+        SIDES.forEach(({ setting }) => setSettingValue(setting, start))
+      }
+    />
+  );
+}
+
+/**
+ * Rows for the page's own switches, after the catalog's in their section, or
+ * before them with `leads`.
+ */
 const LIVE_ROWS = Object.freeze([
+  {
+    id: "allSides",
+    section: "panels",
+    leads: true,
+    label: "All sides",
+    hint: "Sets the four below together.",
+    words: "everything last used all shown all hidden",
+    Row: AllSidesRow,
+  },
   {
     id: "focusStyle",
     section: "viewing",
@@ -665,10 +712,14 @@ const LIVE_ROWS = Object.freeze([
   },
 ]);
 
-const rowsIn = (sectionId) => [
-  ...settingsIn(sectionId),
-  ...LIVE_ROWS.filter(({ section }) => section === sectionId),
-];
+const rowsIn = (sectionId) => {
+  const own = LIVE_ROWS.filter(({ section }) => section === sectionId);
+  return [
+    ...own.filter(({ leads }) => leads),
+    ...settingsIn(sectionId),
+    ...own.filter(({ leads }) => !leads),
+  ];
+};
 
 function AnyRow({ row }) {
   const { Row } = row;
@@ -1414,7 +1465,9 @@ function wordRanges(container, words) {
       }
     }
   }
-  return ranges.sort((a, b) => a.compareBoundaryPoints(Range.START_TO_START, b));
+  return ranges.sort((a, b) =>
+    a.compareBoundaryPoints(Range.START_TO_START, b),
+  );
 }
 
 function markWords(container, words) {

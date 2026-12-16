@@ -10,7 +10,6 @@ import StackViewport from "@/components/StackViewport";
 import { ToolsPanel } from "@/features/tools";
 import SliceBrowser from "./SliceBrowser";
 
-import ViewerResizer from "@/components/ViewerResizer";
 import { steadyTrackballRotateTool } from "@/lib/steadyTrackballRotate";
 
 import "./StackView.css";
@@ -85,27 +84,6 @@ export default function StackView({
 
   return (
     <div id="stack-view" className="viewer">
-      <ViewerResizer />
-
-      {/* <div id="viewer-resizer">
-        <button
-          id="left-resize-button"
-          className="material-symbols-rounded"
-          onClick={e => {
-            e.currentTarget.classList.toggle("flipped");
-            onToggleLeftPanel(e);
-          }}
-        >chevron_left</button>
-        <button
-          id="right-resize-button"
-          className="material-symbols-rounded"
-          onClick={e => {
-            e.currentTarget.classList.toggle("flipped");
-            onToggleRightPanel(e);
-          }}
-        >chevron_right</button>
-      </div> */}
-
       <StackViewport
         onImageChange={handleImageChange}
         frames={frames}

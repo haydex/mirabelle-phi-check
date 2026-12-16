@@ -1,13 +1,13 @@
-#navigation-panel {
+:is(#navigation-panel, #navigation-bar) {
   flex: none;
 }
 
-#navigation-panel h2 .material-symbols-rounded {
+:is(#navigation-panel, #navigation-bar) h2 .material-symbols-rounded {
   color: var(--ui-accent-ink);
   font-size: calc(18px * var(--ui-scale, 1));
 }
 
-#navigation-panel .navigation-id {
+:is(#navigation-panel, #navigation-bar) .navigation-id {
   overflow: hidden;
   max-width: 45%;
   margin-left: auto;
@@ -18,7 +18,7 @@
   white-space: nowrap;
 }
 
-#navigation-panel .material-button-set {
+:is(#navigation-panel, #navigation-bar) .material-button-set {
   border-color: transparent;
 }
 
@@ -40,32 +40,32 @@
 }
 
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel:is(.side-panel, .in-header) {
+  :is(#navigation-panel.side-panel, #navigation-bar.in-header) {
   border-color: transparent;
   background: var(--navigation-fill);
   color: var(--navigation-ink);
 }
 
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel:is(.side-panel, .in-header)
+  :is(#navigation-panel.side-panel, #navigation-bar.in-header)
   :is(h2, h2 .material-symbols-rounded, .navigation-id) {
   color: var(--navigation-ink);
 }
 
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel:is(.side-panel, .in-header)
+  :is(#navigation-panel.side-panel, #navigation-bar.in-header)
   .navigation-id {
   opacity: 0.8;
 }
 
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel:is(.side-panel, .in-header)
+  :is(#navigation-panel.side-panel, #navigation-bar.in-header)
   h2::before {
   background: var(--navigation-ink);
 }
 
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel:is(.side-panel, .in-header)
+  :is(#navigation-panel.side-panel, #navigation-bar.in-header)
   .material-button-set {
   /* A deeper shade of the fill, not a wash of the ink: the ink (light on a
      dark fill) greyed the tray out. */
@@ -73,11 +73,11 @@
 }
 
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel:is(.side-panel, .in-header)
+  :is(#navigation-panel.side-panel, #navigation-bar.in-header)
   .material-button-set
   button,
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel:is(.side-panel, .in-header).slideshow-playing
+  :is(#navigation-panel.side-panel, #navigation-bar.in-header).slideshow-playing
   .material-button-set
   li:nth-child(3)
   .material-symbols-rounded {
@@ -85,7 +85,7 @@
 }
 
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel:is(.side-panel, .in-header)
+  :is(#navigation-panel.side-panel, #navigation-bar.in-header)
   .material-button-set
   button:hover {
   border-color: transparent;
@@ -95,7 +95,7 @@
 /* The accent would vanish on the fill: the playing button is marked by a
    wash, and the countdown line takes the ink. */
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel:is(.side-panel, .in-header).slideshow-playing
+  :is(#navigation-panel.side-panel, #navigation-bar.in-header).slideshow-playing
   .material-button-set
   li:nth-child(3)
   button {
@@ -103,22 +103,28 @@
 }
 
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel:is(.side-panel, .in-header)
+  :is(#navigation-panel.side-panel, #navigation-bar.in-header)
   .slideshow-countdown {
   background: var(--navigation-ink);
 }
 
-#navigation-panel .material-button-set.has-labels button {
+:is(#navigation-panel, #navigation-bar) .material-button-set.has-labels button {
   flex-direction: row;
   min-height: calc(32px * var(--ui-scale, 1));
   gap: calc(7px * var(--ui-scale, 1));
 }
 
-#navigation-panel .material-button-set button .material-symbols-rounded {
+:is(#navigation-panel, #navigation-bar)
+  .material-button-set
+  button
+  .material-symbols-rounded {
   font-size: calc(17px * var(--ui-scale, 1));
 }
 
-#navigation-panel .material-button-set li:last-child button {
+:is(#navigation-panel, #navigation-bar)
+  .material-button-set
+  li:last-child
+  button {
   flex-direction: row-reverse;
 }
 
@@ -139,18 +145,18 @@
 /* The slideshow, between Previous and Next. While it plays, its button takes
    the accent and a line along the panel's foot fills as the exam's seconds
    go by. */
-#navigation-panel.slideshow-playing
+:is(#navigation-panel, #navigation-bar).slideshow-playing
   .material-button-set
   li:nth-child(3)
   .material-symbols-rounded {
   color: var(--ui-accent-ink);
 }
 
-#navigation-panel {
+:is(#navigation-panel, #navigation-bar) {
   position: relative;
 }
 
-#navigation-panel .slideshow-countdown {
+:is(#navigation-panel, #navigation-bar) .slideshow-countdown {
   position: absolute;
   bottom: 0;
   left: 0;
@@ -178,12 +184,16 @@
   flex-direction: row-reverse;
 }
 
-#navigation-panel .material-button-set .tool-button-label:empty {
+:is(#navigation-panel, #navigation-bar)
+  .material-button-set
+  .tool-button-label:empty {
   display: none;
 }
 
 @media (any-pointer: coarse) {
-  #navigation-panel .material-button-set.has-labels button {
+  :is(#navigation-panel, #navigation-bar)
+    .material-button-set.has-labels
+    button {
     min-height: 44px;
   }
 }
@@ -202,56 +212,56 @@
   display: none;
 }
 
-#navigation-panel.in-header {
+#navigation-bar.in-header {
   display: flex;
   align-items: center;
   gap: calc(8px * var(--ui-scale, 1));
 }
 
-#navigation-panel.in-header .material-button-set {
+#navigation-bar.in-header .material-button-set {
   gap: calc(2px * var(--ui-scale, 1));
   padding: 0;
   background: transparent;
 }
 
-#navigation-panel.in-header .material-button-set li {
+#navigation-bar.in-header .material-button-set li {
   flex: none;
 }
 
-#navigation-panel.in-header .material-button-set button {
+#navigation-bar.in-header .material-button-set button {
   width: calc(32px * var(--ui-scale, 1));
   min-height: calc(32px * var(--ui-scale, 1));
   padding: 0;
   color: var(--ui-text);
 }
 
-#navigation-panel.in-header .material-button-set button:hover {
+#navigation-bar.in-header .material-button-set button:hover {
   border-color: transparent;
 }
 
-html[data-focus-mode="dock"]
-  #navigation-panel.in-header
+html[data-docks~="top"]
+  #navigation-bar.in-header
   .material-button-set
   button:hover {
   background: var(--dock-wash);
 }
 
-#navigation-panel.in-header .material-button-set .material-symbols-rounded {
+#navigation-bar.in-header .material-button-set .material-symbols-rounded {
   font-size: calc(20px * var(--ui-scale, 1));
 }
 
-#navigation-panel.in-header .navigation-id {
+#navigation-bar.in-header .navigation-id {
   max-width: none;
   margin-left: 0;
 }
 
 /* The id goes when the bar is short of room (HeaderFit.css, level 5). */
-#header[data-fit~="5"] #navigation-panel .navigation-id {
+#header[data-fit~="5"] :is(#navigation-panel, #navigation-bar) .navigation-id {
   display: none;
 }
 
 @media (any-pointer: coarse) {
-  #navigation-panel.in-header .material-button-set button {
+  #navigation-bar.in-header .material-button-set button {
     width: 44px;
     min-height: 44px;
   }
@@ -263,7 +273,7 @@ html[data-focus-mode="dock"]
    side panel and in the Full screen title bar alike. The title's bar takes it
    too (it sits beside the icon); the countdown line keeps the ink. */
 :root[data-navigation-text="custom"]
-  #navigation-panel:is(.side-panel, .in-header)
+  :is(#navigation-panel.side-panel, #navigation-bar.in-header)
   :is(
     h2,
     h2 .material-symbols-rounded,
@@ -275,7 +285,7 @@ html[data-focus-mode="dock"]
 }
 
 :root[data-navigation-text="custom"]
-  #navigation-panel:is(.side-panel, .in-header)
+  :is(#navigation-panel.side-panel, #navigation-bar.in-header)
   h2::before {
   background: var(--ui-navigation-text);
 }
@@ -298,7 +308,7 @@ html[data-focus-mode="dock"]
     [data-navigation-text-weight="medium"],
     [data-navigation-text-weight="bold"]
   )
-  #navigation-panel:is(.side-panel, .in-header)
+  :is(#navigation-panel.side-panel, #navigation-bar.in-header)
   :is(
     h2,
     h2 :not(.material-symbols-rounded),
@@ -313,7 +323,7 @@ html[data-focus-mode="dock"]
    fill the group and ink what is on it; here it gets a pill's shape and room
    around the buttons and the id. The countdown line is cut to the pill. */
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel.in-header {
+  #navigation-bar.in-header {
   overflow: hidden;
   padding: calc(3px * var(--ui-scale, 1));
   border-radius: 999px;
@@ -321,19 +331,39 @@ html[data-focus-mode="dock"]
 
 /* Room after the id, which goes when the bar is short (HeaderFit.css). */
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel.in-header
+  #navigation-bar.in-header
   .navigation-id {
   margin-right: calc(9px * var(--ui-scale, 1));
 }
 
+/* Numbers in pills of their own are as far from its end as from its top. */
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel.in-header
+  #navigation-bar.in-header
+  .navigation-trail {
+  margin-right: calc(6px * var(--ui-scale, 1));
+}
+
+/* In a dock it is as tall as the buttons beside it. */
+html[data-docks~="top"]:is(
+    [data-navigation-color="accent"],
+    [data-navigation-color="custom"]
+  )
+  #navigation-bar.in-header {
+  padding: calc(2px * var(--ui-scale, 1));
+}
+
+html[data-docks~="top"] #navigation-bar.in-header .material-button-set {
+  border-width: 0;
+}
+
+:root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
+  #navigation-bar.in-header
   .material-button-set {
   border-radius: 999px;
 }
 
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel.in-header
+  #navigation-bar.in-header
   .material-button-set
   button {
   border-radius: 999px;
@@ -355,7 +385,7 @@ html[data-focus-mode="dock"]
 }
 
 :root[data-navigation-color]
-  #navigation-panel:is(.side-panel, .in-header)
+  :is(#navigation-panel.side-panel, #navigation-bar.in-header)
   .material-button-set
   button:hover {
   border-color: transparent;
@@ -364,7 +394,7 @@ html[data-focus-mode="dock"]
 }
 
 :root[data-navigation-color]
-  #navigation-panel:is(.side-panel, .in-header)
+  :is(#navigation-panel.side-panel, #navigation-bar.in-header)
   .material-button-set
   button.dimmed:hover {
   background: transparent;
@@ -375,7 +405,7 @@ html[data-focus-mode="dock"]
    list (ExamTrail in NavigationPanel.jsx). Each is a quiet text button; the
    one on screen is bold on a pill of its own ink. Hover and press match the
    buttons beside it. */
-#navigation-panel .navigation-trail {
+:is(#navigation-panel, #navigation-bar) .navigation-trail {
   display: flex;
   align-items: center;
   gap: calc(2px * var(--ui-scale, 1));
@@ -383,7 +413,7 @@ html[data-focus-mode="dock"]
   animation: none;
 }
 
-#navigation-panel .navigation-trail button {
+:is(#navigation-panel, #navigation-bar) .navigation-trail button {
   flex: none;
   min-height: 0;
   padding: calc(3px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
@@ -396,19 +426,21 @@ html[data-focus-mode="dock"]
   cursor: pointer;
 }
 
-#navigation-panel .navigation-trail button:hover {
+:is(#navigation-panel, #navigation-bar) .navigation-trail button:hover {
   background: var(--navigation-hover-fill);
   opacity: 1;
 }
 
-#navigation-panel .navigation-trail button[aria-current] {
+:is(#navigation-panel, #navigation-bar) .navigation-trail button[aria-current] {
   background: color-mix(in srgb, currentColor 22%, transparent);
   font-weight: 700;
   opacity: 1;
   cursor: default;
 }
 
-#navigation-panel .navigation-trail button:active:not([aria-current]) {
+:is(#navigation-panel, #navigation-bar)
+  .navigation-trail
+  button:active:not([aria-current]) {
   background: var(--ui-success);
   color: var(--ui-on-success, var(--ui-panel));
 }
@@ -418,7 +450,7 @@ html[data-focus-mode="dock"]
    with the same ink. It comes at once, so a quick click still shows, and
    fades back on release. */
 :root[data-navigation-color]
-  #navigation-panel:is(.side-panel, .in-header)
+  :is(#navigation-panel.side-panel, #navigation-bar.in-header)
   .material-button-set
   button:active:not(.dimmed) {
   background: var(--ui-success);
@@ -427,7 +459,7 @@ html[data-focus-mode="dock"]
 }
 
 :root[data-navigation-color]
-  #navigation-panel:is(.side-panel, .in-header)
+  :is(#navigation-panel.side-panel, #navigation-bar.in-header)
   .material-button-set
   button:active:not(.dimmed)
   .material-symbols-rounded {
@@ -442,7 +474,7 @@ html[data-focus-mode="dock"]
    panel's colour, light in light mode, left a white icon that barely showed.
    Last in the file, so it wins over the rules above. */
 :root[data-navigation-color]
-  #navigation-panel:is(.side-panel, .in-header)
+  :is(#navigation-panel.side-panel, #navigation-bar.in-header)
   .material-button-set
   li
   button[aria-label$="slideshow"][aria-label]:is(*, :hover) {
@@ -454,7 +486,7 @@ html[data-focus-mode="dock"]
 
 /* The green stays on hover: the whole button grows a little instead. */
 :root[data-navigation-color]
-  #navigation-panel:is(.side-panel, .in-header)
+  :is(#navigation-panel.side-panel, #navigation-bar.in-header)
   .material-button-set
   li
   button[aria-label$="slideshow"][aria-label]:hover {
@@ -462,7 +494,7 @@ html[data-focus-mode="dock"]
 }
 
 :root[data-navigation-color]
-  #navigation-panel:is(.side-panel, .in-header)
+  :is(#navigation-panel.side-panel, #navigation-bar.in-header)
   .material-button-set
   li
   button[aria-label$="slideshow"][aria-label]
@@ -480,7 +512,7 @@ html[data-focus-mode="dock"]
    slideshow button's green, on a plain or filled panel and in the Full
    screen title bar. Last, so it wins over the ink and accent set above. */
 :root[data-navigation-color]
-  #navigation-panel:is(.side-panel, .in-header)
+  :is(#navigation-panel.side-panel, #navigation-bar.in-header)
   .slideshow-countdown {
   background: var(--ui-success);
 }

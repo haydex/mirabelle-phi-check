@@ -1,0 +1,148 @@
+/* sideDocks.css: the sides hidden in the normal window (sideDocks.js names
+   them in <html data-docks>). Each leaves the page's layout, so the images
+   take its room, and floats over them as a dock, dressed by focusDock.css as
+   in Full screen's Dock style. The sides still shown keep their place beside
+   the images. Only on wide screens: narrow ones never get data-docks here. */
+
+html[data-docks]:not([data-focus-mode]) {
+  /* The images come this close to the window's edge on a hidden side. */
+  --docks-edge: calc(6px * var(--ui-scale, 1));
+}
+
+/* Under a title bar that is shown, an opened panel can start at the top. */
+html[data-docks]:not([data-focus-mode], [data-docks~="top"]) {
+  --dock-clear-top: var(--focus-gap);
+}
+
+html[data-docks]:not([data-focus-mode]) #app > #main {
+  position: relative;
+}
+
+/* ————— Top: the title bar ————— */
+html[data-docks~="top"]:not([data-focus-mode]) #app {
+  position: relative;
+  /* The connection banner's row, then the page. */
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+html[data-docks~="top"]:not([data-focus-mode]) #app > header#header {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  margin: max(var(--focus-gap), env(safe-area-inset-top, 0px)) auto 0;
+}
+
+html[data-docks~="top"]:not([data-focus-mode]) .connection-notice-slot {
+  top: var(--dock-clear);
+}
+
+html[data-docks~="top"]:not([data-focus-mode]) #app > #main {
+  padding-top: var(--docks-edge);
+}
+
+/* ————— Bottom: the review actions ————— */
+html[data-docks~="bottom"]:not([data-focus-mode]) #app > #main {
+  padding-bottom: var(--docks-edge);
+}
+
+html[data-docks~="bottom"]:not([data-focus-mode]) #main > #middle-panel {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+html[data-docks~="bottom"]:not([data-focus-mode])
+  #main
+  #middle-panel
+  > #operations-panel {
+  position: absolute;
+  right: 0;
+  bottom: var(--focus-gap);
+  left: 0;
+  z-index: 60;
+  width: fit-content;
+  margin-inline: auto;
+}
+
+/* ————— Left and right: the panels ————— */
+html[data-docks~="left"]:not([data-focus-mode]) #app > #main {
+  padding-left: var(--docks-edge);
+}
+
+html[data-docks~="right"]:not([data-focus-mode]) #app > #main {
+  padding-right: var(--docks-edge);
+}
+
+html[data-docks~="left"]:not([data-focus-mode]) .main--3col {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+html[data-docks~="right"]:not([data-focus-mode]) .main--3col {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+html[data-docks~="left"][data-docks~="right"]:not([data-focus-mode])
+  .main--3col,
+html[data-docks~="left"]:not([data-focus-mode]) .main--2col-left,
+html[data-docks~="right"]:not([data-focus-mode]) .main--2col-right {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The images take the pointer everywhere around the icons. */
+html[data-docks]:not([data-focus-mode])
+  #app
+  > #main
+  > :is(#left-panel, #right-panel).is-rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
+html[data-docks~="left"]:not([data-focus-mode]) #main > #left-panel.is-rail {
+  left: calc(var(--docks-edge) + var(--focus-gap));
+}
+
+html[data-docks~="right"]:not([data-focus-mode]) #main > #right-panel.is-rail {
+  right: calc(var(--docks-edge) + var(--focus-gap));
+}
+
+/* A stack's slices wait behind their icon on the right dock, and open beside
+   it. A touch screen has no such icon: they stay, clear of the dock. */
+@media (hover: hover) {
+  html[data-docks~="right"]:not([data-focus-mode])
+    #stack-view
+    > .slice-browser {
+    position: absolute;
+    top: var(--dock-clear-top);
+    right: calc(var(--dock-rail) + var(--focus-gap));
+    bottom: var(--dock-clear);
+    z-index: 60;
+    padding: 6px;
+    border: 1px solid var(--ui-separator);
+    border-radius: var(--ui-radius-panel);
+    background: var(--focus-glass);
+    -webkit-backdrop-filter: var(--focus-blur);
+    backdrop-filter: var(--focus-blur);
+  }
+}
+
+@media (hover: none) {
+  html[data-docks~="right"]:not([data-focus-mode])
+    #stack-view
+    > .slice-browser {
+    margin-right: calc(var(--dock-rail) + 2 * var(--focus-gap));
+  }
+}
+
+/* ————— All four: the images fill the window, as in Full screen ————— */
+html[data-docks="top left right bottom"]:not([data-focus-mode]) #app > #main {
+  --docks-edge: 0px;
+}
+
+html[data-docks="top left right bottom"]:not([data-focus-mode])
+  #middle-panel
+  > .viewer {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}

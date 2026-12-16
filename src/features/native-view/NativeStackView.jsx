@@ -10,7 +10,6 @@
 import React, { useEffect, useState } from "react";
 import { useDispatch } from "react-redux";
 
-import ViewerResizer from "@/components/ViewerResizer";
 import { setOption } from "@/features/optionSlice";
 import SliceBrowser from "@/features/stack-view/SliceBrowser";
 
@@ -55,7 +54,6 @@ export default function NativeStackView({
 
   return (
     <div id="stack-view" className="viewer">
-      <ViewerResizer />
       <NativeStackViewport
         frames={frames}
         viewportId="myviewport"

@@ -162,7 +162,8 @@ and the mouse tools keep their state. Mask comes before Display.
 No unit tests were added. The behaviour was checked on synthetic exams in
 headless Chrome, with every backend call mocked.
 
-1. Hide a column with its chevron or `[` / `]`. A rail appears; rest on an
+1. Hide a column with its title-bar button or `[` / `]` (`\` hides all four
+   sides). Its icons float over the images; rest on an
    icon and its panel opens over the images without resizing them.
 2. Enter Full screen (`Shift+F`) and step through the styles (`Shift+S`). In
    Floating and Icons, every pane's name and expand button is visible and

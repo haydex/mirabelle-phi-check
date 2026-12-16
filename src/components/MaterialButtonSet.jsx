@@ -103,6 +103,8 @@ function MaterialButtonSet({
   initialActiveButton,
   noRemember = false,
   labels,
+  // False for a second copy of a set: a key bound twice would work twice.
+  bindsKeys = true,
 }) {
   const [activeButton, setActiveButton] = useState(initialActiveButton);
   const listRef = useRef(null);
@@ -146,7 +148,7 @@ function MaterialButtonSet({
         <li key={index}>
           {/* A button's key works it from anywhere on the page. (A key the
               review page binds itself is only shown on the button.) */}
-          {item.shortcut && !SHORTCUTS[item.shortcut].external && (
+          {bindsKeys && item.shortcut && !SHORTCUTS[item.shortcut].external && (
             <ShortcutBinding
               id={item.shortcut}
               enabled={!item.disabled}

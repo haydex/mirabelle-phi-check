@@ -15,12 +15,14 @@ import {
   getFocusStyle,
   subscribeFocusStyle,
 } from "@/features/focus-mode/focusStore";
+import { useIsDocked } from "@/features/focus-mode/sideDocks";
 import { setCompactPanel } from "@/features/presentationSlice";
 import { settingValue, useSettings } from "@/features/settings/settingsStore";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import { peekRowInfo, statusKind } from "@/lib/iecExplorerData";
 import { useExamSlideshow } from "@/lib/examSlideshow";
 import { useGlassPanelMenus } from "@/lib/glassStyle";
+import { getPanelLayout, subscribePanelLayout } from "@/lib/panelLayout";
 import {
   EXAM_SLIDER,
   SEARCH_FIRST,
@@ -35,22 +37,39 @@ import "./NavigationPanel.css";
 export const HEADER_NAVIGATION_SLOT = "header-navigation";
 
 /**
- * The title bar's slot while Full screen is on, or Glass keeps the side panels
- * in menus, and null otherwise. Both fold the side panels away, and moving
- * between exams is too common to sit behind an icon, so the buttons go to the
- * bar that stays on screen. A narrow screen's title bar has no room for them;
- * they stay in the drawer.
+ * Whether the title bar and Navigation's own column are both docks over the
+ * images. (With only the column hidden, the title bar is full of words, and
+ * the panel stays one hover away on its icon.)
+ */
+function useDockedWithHeader() {
+  const { columns } = useSyncExternalStore(
+    subscribePanelLayout,
+    getPanelLayout,
+  );
+  const column = columns.left.includes("navigation") ? "left" : "right";
+  const isColumnDocked = useIsDocked(column);
+  return useIsDocked("top") && isColumnDocked;
+}
+
+/**
+ * The title bar's slot while Full screen is on, Glass keeps the side panels in
+ * menus, or both it and the panel's column are hidden; null otherwise. All
+ * fold the side panels away, and moving between exams is too common to sit
+ * behind an icon, so the bar that stays on screen gets the buttons too. The
+ * whole card, with the exam's picture, the numbers and the explorer, opens
+ * from its icon. A narrow screen's title bar has no room for them.
  */
 function useHeaderSlot() {
   const focusStyle = useSyncExternalStore(subscribeFocusStyle, getFocusStyle);
   const glassMenus = useGlassPanelMenus();
   const narrow = useMediaQuery("(max-width: 1100px)");
-  const wanted = (focusStyle !== null || glassMenus) && !narrow;
+  const docked = useDockedWithHeader();
+  const wanted = (focusStyle !== null || glassMenus || docked) && !narrow;
   const [slot, setSlot] = useState(null);
   useLayoutEffect(() => {
     setSlot(wanted ? document.getElementById(HEADER_NAVIGATION_SLOT) : null);
   }, [wanted]);
-  return { wanted, slot: wanted ? slot : null };
+  return wanted ? slot : null;
 }
 
 /**
@@ -169,7 +188,7 @@ function NavigationPanel({
 }) {
   const dispatch = useDispatch();
   const ends = useListEnds();
-  const header = useHeaderSlot();
+  const headerSlot = useHeaderSlot();
   const navigationLayout = useNavigationLayout();
   const searchFirst = navigationLayout === SEARCH_FIRST;
   const hasSlider = navigationLayout === EXAM_SLIDER;
@@ -266,24 +285,25 @@ function NavigationPanel({
     />
   );
 
-  if (header.wanted) {
-    // Only the IEC Explorer is left in the side panel's frame; with none
-    // there, the frame and its icon on the rail hide (PanelDock.css,
-    // PanelRail.css). The buttons are their icons here; each one's name is
-    // in its tooltip.
-    if (!header.slot) return null;
-    return createPortal(
+  // In the title bar the buttons are their icons; each one's name is in its
+  // tooltip. The card in the side panel binds the keys for both.
+  const inHeader =
+    headerSlot &&
+    createPortal(
       <div
-        id="navigation-panel"
+        id="navigation-bar"
         className={`in-header${playingClass}`}
         role="group"
         aria-label="Navigation"
         data-curator-target="navigation"
       >
         {navButtons && (
-          <MaterialButtonSet buttonConfig={peekButtons} noRemember={true} />
+          <MaterialButtonSet
+            buttonConfig={peekButtons}
+            noRemember={true}
+            bindsKeys={false}
+          />
         )}
-        {buttonPeek}
         {trailIds.length > 1 ? (
           <ExamTrail
             key="trail"
@@ -295,64 +315,68 @@ function NavigationPanel({
         ) : (
           examId
         )}
+        {buttonPeek}
         {countdown}
       </div>,
-      header.slot,
+      headerSlot,
     );
-  }
 
   // The IEC Explorer, the rest of the way to move between exams, goes under
   // this in the same card (components/RouteLayout). It puts its search in
   // the slot above the buttons, or its exam slider in the one under them.
   return (
-    <div
-      id="navigation-panel"
-      className={`side-panel${ends ? " has-list-ends" : ""}${playingClass}${
-        searchFirst || hasSlider ? " has-explorer-slot" : ""
-      }${hasSlider ? " has-slider" : ""}`}
-      data-curator-target="navigation"
-    >
-      <h2 id="title">
-        <MaterialIcon icon="folder_open" />
-        <span>Navigation</span>
-      </h2>
-      {settingValue("copyLinkButton") && <ProductionLinkCard />}
-      <NavigationExam examId={currentId} idLabel={idLabel} />
-      {searchFirst && (
-        <div
-          ref={navigationSlotRef("search")}
-          className="navigation-slot navigation-slot--search"
-        />
-      )}
-      {navButtons && (
-        <MaterialButtonSet
-          buttonConfig={peekButtons}
-          noRemember={true}
-          // Over the slider they are icons only, as in a music player. Else
-          // First, Last and the slideshow are (NavigationPanel.css).
-          labels={
-            hasSlider
-              ? undefined
-              : {
-                  First: "",
-                  Previous: "Previous",
-                  "Play slideshow": "",
-                  "Pause slideshow": "",
-                  Next: "Next",
-                  Last: "",
-                }
-          }
-        />
-      )}
-      {hasSlider && (
-        <div
-          ref={navigationSlotRef("position")}
-          className="navigation-slot navigation-slot--position"
-        />
-      )}
-      {buttonPeek}
-      {countdown}
-    </div>
+    <>
+      {inHeader}
+      <div
+        id="navigation-panel"
+        className={`side-panel${ends ? " has-list-ends" : ""}${playingClass}${
+          searchFirst || hasSlider ? " has-explorer-slot" : ""
+        }${hasSlider ? " has-slider" : ""}`}
+        data-curator-target="navigation"
+      >
+        <h2 id="title">
+          <MaterialIcon icon="folder_open" />
+          <span>Navigation</span>
+        </h2>
+        {settingValue("copyLinkButton") && <ProductionLinkCard />}
+        <NavigationExam examId={currentId} idLabel={idLabel} />
+        {searchFirst && (
+          <div
+            ref={navigationSlotRef("search")}
+            className="navigation-slot navigation-slot--search"
+          />
+        )}
+        {navButtons && (
+          <MaterialButtonSet
+            buttonConfig={peekButtons}
+            noRemember={true}
+            // Over the slider they are icons only, as in a music player. Else
+            // First, Last and the slideshow are (NavigationPanel.css).
+            labels={
+              hasSlider
+                ? undefined
+                : {
+                    First: "",
+                    Previous: "Previous",
+                    "Play slideshow": "",
+                    "Pause slideshow": "",
+                    Next: "Next",
+                    Last: "",
+                  }
+            }
+          />
+        )}
+        {hasSlider && (
+          <div
+            ref={navigationSlotRef("position")}
+            className="navigation-slot navigation-slot--position"
+          />
+        )}
+        {/* Once, and where it isn't hidden along with this card. */}
+        {!headerSlot && buttonPeek}
+        {countdown}
+      </div>
+    </>
   );
 }
 

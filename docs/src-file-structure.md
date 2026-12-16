@@ -129,13 +129,13 @@ components/
 ├── RouteLayout.test.jsx             # Compact drawers, focus and screen-size transitions
 ├── RouteTests.css
 ├── RouteTests.jsx                   # Testing routes
+├── SidePanelToggles.css
+├── SidePanelToggles.jsx             # Title-bar buttons that hide the sides of the page
 ├── Slider.css
 ├── Slider.jsx                       # Slider control component
 ├── StackViewport.css
 ├── StackViewport.jsx                # 2D stack viewport
 ├── TestError.jsx                    # Error testing component
-├── ViewerResizer.css
-├── ViewerResizer.jsx                # Viewport resizing controls
 ├── ViewportLabel.css
 ├── ViewportLabel.jsx                # Corner badge naming a viewport's view
 ├── VolumeViewport.css
@@ -369,9 +369,12 @@ features/
 │   ├── FocusEdgeHandles.jsx         # The auto-hide style's tabs on the screen edges
 │   ├── FocusIcons.jsx               # The icons style's icons, on the side each panel is docked
 │   ├── FocusModeToggle.jsx          # Header button, the three styles, full screen
+│   ├── focusDock.css                # What a floating bar looks like: Dock style and hidden sides
 │   ├── focusMode.css                # The overlay grid and each style's rules
 │   ├── index.js                     # Module exports
-│   └── revealOnHover.js             # What the pointer or keyboard has open, per style
+│   ├── revealOnHover.js             # What the pointer or keyboard has open, per style
+│   ├── sideDocks.css                # Places the hidden sides in the normal window
+│   └── sideDocks.js                 # Which sides are floating bars, named in <html data-docks>
 │
 ├── home-character/                  # Interactive faceless 3D homepage illustration
 │   ├── HomeCharacter.css
@@ -569,6 +572,7 @@ lib/
 ├── renderImageToCanvas.js            # Draws a thumbnail, safe for unscaled PT images
 ├── appMemory.js                      # What the whole app holds in its tab, measured by the browser
 ├── savingOptions.js                  # Memory panel switches: free files, rest animations, 30 fps turn, whole app
+├── shownSides.js                     # The four sides of an exam page, and how they were last left
 ├── sliceScrollbar.js                 # Pointer and keyboard slice-position controls
 ├── sliceScrollbar.test.js            # Scrubbing, keyboard and pointer cleanup
 ├── stepIcons.js                     # The Mask and Review icons, shared by every button that names a step

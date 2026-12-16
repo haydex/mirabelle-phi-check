@@ -1,0 +1,55 @@
+/* An exam at a glance (ExamPeek.jsx), by the list's bar or by a button that
+   opens it. Placed in JS. The pointer passes through it, so what it belongs
+   to keeps the hover and the drag. */
+.exam-peek {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: calc(148px * var(--ui-scale, 1));
+  margin: 0;
+  padding: calc(6px * var(--ui-scale, 1));
+  overflow: visible;
+  border: 0;
+  border-radius: var(--ui-radius-group);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  box-shadow: var(--ui-shadow);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.exam-peek:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: calc(3px * var(--ui-scale, 1));
+}
+
+.exam-peek__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 calc(3px * var(--ui-scale, 1));
+  font-weight: 600;
+}
+
+.exam-peek__place strong {
+  font-weight: 700;
+}
+
+.exam-peek__status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(5px * var(--ui-scale, 1));
+}
+
+.exam-peek__id {
+  overflow: hidden;
+  color: var(--ui-muted);
+  text-overflow: ellipsis;
+}

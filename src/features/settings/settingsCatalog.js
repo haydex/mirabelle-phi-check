@@ -508,6 +508,30 @@ export const SETTINGS = Object.freeze([
     format: milliseconds,
     builtIn: 0,
   },
+  {
+    id: "typeNumbers",
+    section: "reviews",
+    label: "Search from the numbers in Navigation",
+    hint: "Click the exam number to find one by number, place in the list or series, or the visual review number to open another. Off: the numbers are only text, and the explorer under them keeps its search box.",
+    type: "choice",
+    options: [
+      { value: true, label: "On", icon: "search" },
+      { value: false, label: "Off", icon: "search_off" },
+    ],
+    builtIn: true,
+  },
+  {
+    id: "copyLinkButton",
+    section: "reviews",
+    label: "Link in Navigation",
+    hint: "A share button in its corner: point at it for the address of the exam on screen, with a button that copies it.",
+    type: "choice",
+    options: [
+      { value: true, label: "Show", icon: "share" },
+      { value: false, label: "Hide", icon: "link_off" },
+    ],
+    builtIn: true,
+  },
 ]);
 
 export const SETTINGS_BY_ID = Object.freeze(

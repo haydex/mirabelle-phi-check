@@ -670,6 +670,25 @@
   box-shadow: 0 0 0 2px rgb(0 0 0 / 60%);
 }
 
+/* Its place in the list, beside the status dot. */
+.iec-tile__order {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  padding: 0 calc(5px * var(--ui-scale, 1));
+  border-radius: 9px;
+  background: rgb(0 0 0 / 60%);
+  color: #fff;
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 15px;
+}
+
+.iec-tile__status + .iec-tile__order {
+  left: 20px;
+}
+
 /* Preview, top right; shown on hover or on the chosen tile. */
 .iec-tile__preview {
   position: absolute;
@@ -731,8 +750,8 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 2px;
-  /* A small tile can't fit four in a row beside the status dot. */
-  max-width: calc(100% - 22px);
+  /* A tile can't fit four in a row beside the status dot and the number. */
+  max-width: calc(100% - 22px - 30px * var(--ui-scale, 1));
   padding: 1px 3px;
   border-radius: 9px;
   background: rgb(15 23 42 / 75%);
@@ -879,6 +898,23 @@
   height: 7px;
 }
 
+/* No room beside the dot: the number goes under it, and the badges keep the
+   rest of the top. */
+.iec-explorer__list.is-small .iec-tile__order {
+  left: 3px;
+  padding: 0 3px;
+  font-size: calc(9.5px * var(--ui-scale, 1));
+  line-height: 13px;
+}
+
+.iec-explorer__list.is-small .iec-tile__status + .iec-tile__order {
+  top: 14px;
+}
+
+.iec-explorer__list.is-small .iec-tile__badges {
+  max-width: calc(100% - 22px);
+}
+
 /* Large tiles: room to read. */
 .iec-explorer__list.is-large .iec-tile__id {
   font-size: calc(14px * var(--ui-scale, 1));
@@ -888,13 +924,16 @@
   font-size: calc(11px * var(--ui-scale, 1));
 }
 
-/* ————— Navigation laid out search first —————
-   Appearance > Navigation layout "Search first" (components/
-   navigationLayout.js): the explorer's search sits above Navigation's
-   buttons, in Navigation's box. Under the box, the explorer shows where the
-   open exam is in the list and the filters, which stay while the grid is
-   folded. On a page with no explorer the slot stays empty. */
-#navigation-panel.is-search-first,
+/* ————— Navigation with a part of the explorer in it —————
+   Appearance > Navigation layout (components/navigationLayout.js). "Search
+   first": the explorer's search sits above Navigation's buttons, in
+   Navigation's box. "Exam slider": where the open exam is in the list sits
+   under the buttons instead, and the search stays with the explorer. Under
+   the box, the explorer shows the other of the two and the filters. Folded,
+   it shows only its search, when that isn't in the box, and the arrow that
+   opens it. On a page with no explorer the slot
+   stays empty. */
+#navigation-panel.has-explorer-slot,
 .side-panel.iec-explorer.is-in-navigation {
   --nav-tray: var(--ui-panel-raised);
   --nav-search: var(--nav-tray);
@@ -904,21 +943,36 @@
   --nav-done: var(--ui-success);
   --nav-skipped: var(--ui-muted);
   --nav-pending: var(--ui-warning);
+  /* The same two as words: pulled towards the text's colour, so they read on
+     a light panel too. */
+  --nav-done-ink: color-mix(in srgb, var(--ui-success) 55%, var(--ui-text));
+  --nav-pending-ink: color-mix(in srgb, var(--ui-warning) 65%, var(--ui-text));
 }
 
 /* On a coloured Navigation, the tray is the buttons' deeper shade of the
    fill (NavigationPanel.css), the search a shade deeper still, and its words
    take the ink. */
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel.is-search-first {
+  #navigation-panel.has-explorer-slot {
   --nav-tray: color-mix(in srgb, var(--navigation-fill) 82%, #000);
   --nav-search: color-mix(in srgb, var(--navigation-fill) 64%, #000);
   --nav-tray-ink: var(--navigation-ink);
   --nav-tray-muted: color-mix(in srgb, var(--navigation-ink) 72%, transparent);
+  /* The status colours are picked to read on a panel, not on this fill, so
+     each is pulled towards the ink that does. */
+  --nav-done: color-mix(in srgb, var(--ui-success) 60%, var(--navigation-ink));
+  --nav-pending: color-mix(
+    in srgb,
+    var(--ui-warning) 60%,
+    var(--navigation-ink)
+  );
+  --nav-skipped: color-mix(in srgb, var(--navigation-ink) 45%, transparent);
+  --nav-done-ink: var(--nav-done);
+  --nav-pending-ink: var(--nav-pending);
 }
 
 /* Appearance > Navigation panel text: its own colour wins over the ink. */
-:root[data-navigation-text="custom"] #navigation-panel.is-search-first {
+:root[data-navigation-text="custom"] #navigation-panel.has-explorer-slot {
   --nav-tray-ink: var(--ui-navigation-text);
   --nav-tray-muted: color-mix(
     in srgb,
@@ -931,14 +985,44 @@
   display: none;
 }
 
+/* "Exam slider": the buttons and the bar under them read as one control, as
+   in a music player, so the buttons have no tray of their own. */
+:root[data-navigation-color]
+  #navigation-panel.side-panel.has-slider
+  .material-button-set {
+  margin: calc(6px * var(--ui-scale, 1)) 0 calc(-6px * var(--ui-scale, 1));
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+#navigation-panel.side-panel.has-slider .material-button-set li {
+  flex: 1;
+  justify-content: center;
+}
+
+#navigation-panel.side-panel.has-slider .material-button-set button {
+  width: calc(34px * var(--ui-scale, 1));
+  min-height: calc(34px * var(--ui-scale, 1));
+  padding: 0;
+}
+
+#navigation-panel.side-panel.has-slider
+  .material-button-set
+  button
+  .material-symbols-rounded {
+  font-size: calc(20px * var(--ui-scale, 1));
+}
+
 /* It keeps Classic's padding: the grid's scroll bar sits in the right one
    (RouteLayout.css). */
 .side-panel.iec-explorer.is-in-navigation {
   gap: calc(10px * var(--ui-scale, 1));
 }
 
-/* The search: a pill across the box. */
-.iec-explorer__search.is-in-navigation {
+/* The search: a pill across its box. */
+.iec-explorer__search.is-pill {
+  flex: none;
   gap: calc(6px * var(--ui-scale, 1));
   height: calc(36px * var(--ui-scale, 1));
   padding: 0 calc(4px * var(--ui-scale, 1)) 0 calc(12px * var(--ui-scale, 1));
@@ -947,18 +1031,18 @@
   color: var(--nav-tray-ink);
 }
 
-.iec-explorer__search.is-in-navigation:focus-within {
+.iec-explorer__search.is-pill:focus-within {
   outline: 2px solid color-mix(in srgb, var(--nav-tray-ink) 45%, transparent);
   outline-offset: 1px;
 }
 
-.iec-explorer__search.is-in-navigation > .material-symbols-rounded {
+.iec-explorer__search.is-pill > .material-symbols-rounded {
   position: static;
   color: var(--nav-tray-muted);
   font-size: calc(18px * var(--ui-scale, 1));
 }
 
-.iec-explorer__search.is-in-navigation input {
+.iec-explorer__search.is-pill input {
   flex: 1 1 0;
   height: 100%;
   padding: 0;
@@ -969,11 +1053,31 @@
   font-size: calc(13px * var(--ui-scale, 1));
 }
 
-.iec-explorer__search.is-in-navigation input::placeholder {
+.iec-explorer__search.is-pill input::placeholder {
   color: var(--nav-tray-muted);
 }
 
-/* Under the box: where you are, then the filters and the fold. */
+/* How many exams there are, or how many are left of them. Filled while a
+   search or filter is on, in the box's own ink, which reads on any fill. */
+.iec-explorer__list-count {
+  flex: none;
+  padding: calc(3px * var(--ui-scale, 1)) calc(9px * var(--ui-scale, 1));
+  border-radius: 9999px;
+  color: var(--nav-tray-muted);
+  font-size: calc(11.5px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.iec-explorer__list-count.is-filtered {
+  background: var(--nav-tray-ink);
+  color: var(--nav-tray);
+}
+
+/* Under the box: where you are or the search, then the filters and the
+   fold. */
 .iec-explorer__nav-tools {
   display: flex;
   flex-direction: column;
@@ -987,43 +1091,50 @@
   padding: 0 calc(4px * var(--ui-scale, 1));
 }
 
+/* One line under the bar: "6 of 43", then how many have each status, in the
+   bar's colours, so it is also the key to them. Where both don't fit, the
+   second takes a line of its own. */
 .iec-explorer__position-text {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: calc(8px * var(--ui-scale, 1));
-  color: var(--nav-tray-muted);
+  gap: calc(2px * var(--ui-scale, 1)) calc(6px * var(--ui-scale, 1));
+  color: var(--nav-tray-ink);
   font-size: calc(11px * var(--ui-scale, 1));
   font-variant-numeric: tabular-nums;
+  line-height: 1.4;
   white-space: nowrap;
 }
 
-.iec-explorer__position-text > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.iec-explorer__position-text > .is-preview {
-  color: var(--nav-tray-ink);
+.iec-explorer__position-text > :first-child {
+  font-weight: 650;
 }
 
 .iec-explorer__position-counts {
   display: flex;
-  gap: calc(10px * var(--ui-scale, 1));
+  gap: calc(6px * var(--ui-scale, 1));
 }
 
-.iec-explorer__position-count {
-  display: inline-flex;
-  align-items: center;
-  gap: calc(4px * var(--ui-scale, 1));
+.iec-explorer__position-counts > .is-done {
+  color: var(--nav-done-ink);
 }
 
-.iec-explorer__position-count > .iec-explorer__dot {
-  width: 6px;
-  height: 6px;
+.iec-explorer__position-counts > .is-skipped {
+  color: var(--nav-tray-muted);
+}
+
+.iec-explorer__position-counts > .is-pending {
+  color: var(--nav-pending-ink);
+}
+
+/* In Navigation's box it lines up with the rest. */
+.navigation-slot--position .iec-explorer__position {
+  padding: 0;
 }
 
 /* ExamListTrack: one segment per exam, in list order, coloured by status.
-   The row is taller than the bar so it is easy to hit. */
+   The row is taller than the bar so it is easy to hit. The colours are soft
+   until the pointer is on it: at rest the bar says where the exam is. */
 .exam-track {
   position: relative;
   display: flex;
@@ -1049,26 +1160,21 @@
 
 .exam-track__bar {
   flex: 1 1 auto;
-  height: 6px;
+  height: 4px;
   border-radius: 9999px;
   /* From the text, not the separator: some themes' separators are too
      faint to show the rest of the list. */
   background-color: color-mix(in srgb, var(--nav-tray-ink) 16%, transparent);
-  transition: height 0.15s ease;
+  opacity: 0.6;
+  transition:
+    height 0.15s ease,
+    opacity 0.15s ease;
 }
 
 .exam-track.is-interactive:hover .exam-track__bar,
 .exam-track.is-dragging .exam-track__bar {
-  height: 8px;
-}
-
-/* A hair between exams while each one is wide enough to tell apart. */
-.exam-track__bar.has-gaps {
-  mask-image: repeating-linear-gradient(
-    to right,
-    #000 0 calc(100% / var(--exam-count) - 1px),
-    transparent 0 calc(100% / var(--exam-count))
-  );
+  height: 7px;
+  opacity: 1;
 }
 
 .exam-track__thumb,
@@ -1079,20 +1185,21 @@
   transform: translate(-50%, -50%);
 }
 
-/* The open exam, or where a drag is. */
+/* The open exam, or where a drag is. It shifts by its own place in the list
+   (--at, 0 to 1), so at either end it stays within the bar. */
 .exam-track__thumb {
-  width: calc(18px * var(--ui-scale, 1));
-  height: calc(18px * var(--ui-scale, 1));
-  border: 3px solid var(--nav-tray);
+  left: calc(var(--at) * 100%);
+  width: calc(12px * var(--ui-scale, 1));
+  height: calc(12px * var(--ui-scale, 1));
   border-radius: 9999px;
   background: var(--nav-tray-ink);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 35%);
-  transition: transform 0.12s ease;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 35%);
+  transform: translate(calc(var(--at) * -100%), -50%);
+  transition: scale 0.12s ease;
 }
 
 .exam-track.is-dragging .exam-track__thumb {
-  transform: translate(-50%, -50%) scale(1.15);
-  transition: none;
+  scale: 1.2;
 }
 
 /* The exam under the pointer. */
@@ -1103,41 +1210,20 @@
   background: color-mix(in srgb, var(--nav-tray-ink) 70%, transparent);
 }
 
-/* The picture of the exam under the pointer, under the bar (placed in JS).
-   The pointer passes through it, so the bar keeps the hover and the drag. */
-.exam-track__preview {
-  position: fixed;
-  inset: auto;
-  width: calc(132px * var(--ui-scale, 1));
-  margin: 0;
-  padding: calc(4px * var(--ui-scale, 1));
-  overflow: visible;
-  border: 0;
-  border-radius: var(--ui-radius-group);
-  background: var(--ui-panel);
-  color: var(--ui-text);
-  box-shadow: var(--ui-shadow);
-  pointer-events: none;
-}
-
-.exam-track__preview:popover-open {
-  display: flex;
-  flex-direction: column;
-  gap: calc(3px * var(--ui-scale, 1));
-}
-
-.exam-track__preview-id {
-  padding: 0 calc(2px * var(--ui-scale, 1)) calc(1px * var(--ui-scale, 1));
-  overflow: hidden;
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .iec-explorer__nav-row {
   display: flex;
   align-items: center;
   gap: calc(8px * var(--ui-scale, 1));
+}
+
+/* The search beside the arrow: the row's width, less the arrow. */
+.iec-explorer__nav-row > .iec-explorer__search {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.iec-explorer__nav-row > .iec-explorer__search input {
+  min-width: 0;
 }
 
 /* Filters, tile size and scroll-to-open as one pill, short lines between. */
@@ -1223,6 +1309,25 @@
   transform: none;
 }
 
+/* A folded explorer whose search is in Navigation's box: all that is left is
+   a slim arrow across the card. */
+#main
+  .dock-frame
+  > #navigation-panel.side-panel
+  + .side-panel.iec-explorer.is-in-navigation.is-arrow-only {
+  padding: var(--nav-card-inset) 0 0;
+}
+
+.iec-explorer.is-arrow-only .iec-explorer__nav-fold {
+  flex: 1;
+  height: calc(22px * var(--ui-scale, 1));
+  background: transparent;
+}
+
+.iec-explorer.is-arrow-only .iec-explorer__nav-fold:hover {
+  background: var(--nav-tray);
+}
+
 .iec-explorer__nav-fold[aria-expanded="true"] .iec-explorer__chevron {
   transform: rotate(180deg);
 }
@@ -1230,4 +1335,10 @@
 .iec-explorer__nav-tools .iec-explorer__chip {
   background: var(--nav-tray);
   color: var(--nav-tray-ink);
+}
+
+@media (pointer: coarse) {
+  .iec-explorer.is-arrow-only .iec-explorer__nav-fold {
+    height: 44px;
+  }
 }

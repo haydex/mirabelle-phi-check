@@ -92,6 +92,11 @@ html[data-safe-shot="everything"]
     #cache-status *,
     .navigation-id,
     .navigation-id *,
+    /* Its review and exam numbers (components/NavigationExam). */
+    .navigation-exam__id,
+    .navigation-exam__id *,
+    /* The page's address holds the same numbers. */
+    .page-link,
     .decimation-notice,
     .decimation-notice *,
     .viewport-placeholder,
@@ -131,6 +136,11 @@ html[data-safe-shot]:not([data-safe-shot="everything"])
     .navigation-id *,
     /* The breadcrumb's review and exam numbers (components/HeaderCrumbs). */
     .header-crumb-id,
+    /* The same numbers in the Navigation panel, which are buttons. */
+    .navigation-exam__id,
+    .navigation-exam__id *,
+    /* The page's address holds the same numbers. */
+    .page-link,
     .iec-tile__id,
     #cache-status .cache-usage-value,
     #seg-panel label,

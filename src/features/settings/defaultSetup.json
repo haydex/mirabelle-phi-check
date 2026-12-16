@@ -106,7 +106,9 @@
       "modalTintColor": "default",
       "modalTintColorCustom": "#1e2a44",
       "layout": "standard",
-      "navigationLayout": "search-first",
+      "navigationLayout": "exam-slider",
+      "navigationSliderDefault": true,
+      "navigationPicture": "large",
       "ringColors": {
         "memory": null,
         "graphics": null,

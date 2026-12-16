@@ -1,0 +1,81 @@
+/* What a number in Navigation finds while it is typed over
+   (NavigationNumber.jsx): a list under the pictures, placed in JS, over
+   everything else. It takes nothing from the number it hangs from. */
+.number-search {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: max(var(--room), 240px * var(--ui-scale, 1));
+  max-height: 60vh;
+  margin: 0;
+  padding: calc(5px * var(--ui-scale, 1));
+  overflow: hidden auto;
+  border: 0;
+  border-radius: var(--ui-radius-group);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  box-shadow: var(--ui-shadow);
+  font-size: calc(12.5px * var(--ui-scale, 1));
+  font-weight: 400;
+  line-height: 1.35;
+  text-align: left;
+  text-shadow: none;
+}
+
+.number-search__hint {
+  display: block;
+  padding: calc(6px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
+  color: var(--ui-muted);
+  white-space: normal;
+}
+
+.number-search__choice {
+  display: flex;
+  align-items: center;
+  gap: calc(9px * var(--ui-scale, 1));
+  min-height: calc(34px * var(--ui-scale, 1));
+  padding: calc(4px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1))
+    calc(4px * var(--ui-scale, 1)) calc(4px * var(--ui-scale, 1));
+  border-radius: var(--ui-radius-control);
+  cursor: pointer;
+}
+
+.number-search__choice[aria-selected="true"] {
+  background: color-mix(in srgb, var(--ui-text) 11%, transparent);
+}
+
+/* Icons sit where the pictures do, so every choice's words line up. */
+.number-search__choice
+  > :is(.iec-tile__image, .material-symbols-rounded:first-child) {
+  flex: none;
+  width: calc(36px * var(--ui-scale, 1));
+}
+
+.number-search__choice > .iec-tile__image {
+  border-radius: calc(var(--ui-radius-control) * 0.6);
+}
+
+.number-search__choice > .material-symbols-rounded {
+  color: var(--ui-muted);
+  font-size: calc(18px * var(--ui-scale, 1));
+  text-align: center;
+}
+
+.number-search__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.number-search .iec-tile__id {
+  font-size: inherit;
+  font-weight: 650;
+}
+
+.number-search__line {
+  overflow: hidden;
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+}

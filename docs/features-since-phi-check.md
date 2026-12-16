@@ -169,6 +169,19 @@ Dates show when each feature was first committed. Later changes are listed with 
 - **Navigation layout: Search first**, and the **exam list track**: an
   "Exam N of M" bar coloured by each exam's status. Scrub, click or use the
   wheel on it (9 Dec).
+- **Navigation layout: Exam slider**, the default: the exam slider sits in
+  the Navigation box, the IEC Explorer under it. Browsers that saved another
+  layout move to it once; a choice made since is kept (15 Dec).
+- **Navigation pictures** (*Appearance*): **Large picture**, the default, shows
+  the open exam with its number and its review's on it, and its place in the
+  list in the upper left corner; **Film strip** leaves it out. Both have
+  a **strip of all the review's exams**, each with its place in the list and its
+  number, to scroll through and open from (15 Dec).
+- **Search from the numbers**: the exam number in Navigation finds exams by
+  number, place in the list or series, and the review number finds reviews
+  opened lately, or any by its number. What is open stays named under the
+  field (15 Dec).
+- A **share** button in Navigation with the page's address to copy (15 Dec).
 - **DICOM dump**: the Details panel opens the full dump in a modal, and the
   dump page now scrolls to the end (25 Nov, 4 Dec).
 

@@ -1,5 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { placePopover } from "@/lib/placePopover";
+
 // Status colours match the tiles' status dots. An exam whose details haven't
 // loaded yet stays the bare track.
 const STATUS_COLORS = {
@@ -14,16 +16,8 @@ const STATUS_WORDS = {
   pending: "Pending",
 };
 
-// Up to this many exams, thin gaps show where one ends and the next starts.
-const MOST_WITH_GAPS = 60;
-
 // Trackpads send many small wheel events: one step per this much scroll.
 const WHEEL_STEP = 40;
-
-// The gap between the bar and the picture of the exam under the pointer, and
-// the least room the picture keeps from the window's edges, in px.
-const PREVIEW_GAP_PX = 8;
-const EDGE_PX = 8;
 
 /** Neighbouring exams with the same status, as one run each. */
 function statusRuns(ids, statusOf) {
@@ -60,30 +54,6 @@ function centreOf(index, total) {
   return `${((index + 0.5) / total) * 100}%`;
 }
 
-function clamp(value, low, high) {
-  return Math.min(high, Math.max(low, value));
-}
-
-/**
- * Puts the picture under the exam's place on the bar, or over the bar when
- * there's no room below, and inside the window.
- */
-function placePreview(preview, track, index, total) {
-  const bar = track.getBoundingClientRect();
-  const { offsetWidth: width, offsetHeight: height } = preview;
-  const centre = bar.left + ((index + 0.5) / total) * bar.width;
-  const below = bar.bottom + PREVIEW_GAP_PX;
-  const fitsBelow = below + height <= window.innerHeight - EDGE_PX;
-  const top = fitsBelow ? below : bar.top - PREVIEW_GAP_PX - height;
-  const left = clamp(
-    centre - width / 2,
-    EDGE_PX,
-    window.innerWidth - EDGE_PX - width,
-  );
-  preview.style.left = `${left}px`;
-  preview.style.top = `${top}px`;
-}
-
 /**
  * The picture of the exam under the pointer, while hovering or dragging. A
  * popover, so the side panel doesn't clip it; the pointer passes through it.
@@ -100,13 +70,16 @@ function TrackPreview({ trackRef, index, total, children }) {
       return;
     }
     if (!preview.matches(":popover-open")) preview.showPopover();
-    placePreview(preview, trackRef.current, index, total);
+    const { left, width, top, bottom } =
+      trackRef.current.getBoundingClientRect();
+    const centre = left + ((index + 0.5) / total) * width;
+    placePopover(preview, { centre, top, bottom });
   }, [shown, index, total, trackRef]);
 
   return (
     <div
       ref={previewRef}
-      className="exam-track__preview"
+      className="exam-peek"
       popover="manual"
       aria-hidden="true"
     >
@@ -119,7 +92,7 @@ function TrackPreview({ trackRef, index, total, children }) {
  * The list as a bar, one segment per exam in list order, coloured by status,
  * with a thumb on the open exam. Hovering or dragging shows which exam is
  * under the pointer (`onPreview`), and its picture under the bar
- * (`renderPreview`, given the exam's id). While dragging, the exam under
+ * (`renderPreview`, given the exam's id and place). While dragging, the exam under
  * the pointer opens in the viewer (`onDragOpen`) once the pointer has stayed
  * on it `dragOpenDelayMs` (at 0, every exam passed opens); letting go opens
  * the exam under it (`onPick`). The wheel and the arrow keys step one exam
@@ -260,7 +233,6 @@ export default function ExamListTrack({
       className={`exam-track${interactive ? " is-interactive" : ""}${
         dragging ? " is-dragging" : ""
       }`}
-      style={{ "--exam-count": total }}
       {...(interactive && {
         role: "slider",
         tabIndex: 0,
@@ -281,7 +253,7 @@ export default function ExamListTrack({
       })}
     >
       <div
-        className={`exam-track__bar${total <= MOST_WITH_GAPS ? " has-gaps" : ""}`}
+        className="exam-track__bar"
         style={{
           backgroundImage: trackBackground(statusRuns(ids, statusOf), total),
         }}
@@ -295,12 +267,12 @@ export default function ExamListTrack({
       {thumbAt >= 0 && (
         <span
           className="exam-track__thumb"
-          style={{ left: centreOf(thumbAt, total) }}
+          style={{ "--at": (thumbAt + 0.5) / total }}
         />
       )}
       {interactive && renderPreview && (
         <TrackPreview trackRef={trackRef} index={hovered} total={total}>
-          {previewId !== undefined ? renderPreview(previewId) : null}
+          {previewId !== undefined ? renderPreview(previewId, hovered) : null}
         </TrackPreview>
       )}
     </div>

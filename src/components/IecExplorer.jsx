@@ -16,9 +16,11 @@ import ExplorerFilterMenu, {
   MenuSection,
 } from "@/components/ExplorerFilterMenu";
 import ExamListTrack from "@/components/ExamListTrack";
+import { ExamPeekCard } from "@/components/ExamPeek";
 import { IecExplorerContext } from "@/components/IecExplorerContext";
 import MaterialIcon from "@/components/MaterialIcon";
 import ModalityChip from "@/components/ModalityChip";
+import { offerExplorerSearch } from "./navigationSearch";
 import { useNavigationSlot } from "@/components/navigationLayout";
 import useGridKeys from "@/components/useGridKeys";
 import { useCards3d } from "@/features/explorer/preview/cards3d";
@@ -28,14 +30,13 @@ import CardHover3D, {
 import { getExamSummary, usePhiSnapshot } from "@/features/phi/phiStore";
 import { setCompactPanel } from "@/features/presentationSlice";
 import { settingValue, useSettings } from "@/features/settings/settingsStore";
+import useExamThumbnail from "@/hooks/useExamThumbnail";
 import { describeError } from "@/lib/describeError";
 import { examTypeOf } from "@/lib/examType";
 import {
   getCachedSizeEstimate,
-  getCachedThumbnail,
   getRowInfo,
   getSizeEstimatesVersion,
-  getThumbnailFailure,
   peekRowInfo,
   requestThumbnail,
   setExplorerExamLoading,
@@ -106,9 +107,6 @@ const PAGE_GAP_PX = 16;
 const OVERSCAN_ROWS = 2;
 // The list's width until it has been measured.
 const DEFAULT_WIDTH_PX = 222;
-// A tile asks for its thumbnail once it has stayed on screen this long, so
-// flinging the grid doesn't queue a download per row.
-const THUMBNAIL_DELAY_MS = 150;
 // How often the exam on screen is checked for being wholly in the cache.
 const LOADED_CHECK_MS = 2000;
 
@@ -236,43 +234,6 @@ function phiBadgeIcons(face, text) {
   return icons.length > 0 ? icons : ["priority_high"];
 }
 
-/**
- * An exam's thumbnail, asked for once it has been wanted for `delayMs`. A
- * change of `retryKey` asks again. The exam can change under the same
- * component (the list bar's picture), so an answer counts only for the exam
- * it was asked for.
- */
-function useExamThumbnail(
-  kind,
-  id,
-  { retryKey, delayMs = THUMBNAIL_DELAY_MS } = {},
-) {
-  const key = `${kind}:${id}`;
-  // The last answer, and which exam it was for.
-  const [answer, setAnswer] = useState(null);
-  const own = answer?.key === key ? answer : null;
-  const src = own?.src ?? getCachedThumbnail(kind, id);
-  const failure = src ? null : (own?.failure ?? getThumbnailFailure(kind, id));
-
-  useEffect(() => {
-    if (getCachedThumbnail(kind, id)) return undefined;
-    let release = null;
-    const timer = setTimeout(() => {
-      release = requestThumbnail(kind, id, (dataUrl, reason) => {
-        if (dataUrl || reason) {
-          setAnswer({ key: `${kind}:${id}`, src: dataUrl, failure: reason });
-        }
-      });
-    }, delayMs);
-    return () => {
-      clearTimeout(timer);
-      release?.();
-    };
-  }, [kind, id, retryKey, delayMs]);
-
-  return { src, failure };
-}
-
 // The list bar asks for the thumbnails of this many exams nearest the
 // pointer, so a drag finds them drawn.
 const TRACK_WARM_EXAMS = 100;
@@ -328,40 +289,10 @@ function useWarmTrackThumbnails(kind, ids, pointerIndex) {
   }, [kind, ids, pointerIndex]);
 }
 
-/**
- * The picture of the exam under the pointer on the list's bar
- * (ExamListTrack). Its id is the same as a tile's, so Safe Screenshot hides it
- * the same way. The one picture stays while the exam changes, so a drag over
- * drawn exams swaps pictures without a blank between them.
- *
- * Asked for at once: a delay would start over on every exam passed. The
- * warm-up (useWarmTrackThumbnails) has usually drawn it already.
- */
-function TrackPreviewPicture({ kind, id }) {
-  const { src, failure } = useExamThumbnail(kind, id, { delayMs: 0 });
-  return (
-    <>
-      <span className="iec-tile__image">
-        {src ? (
-          <img src={src} alt="" draggable={false} />
-        ) : (
-          <span
-            className={`iec-tile__placeholder${
-              failure ? " is-failed" : " is-loading"
-            }`}
-          >
-            <MaterialIcon icon={failure ? "broken_image" : "image"} />
-          </span>
-        )}
-      </span>
-      <span className="exam-track__preview-id iec-tile__id">{id}</span>
-    </>
-  );
-}
-
 const ExplorerTile = memo(function ExplorerTile({
   kind,
   id,
+  order,
   info,
   status,
   selected,
@@ -394,6 +325,7 @@ const ExplorerTile = memo(function ExplorerTile({
       data-exam-id={id}
       onClick={() => onSelect(id)}
       title={[
+        `Exam ${order}`,
         id,
         series,
         STATUS_LABELS[status],
@@ -430,6 +362,8 @@ const ExplorerTile = memo(function ExplorerTile({
           <CardHover3D kind={kind} id={id} />
         )}
         {status && <span className={`iec-tile__status is-${status}`} />}
+        {/* Its place in the whole list, the number Navigation counts by. */}
+        <span className="iec-tile__order">{order}</span>
         {onPreview && (
           // The tile is a button already, so this one is a span with the
           // button role; stopping the click keeps it from opening the exam.
@@ -544,15 +478,14 @@ function SkeletonTiles({ columns }) {
  */
 /** Each status's count with its colour, as a key to the bar's colours. */
 function StatusCounts({ counts }) {
-  const shown = ["done", "skipped", "pending"].filter(
+  const shown = ["pending", "done", "skipped"].filter(
     (status) => status === "done" || counts[status] > 0,
   );
   return (
     <span className="iec-explorer__position-counts">
       {shown.map((status) => (
-        <span key={status} className="iec-explorer__position-count">
-          <span className={`iec-explorer__dot is-${status}`} />
-          {`${counts[status]} ${status}`}
+        <span key={status} className={`is-${status}`}>
+          {`${counts[status].toLocaleString()} ${status}`}
         </span>
       ))}
     </span>
@@ -575,21 +508,43 @@ function countStatuses(ids, statusOf) {
  * The position text. While a search or filter is on (`matching`), the list
  * is its matches, so the text counts those.
  */
-function positionLabel({ at, total, matching }) {
-  if (!matching) {
-    return at > 0 ? `Exam ${at} of ${total}` : `${total} in this list`;
-  }
-  const matches = `${total} ${total === 1 ? "match" : "matches"}`;
-  if (total === 0) return "No matches";
-  return at > 0 ? `Exam ${at} of ${matches}` : `Not in the ${matches}`;
+function positionText({ at, total, matching }) {
+  const all = total.toLocaleString();
+  if (matching && total === 0) return "No matches";
+  const matches = matching ? (total === 1 ? " match" : " matches") : "";
+  if (at > 0) return `${at.toLocaleString()} of ${all}${matches}`;
+  return matching ? `Not in the ${all}${matches}` : `${all} in this list`;
+}
+
+/**
+ * How many exams the list has, at the end of its search. While a search or
+ * filter is on it's filled, and says how many of them are left. `short` is
+ * for a narrow search with the total in view elsewhere: the matches alone,
+ * and nothing while there is no search, which leaves the room for typing.
+ */
+function ListCount({ shown, total, filtered, idLabel, short }) {
+  const noun = idLabel === "File" ? "file" : "exam";
+  const all = total.toLocaleString();
+  if (short && !filtered) return null;
+  return (
+    <span
+      className={`iec-explorer__list-count${filtered ? " is-filtered" : ""}`}
+      role="status"
+    >
+      {filtered
+        ? `${shown.toLocaleString()}${short ? "" : ` of ${all}`}`
+        : `${all} ${noun}${total === 1 ? "" : "s"}`}
+    </span>
+  );
 }
 
 /**
  * Where the open exam is in the list, and each exam's status, as a bar to
- * scrub through the list with (ExamListTrack). While the pointer is on the
- * bar, the text names the exam under it and its picture shows under the
- * bar; dragging opens the exam the pointer rests on (`onDragOpen`). In
- * Navigation's box when it's laid out search first.
+ * scrub through the list with (ExamListTrack), then one line: "6 of 43" and
+ * how many have each status. While the pointer is on the bar, a card shows
+ * the exam under it; dragging opens the exam the pointer rests on
+ * (`onDragOpen`). Under Navigation's box when that's laid out search first,
+ * in it with the exam slider layout.
  */
 function ListPosition({
   kind,
@@ -609,31 +564,30 @@ function ListPosition({
   // Settings > Reviews: the pause before a drag opens an exam.
   useSettings();
   const dragOpenDelayMs = settingValue("examBarDragDelayMs");
-  const previewStatus = previewed != null && statusOf(ids[previewed]);
-  const label =
-    previewed != null
-      ? `${matching ? "Match" : "Exam"} ${previewed + 1} of ${total}${
-          previewStatus ? ` · ${STATUS_LABELS[previewStatus]}` : ""
-        }`
-      : positionLabel({ at, total, matching });
   return (
     <div className="iec-explorer__position">
-      <div className="iec-explorer__position-text">
-        <span className={previewed != null ? "is-preview" : undefined}>
-          {label}
-        </span>
-        {hasStatuses && <StatusCounts counts={counts} />}
-      </div>
       <ExamListTrack
         ids={ids}
         current={current}
         statusOf={statusOf}
         onPick={onPick}
         onPreview={setPreviewed}
-        renderPreview={(id) => <TrackPreviewPicture kind={kind} id={id} />}
+        renderPreview={(id, index) => (
+          <ExamPeekCard
+            kind={kind}
+            id={id}
+            place={index + 1}
+            total={total}
+            status={statusOf(id)}
+          />
+        )}
         onDragOpen={onDragOpen}
         dragOpenDelayMs={dragOpenDelayMs}
       />
+      <div className="iec-explorer__position-text">
+        <span>{positionText({ at, total, matching })}</span>
+        {hasStatuses && <StatusCounts counts={counts} />}
+      </div>
     </div>
   );
 }
@@ -692,6 +646,10 @@ export function ExplorerCard({
   const ids = useMemo(
     () => (Array.isArray(items) ? items.map(idOf).filter(Boolean) : []),
     [items],
+  );
+  const orderOf = useMemo(
+    () => new Map(ids.map((id, index) => [id, index + 1])),
+    [ids],
   );
   const current = currentId == null ? null : String(currentId);
 
@@ -1170,18 +1128,33 @@ export function ExplorerCard({
     setTypeFilter((active) => (active === type ? "all" : type));
   const currentShown = current != null && visibleIds.includes(current);
 
-  // Appearance > Navigation layout "Search first": the search goes above
-  // Navigation's buttons (components/navigationLayout.js). Here stay where
-  // the open exam is in the list, the filters, and the grid.
+  // Appearance > Navigation layout (components/navigationLayout.js): the
+  // search goes above Navigation's buttons ("Search first"), or the exam
+  // slider under them ("Exam slider"). Here stay the other one, the filters,
+  // and the grid.
   const searchSlot = useNavigationSlot("search");
-  const inNavigation = !isPage && Boolean(searchSlot);
+  const positionSlot = useNavigationSlot("position");
+  const inNavigation = !isPage && Boolean(searchSlot || positionSlot);
+  // With the exam slider, the exam number in Navigation is the search
+  // (NavigationNumber), unless Settings > Reviews keeps it as text.
+  useSettings();
+  const hasNumberSearch = Boolean(positionSlot) && settingValue("typeNumbers");
+  const searchIsElsewhere = Boolean(searchSlot) || hasNumberSearch;
+  const changeQueryRef = useRef(changeQuery);
+  changeQueryRef.current = changeQuery;
+  useEffect(() => {
+    if (isPage) return undefined;
+    return offerExplorerSearch((text) => changeQueryRef.current(text));
+  }, [isPage]);
 
   // The filters that are on, each with its way off. In a side panel they
   // show as chips under the search, and their number on the Filters button.
-  // A search in Navigation's box is far from them, so it is one too.
+  // A search typed in Navigation's box is far from them, or no longer on
+  // screen, so it is one too.
   const searchText = query.trim();
   const activeFilters = [
     inNavigation &&
+      searchIsElsewhere &&
       searchText !== "" && {
         key: "search",
         label: `“${searchText}”`,
@@ -1429,60 +1402,87 @@ export function ExplorerCard({
     </div>
   );
 
+  const pillSearch = inNavigation && (
+    <div className="iec-explorer__search is-pill">
+      <MaterialIcon icon="search" />
+      <input
+        ref={searchRef}
+        type="search"
+        placeholder="Search"
+        aria-label={`Search ${idLabel} or series`}
+        value={query}
+        onChange={(event) => changeQuery(event.target.value)}
+      />
+      {!listLoading && (
+        <ListCount
+          shown={visibleIds.length}
+          total={ids.length}
+          filtered={filtered}
+          idLabel={idLabel}
+          short={Boolean(positionSlot)}
+        />
+      )}
+    </div>
+  );
+  const listPosition = inNavigation && !listLoading && (
+    <ListPosition
+      kind={kind}
+      ids={filtered ? visibleIds : ids}
+      matching={filtered}
+      current={current}
+      counts={matchCounts}
+      hasStatuses={hasStatuses}
+      statusOf={statusOf}
+      onPick={selectExam}
+      onDragOpen={openWhileDragging}
+    />
+  );
+
+  const navigationFold = (
+    <button
+      type="button"
+      className="iec-explorer__nav-fold"
+      aria-expanded={!folded}
+      aria-controls="iec-explorer-body"
+      title={folded ? "Show the explorer" : "Hide the explorer"}
+      aria-label={folded ? "Show the explorer" : "Hide the explorer"}
+      onClick={toggleFolded}
+    >
+      <MaterialIcon icon="expand_more" className="iec-explorer__chevron" />
+    </button>
+  );
+
+  // Folded, the explorer leaves the arrow that opens it, with its search
+  // beside it where that isn't in Navigation's own box. The search
+  // keeps its place in the row when it opens: typing in it opens the
+  // thumbnails, and moving it then would take the cursor out of it.
   const navigationParts = inNavigation && (
     <>
-      {createPortal(
-        <div className="iec-explorer__search is-in-navigation">
-          <MaterialIcon icon="search" />
-          <input
-            ref={searchRef}
-            type="search"
-            placeholder="Search"
-            aria-label={`Search ${idLabel} or series`}
-            value={query}
-            onChange={(event) => changeQuery(event.target.value)}
-          />
-        </div>,
-        searchSlot,
-      )}
+      {searchSlot && createPortal(pillSearch, searchSlot)}
+      {positionSlot && createPortal(listPosition, positionSlot)}
       <div className="iec-explorer__nav-tools">
-        {!listLoading && (
-          <ListPosition
-            kind={kind}
-            ids={filtered ? visibleIds : ids}
-            matching={filtered}
-            current={current}
-            counts={matchCounts}
-            hasStatuses={hasStatuses}
-            statusOf={statusOf}
-            onPick={selectExam}
-            onDragOpen={openWhileDragging}
-          />
-        )}
-        <div className="iec-explorer__nav-row">
-          <div className="iec-explorer__filter-bar">
-            <ExplorerFilterMenu activeCount={activeFilters.length} withText>
-              {filterMenuSections}
-            </ExplorerFilterMenu>
-            <TileSizeCycle tileSize={tileSize} onChoose={chooseTileSize} />
-            {locateButton}
+        {!searchIsElsewhere && (
+          <div className="iec-explorer__nav-row">
+            {pillSearch}
+            {navigationFold}
           </div>
-          <button
-            type="button"
-            className="iec-explorer__nav-fold"
-            aria-expanded={!folded}
-            aria-controls="iec-explorer-body"
-            title={folded ? "Show the thumbnails" : "Hide the thumbnails"}
-            aria-label={folded ? "Show the thumbnails" : "Hide the thumbnails"}
-            onClick={toggleFolded}
-          >
-            <MaterialIcon
-              icon="expand_more"
-              className="iec-explorer__chevron"
-            />
-          </button>
-        </div>
-        {filterChips}
+        )}
+        {!folded && !positionSlot && listPosition}
+        {(!folded || searchIsElsewhere) && (
+          <div className="iec-explorer__nav-row">
+            {!folded && (
+              <div className="iec-explorer__filter-bar">
+                <ExplorerFilterMenu activeCount={activeFilters.length} withText>
+                  {filterMenuSections}
+                </ExplorerFilterMenu>
+                <TileSizeCycle tileSize={tileSize} onChoose={chooseTileSize} />
+                {locateButton}
+              </div>
+            )}
+            {searchIsElsewhere && navigationFold}
+          </div>
+        )}
+        {!folded && filterChips}
       </div>
     </>
   );
@@ -1492,7 +1492,9 @@ export function ExplorerCard({
       id="iec-explorer"
       className={`${isPage ? "iec-explorer--page" : "side-panel"} iec-explorer${
         folded ? " is-folded" : ""
-      }${inNavigation ? " is-in-navigation" : ""}`}
+      }${inNavigation ? " is-in-navigation" : ""}${
+        folded && searchIsElsewhere ? " is-arrow-only" : ""
+      }`}
       data-curator-target="explorer"
     >
       {navigationParts}
@@ -1574,6 +1576,7 @@ export function ExplorerCard({
                       key={id}
                       kind={kind}
                       id={id}
+                      order={orderOf.get(id)}
                       info={infoFor(id)}
                       status={statusOf(id)}
                       selected={id === current}

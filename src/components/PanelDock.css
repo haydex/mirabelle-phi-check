@@ -51,15 +51,15 @@
   }
 
   /* Navigation fills only with the IEC Explorer open under its buttons, and
-     then keeps room for a row of thumbnails. Without the explorer it is the
-     height of its buttons. */
+     then keeps room for its own box, the search and filters, and a row of
+     thumbnails. Without the explorer it is the height of its buttons. */
   .dock-frame[data-panel="navigation"]:not(:has(> .iec-explorer)) {
     flex: none;
     min-height: 0;
   }
 
   .dock-frame[data-panel="navigation"]:has(> .iec-explorer:not(.is-folded)) {
-    min-height: min(12rem, 35%);
+    min-height: min(calc(740px * var(--ui-scale, 1)), 85%);
   }
 
   /* A folded explorer is only its title. */

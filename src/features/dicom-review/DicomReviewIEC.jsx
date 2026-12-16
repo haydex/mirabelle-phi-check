@@ -802,7 +802,7 @@ export default function DicomReviewIEC({
       <RouteLayout
         routeName={routeName}
         panels={{
-          navigation: vr && (
+          navigation: (
             <NavigationPanel
               onNext={onNext}
               onPrevious={onPrevious}
@@ -955,7 +955,7 @@ export default function DicomReviewIEC({
       // }
       routeName={routeName}
       panels={{
-        navigation: vr && (
+        navigation: (
           <NavigationPanel
             onNext={onNext}
             onPrevious={onPrevious}

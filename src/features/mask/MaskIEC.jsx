@@ -1903,7 +1903,7 @@ export default function MaskIEC({
     <RouteLayout
       routeName={vr ? "mask-vr" : undefined}
       panels={{
-        navigation: vr && (
+        navigation: (
           <NavigationPanel
             onNext={onNext}
             onPrevious={onPrevious}

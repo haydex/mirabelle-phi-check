@@ -198,7 +198,12 @@ const SECTIONS = Object.freeze([
       { label: "Layout", words: "simple" },
       {
         label: "Navigation layout",
-        words: "search first classic explorer iec filters position",
+        words: "exam slider search first classic explorer iec filters position",
+      },
+      {
+        label: "Navigation pictures",
+        words:
+          "large picture film strip thumbnail exam image look numbers review",
       },
       {
         label: "Scroll bars",

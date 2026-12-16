@@ -1,0 +1,114 @@
+/* The open review's exams as a strip that scrolls sideways (ReviewStrip.jsx),
+   along the foot of the open exam's picture. Each picture is placed by its
+   number in the list, so only those in view need to be there. The slider
+   under the buttons says how far along the list it is, so it has no scroll
+   bar of its own. */
+.review-strip {
+  --pitch: calc(var(--picture) + var(--seam));
+
+  height: 100%;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+}
+
+.review-strip__all {
+  position: relative;
+  width: calc(var(--total) * var(--pitch) - var(--seam));
+  height: 100%;
+}
+
+.navigation-exam .review-strip__exam {
+  position: absolute;
+  top: 0;
+  left: calc(var(--index) * var(--pitch));
+  width: var(--picture);
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+  cursor: pointer;
+}
+
+.review-strip__exam .iec-tile__image {
+  border-radius: 0;
+}
+
+/* The open exam is at full strength with a bar over it, towards the large
+   picture it is also in; the rest step back. */
+.review-strip__exam :is(img, .iec-tile__placeholder) {
+  opacity: 0.5;
+  transition: opacity 0.15s ease;
+}
+
+.review-strip__exam:is(:hover, [aria-current])
+  :is(img, .iec-tile__placeholder) {
+  opacity: 1;
+}
+
+.review-strip__exam .iec-tile__image::after {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.review-strip__exam[aria-current] .iec-tile__image::after {
+  box-shadow: inset 0 calc(3px * var(--ui-scale, 1)) 0 var(--ui-success);
+}
+
+.review-strip__exam[aria-current] {
+  cursor: default;
+}
+
+.review-strip__exam .iec-tile__placeholder .material-symbols-rounded {
+  font-size: calc(18px * var(--ui-scale, 1));
+}
+
+/* Its number, along its foot as on the large picture. Seven digits fit the
+   picture's width at any size. */
+.navigation-exam .review-strip__id {
+  position: absolute;
+  inset: auto 0 0;
+  padding: calc(var(--picture) * 0.2) 0 calc(2px * var(--ui-scale, 1));
+  overflow: hidden;
+  background: linear-gradient(to top, rgb(0 0 0 / 85%) 40%, transparent);
+  color: rgb(255 255 255 / 72%);
+  font-size: calc(var(--picture) * 0.19);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.navigation-exam
+  .review-strip__exam:is(:hover, [aria-current])
+  .review-strip__id {
+  color: #fff;
+}
+
+/* Its place in the list, in the corner as on the explorer's tiles, under the
+   open exam's bar. */
+.navigation-exam .review-strip__order {
+  position: absolute;
+  top: calc(5px * var(--ui-scale, 1));
+  left: calc(3px * var(--ui-scale, 1));
+  padding: 0 calc(var(--picture) * 0.07);
+  border-radius: 9px;
+  background: rgb(0 0 0 / 60%);
+  color: rgb(255 255 255 / 72%);
+  font-size: calc(var(--picture) * 0.16);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.navigation-exam
+  .review-strip__exam:is(:hover, [aria-current])
+  .review-strip__order {
+  color: #fff;
+}

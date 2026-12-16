@@ -98,7 +98,8 @@ export default function RouteLayout({
     columns: { left: leftRef, right: rightRef },
   });
   // The IEC Explorer sits in the Navigation card, under its buttons: both
-  // move between the review's exams, and a page has both or neither.
+  // move between the review's exams. An exam opened outside a review has only
+  // Navigation, with the numbers to open another.
   const { explorer, ...pagePanels } = panels ?? {};
   const panelElements = {
     masks: showsMaskBoxes && MASK_BOX_PANEL,

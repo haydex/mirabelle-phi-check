@@ -520,7 +520,7 @@ export default function NiftiReviewFile({
     <RouteLayout
       routeName={routeName}
       panels={{
-        navigation: vr && (
+        navigation: (
           <NavigationPanel
             onNext={onNext}
             onPrevious={onPrevious}

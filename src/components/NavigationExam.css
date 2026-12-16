@@ -1,0 +1,258 @@
+/* The exam on screen and its review, in the Navigation panel
+   (NavigationExam.jsx), as one block of pictures: the exam, large, with both
+   numbers on it, and its review's exams in a strip along its foot
+   (ReviewStrip.css). Only the block has round corners, so it reads as one
+   thing. */
+.navigation-exam {
+  --seam: calc(2px * var(--ui-scale, 1));
+
+  container-type: inline-size;
+  display: grid;
+  gap: var(--seam);
+  overflow: hidden;
+  border-radius: var(--ui-radius-group);
+}
+
+/* A square, as the pictures are; in a wide panel no taller than they are
+   drawn (256px, iecExplorerData), with black either side. */
+.navigation-exam__open {
+  position: relative;
+  height: min(100cqi, 256px * var(--ui-scale, 1));
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+}
+
+/* It is there, empty, before its picture has loaded, so nothing moves. */
+.navigation-exam__picture {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgb(255 255 255 / 34%);
+}
+
+.navigation-exam__picture .iec-tile__image {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+
+.navigation-exam__picture .iec-tile__image::after {
+  content: none;
+}
+
+/* The exam's place in the review's list, as on the strip's pictures
+   (ReviewStrip.css), larger. */
+.navigation-exam__order {
+  position: absolute;
+  top: calc(8px * var(--ui-scale, 1));
+  left: calc(8px * var(--ui-scale, 1));
+  padding: 0 calc(8px * var(--ui-scale, 1));
+  border-radius: 999px;
+  background: rgb(0 0 0 / 60%);
+  font-size: calc(13px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  line-height: 1.6;
+}
+
+/* The exam in one corner, its review in the other, on a shade that keeps
+   them readable over a bright scan. White whatever the panel's colours are:
+   they are on the picture, not on the panel. */
+.navigation-exam__facts {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: calc(8px * var(--ui-scale, 1));
+  margin: 0;
+  padding: calc(34px * var(--ui-scale, 1)) calc(10px * var(--ui-scale, 1))
+    calc(8px * var(--ui-scale, 1));
+  background: linear-gradient(
+    to top,
+    rgb(0 0 0 / 82%),
+    rgb(0 0 0 / 62%) 45%,
+    transparent
+  );
+  text-shadow: 0 1px 2px rgb(0 0 0 / 80%);
+  pointer-events: none;
+}
+
+.navigation-exam__facts > div {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.navigation-exam__facts > .navigation-exam__review {
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.navigation-exam__facts dd {
+  margin: 0;
+}
+
+/* Under the number: "Exam · CT · Volume". */
+.navigation-exam__facts dt,
+.navigation-exam__type {
+  order: 1;
+  overflow: hidden;
+  font-size: clamp(10px, 5.6cqi, 11.5px * var(--ui-scale, 1));
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.8;
+}
+
+.navigation-exam__type {
+  flex: 1 1 0;
+}
+
+.navigation-exam__type > span::before {
+  content: "·";
+  margin-inline: calc(4px * var(--ui-scale, 1));
+}
+
+/* The largest text in the panel: they are what a curator looks for. In a
+   narrow panel they get smaller, and are never cut short. */
+.navigation-exam__id {
+  display: flex;
+  flex: 0 0 100%;
+  font-size: min(20px * var(--ui-scale, 1), 10cqi);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.navigation-exam__review .navigation-exam__id {
+  flex: none;
+}
+
+/* Air between the pill and the words under it. */
+.navigation-exam__facts .navigation-exam__id {
+  margin-bottom: calc(3px * var(--ui-scale, 1));
+}
+
+/* The strip's room, there before the list has loaded. */
+.navigation-exam__strip {
+  --picture: min(56px * var(--ui-scale, 1), 27cqi);
+
+  min-width: 0;
+  height: var(--picture);
+  background: #000;
+}
+
+/* ————— Film strip —————
+   Appearance > Navigation pictures. The strip alone, taller, under the two
+   numbers, which are on the panel now and take its ink. */
+.navigation-exam.is-strip-only {
+  gap: calc(8px * var(--ui-scale, 1));
+  overflow: visible;
+  border-radius: 0;
+}
+
+.is-strip-only .navigation-exam__open {
+  height: auto;
+  overflow: visible;
+  background: none;
+  color: inherit;
+}
+
+.is-strip-only .navigation-exam__facts {
+  position: static;
+  padding: 0;
+  background: none;
+  text-shadow: none;
+}
+
+.is-strip-only .navigation-exam__strip {
+  --picture: min(80px * var(--ui-scale, 1), 38cqi);
+
+  overflow: hidden;
+  border-radius: var(--ui-radius-group);
+}
+
+:root[data-navigation-text="custom"] .navigation-exam.is-strip-only {
+  color: var(--ui-navigation-text);
+}
+
+/* ————— The numbers as fields —————
+   Each number is the search for another, so it looks like a field: a soft
+   pill, brighter under the pointer, that turns into the field itself with the
+   same size and text (NavigationNumber.jsx), so nothing moves. The negative
+   margin keeps the digits in line with the words under them. */
+.navigation-exam {
+  --field: rgb(255 255 255 / 15%);
+  --field-hover: rgb(255 255 255 / 28%);
+  --field-hint: rgb(255 255 255 / 70%);
+}
+
+.navigation-exam.is-strip-only {
+  --field: color-mix(in srgb, currentColor 12%, transparent);
+  --field-hover: color-mix(in srgb, currentColor 22%, transparent);
+  --field-hint: color-mix(in srgb, currentColor 70%, transparent);
+}
+
+.navigation-exam .navigation-number,
+.navigation-exam .navigation-number__input {
+  min-width: 0;
+  min-height: 0;
+  margin: 0 calc(-7px * var(--ui-scale, 1));
+  padding: 0 calc(7px * var(--ui-scale, 1));
+  border: 0;
+  border-radius: 999px;
+  background: var(--field);
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-shadow: inherit;
+  transition: background 0.15s ease;
+}
+
+.navigation-exam .navigation-number {
+  flex: none;
+  cursor: text;
+}
+
+.navigation-exam .navigation-number:is(:hover, :focus-visible) {
+  background: var(--field-hover);
+}
+
+.navigation-number__form {
+  width: 8.5ch;
+}
+
+.navigation-number__input::placeholder {
+  color: var(--field-hint);
+  font-size: calc(11.5px * var(--ui-scale, 1));
+  font-weight: 500;
+}
+
+/* A review's number is shorter, and the exam's is beside it. */
+.navigation-exam__review .navigation-number__form {
+  width: 5.5ch;
+}
+
+.navigation-exam .navigation-number__input {
+  display: block;
+  width: calc(100% + 14px * var(--ui-scale, 1));
+  height: 1.25em;
+  background: var(--field-hover);
+  line-height: 1.25;
+}
+
+.navigation-exam__review .navigation-number__input {
+  text-align: right;
+}
+
+.navigation-exam .navigation-number__input[aria-busy="true"] {
+  opacity: 0.55;
+}

@@ -192,6 +192,23 @@ export const messages = {
   navigation: {
     noNext: (noun = "item") => `No next ${noun} available.`,
     noPrevious: (noun = "item") => `No previous ${noun} available.`,
+    // The numbers in the Navigation panel (components/NavigationNumber).
+    // `noun` is "visual review", "exam" or "file".
+    searchNumber: (noun) => `Find another ${noun}`,
+    examHint: "Type an exam number, its place in the list, or a series.",
+    reviewHint: "Type a visual review number.",
+    nothingFound: (noun) =>
+      `No ${noun} found for that. Type its full number to look it up.`,
+    showAllMatches: "Show all in the explorer",
+    notFound: (noun, id) => `Found no ${noun} ${id} to open on this page.`,
+    lookupFailed: (noun, id) =>
+      `Couldn't look up ${noun} ${id}. Please try again.`,
+    openedAlone: (noun, id) =>
+      `Opened ${noun} ${id} on its own, outside a visual review.`,
+    shareLink: "Link to this page",
+    copyLink: "Copy link",
+    linkCopied: "Link copied",
+    linkNotCopied: "Couldn't copy the link. Copy it from the address bar.",
   },
 
   // Filtering / list loading.

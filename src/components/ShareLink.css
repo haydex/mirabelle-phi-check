@@ -1,0 +1,101 @@
+/* The share button in Navigation's top right corner, on the title's line,
+   and the card it shows (ShareLink.jsx). */
+#navigation-panel .share-link {
+  position: absolute;
+  top: calc(11px * var(--ui-scale, 1));
+  right: calc(10px * var(--ui-scale, 1));
+}
+
+#navigation-panel .share-link__button,
+.share-link__copy {
+  display: grid;
+  place-items: center;
+  width: calc(30px * var(--ui-scale, 1));
+  height: calc(30px * var(--ui-scale, 1));
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+#navigation-panel .share-link__button:is(:hover, [aria-expanded="true"]) {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+:root[data-navigation-text="custom"] #navigation-panel .share-link__button {
+  color: var(--ui-navigation-text);
+}
+
+.share-link .material-symbols-rounded {
+  font-size: calc(17px * var(--ui-scale, 1));
+}
+
+/* Over everything, in the app's own panel colours whatever Navigation's. */
+.share-link__card {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: calc(300px * var(--ui-scale, 1));
+  max-width: calc(100vw - 16px);
+  margin: 0;
+  padding: calc(10px * var(--ui-scale, 1));
+  border: 0;
+  border-radius: var(--ui-radius-group);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  box-shadow: var(--ui-shadow);
+}
+
+.share-link__card:popover-open {
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale, 1));
+}
+
+.share-link__details {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: calc(2px * var(--ui-scale, 1));
+  min-width: 0;
+}
+
+.share-link__name {
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 600;
+}
+
+/* The whole address, on as many lines as it takes. */
+.share-link__address {
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.share-link__copy {
+  flex: none;
+  background: var(--ui-panel-raised);
+}
+
+.share-link__copy:hover {
+  background: var(--ui-selected);
+}
+
+@media (pointer: coarse) {
+  #navigation-panel .share-link {
+    top: calc(4px * var(--ui-scale, 1));
+    right: calc(4px * var(--ui-scale, 1));
+  }
+
+  #navigation-panel .share-link__button,
+  .share-link__copy {
+    width: 44px;
+    height: 44px;
+  }
+}

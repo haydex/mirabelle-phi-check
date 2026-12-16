@@ -47,6 +47,7 @@ import {
   INTERFACE_STYLES,
   GLASS_PANEL_PLACES,
   NAVIGATION_LAYOUTS,
+  NAVIGATION_PICTURES,
   SCROLLBAR_VISIBILITIES,
   PANEL_HEADLINE_COLORS,
   LOGO_STYLES,
@@ -894,6 +895,35 @@ export default function AppearanceControl({ inline = false, searchedPanel }) {
                   {
                     NAVIGATION_LAYOUTS.find(
                       ({ id }) => id === appearance.navigationLayout,
+                    )?.description
+                  }
+                </p>
+              </fieldset>
+              <fieldset className="appearance-layouts">
+                <legend>Navigation pictures</legend>
+                <div className="appearance-mode-options">
+                  {NAVIGATION_PICTURES.map((choice) => (
+                    <label key={choice.id} className="appearance-mode">
+                      <input
+                        type="radio"
+                        name={`${panelId}-navigation-picture`}
+                        value={choice.id}
+                        checked={appearance.navigationPicture === choice.id}
+                        onChange={() =>
+                          setAppearance({ navigationPicture: choice.id })
+                        }
+                      />
+                      <span>
+                        <MaterialIcon icon={choice.icon} />
+                        {choice.label}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <p className="appearance-mode-note" aria-live="polite">
+                  {
+                    NAVIGATION_PICTURES.find(
+                      ({ id }) => id === appearance.navigationPicture,
                     )?.description
                   }
                 </p>

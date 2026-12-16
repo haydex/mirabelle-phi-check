@@ -5,15 +5,17 @@ import { getAppearance, subscribeAppearance } from "@/lib/appearance";
  * Appearance > Navigation layout, and the places it moves the IEC
  * Explorer's controls to.
  *
- * In "search-first", NavigationPanel draws an empty slot above its buttons.
- * The IEC Explorer, a sibling in the same card (components/RouteLayout),
- * portals its search into it, so its state stays its own, and shows where
- * the open exam is and its filters itself, over the grid. Where Navigation
- * draws no slot (Full screen puts its buttons in the title bar, or the
- * layout is "classic"), the explorer keeps its own title row.
+ * NavigationPanel draws an empty slot: above its buttons for the search in
+ * "search-first", under them for the exam slider in "exam-slider". The IEC
+ * Explorer, a sibling in the same card (components/RouteLayout), portals that
+ * one control into it, so its state stays its own, and shows the other and
+ * its filters itself, over the grid. Where Navigation draws no slot (Full
+ * screen puts its buttons in the title bar, or the layout is "classic"), the
+ * explorer keeps its own title row.
  */
 
 export const SEARCH_FIRST = "search-first";
+export const EXAM_SLIDER = "exam-slider";
 
 const getNavigationLayout = () => getAppearance().navigationLayout;
 

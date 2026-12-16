@@ -6,22 +6,28 @@ import React, {
 } from "react";
 import { createPortal } from "react-dom";
 import { useDispatch } from "react-redux";
+import { ExamPeek, ExamPeekCard } from "@/components/ExamPeek";
 import MaterialButtonSet from "@/components/MaterialButtonSet";
 import MaterialIcon from "@/components/MaterialIcon";
+import ShareLink from "@/components/ShareLink";
 import { IecExplorerContext, examIdOf } from "@/components/IecExplorerContext";
 import {
   getFocusStyle,
   subscribeFocusStyle,
 } from "@/features/focus-mode/focusStore";
 import { setCompactPanel } from "@/features/presentationSlice";
+import { settingValue, useSettings } from "@/features/settings/settingsStore";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import { peekRowInfo, statusKind } from "@/lib/iecExplorerData";
 import { useExamSlideshow } from "@/lib/examSlideshow";
 import { useGlassPanelMenus } from "@/lib/glassStyle";
 import {
+  EXAM_SLIDER,
   SEARCH_FIRST,
   navigationSlotRef,
   useNavigationLayout,
 } from "./navigationLayout";
+import NavigationExam from "./NavigationExam";
 
 import "./NavigationPanel.css";
 
@@ -50,7 +56,7 @@ function useHeaderSlot() {
 /**
  * The first and last exam of the VR's list, for the First and Last buttons.
  * Only a VR page has a list (it sets IecExplorerContext); a single exam's page
- * gets null, and neither button. Both ends are null while the list loads.
+ * gets null, and no buttons. Both ends are null while the list loads.
  */
 function useListEnds() {
   const explorer = useContext(IecExplorerContext);
@@ -59,6 +65,7 @@ function useListEnds() {
     ? explorer.items.map(examIdOf).filter(Boolean)
     : [];
   return {
+    kind: explorer.kind,
     ids,
     first: ids[0] ?? null,
     last: ids.at(-1) ?? null,
@@ -66,6 +73,43 @@ function useListEnds() {
     // The route's own move to an exam, with the same reset as Next.
     open: explorer.onSelect,
   };
+}
+
+/**
+ * The exam each button opens, for its card: the list's ends and the exams
+ * either side of the one on screen, as the routes' own Next picks them. Null
+ * for a button that leads nowhere.
+ */
+function examBehind(ends) {
+  const { ids, current, first, last } = ends;
+  const at = ids.indexOf(current);
+  const unlessHere = (id) => (id === current ? null : id);
+  return {
+    First: unlessHere(first),
+    Previous: at > 0 ? ids[at - 1] : null,
+    Next: at >= 0 ? (ids[at + 1] ?? null) : null,
+    Last: unlessHere(last),
+  };
+}
+
+/** What the button under the pointer opens: its exam, by the button. */
+function ButtonPeek({ peek, ends, buttons }) {
+  const button = buttons.find(({ name }) => name === peek.name);
+  const id = examBehind(ends)[peek.name];
+  if (!button || !id) return null;
+  return (
+    <ExamPeek anchor={peek.anchor}>
+      <ExamPeekCard
+        kind={ends.kind}
+        id={id}
+        place={ends.ids.indexOf(id) + 1}
+        total={ends.ids.length}
+        status={statusKind(ends.kind, peekRowInfo(ends.kind, id)?.status)}
+        title={peek.name}
+        shortcut={button.shortcut}
+      />
+    </ExamPeek>
+  );
 }
 
 /** The slideshow's way back from the last exam to the first, if there is one. */
@@ -126,7 +170,12 @@ function NavigationPanel({
   const dispatch = useDispatch();
   const ends = useListEnds();
   const header = useHeaderSlot();
-  const searchFirst = useNavigationLayout() === SEARCH_FIRST;
+  const navigationLayout = useNavigationLayout();
+  const searchFirst = navigationLayout === SEARCH_FIRST;
+  const hasSlider = navigationLayout === EXAM_SLIDER;
+  // The button under the pointer, while there is one: its name and element.
+  const [peek, setPeek] = useState(null);
+  useSettings();
   const slideshow = useExamSlideshow({
     examId: currentId,
     hasNext,
@@ -151,7 +200,8 @@ function NavigationPanel({
     dimmed: !id || id === ends.current,
   });
 
-  const navButtons = [
+  // An exam opened outside a review has no others to move to: no buttons.
+  const navButtons = ends && [
     {
       name: "Previous",
       shortcut: "nav.previous",
@@ -181,6 +231,21 @@ function NavigationPanel({
     );
     navButtons.push(endButton("Last", ends.last, "last_page", "nav.last"));
   }
+
+  // Each button that moves to an exam shows which one while pointed at. One
+  // that leads nowhere keeps its tooltip.
+  const examBehindButton = ends ? examBehind(ends) : {};
+  const peekButtons = navButtons?.map((button) =>
+    examBehindButton[button.name]
+      ? {
+          ...button,
+          onPeek: (anchor) => setPeek(anchor && { name: button.name, anchor }),
+        }
+      : button,
+  );
+  const buttonPeek = peek && ends && (
+    <ButtonPeek peek={peek} ends={ends} buttons={navButtons} />
+  );
 
   const playingClass = slideshow.playing ? " slideshow-playing" : "";
   const examId = currentId && (
@@ -215,7 +280,10 @@ function NavigationPanel({
         aria-label="Navigation"
         data-curator-target="navigation"
       >
-        <MaterialButtonSet buttonConfig={navButtons} noRemember={true} />
+        {navButtons && (
+          <MaterialButtonSet buttonConfig={peekButtons} noRemember={true} />
+        )}
+        {buttonPeek}
         {trailIds.length > 1 ? (
           <ExamTrail
             key="trail"
@@ -234,40 +302,55 @@ function NavigationPanel({
   }
 
   // The IEC Explorer, the rest of the way to move between exams, goes under
-  // this in the same card (components/RouteLayout). Laid out search first,
-  // it puts its search in the slot above the buttons.
+  // this in the same card (components/RouteLayout). It puts its search in
+  // the slot above the buttons, or its exam slider in the one under them.
   return (
     <div
       id="navigation-panel"
       className={`side-panel${ends ? " has-list-ends" : ""}${playingClass}${
-        searchFirst ? " is-search-first" : ""
-      }`}
+        searchFirst || hasSlider ? " has-explorer-slot" : ""
+      }${hasSlider ? " has-slider" : ""}`}
       data-curator-target="navigation"
     >
       <h2 id="title">
         <MaterialIcon icon="folder_open" />
         <span>Navigation</span>
-        {examId}
       </h2>
+      {settingValue("copyLinkButton") && <ShareLink />}
+      <NavigationExam examId={currentId} idLabel={idLabel} />
       {searchFirst && (
         <div
           ref={navigationSlotRef("search")}
           className="navigation-slot navigation-slot--search"
         />
       )}
-      <MaterialButtonSet
-        buttonConfig={navButtons}
-        noRemember={true}
-        // First, Last and the slideshow are icons only (NavigationPanel.css).
-        labels={{
-          First: "",
-          Previous: "Previous",
-          "Play slideshow": "",
-          "Pause slideshow": "",
-          Next: "Next",
-          Last: "",
-        }}
-      />
+      {navButtons && (
+        <MaterialButtonSet
+          buttonConfig={peekButtons}
+          noRemember={true}
+          // Over the slider they are icons only, as in a music player. Else
+          // First, Last and the slideshow are (NavigationPanel.css).
+          labels={
+            hasSlider
+              ? undefined
+              : {
+                  First: "",
+                  Previous: "Previous",
+                  "Play slideshow": "",
+                  "Pause slideshow": "",
+                  Next: "Next",
+                  Last: "",
+                }
+          }
+        />
+      )}
+      {hasSlider && (
+        <div
+          ref={navigationSlotRef("position")}
+          className="navigation-slot navigation-slot--position"
+        />
+      )}
+      {buttonPeek}
       {countdown}
     </div>
   );

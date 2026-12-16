@@ -81,6 +81,23 @@ function useChoiceMarker(listRef, activeName, activeDisabled, buttonCount) {
   }, [listRef, activeName, activeDisabled, buttonCount]);
 }
 
+/**
+ * Tells `onPeek` which button the pointer or the keyboard is on, and null as
+ * it leaves: for a button that shows a card of its own.
+ */
+function peekProps(onPeek) {
+  if (!onPeek) return {};
+  return {
+    onPointerEnter: (event) =>
+      event.pointerType !== "touch" && onPeek(event.currentTarget),
+    onPointerLeave: () => onPeek(null),
+    onFocus: (event) =>
+      event.currentTarget.matches(":focus-visible") &&
+      onPeek(event.currentTarget),
+    onBlur: () => onPeek(null),
+  };
+}
+
 function MaterialButtonSet({
   buttonConfig,
   initialActiveButton,
@@ -138,9 +155,11 @@ function MaterialButtonSet({
           )}
           <button
             type="button"
-            title={item.title ?? item.name}
+            // A button with a card of its own (`onPeek`) has no tooltip.
+            title={item.onPeek ? undefined : (item.title ?? item.name)}
             // What the tooltip says, where a name alone isn't enough.
-            data-tip={item.tip}
+            data-tip={item.onPeek ? "" : item.tip}
+            {...peekProps(item.onPeek)}
             aria-label={item.name}
             {...(item.shortcut ? shortcutProps(item.shortcut) : {})}
             data-curator-target={

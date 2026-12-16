@@ -683,7 +683,7 @@ export default function MaskReviewIEC({
     <RouteLayout
       routeName={vr ? "mask-review-vr" : undefined}
       panels={{
-        navigation: vr && (
+        navigation: (
           <NavigationPanel
             onNext={onNext}
             onPrevious={onPrevious}

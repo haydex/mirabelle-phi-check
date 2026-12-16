@@ -327,8 +327,17 @@ export const GLASS_PANEL_PLACES = [
 // How the Navigation card lays out its parts when the IEC Explorer is in it.
 // "search-first" puts the explorer's search (holding the open exam's id)
 // above the buttons, and its position and filters under them, all in
-// Navigation's box (components/navigationLayout.js, IecExplorer.css).
+// Navigation's box; "exam-slider" puts the exam slider in that box, where the
+// exam number is the search (components/navigationLayout.js,
+// NavigationNumber.jsx, IecExplorer.css).
 export const NAVIGATION_LAYOUTS = [
+  {
+    id: "exam-slider",
+    label: "Exam slider",
+    icon: "linear_scale",
+    description:
+      "The buttons and the exam slider in Navigation, with the exam number as the search, then the IEC Explorer with its filters.",
+  },
   {
     id: "classic",
     label: "Classic",
@@ -342,6 +351,24 @@ export const NAVIGATION_LAYOUTS = [
     icon: "manage_search",
     description:
       "Search with the open exam's id, then the buttons, where you are in the list, and the filters.",
+  },
+];
+// How the Navigation panel pictures the open exam and its review
+// (components/NavigationExam). Both have the strip of the review's exams.
+export const NAVIGATION_PICTURES = [
+  {
+    id: "large",
+    label: "Large picture",
+    icon: "image",
+    description:
+      "The open exam as a large picture with both numbers on it, and the review's exams in a strip under it.",
+  },
+  {
+    id: "strip",
+    label: "Film strip",
+    icon: "view_carousel",
+    description:
+      "Both numbers, then the review's exams in a taller strip. It leaves more room for the panels under it.",
   },
 ];
 // When scroll areas show their scroll bar. "always" draws every bar at rest
@@ -828,7 +855,11 @@ const BUILT_IN_PREFERENCES = {
   layout: "standard",
   uiStyle: "standard",
   glassPanels: "menus",
-  navigationLayout: "classic",
+  navigationLayout: "exam-slider",
+  // Marks preferences saved since Exam slider became the Navigation layout
+  // default.
+  navigationSliderDefault: true,
+  navigationPicture: "large",
   ringColors: { memory: null, graphics: null, network: null },
   scrollbars: "always",
   panelHeadlines: "accent",
@@ -1287,10 +1318,20 @@ function readPreferences(value) {
         parsed?.glassPanels,
         DEFAULT_PREFERENCES.glassPanels,
       ),
-      navigationLayout: readChoice(
-        NAVIGATION_LAYOUTS,
-        parsed?.navigationLayout,
-        DEFAULT_PREFERENCES.navigationLayout,
+      // Preferences saved before Exam slider was the default go to it once;
+      // a choice made since is kept.
+      navigationLayout: parsed?.navigationSliderDefault
+        ? readChoice(
+            NAVIGATION_LAYOUTS,
+            parsed.navigationLayout,
+            DEFAULT_PREFERENCES.navigationLayout,
+          )
+        : DEFAULT_PREFERENCES.navigationLayout,
+      navigationSliderDefault: true,
+      navigationPicture: readChoice(
+        NAVIGATION_PICTURES,
+        parsed?.navigationPicture,
+        DEFAULT_PREFERENCES.navigationPicture,
       ),
       ringColors: readRingColors(parsed?.ringColors),
       scrollbars: readChoice(
@@ -1388,6 +1429,7 @@ export function createAppearanceStore({
       preferences.uiStyle !== snapshot.uiStyle ||
       preferences.glassPanels !== snapshot.glassPanels ||
       preferences.navigationLayout !== snapshot.navigationLayout ||
+      preferences.navigationPicture !== snapshot.navigationPicture ||
       JSON.stringify(preferences.ringColors) !==
         JSON.stringify(snapshot.ringColors) ||
       preferences.scrollbars !== snapshot.scrollbars ||

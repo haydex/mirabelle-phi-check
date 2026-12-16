@@ -195,6 +195,11 @@ Dates show when each feature was first committed. Later changes are listed with 
   background (9 Dec).
 - **Activity log** (formerly the notifications bell): collects every toast,
   banner, pane note and error page (8–9 Dec).
+- **Server status** (title bar): whether Posda and its database answer, and
+  how the Masker is doing on the review on screen: waiting, being masked,
+  failed, or possibly stuck. Checked every minute while the curator is active.
+  The Masker doesn't report its own state, so it is judged by the review's
+  exams (15 Dec).
 - **Mirabelle Info** card: its own dock panel, resizable, shown as an icon row
   when folded (9 Dec).
 - **Panel scrolling**: panels fade where content continues, round up/down

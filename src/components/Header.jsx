@@ -8,6 +8,7 @@ import MaterialIcon from "@/components/MaterialIcon";
 import CacheStatus from "./CacheStatus";
 import AccountMenu from "./AccountMenu";
 import HeaderCrumbs from "./HeaderCrumbs";
+import ProductionLink from "./ProductionLink";
 import AppearanceControl from "@/components/AppearanceControl";
 import { SafeScreenshot } from "@/features/safe-screenshot";
 import { ExplorerCloseButton } from "@/features/explorer";
@@ -20,6 +21,7 @@ import {
 import { ShortcutsButton } from "@/features/shortcuts";
 import { SettingsButton } from "@/features/settings";
 import { NotificationsButton } from "@/features/notifications";
+import { ServerStatusButton } from "@/features/server-status";
 import ViewportPanesControl from "@/features/volume-view/ViewportPanesControl";
 import MaskReviewSwitch from "@/features/mask/MaskReviewSwitch";
 import { HEADER_FILTERS_SLOT } from "@/components/FilterPanel";
@@ -132,10 +134,12 @@ function Header() {
       <ViewportPanesControl available={page.showsImages} />
       <FocusModeToggle available={page.showsImages} />
       <SafeScreenshot />
+      <ProductionLink />
       <ShortcutsButton />
       <SettingsButton />
       <AppearanceControl />
       <CacheStatus />
+      <ServerStatusButton />
       <NotificationsButton />
       <AccountMenu />
       <ExplorerCloseButton />

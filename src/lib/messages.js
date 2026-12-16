@@ -526,6 +526,101 @@ export const messages = {
     kind: { success: "Done", info: "Info", error: "Error" },
   },
 
+  // The title bar's server status button and its panel
+  // (features/server-status).
+  serverStatus: {
+    title: "Server status",
+    checkNow: "Check now",
+    checking: "Checking…",
+    notChecked: "Not checked yet",
+    checkedAt: (time) =>
+      `Checked at ${time}. Checks every minute while you work.`,
+    buttonLabel: (posda, masker) =>
+      `Server status. Posda: ${posda}. Masker: ${masker}.`,
+    posda: {
+      name: "Posda",
+      unread: { state: "Not checked yet", note: "" },
+      working: {
+        state: "Working",
+        note: "The server and its database are answering.",
+      },
+      sluggish: {
+        state: "Slow",
+        note: "Posda is answering, but slowly. Exams and saves may take longer.",
+      },
+      slow: {
+        state: "Slow",
+        note: "A request has waited over 10 seconds for an answer.",
+      },
+      errors: {
+        state: "Errors",
+        note: "Posda answers with an error. Tell a Posda admin if it lasts.",
+      },
+      serverDown: {
+        state: "Not answering",
+        note: "Posda is down or restarting. Tell a Posda admin if it lasts.",
+      },
+      unreachable: {
+        state: "Can't reach it",
+        note: "Check your VPN first. Posda itself may be fine.",
+      },
+      offline: {
+        state: "You're offline",
+        note: "This computer has no internet connection. Posda itself may be fine.",
+      },
+      signedOut: {
+        state: "Signed out",
+        note: "Posda is answering. Sign in again to carry on.",
+      },
+    },
+    masker: {
+      name: "Masker",
+      noReview: {
+        state: "Unknown",
+        note: "Open a visual review to see how its masks are coming along.",
+      },
+      unread: { state: "Not checked yet", note: "" },
+      unreadable: {
+        state: "Unknown",
+        note: "Couldn't read this review's masks from Posda.",
+      },
+      idle: {
+        state: "Nothing to mask",
+        note: "No exam is waiting here, so this review can't show whether the Masker is running.",
+      },
+      working: {
+        state: "Masking",
+        note: "The Masker is working on this review.",
+      },
+      waiting: {
+        state: "Exams waiting",
+        note: "Submitted masks are waiting for their turn. The Masker also serves other reviews.",
+      },
+      stalled: {
+        state: "May be stuck",
+        note: (unchanged) =>
+          `No exam here has moved for ${unchanged}. The Masker may have stopped, or be busy with other reviews. Tell a Posda admin if it lasts.`,
+      },
+      failing: {
+        state: "Masks failing",
+        note: "Exams failed while you were working. Filter by the errored status to see them.",
+      },
+      review: "Visual review",
+      counts: {
+        waiting: "Waiting",
+        inProcess: "Being masked",
+        failed: "Failed",
+      },
+      longestWait: (age) => `Longest known wait: ${age}`,
+      basis:
+        "Judged from this review's exams: the Masker doesn't report its own state.",
+    },
+    log: {
+      stalled: "The Masker may be stuck",
+      failing: "The Masker failed on an exam",
+    },
+  },
+
   // The sign-in screen (SignInDialog): Posda's own username and password,
   // asked for inside Mirabelle.
   signIn: {

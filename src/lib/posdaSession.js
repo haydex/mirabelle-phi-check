@@ -19,7 +19,7 @@ import { describeError } from "./describeError";
 import { messages } from "./messages";
 
 const TOKEN_URL = "/papi/auth/token";
-const ACCOUNT_URL = "/papi/auth/users/me";
+export const ACCOUNT_URL = "/papi/auth/users/me";
 
 // Where Mirabelle is served: the router's basename (index.js).
 const HOME_URL = "/mira/";

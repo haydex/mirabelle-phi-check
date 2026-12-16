@@ -1,0 +1,21 @@
+/* ProductionLink.css: what a link needs to sit among the title bar's buttons.
+   Its size, fill and hover are the gear's (.settings-button). */
+
+#header .production-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: var(--ui-radius-control);
+  color: var(--ui-text);
+  text-decoration: none;
+}
+
+/* The phone's title bar is a fixed grid with no place for it. */
+@media (max-width: 760px) {
+  #header .production-link {
+    display: none;
+  }
+}

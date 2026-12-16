@@ -1,0 +1,125 @@
+/* serverStatus.css: the server status button's mark and its panel. The
+   button and the panel's frame are the activity log's (notifications.css). */
+
+.server-status-mark {
+  position: absolute;
+  right: calc(-2px * var(--ui-scale, 1));
+  bottom: calc(-2px * var(--ui-scale, 1));
+  width: calc(9px * var(--ui-scale, 1));
+  height: calc(9px * var(--ui-scale, 1));
+  border-radius: 999px;
+  background: var(--ui-muted);
+  /* A ring of the bar's colour keeps it apart from the button's edge. */
+  box-shadow: 0 0 0 2px var(--ui-header-bg);
+  pointer-events: none;
+}
+
+.server-status-mark[data-tone="ok"] {
+  background: var(--ui-success);
+}
+
+/* Trouble is larger and has a sign, so it doesn't rest on colour alone. */
+.server-status-mark:is([data-tone="warning"], [data-tone="danger"]) {
+  width: calc(15px * var(--ui-scale, 1));
+  height: calc(15px * var(--ui-scale, 1));
+  color: #ffffff;
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-weight: 700;
+  line-height: calc(15px * var(--ui-scale, 1));
+  text-align: center;
+}
+
+/* Plain colours that white reads on, on light and dark bars alike; the
+   theme's own are pale in dark mode. */
+.server-status-mark[data-tone="warning"] {
+  background: #a85d00;
+}
+
+.server-status-mark[data-tone="danger"] {
+  background: #d92d3a;
+}
+
+/* ————— The panel ————— */
+.server-status-rows {
+  overflow-y: auto;
+}
+
+.server-status-row {
+  display: flex;
+  gap: calc(10px * var(--ui-scale, 1));
+  padding: calc(12px * var(--ui-scale, 1)) calc(14px * var(--ui-scale, 1));
+}
+
+.server-status-row__icon {
+  flex: none;
+  color: var(--ui-muted);
+  font-size: calc(19px * var(--ui-scale, 1));
+}
+
+.server-status-row__body {
+  display: grid;
+  flex: 1;
+  gap: calc(6px * var(--ui-scale, 1));
+  min-width: 0;
+}
+
+.server-status-row__body p,
+.server-status-foot {
+  color: var(--ui-muted);
+  font-size: calc(12px * var(--ui-scale, 1));
+}
+
+.server-status-row__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(8px * var(--ui-scale, 1));
+}
+
+.server-status-row__head h3 {
+  margin: 0;
+  font-size: calc(13px * var(--ui-scale, 1));
+  font-weight: 600;
+}
+
+.server-status-row__state {
+  color: var(--ui-muted);
+  font-weight: 600;
+}
+
+.server-status-row__state[data-tone="ok"] {
+  color: var(--ui-success-ink);
+}
+
+.server-status-row__state[data-tone="warning"] {
+  color: var(--ui-warning-ink);
+}
+
+.server-status-row__state[data-tone="danger"] {
+  color: var(--ui-danger-ink);
+}
+
+.server-status-counts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: calc(8px * var(--ui-scale, 1));
+  margin: 0;
+}
+
+.server-status-counts dt {
+  color: var(--ui-muted);
+  font-size: calc(11.5px * var(--ui-scale, 1));
+}
+
+.server-status-counts dd {
+  margin: 0;
+  font-size: calc(16px * var(--ui-scale, 1));
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.notifications-panel .server-status-foot {
+  flex: none;
+  padding: calc(10px * var(--ui-scale, 1)) calc(14px * var(--ui-scale, 1));
+  border-top: 1px solid var(--ui-separator);
+}

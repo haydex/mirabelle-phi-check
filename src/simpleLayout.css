@@ -112,7 +112,8 @@ html[data-ui-layout="simple"] .phi-keys {
       .viewport-expand-button,
       .viewport-fit-button,
       .viewport-reset-button,
-      .viewport-turn-button
+      .viewport-turn-button,
+      .viewport-turn-speed
     ) {
     transition:
       opacity var(--motion-fast, 0.14s) ease,
@@ -126,7 +127,8 @@ html[data-ui-layout="simple"] .phi-keys {
       .viewport-expand-button:not([aria-label="Restore viewport"]),
       .viewport-fit-button,
       .viewport-reset-button,
-      .viewport-turn-button
+      .viewport-turn-button,
+      .viewport-turn-speed
     ) {
     opacity: 0;
   }

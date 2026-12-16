@@ -31,7 +31,7 @@ Saved in `localStorage["mirabelle.settings"]`, holding only what was changed.
 | Masking | Mask mode, Auto PHI masks, Function, Shape, Noise, Fill, Result preview, Selection shown + opacity, Previous mask shown + opacity |
 | Mouse and touch | Left button on the Mask page, left button on review pages, right button |
 | Viewing | Viewports, view on volume exams (Volume / MIP / MinIP), Stack or Tomo for tomosynthesis, Explorer preview (In the page / Floating window, at once), Full screen style |
-| 3D | Volume opacity, Threshold, 3D view turning, 3D preset per modality (CT, MR, PET, other) |
+| 3D | Volume opacity, Threshold, 3D view turning, 3D view turning speed (0.25× to 3×, at once), 3D preset per modality (CT, MR, PET, other) |
 | PHI Check | Marks on the images, everyday text labels |
 | Reviews | Resume a review at its last exam, or start at the first; how long the pointer stays on an exam while dragging the exam bar before it opens (0 = no delay, the default); searching from the visual review and exam numbers in the Navigation panel (on by default, at once; off brings back the IEC Explorer's search box); its button that opens the exam on screen in production Mirabelle, with that address and Copy link (shown by default, at once) |
 | Assistant | Look (3D plum / Aurora); Movement: Float (the gentle bob), Levitate (rises a fifth of its size and sinks back over a shrinking shadow, holds under the pointer), Paused (no float, no turn on arriving, no glide; Aurora becomes a still picture); X-ray for the 3D plum: Off / See-through (gold skin thins to show a stone) / X-ray (dark film, bright rim, white stone; the stone is drawn in plumScene.js, the model has none); buttons Under / Around; size, show, turn, reset; closing on a click outside or Escape; Aurora studio. Kept in `mirabelle.assistant.options` (assistantOptions.js) |
@@ -62,6 +62,7 @@ masks off, as on the Mask page.
 | Viewports | `VolumeView` → `openExamLayout(examKey, () => examStartPanes(...))` |
 | 3D presets | `VolumeViewport3d` → `presetForModality` |
 | 3D view turning | `useAutoTurn3d` → `defaultTurning`; the pane's turn button sets it too |
+| 3D view turning speed | `useAutoTurn3d`, read on every frame; the slider on the 3D pane (`ViewportTurnSpeed`) sets it too; the Explorer preview keeps its own pace |
 | Resume a review | `lastExamPath` in `lib/lastExamInVr.js` |
 
 Tools > Reset everything goes back to these defaults.

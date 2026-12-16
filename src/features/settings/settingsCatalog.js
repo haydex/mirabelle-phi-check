@@ -72,6 +72,7 @@ const percent = (value) => `${Math.round(value * 100)}%`;
 const threshold = (value) => (value <= THRESHOLD_OFF ? "Off" : `${value}`);
 const plain = (value) => `${value}`;
 const seconds = (value) => `${value} s`;
+const times = (value) => `${value}×`;
 const milliseconds = (value) => (value === 0 ? "No delay" : `${value} ms`);
 
 // `current` says what the last choice is, read when the dialog shows it.
@@ -425,6 +426,21 @@ export const SETTINGS = Object.freeze([
       { value: "still", label: "Still", icon: "pause" },
     ],
     builtIn: "motion",
+  },
+  {
+    id: "turnSpeed3d",
+    section: "3d",
+    label: "3D view turning speed",
+    hint: "How fast the 3D pane turns by itself. At 1×, a full turn takes 27 seconds. The slider on the pane sets this too.",
+    type: "range",
+    live: true,
+    min: 0.25,
+    // The PHI check reads the turning view every 2 s (phi3dMarks): faster
+    // than this, it would see too few sides in each turn.
+    max: 3,
+    step: 0.25,
+    format: times,
+    builtIn: 1,
   },
   {
     id: "presetCT",

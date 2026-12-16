@@ -25,6 +25,7 @@ import ViewportExpandButton from "@/components/ViewportExpandButton";
 import ViewportFitButton from "@/components/ViewportFitButton";
 import ViewportResetButton from "@/components/ViewportResetButton";
 import ViewportTurnButton from "@/components/ViewportTurnButton";
+import ViewportTurnSpeed from "@/components/ViewportTurnSpeed";
 import { attachPhi3dMarks, PhiPaneNote } from "@/features/phi";
 import { attachSegmentSurfaces, useBodyOpacity } from "@/features/seg";
 import { useAutoTurn3d } from "@/features/volume-view/useAutoTurn3d";
@@ -423,6 +424,7 @@ function VolumeViewport3d({
       <ViewportFitButton viewportId={viewportId} />
       <ViewportResetButton viewportId={viewportId} />
       <ViewportTurnButton turning={turning} onToggle={toggleTurning} />
+      <ViewportTurnSpeed />
     </div>
   );
 }

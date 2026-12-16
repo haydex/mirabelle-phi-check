@@ -1,0 +1,44 @@
+/* ViewportTurnSpeed.css */
+
+/* Under the 3D pane's row of corner buttons (ViewportExpandButton.css), in
+   their colours. */
+.viewport-turn-speed {
+  --turn-speed-top: calc(10px + 26px * var(--ui-scale, 1));
+  position: absolute;
+  top: var(--turn-speed-top);
+  right: 6px;
+  z-index: 16;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  max-width: calc(100% - 12px);
+  height: calc(26px * var(--ui-scale, 1));
+  padding: 0 8px;
+  border-radius: var(--ui-radius-control);
+  background: rgba(15, 23, 42, 0.55);
+  color: rgba(226, 232, 240, 0.9);
+  font-size: calc(12px * var(--ui-scale, 1));
+  line-height: 1;
+}
+
+.viewport-turn-speed input[type="range"] {
+  --range-color: currentColor;
+  flex: 1 1 auto;
+  width: calc(72px * var(--ui-scale, 1));
+  min-width: 0;
+}
+
+/* Wide enough for "2.75×", so the slider keeps its place as it moves. */
+.viewport-turn-speed output {
+  min-width: 5ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (pointer: coarse) {
+  .viewport-turn-speed {
+    --turn-speed-top: 54px;
+    height: 44px;
+  }
+}

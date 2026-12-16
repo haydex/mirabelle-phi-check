@@ -26,9 +26,11 @@ import { getPhiSnapshot, subscribe } from "@/features/phi/phiStore";
 import {
   defaultTurning,
   setSettingValue,
+  settingValue,
 } from "@/features/settings/settingsStore";
 
-// The Explorer preview's pace.
+// The Explorer preview's pace, and this pane's at 1× in Settings > 3D view
+// turning speed.
 const SECONDS_PER_TURN = 27;
 // After a stall (a long render, a tab in the background) carry on from where it
 // was rather than jump.
@@ -121,7 +123,10 @@ function useTurningLoop({
         : renderingEngine?.getViewport(viewportId);
       if (!heldRef.current && viewport && seconds > 0 && canTurnNow(viewport)) {
         try {
-          const radians = (2 * Math.PI * seconds) / SECONDS_PER_TURN;
+          // Read on every frame, so moving the slider shows at once.
+          const turns =
+            (seconds * settingValue("turnSpeed3d")) / SECONDS_PER_TURN;
+          const radians = 2 * Math.PI * turns;
           viewport.setCamera(turnedAboutUp(viewport.getCamera(), radians));
           viewport.render();
         } catch (error) {

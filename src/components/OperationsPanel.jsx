@@ -10,6 +10,7 @@ import {
 } from "@/features/focus-mode/focusStore";
 import { shortcutProps } from "@/features/shortcuts/shortcuts";
 import useFitLevel, { childrenStickOut } from "@/hooks/useFitLevel";
+import { STEP_ICONS } from "@/lib/stepIcons";
 
 import "./OperationsPanel.css";
 
@@ -154,7 +155,9 @@ function OperationsPanel({ onAction, canUndo = false, canRedo = false }) {
       data-curator-target="review-actions"
     >
       <div className="operations-context">
-        <MaterialIcon icon={masker.accept ? "crop_free" : "fact_check"} />
+        <MaterialIcon
+          icon={masker.accept ? STEP_ICONS.mask : STEP_ICONS.review}
+        />
         <span>{masker.accept ? "Mask selection" : "Review image"}</span>
       </div>
       {masker.accept && <MaskModeSwitch />}

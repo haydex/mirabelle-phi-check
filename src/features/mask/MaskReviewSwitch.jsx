@@ -1,19 +1,23 @@
 /**
- * The "Mask | Review" switch in the header: one click takes the exam on screen
- * from Create a mask to Mask review and back. It stands where the page title
+ * The Mask / Review switch in the header: one pill whose knob carries the icon
+ * of the step on screen, with that step's name beside it. A click anywhere on
+ * it takes the exam on screen from Create a mask to Mask review, or back. It
+ * is a link, not a checkbox, because it opens another page: it can also be
+ * opened in a new tab. It stands where the page title
  * would be (Header.css hides the title beside it), so the step the curator is
  * on always reads in full.
  *
- * Both steps always show. An exam with no processed mask still opens in Mask
+ * It always shows. An exam with no processed mask still opens in Mask
  * review, which says there is nothing to review yet; the tooltip says so
  * beforehand. Whether a mask exists comes from the exam's masking status (see
  * the status order in lib/iecExplorerData.js): masked images exist from
  * process-complete on, and stay through accepted or rejected.
  */
 import React, { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigation } from "react-router-dom";
 import MaterialIcon from "@/components/MaterialIcon";
 import { describeError } from "@/lib/describeError";
+import { STEP_ICONS } from "@/lib/stepIcons";
 import { getMaskingDetails } from "@/masking";
 
 import "./MaskReviewSwitch.css";
@@ -23,11 +27,6 @@ const REVIEWABLE_STATUSES = new Set([
   "accepted",
   "rejected",
 ]);
-
-const STEPS = [
-  { key: "mask", label: "Mask", icon: "edit_square" },
-  { key: "review", label: "Review", icon: "fact_check" },
-];
 
 /**
  * Where a mask or mask-review address is, or null on any other page. The
@@ -83,53 +82,52 @@ function useHasMaskReview(iec) {
 }
 
 function reviewTip(hasReview) {
-  if (hasReview === true) return "Review this exam's mask";
+  if (hasReview === true) return "Switch to Review: check this exam's mask";
   if (hasReview === false) {
-    return "Open Mask review (this exam has no mask to review yet)";
+    return "Switch to Review (this exam has no mask to review yet)";
   }
-  return "Open Mask review";
+  return "Switch to Review";
+}
+
+/**
+ * The mask step on screen, or the one on its way: a page's data loads before
+ * its address changes, and the knob shouldn't wait for it after a click.
+ */
+function useMaskStep() {
+  const { pathname } = useLocation();
+  const { location: next } = useNavigation();
+  const current = maskStepTarget(pathname);
+  return (current && next && maskStepTarget(next.pathname)) || current;
 }
 
 export default function MaskReviewSwitch() {
-  const { pathname } = useLocation();
-  const target = maskStepTarget(pathname);
+  const target = useMaskStep();
+  const onReview = target?.step === "review";
   // Only asked from the Mask step: the Review step is already showing it.
-  const hasReview = useHasMaskReview(
-    target?.step === "mask" ? target.iec : null,
-  );
+  const hasReview = useHasMaskReview(target && !onReview ? target.iec : null);
 
   if (!target) return null;
-  const tips = {
-    mask: "Create or change the mask",
-    review: reviewTip(hasReview),
-  };
+  const tip = onReview
+    ? "Switch to Mask: create or change the mask"
+    : reviewTip(hasReview);
 
   return (
-    <nav className="mask-review-switch" aria-label="Masking step">
-      {STEPS.map(({ key, label, icon }) =>
-        key === target.step ? (
-          <span
-            key={key}
-            className="mask-review-step"
-            aria-current="page"
-            data-tip={`${label} (the step on screen)`}
-          >
-            <MaterialIcon icon={icon} />
-            <span className="mask-review-step-label">{label}</span>
-          </span>
-        ) : (
-          <Link
-            key={key}
-            to={target.paths[key]}
-            className="mask-review-step"
-            aria-label={tips[key]}
-            data-tip={tips[key]}
-          >
-            <MaterialIcon icon={icon} />
-            <span className="mask-review-step-label">{label}</span>
-          </Link>
-        ),
-      )}
-    </nav>
+    <Link
+      to={onReview ? target.paths.mask : target.paths.review}
+      className="mask-review-switch"
+      data-step={target.step}
+      aria-label={`${onReview ? "Review" : "Mask"} step. ${tip}`}
+      data-tip={tip}
+    >
+      {/* Keyed by step, so the new icon and word each play their entrance. */}
+      <span className="mask-review-knob">
+        <span key={target.step} className="mask-review-icon">
+          <MaterialIcon icon={onReview ? STEP_ICONS.review : STEP_ICONS.mask} />
+        </span>
+      </span>
+      <span key={target.step} className="mask-review-label">
+        {onReview ? "Review" : "Mask"}
+      </span>
+    </Link>
   );
 }

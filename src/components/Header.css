@@ -76,7 +76,6 @@
 }
 
 .header-title-row {
-  /* The Mask | Review switch (features/mask) and the view chip share it. */
   --header-chip-height: calc(32px * var(--ui-scale, 1));
   display: flex;
   align-items: center;

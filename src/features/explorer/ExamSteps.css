@@ -1,7 +1,8 @@
 /* Review | Mask at the foot of an exam's card (ExamSteps). A link can't hold
-   links, so the two lie over room the card leaves for them. */
+   links, so the two lie over room the card leaves for them. They are what a
+   card is for, so each is filled with its step's full colour. */
 .place-card-frame {
-  --steps-height: calc(30px * var(--ui-scale, 1));
+  --steps-height: calc(42px * var(--ui-scale, 1));
   position: relative;
   display: grid;
   min-width: 0;
@@ -12,6 +13,7 @@
 }
 
 .exam-steps {
+  container-type: inline-size;
   position: absolute;
   right: calc(12px * var(--ui-scale, 1));
   bottom: calc(12px * var(--ui-scale, 1));
@@ -25,26 +27,40 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: calc(5px * var(--ui-scale, 1));
+  gap: calc(7px * var(--ui-scale, 1));
   height: var(--steps-height);
   min-width: 0;
   border-radius: var(--ui-radius-control);
-  background: var(--tone-soft);
-  color: var(--ui-text);
-  font-size: calc(12px * var(--ui-scale, 1));
-  font-weight: 600;
+  background: var(--tone);
+  /* Dark in every theme: the tones are the same light colours in each. */
+  color: #0d1420;
+  font-size: calc(15px * var(--ui-scale, 1));
+  font-weight: 700;
   white-space: nowrap;
   transition: background-color var(--motion-fast, 0.15s) ease;
 }
 
 .exam-steps__step:is(:hover, :focus-visible) {
-  background: color-mix(in srgb, var(--tone) 34%, transparent);
+  background: color-mix(in srgb, var(--tone) 78%, #fff);
+  color: #0d1420;
   text-decoration: none;
 }
 
 .exam-steps__step .material-symbols-rounded {
-  color: var(--tone-ink);
-  font-size: calc(15px * var(--ui-scale, 1));
+  color: inherit;
+  font-size: calc(23px * var(--ui-scale, 1));
+}
+
+/* Small cards: both words still fit in full. */
+@container (max-width: 190px) {
+  .exam-steps__step {
+    gap: 3px;
+    font-size: calc(11.5px * var(--ui-scale, 1));
+  }
+
+  .exam-steps__step .material-symbols-rounded {
+    font-size: calc(15px * var(--ui-scale, 1));
+  }
 }
 
 @media (pointer: coarse) {

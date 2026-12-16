@@ -571,6 +571,7 @@ lib/
 ├── savingOptions.js                  # Memory panel switches: free files, rest animations, 30 fps turn, whole app
 ├── sliceScrollbar.js                 # Pointer and keyboard slice-position controls
 ├── sliceScrollbar.test.js            # Scrubbing, keyboard and pointer cleanup
+├── stepIcons.js                     # The Mask and Review icons, shared by every button that names a step
 ├── stackClip.js                      # Plays a stack pane through its slices, for either engine
 ├── stackFramePreview.js              # Draws a stack frame while its file arrives
 ├── thumbnailText.js                  # Whether IEC Explorer thumbnails show text that could be PHI

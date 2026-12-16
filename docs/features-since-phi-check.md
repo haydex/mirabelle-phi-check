@@ -75,7 +75,8 @@ Dates show when each feature was first committed. Later changes are listed with 
   pre-fills the green selection.
 - **Unsaved-work prompt**: the browser asks before a reload or a closed tab
   drops unaccepted mask drafts.
-- **Mask | Review switch**: an always-visible pill on mask pages, plus a
+- **Mask | Review switch**: an always-visible switch on mask pages (since 16 Dec
+  one pill with a sliding knob, pink on Mask and blue on Review), plus a
   *Review mask* link in the header (12–18 Nov).
 - Fixes:
   - Stack masks use Imager Pixel Spacing when a header has both spacings, so

@@ -8,6 +8,7 @@ import React from "react";
 import { createPortal } from "react-dom";
 
 import { RailIcon } from "@/components/PanelRail";
+import { STEP_ICONS } from "@/lib/stepIcons";
 
 import useOpenPart from "./useOpenPart";
 
@@ -20,7 +21,7 @@ export default function FocusIcons() {
     <div className="focus-icons focus-icons--bottom">
       <RailIcon
         id="actions"
-        icon="fact_check"
+        icon={STEP_ICONS.review}
         label="Review actions"
         open={openPart === "actions"}
         tipSide="top"

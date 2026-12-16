@@ -6,10 +6,12 @@
  * the same ones the modalities use (components/ModalityChip.css).
  */
 
+import { STEP_ICONS } from "@/lib/stepIcons";
+
 /** The three ways of walking a review. */
 export const WORKFLOW_LOOKS = Object.freeze({
-  review: { icon: "fact_check", tone: "blue" },
-  mask: { icon: "crop_free", tone: "pink" },
+  review: { icon: STEP_ICONS.review, tone: "blue" },
+  mask: { icon: STEP_ICONS.mask, tone: "pink" },
   check: { icon: "verified", tone: "green" },
 });
 

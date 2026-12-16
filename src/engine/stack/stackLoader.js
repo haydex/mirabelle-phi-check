@@ -25,7 +25,7 @@ import {
   pixelFactsOf,
   videoKindOfFile,
 } from "../dicom/dicomFile";
-import { isSameImageList, parseImageId } from "../dicom/imageId";
+import { fetchOrder, isSameImageList, parseImageId } from "../dicom/imageId";
 import { frameValues } from "../dicom/colour";
 import {
   createNativeImage,
@@ -228,7 +228,7 @@ function startStack(imageIds, mostVideoBytes) {
 async function fetchFirstThenRest(stack) {
   const { imageIds } = stack;
   const { signal } = stack.controller;
-  const [firstFile, ...laterFiles] = imagesByFile(imageIds);
+  const [firstFile, ...laterFiles] = fetchOrder(imagesByFile(imageIds));
 
   let showFirstImage;
   const firstImageIn = new Promise((resolve) => {

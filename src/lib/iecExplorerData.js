@@ -13,8 +13,10 @@
  * it loads (setExplorerExamLoading), DICOM thumbnail downloads queue behind
  * its frames in lib/examDownloads, and NIfTI ones wait until it has loaded.
  */
+import { EVENTS, eventTarget } from "@/engine";
 import {
   cornerstone,
+  cornerstoneIfStarted,
   dicomImageLoader,
   needCornerstone,
 } from "@/engine/cornerstoneLink";
@@ -371,11 +373,12 @@ export function fileImageIds(file) {
 }
 
 // The middle frame is the most telling slice of a volume: the first and last
-// are often air or the edge of the scout.
+// are often air or the edge of the scout. It is also among the first an exam's
+// own load fetches (volumeLoader's placingSlices, stackLoader's fetchOrder).
 function middleFrameImageId(files) {
   const file = files[Math.floor(files.length / 2)];
   const frames = fileImageIds(file);
-  return frames[Math.floor((frames.length - 1) / 2)];
+  return frames[Math.floor(frames.length / 2)];
 }
 
 // ————— Size estimates —————
@@ -436,8 +439,9 @@ const thumbnails = new Map(); // `${kind}:${id}` -> data URL, oldest first
 // `${kind}:${id}` -> { at, reason }: when it failed, and why in words safe
 // to show.
 const failedThumbnails = new Map();
-// Waiting and running renders: `${kind}:${id}` -> { listeners, started }.
-// A waiting one goes when its last tile lets go of it.
+// Waiting and running renders: `${kind}:${id}` -> { listeners, started,
+// waitsFor }. A waiting one goes when its last tile lets go of it. `waitsFor`
+// is the image an opened exam's own load is bringing it, if any.
 const thumbnailJobs = new Map();
 let thumbnailsActive = 0;
 
@@ -464,21 +468,23 @@ export function getThumbnailFailure(kind, id) {
  * the data URL; or null and, if it failed, why (getThumbnailFailure). Returns
  * a function that lets go of the request: a tile scrolled out of view drops
  * its thumbnail from the queue before it downloads, and the newest requests
- * (the tiles in view) go first. Once drawn, the thumbnail is checked for text
- * (lib/thumbnailText).
+ * (the tiles in view) go first. `atOnce` is for the exam on screen: it starts
+ * beside the ones being drawn, whose downloads it would otherwise wait for.
+ * Once drawn, the thumbnail is checked for text (lib/thumbnailText).
  */
-export function requestThumbnail(kind, id, onReady) {
+export function requestThumbnail(kind, id, onReady, { atOnce = false } = {}) {
   const key = `${kind}:${id}`;
   if (thumbnails.has(key) || getThumbnailFailure(kind, id)) return () => {};
   let job = thumbnailJobs.get(key);
   if (!job) {
-    job = { kind, id, listeners: new Set(), started: false };
+    job = { kind, id, listeners: new Set(), started: false, waitsFor: null };
   } else if (!job.started) {
     // Asked again: it's in view now, so it moves to the front.
     thumbnailJobs.delete(key);
   }
   thumbnailJobs.set(key, job);
   job.listeners.add(onReady);
+  if (atOnce && isReadyToStart(job)) startThumbnailJob(key, job);
   startThumbnailJobs();
   return () => {
     job.listeners.delete(onReady);
@@ -486,10 +492,12 @@ export function requestThumbnail(kind, id, onReady) {
   };
 }
 
+const isReadyToStart = (job) => !job.started && !job.waitsFor;
+
 function newestWaitingThumbnail() {
   let newest = null;
   thumbnailJobs.forEach((job, key) => {
-    if (!job.started) newest = [key, job];
+    if (isReadyToStart(job)) newest = [key, job];
   });
   return newest;
 }
@@ -498,15 +506,52 @@ function startThumbnailJobs() {
   while (thumbnailsActive < THUMBNAIL_CONCURRENCY) {
     const waiting = newestWaitingThumbnail();
     if (!waiting) return;
-    const [key, job] = waiting;
-    job.started = true;
-    thumbnailsActive += 1;
-    runThumbnailJob(key, job).finally(() => {
-      thumbnailsActive -= 1;
-      startThumbnailJobs();
-    });
+    startThumbnailJob(...waiting);
   }
 }
+
+function startThumbnailJob(key, job) {
+  job.started = true;
+  thumbnailsActive += 1;
+  runThumbnailJob(key, job).finally(() => {
+    thumbnailsActive -= 1;
+    startThumbnailJobs();
+  });
+}
+
+// An image of an opened exam, if the viewer in use has it.
+const heldExamImage = (imageId) =>
+  usesNativeEngine()
+    ? getNativeImage(imageId)
+    : cornerstoneIfStarted()?.core.cache.getImage(imageId);
+
+// A file of an exam opened this session downloads in that exam's turn: the
+// queue holds it while the curator is elsewhere, and a thumbnail that waited
+// on it would hold up every one behind it. So the job gives up its place, and
+// is drawn as soon as that exam has the image.
+function waitForExamImage(key, job, imageId) {
+  job.started = false;
+  if (job.listeners.size === 0) {
+    thumbnailJobs.delete(key);
+    return;
+  }
+  // Unless it came in since the job looked.
+  if (!heldExamImage(imageId)) job.waitsFor = imageId;
+}
+
+// Each is drawn at once, beside any others: there is nothing to download, and
+// the exam on screen should show its picture before its panes are ready.
+function drawThumbnailsWaitingFor(imageId) {
+  thumbnailJobs.forEach((job, key) => {
+    if (job.waitsFor !== imageId) return;
+    job.waitsFor = null;
+    startThumbnailJob(key, job);
+  });
+}
+
+eventTarget.addEventListener(EVENTS.IMAGE_CACHE_IMAGE_ADDED, (event) =>
+  drawThumbnailsWaitingFor(event.detail.image.imageId),
+);
 
 // The tiles get the thumbnail as soon as it's drawn. The text check holds the
 // job's place until it's done, so at most THUMBNAIL_CONCURRENCY decoded frames
@@ -523,6 +568,10 @@ async function runThumbnailJob(key, job) {
     );
     failure = failureReason(error);
     failedThumbnails.set(key, { at: Date.now(), reason: failure });
+  }
+  if (drawn?.waitsFor) {
+    waitForExamImage(key, job, drawn.waitsFor);
+    return;
   }
   if (drawn) keepThumbnail(key, drawn.dataUrl);
   thumbnailJobs.delete(key);
@@ -562,7 +611,9 @@ function thumbnailCanvas() {
  * Draw an exam's middle frame to a JPEG data URL, which survives the exam
  * cache's evictions and costs a few KB instead of a decoded frame. Resolves
  * to { dataUrl, picture }, the frame's pixels for the text check, having
- * checked the file's header (lib/tilePhi). Null when it can't be drawn yet.
+ * checked the file's header (lib/tilePhi); to { waitsFor }, the image id, when
+ * an opened exam is fetching the frame itself; or to null when the exam has no
+ * files.
  */
 function drawThumbnail(kind, id) {
   return kind === "nifti"
@@ -582,10 +633,7 @@ async function drawDicomThumbnail(kind, id) {
   await needCornerstone(messages.engine.neededFor.thumbnails);
   const imageId = middleFrameImageId(files);
   const { url } = wadouri.parseImageId(imageId);
-  // A file of an exam opened this session downloads in that exam's turn: the
-  // queue holds it while the curator is elsewhere, and a held thumbnail would
-  // hold up every one behind it. So it's drawn once that exam has it.
-  if (isExamFile(url) && !cornerstone.cache.getImage(imageId)) return null;
+  if (isExamFile(url) && !heldExamImage(imageId)) return { waitsFor: imageId };
   const wasCached = Boolean(cornerstone.cache.getImageLoadObject(imageId));
 
   const canvas = thumbnailCanvas();
@@ -643,8 +691,7 @@ function dataSetOf(imageId, url) {
 async function drawOwnDicomThumbnail(kind, id, files, totalFrames) {
   const imageId = middleFrameImageId(files);
   const { url } = parseImageId(imageId);
-  // As above: a file of an exam opened this session waits for that exam.
-  if (isExamFile(url) && !getNativeImage(imageId)) return null;
+  if (isExamFile(url) && !heldExamImage(imageId)) return { waitsFor: imageId };
   const { image, dataSet } = await readNativeImage(imageId);
   const canvas = thumbnailCanvas();
   paintImageToCanvas(canvas, image);

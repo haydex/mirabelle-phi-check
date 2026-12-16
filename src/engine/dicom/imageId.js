@@ -25,6 +25,27 @@ export function parseImageId(imageId) {
 /** Whether Mirabelle's own loader fetches this kind of image. */
 export const isDicomFileId = (imageId) => imageId.startsWith("wadouri:");
 
+/**
+ * The order a stack's images (or files) are fetched in: the first, which its
+ * pane opens on; the middle one, which is the exam's picture in the app's
+ * lists; then the rest in turn.
+ *
+ * @template T
+ * @param {T[]} items in the stack's order
+ * @returns {T[]}
+ */
+export function fetchOrder(items) {
+  const middle = Math.floor(items.length / 2);
+  // Already first or second.
+  if (middle < 2) return items;
+  return [
+    items[0],
+    items[middle],
+    ...items.slice(1, middle),
+    ...items.slice(middle + 1),
+  ];
+}
+
 /** Whether two lists name the same images, in the same order. */
 export const isSameImageList = (one, other) =>
   one.length === other.length &&

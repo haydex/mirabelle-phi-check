@@ -47,6 +47,7 @@ import {
   releaseNativeVolume,
   setDownloadQueue,
 } from "@/engine/dicom/volumeLoader";
+import { fetchOrder } from "@/engine/dicom/imageId";
 import { announceToApp, metaData as engineMetaData } from "@/engine";
 import {
   isNativeStackImage,
@@ -1411,7 +1412,7 @@ export async function loadVolumeSegmentation(
  * are requested, in stack order, once it is in. Requested together, the
  * downloads in flight split the bandwidth evenly, so on a slow link the first
  * frame arrived no sooner than the seven after it, and a small stack showed
- * nothing until all of it was in.
+ * nothing until all of it was in. The middle frame leads the rest (fetchOrder).
  *
  * Each file is streamed (lib/dicomFileStreams), so the stack viewport can
  * draw a frame while its file is still arriving (lib/stackFramePreview), and
@@ -1433,11 +1434,15 @@ export async function streamStackImages(imageIds) {
       arrived.frameSettled(imageId),
     );
 
-  const [firstImageId, ...otherImageIds] = imageIds;
-  const [firstResult] = await Promise.allSettled([loadFrame(firstImageId)]);
-  const otherResults = await Promise.allSettled(otherImageIds.map(loadFrame));
+  const [firstImageId, ...otherImageIds] = fetchOrder(imageIds);
+  const loads = new Map([[firstImageId, loadFrame(firstImageId)]]);
+  await Promise.allSettled(loads.values());
+  otherImageIds.forEach((imageId) => loads.set(imageId, loadFrame(imageId)));
+  const results = await Promise.allSettled(
+    imageIds.map((imageId) => loads.get(imageId)),
+  );
   arrived.stop();
-  return [firstResult, ...otherResults];
+  return results;
 }
 
 // Load a stack frame, its file streamed so the frame can be drawn as it

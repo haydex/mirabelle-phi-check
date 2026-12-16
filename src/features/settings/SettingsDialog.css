@@ -503,6 +503,17 @@
   box-sizing: border-box;
 }
 
+/* The color of the floating bars, after the choice of Custom. */
+.settings-color {
+  width: calc(34px * var(--ui-scale, 1));
+  height: calc(28px * var(--ui-scale, 1));
+  padding: 2px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-small);
+  background: transparent;
+  cursor: pointer;
+}
+
 /* "A change on the page lasts for": smaller, under the default. */
 .settings-scope {
   display: flex;

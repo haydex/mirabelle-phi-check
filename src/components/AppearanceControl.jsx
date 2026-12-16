@@ -58,6 +58,12 @@ import {
   setAppearance,
   subscribeAppearance,
 } from "@/lib/appearance";
+import {
+  DOCK_COLORS,
+  DOCK_LOOKS,
+  DOCK_SLIDERS,
+  dockLookId,
+} from "@/lib/dockLook";
 import { getBackgroundColor, getThemeAccents } from "@/lib/appearanceColors";
 import {
   getPanelLayout,
@@ -638,6 +644,79 @@ function ThemeOption({ palette, appearance, panelId }) {
  * button, for the Settings dialog (features/settings), which closes it.
  * `searchedPanel` opens Panel colors on the panel a Settings search names.
  */
+/** The look of the bars that float over the images (lib/dockLook). */
+function FloatingBars({ appearance, panelId }) {
+  const look = dockLookId(appearance);
+  return (
+    <fieldset className="appearance-floating-bars">
+      <legend>Floating bars</legend>
+      <div className="appearance-mode-options">
+        {DOCK_LOOKS.map(({ id, label, preferences }) => (
+          <label key={id} className="appearance-mode">
+            <input
+              type="radio"
+              name={`${panelId}-dockLook`}
+              value={id}
+              checked={look === id}
+              onChange={() => setAppearance(preferences)}
+            />
+            <span>{label}</span>
+          </label>
+        ))}
+      </div>
+      <div className="appearance-mode-options" aria-label="Color">
+        {DOCK_COLORS.map(({ id, label }) => (
+          <label key={id} className="appearance-mode">
+            <input
+              type="radio"
+              name={`${panelId}-dockColor`}
+              value={id}
+              checked={appearance.dockColor === id}
+              onChange={() => setAppearance({ dockColor: id })}
+            />
+            <span>{label}</span>
+          </label>
+        ))}
+      </div>
+      {appearance.dockColor === "custom" && (
+        <label className="appearance-viewport-color">
+          <input
+            type="color"
+            className="appearance-color-picker"
+            value={appearance.dockColorCustom}
+            onChange={(event) =>
+              setAppearance({ dockColorCustom: event.target.value })
+            }
+          />
+          <span>Color</span>
+          <output>{appearance.dockColorCustom}</output>
+        </label>
+      )}
+      {DOCK_SLIDERS.map(({ key, label, max, step, unit, hint }) => (
+        <label key={key} className="appearance-border-opacity" title={hint}>
+          <span>{label}</span>
+          <input
+            type="range"
+            min={0}
+            max={max}
+            step={step}
+            value={appearance[key]}
+            onChange={(event) =>
+              setAppearance({ [key]: Number(event.target.value) })
+            }
+          />
+          <output>{`${appearance[key]}${unit}`}</output>
+        </label>
+      ))}
+      <p className="appearance-mode-note">
+        The bars of buttons over the images: a hidden side, and Full
+        screen&apos;s Dock style. Refraction bends the image at their edges, in
+        Chrome and Edge.
+      </p>
+    </fieldset>
+  );
+}
+
 // The Memory, Graphics and Network rings' colours: a picker per ring and a
 // Default button that brings back its built-in pair.
 function RingColors({ ringColors, setAppearance }) {
@@ -1341,6 +1420,7 @@ export default function AppearanceControl({ inline = false, searchedPanel }) {
                   opacity and blur, 0% turns it off.
                 </p>
               </fieldset>
+              <FloatingBars appearance={appearance} panelId={panelId} />
               <ReopenDialogs panelId={panelId} />
               <BackdropClick panelId={panelId} />
               <RingColors

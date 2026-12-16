@@ -1,4 +1,12 @@
 import {
+  DEFAULT_DOCK_LOOK,
+  DOCK_COLORS,
+  DOCK_SLIDERS,
+  applyDockLook,
+  dockLookChanged,
+  dockLookOf,
+} from "@/lib/dockLook";
+import {
   ACCENT_SATURATIONS,
   ACCENT_COLORS,
   ACCENT_BRIGHTNESSES,
@@ -852,6 +860,7 @@ const BUILT_IN_PREFERENCES = {
   modalTint: 100,
   modalTintColor: "default",
   modalTintColorCustom: DEFAULT_MODAL_TINT_COLOR,
+  ...DEFAULT_DOCK_LOOK,
   layout: "standard",
   uiStyle: "standard",
   glassPanels: "menus",
@@ -870,6 +879,9 @@ const BUILT_IN_PREFERENCES = {
 // (defaultSetup.json, an Export), with the built-in choice for anything it
 // doesn't name.
 const DEFAULT_PREFERENCES = { ...BUILT_IN_PREFERENCES, ...DEFAULT_THEME };
+
+/** The floating bars' look that Settings > Panels goes back to. */
+export const defaultDockLook = () => dockLookOf(DEFAULT_PREFERENCES);
 
 function isViewportBackground(value) {
   return VIEWPORT_BACKGROUNDS.some(({ id }) => id === value);
@@ -1068,6 +1080,26 @@ function applyRingColors(root, ringColors) {
 function readPercent(value, max, fallback) {
   if (!Number.isFinite(value)) return fallback;
   return Math.min(max, Math.max(0, Math.round(value)));
+}
+
+// The bars that float over the images (lib/dockLook).
+function readDockLook(parsed) {
+  return {
+    dockColor: readChoice(
+      DOCK_COLORS,
+      parsed?.dockColor,
+      DEFAULT_PREFERENCES.dockColor,
+    ),
+    dockColorCustom:
+      normalizeHexColor(parsed?.dockColorCustom) ??
+      DEFAULT_PREFERENCES.dockColorCustom,
+    ...Object.fromEntries(
+      DOCK_SLIDERS.map(({ key, max }) => [
+        key,
+        readPercent(parsed?.[key], max, DEFAULT_PREFERENCES[key]),
+      ]),
+    ),
+  };
 }
 
 /** Selecting a calm preset also restores its intended quiet presentation. */
@@ -1305,6 +1337,7 @@ function readPreferences(value) {
       modalTintColorCustom:
         normalizeHexColor(parsed?.modalTintColorCustom) ??
         DEFAULT_PREFERENCES.modalTintColorCustom,
+      ...readDockLook(parsed),
       layout: INTERFACE_LAYOUTS.some(({ id }) => id === parsed?.layout)
         ? parsed.layout
         : DEFAULT_PREFERENCES.layout,
@@ -1425,6 +1458,7 @@ export function createAppearanceStore({
       preferences.modalTint !== snapshot.modalTint ||
       preferences.modalTintColor !== snapshot.modalTintColor ||
       preferences.modalTintColorCustom !== snapshot.modalTintColorCustom ||
+      dockLookChanged(preferences, snapshot) ||
       preferences.layout !== snapshot.layout ||
       preferences.uiStyle !== snapshot.uiStyle ||
       preferences.glassPanels !== snapshot.glassPanels ||
@@ -1562,6 +1596,7 @@ export function createAppearanceStore({
       );
       if (modalTint) root.style.setProperty("--ui-modal-tint", modalTint);
       else root.style.removeProperty("--ui-modal-tint");
+      applyDockLook(root, preferences);
       root.dataset.uiLayout = preferences.layout;
       // glassStyle.css draws the Glass look from these two.
       root.dataset.uiStyle = preferences.uiStyle;

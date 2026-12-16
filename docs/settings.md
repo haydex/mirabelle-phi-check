@@ -31,7 +31,7 @@ Saved in `localStorage["mirabelle.settings"]`, holding only what was changed.
 | Masking | Mask mode, Auto PHI masks, Function, Shape, Noise, Fill, Result preview, Selection shown + opacity, Previous mask shown + opacity |
 | Mouse and touch | Left button on the Mask page, left button on review pages, right button |
 | Viewing | Viewports, view on volume exams (Volume / MIP / MinIP), Stack or Tomo for tomosynthesis, Explorer preview (In the page / Floating window, at once), Full screen style |
-| Panels | Title bar, Left panels, Right panels, Review actions: each Last used / Shown / Hidden, and one row for all four (at once). |
+| Panels | Title bar, Left panels, Right panels, Review actions: each Last used / Shown / Hidden, and one row for all four (at once). Floating bars: look (Solid / Standard / Frosted / Liquid glass), color, opacity, blur, reflection, refraction (at once; kept with Appearance, see [panel-toggle-placement.md](panel-toggle-placement.md)) |
 | 3D | Volume opacity, Threshold, 3D view turning, 3D view turning speed (0.25× to 3×, at once), 3D preset per modality (CT, MR, PET, other) |
 | PHI Check | Marks on the images, everyday text labels |
 | Reviews | Resume a review at its last exam, or start at the first; how long the pointer stays on an exam while dragging the exam bar before it opens (0 = no delay, the default); searching from the visual review and exam numbers in the Navigation panel (on by default, at once; off brings back the IEC Explorer's search box); its button that opens the exam on screen in production Mirabelle, with that address and Copy link (shown by default, at once) |
@@ -142,7 +142,7 @@ settings) that Mirabelle starts from. `defaultSetup.js` reads it:
   | Viewports > Reset to default | `settingsStore.js` `resetArrangement` | `defaultSetupArrangement` while the default layout is "Last used" |
   | Settings: a row, a section, Reset all defaults; Tools > Reset everything | `settingsStore.js` | `defaultValue`, `defaultScope` |
   | Memory > Reset to defaults | `cacheSizing.js`, `savingOptions.js` | `DEFAULT_CHOICE`, `SAVING_DEFAULTS` |
-  | Settings: Reset *tab* in every tab's heading (`TAB_RESETS` in `SettingsDialog.jsx`) | the tab's catalog rows, plus: Viewing → Full screen style; PHI Check → marks, everyday text; Assistant → look, buttons, closing, movement, X-ray; Appearance → Reset all + panel layout; Graphics → quality; Memory → as Memory > Reset to defaults | `defaultChoice` / the stores above |
+  | Settings: Reset *tab* in every tab's heading (`TAB_RESETS` in `SettingsDialog.jsx`) | the tab's catalog rows, plus: Viewing → Full screen style; PHI Check → marks, everyday text; Assistant → look, buttons, closing, movement, X-ray; Panels → the floating bars' look; Appearance → Reset all + panel layout; Graphics → quality; Memory → as Memory > Reset to defaults | `defaultChoice` / the stores above |
   | Assistant: Home/Escape (place), its reset button (size) | `AssistantLauncher.jsx` | `homePosition`, `homeSize` (`defaultChoice`) |
   | Home 3D figure > Reset | `HomeCharacter.jsx` | `homeView` (zoom from `defaultChoice`) |
 

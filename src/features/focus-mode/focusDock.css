@@ -41,7 +41,35 @@ html[data-docks] {
   /* Corners that follow the buttons inside them, at the same distance all the
      way round: half circles with Appearance's round corners. */
   --dock-radius: calc(var(--ui-radius-control) + var(--dock-pad) + 1px);
-  --dock-surface: color-mix(in srgb, var(--ui-panel-raised) 94%, transparent);
+  /* Appearance > Floating bars (lib/dockLook.js): the bars' colour and how
+     solid it is, the blur behind them, and the light on them. dockLens.js sets
+     --dock-lens on each bar. */
+  --dock-alpha: var(--ui-dock-alpha, 94%);
+  --dock-surface: color-mix(
+    in srgb,
+    var(--ui-dock-color, var(--ui-panel-raised)) var(--dock-alpha),
+    transparent
+  );
+  --dock-blur: blur(var(--ui-dock-blur, 18px)) saturate(1.2);
+  --dock-light: var(--ui-dock-reflection, 0);
+  --dock-sheen: linear-gradient(
+    165deg,
+    rgb(255 255 255 / calc(0.26 * var(--dock-light))),
+    transparent 45%,
+    transparent 72%,
+    rgb(255 255 255 / calc(0.12 * var(--dock-light)))
+  );
+  --dock-rim:
+    inset 0 1px 0 rgb(255 255 255 / calc(0.5 * var(--dock-light))),
+    inset 0 0 0 0.5px rgb(255 255 255 / calc(0.28 * var(--dock-light))),
+    inset 0 -1px 1px rgb(255 255 255 / calc(0.16 * var(--dock-light)));
+  /* A soft edge of the surface's own colour around icons and words, stronger
+     as the bar gets clearer, so they read over a bright image. */
+  --dock-halo: color-mix(
+    in srgb,
+    var(--ui-panel),
+    transparent var(--dock-alpha)
+  );
   --dock-shadow: 0 8px 24px rgb(0 0 0 / 35%);
   /* Under the pointer: a wash of the text's colour, on any palette. */
   --dock-wash: color-mix(in srgb, var(--ui-text) 10%, transparent);
@@ -60,10 +88,21 @@ html[data-docks] #main .is-rail > .panel-rail,
 html[data-docks~="bottom"] #main #middle-panel > #operations-panel {
   border: 1px solid var(--ui-separator);
   border-radius: var(--dock-radius);
-  background: var(--dock-surface);
-  -webkit-backdrop-filter: var(--focus-blur);
-  backdrop-filter: var(--focus-blur);
-  box-shadow: var(--dock-shadow);
+  background: var(--dock-sheen), var(--dock-surface);
+  -webkit-backdrop-filter: var(--dock-blur) var(--dock-lens,);
+  backdrop-filter: var(--dock-blur) var(--dock-lens,);
+  box-shadow: var(--dock-rim), var(--dock-shadow);
+  text-shadow:
+    0 0 1px var(--dock-halo),
+    0 0 3px var(--dock-halo),
+    0 0 7px var(--dock-halo);
+}
+
+/* The system's Reduce transparency setting makes the bars solid. */
+@media (prefers-reduced-transparency: reduce) {
+  html[data-docks] {
+    --dock-alpha: 100%;
+  }
 }
 
 /* ————— Top: the header —————
@@ -147,6 +186,21 @@ html[data-docks~="bottom"] #main #middle-panel > #operations-panel {
 
   html[data-docks~="top"] #header .cache-usage-short {
     font-size: calc(8.5px * var(--ui-scale, 1));
+  }
+
+  /* A coloured Navigation is as clear as the bar it sits in, up to a point:
+     its ink is picked to read on that colour. */
+  html[data-docks~="top"]:is(
+      [data-navigation-color="accent"],
+      [data-navigation-color="custom"]
+    )
+    #header
+    #navigation-bar.in-header {
+    background: color-mix(
+      in srgb,
+      var(--navigation-fill) max(45%, var(--dock-alpha)),
+      transparent
+    );
   }
 
   /* The page's name and its line of help are words; the Mask | Review switch

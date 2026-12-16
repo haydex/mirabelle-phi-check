@@ -27,7 +27,14 @@ import CachePanel from "@/components/CachePanel";
 import DialogResizeGrip from "@/components/DialogResizeGrip";
 import MaterialIcon from "@/components/MaterialIcon";
 import useMovableDialog from "@/hooks/useMovableDialog";
-import { TINTED_PANELS, resetAppearance } from "@/lib/appearance";
+import {
+  TINTED_PANELS,
+  defaultDockLook,
+  getAppearance,
+  resetAppearance,
+  setAppearance,
+  subscribeAppearance,
+} from "@/lib/appearance";
 import {
   getMemoryLimit,
   setMemoryLimit,
@@ -38,6 +45,13 @@ import {
   useDialogScroll,
   useDialogSearch,
 } from "@/lib/dialogMemory";
+import {
+  DOCK_COLORS,
+  DOCK_LOOKS,
+  DOCK_SLIDERS,
+  dockLookChanged,
+  dockLookId,
+} from "@/lib/dockLook";
 import {
   GRAPHICS_CHOICES,
   GRAPHICS_STORAGE_KEY,
@@ -299,6 +313,11 @@ const SECTIONS = Object.freeze([
         label: "Dialog background",
         words:
           "modal backdrop blur frosted behind overlay strength colour color tint dim shade transparency transparent opacity",
+      },
+      {
+        label: "Floating bars",
+        words:
+          "hidden sides dock buttons glass liquid frosted solid opacity transparency blur reflection refraction colour color tint",
       },
       {
         label: "Ring colors",
@@ -565,7 +584,7 @@ function SettingRow({ setting }) {
 }
 
 /** A switch that lives on the page, shown here with the same effect. */
-function LiveRow({ label, hint, options, value, onChange }) {
+function LiveRow({ label, hint, options, value, onChange, children }) {
   const labelId = useId();
   return (
     <div className="settings-row">
@@ -578,6 +597,7 @@ function LiveRow({ label, hint, options, value, onChange }) {
           value={value}
           onChange={onChange}
         />
+        {children}
       </div>
     </div>
   );
@@ -672,6 +692,72 @@ function AllSidesRow({ row }) {
   );
 }
 
+function useAppearance() {
+  return useSyncExternalStore(subscribeAppearance, getAppearance);
+}
+
+/** A ready-made look for the floating bars. None is picked for a mix. */
+function DockLookRow({ row }) {
+  const appearance = useAppearance();
+  return (
+    <LiveRow
+      label={row.label}
+      hint={row.hint}
+      options={DOCK_LOOKS.map(({ id, label }) => ({ value: id, label }))}
+      value={dockLookId(appearance)}
+      onChange={(chosen) =>
+        setAppearance(DOCK_LOOKS.find(({ id }) => id === chosen).preferences)
+      }
+    />
+  );
+}
+
+function DockColorRow({ row }) {
+  const appearance = useAppearance();
+  return (
+    <LiveRow
+      label={row.label}
+      hint={row.hint}
+      options={DOCK_COLORS.map(({ id, label }) => ({ value: id, label }))}
+      value={appearance.dockColor}
+      onChange={(dockColor) => setAppearance({ dockColor })}
+    >
+      {appearance.dockColor === "custom" && (
+        <input
+          type="color"
+          className="settings-color"
+          aria-label="Floating bars color"
+          value={appearance.dockColorCustom}
+          onChange={(event) =>
+            setAppearance({ dockColorCustom: event.target.value })
+          }
+        />
+      )}
+    </LiveRow>
+  );
+}
+
+function DockSliderRow({ row }) {
+  const labelId = useId();
+  const appearance = useAppearance();
+  const { key, max, step, unit } = row.slider;
+  return (
+    <div className="settings-row">
+      <RowText labelId={labelId} label={row.label} hint={row.hint} live />
+      <div className="settings-row-controls">
+        <Range
+          setting={{ min: 0, max, step, format: (value) => `${value}${unit}` }}
+          labelId={labelId}
+          value={appearance[key]}
+          onChange={(value) => setAppearance({ [key]: value })}
+        />
+      </div>
+    </div>
+  );
+}
+
+const DOCK_WORDS = "floating bars buttons glass transparent look background";
+
 /**
  * Rows for the page's own switches, after the catalog's in their section, or
  * before them with `leads`.
@@ -686,6 +772,31 @@ const LIVE_ROWS = Object.freeze([
     words: "everything last used all shown all hidden",
     Row: AllSidesRow,
   },
+  {
+    id: "dockLook",
+    section: "panels",
+    label: "Floating bars",
+    hint: "The look of the buttons over the images. Each one sets the sliders below.",
+    words: `${DOCK_WORDS} solid standard frosted liquid`,
+    Row: DockLookRow,
+  },
+  {
+    id: "dockColor",
+    section: "panels",
+    label: "Color",
+    hint: "Mixed with the theme's own, so the icons stay readable.",
+    words: `${DOCK_WORDS} colour tint accent custom`,
+    Row: DockColorRow,
+  },
+  ...DOCK_SLIDERS.map((slider) => ({
+    id: slider.key,
+    section: "panels",
+    label: slider.label,
+    hint: slider.hint,
+    words: DOCK_WORDS,
+    slider,
+    Row: DockSliderRow,
+  })),
   {
     id: "focusStyle",
     section: "viewing",
@@ -1365,6 +1476,10 @@ const useNothingOwnChanged = () => false;
  * its default. Appearance has no cheap check, so its Reset is always on.
  */
 const TAB_RESETS = Object.freeze({
+  panels: {
+    useChanged: () => dockLookChanged(useAppearance(), defaultDockLook()),
+    reset: () => setAppearance(defaultDockLook()),
+  },
   viewing: {
     useChanged: () => useFocusStyle() !== FOCUS_STYLE_DEFAULT,
     reset: () => chooseFocusStyle(FOCUS_STYLE_DEFAULT),

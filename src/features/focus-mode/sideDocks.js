@@ -15,6 +15,7 @@ import useMediaQuery from "@/hooks/useMediaQuery";
 import { useGlassPanelMenus } from "@/lib/glassStyle";
 import { SIDES } from "@/lib/shownSides";
 
+import useDockLens from "./dockLens";
 import { getFocusStyle, subscribeFocusStyle } from "./focusStore";
 import { followPaneInsets } from "./paneInsets";
 
@@ -77,6 +78,8 @@ export function useSideDocks(available) {
     setDocks(wanted);
   }, [wanted]);
   useLayoutEffect(() => () => setDocks(""), []);
+
+  useDockLens(wanted !== "");
 
   // The panes' own controls step out from under the docks. Full screen
   // follows its own styles (FocusModeToggle).

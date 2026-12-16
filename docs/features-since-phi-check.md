@@ -221,6 +221,8 @@ Dates show when each feature was first committed. Later changes are listed with 
   each be hidden, or all at once (`\`). Their buttons then float over the images
   as in Full screen's Dock style. Settings > Panels says what starts hidden
   (16 Dec).
+- **Floating bars**: their color, opacity, blur, reflection and refraction, with
+  four ready-made looks from Solid to Liquid glass (16 Dec).
 - **Mirabelle Info** card: its own dock panel, resizable, shown as an icon row
   when folded (9 Dec).
 - **Panel scrolling**: panels fade where content continues, round up/down

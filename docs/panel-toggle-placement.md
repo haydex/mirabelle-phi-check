@@ -15,6 +15,8 @@ layout.
 | [src/features/focus-mode/sideDocks.js](../src/features/focus-mode/sideDocks.js) | Works out which sides are docks and names them in `<html data-docks>` |
 | [src/features/focus-mode/sideDocks.css](../src/features/focus-mode/sideDocks.css) | Places the hidden sides in the normal window |
 | [src/features/focus-mode/focusDock.css](../src/features/focus-mode/focusDock.css) | What a floating bar looks like, here and in Full screen |
+| [src/lib/dockLook.js](../src/lib/dockLook.js) | Appearance > Floating bars: the looks, the sliders, the CSS variables |
+| [src/features/focus-mode/dockLens.js](../src/features/focus-mode/dockLens.js) | Refraction at the bars' edges |
 
 ## Behaviour
 
@@ -47,6 +49,27 @@ whole bar thicker than the others.
 
 The panels' cards follow the same rule with 14px, and Navigation's coloured box
 takes its corners from the card around it.
+
+## Floating bars: the look
+
+**Settings > Panels** and **Appearance > Floating bars** set the same
+preferences, which are part of the theme and travel with saved setups.
+
+| Look | Opacity | Blur | Reflection | Refraction |
+|---|---|---|---|---|
+| Solid | 100% | 0 | 0 | 0 |
+| Standard (default) | 94% | 18px | 0 | 0 |
+| Frosted | 56% | 22px | 40% | 0 |
+| Liquid glass | 38% | 4px | 80% | 70% |
+
+- The colour is the theme's, the accent or the curator's own. It is mixed with
+  the theme's surface, so the icons stay readable.
+- As a bar gets clearer, its icons get a stronger soft edge in the surface's
+  colour, for bright images.
+- **Refraction** is an SVG displacement filter in `backdrop-filter`, which only
+  Chromium browsers support. Elsewhere the slider does nothing. Each bar has a
+  filter of its own, drawn again when the bar changes size; at 0 there is none.
+- The system's *Reduce transparency* setting makes the bars solid.
 
 ## Why not on the images
 

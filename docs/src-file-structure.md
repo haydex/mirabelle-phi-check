@@ -369,6 +369,7 @@ features/
 │   ├── FocusEdgeHandles.jsx         # The auto-hide style's tabs on the screen edges
 │   ├── FocusIcons.jsx               # The icons style's icons, on the side each panel is docked
 │   ├── FocusModeToggle.jsx          # Header button, the three styles, full screen
+│   ├── dockLens.js                  # Refraction at the floating bars' edges (Chromium)
 │   ├── focusDock.css                # What a floating bar looks like: Dock style and hidden sides
 │   ├── focusMode.css                # The overlay grid and each style's rules
 │   ├── index.js                     # Module exports
@@ -556,6 +557,7 @@ lib/
 ├── cornerstoneTouchCancel.test.js   # Patched Cornerstone touch lifecycle
 ├── createImageIdsAndCacheMetaData.js  # Image ID creation and caching
 ├── describeError.js                  # An error's type, status and frames, safe to log
+├── dockLook.js                       # Appearance > Floating bars: looks, sliders, CSS variables
 ├── dicomFileStreams.js               # Streams stack files, bytes readable as they arrive
 ├── examDownloads.js                  # Queues, pauses and resumes exam downloads
 ├── examMemory.js                     # What cached exams hold: pixels, files, 3D textures

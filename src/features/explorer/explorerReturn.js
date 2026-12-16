@@ -56,6 +56,19 @@ export function rememberExplorerReturn(place, explorerPath) {
 }
 
 /**
+ * The exam opened from the Explorer moved to another address (into its review,
+ * lib/examInReview): its viewer still closes back to the same Explorer page.
+ *
+ * @param {object} from the exam's place as it was opened
+ * @param {object} to its place now
+ */
+export function moveExplorerReturn(from, to) {
+  const stored = readReturn();
+  if (stored?.viewerPath !== viewerPathOf(from)) return;
+  rememberExplorerReturn(to, stored.explorerPath);
+}
+
+/**
  * The Explorer page to close back to from the viewer page at `pathname`, or
  * null if that page wasn't reached from the Explorer.
  *

@@ -88,6 +88,9 @@ export default function RouteDicomReviewVR() {
         if (requestId !== listRequestRef.current) return; // superseded
         setIecList(iecs);
         if (Array.isArray(iecs) && iecs.length === 0) {
+          // An exam in the address opens even if the list leaves it out, and
+          // its own load takes the spinner down.
+          if (iec && iec !== "*") return;
           // No results: stop loading and notify
           dispatch(setLoading(false));
           notify.info(messages.filters.noResults);

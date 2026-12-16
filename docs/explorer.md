@@ -214,9 +214,12 @@ discarded by it. The browser's Back button works too.
 looked up) ends in two buttons, **Review** and **Mask**
 ([ExamSteps.jsx](../src/features/explorer/ExamSteps.jsx)): the exam opens in
 DICOM review or in masking. A click elsewhere on the card still opens it
-where it was last open. An exam seen inside a review opens there again, but
-from DICOM review to Mask it opens on its own, since a review's mask list has
-only the exams flagged for masking.
+where it was last open. An exam opens inside its visual review whenever it has
+one, also on Mask when it isn't flagged for masking: the review's mask list
+leaves it out, and Next goes to the first exam on the list
+([examInReview.js](../src/lib/examInReview.js)). An exam with no review opens on
+its own. Its Navigation panel has no Previous and Next, but the visual review
+and exam numbers can still be typed there.
 
 ## 3. The 3D preview
 

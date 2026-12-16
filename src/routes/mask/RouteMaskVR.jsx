@@ -86,6 +86,9 @@ export default function RouteMaskVR() {
         if (requestId !== listRequestRef.current) return; // superseded
         setIecList(iecs);
         if (Array.isArray(iecs) && iecs.length === 0) {
+          // An exam in the address opens even if the list leaves it out, and
+          // its own load takes the spinner down.
+          if (iec && iec !== "*") return;
           dispatch(setLoading(false));
           notify.info(messages.filters.noResults);
           return;

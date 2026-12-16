@@ -27,7 +27,9 @@ export default function RouteNiftiReviewFile() {
     dispatch(resetOptions());
     dispatch(reset());
     dispatch(setVisualReviewConfig());
-  }, []);
+    // Again for each file: a number typed in Navigation can go from one file
+    // on its own to another, with this page still up.
+  }, [file]);
 
   return <NiftiReviewFile file={file} />;
 }

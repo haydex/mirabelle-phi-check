@@ -9,6 +9,7 @@ import {
 } from "@/features/explorer/explorerPlaces";
 import { explorerReturnFor } from "@/features/explorer/explorerReturn";
 import { SCOPE_ICONS } from "@/features/explorer/explorerTones";
+import { useExamReview } from "@/lib/examReviews";
 
 import "./HeaderCrumbs.css";
 
@@ -25,7 +26,7 @@ const EXPLORER = Object.freeze({
   short: true,
 });
 
-/** The review crumb: its number from the address, never from an exam. */
+/** The review crumb, with the review's number. */
 function reviewCrumb(id, to) {
   return { label: "Visual review", icon: SCOPE_ICONS.vr, id, to };
 }
@@ -42,11 +43,23 @@ function explorerCrumbs(parts) {
 }
 
 /**
+ * Crumbs for an exam opened on its own. Its review, once known, links to the
+ * grid of all the review's exams: the mask lists hold only the flagged ones,
+ * which may leave this exam out.
+ */
+function loneExamCrumbs({ format, id }, reviewId) {
+  const review = numberId(reviewId);
+  if (!review) return [HOME, EXPLORER, examCrumb(id)];
+  const to = explorerPathOf({ format, id: review });
+  return [HOME, EXPLORER, reviewCrumb(review, to), examCrumb(id)];
+}
+
+/**
  * Crumbs for a viewer page. The review crumb goes back to the Explorer page
  * the exam was opened from, or else to that review's grid.
  */
-function viewerCrumbs(pathname, place) {
-  if (place.scope === "exam") return [HOME, EXPLORER, examCrumb(place.id)];
+function viewerCrumbs(pathname, place, reviewId) {
+  if (place.scope === "exam") return loneExamCrumbs(place, reviewId);
   const to = explorerReturnFor(pathname) ?? explorerPathOf(place);
   if (!place.examId) return [HOME, EXPLORER, reviewCrumb(place.id)];
   return [HOME, EXPLORER, reviewCrumb(place.id, to), examCrumb(place.examId)];
@@ -64,19 +77,23 @@ function pageCrumbs(parts, title) {
 
 /**
  * The trail of pages down to this one, on every page. The last crumb is the
- * page itself and has no link. Review and exam crumbs carry the number from
- * the address (route ids, not exam text).
+ * page itself and has no link. Review and exam crumbs carry their numbers:
+ * from the address, or, for the review of an exam opened on its own, from
+ * `reviewId` (never exam text).
  *
  * @param {string} pathname without the app's base ("/mira")
  * @param {string} title the page's header title (lib/pageHeader)
+ * @param {string | null} [reviewId] the review of a lone exam, if known
  * @returns {{ label: string, icon?: string, id?: string, to?: string,
  *   short?: boolean }[]}
  */
-export function getPageCrumbs(pathname, title) {
+export function getPageCrumbs(pathname, title, reviewId = null) {
   const parts = pathname.split("/").filter(Boolean);
   if (parts[0] === "explore") return explorerCrumbs(parts);
   const place = placeOfViewerPath(pathname);
-  return place ? viewerCrumbs(pathname, place) : pageCrumbs(parts, title);
+  return place
+    ? viewerCrumbs(pathname, place, reviewId)
+    : pageCrumbs(parts, title);
 }
 
 /** Icon, words and number. Safe Screenshot hides `.header-crumb-id`. */
@@ -124,7 +141,12 @@ function Crumb({ crumb, last }) {
  * treat it as they did the page's description.
  */
 export default function HeaderCrumbs({ pathname, title }) {
-  const crumbs = getPageCrumbs(pathname, title);
+  const place = placeOfViewerPath(pathname);
+  // Only DICOM exams are filed here: a NIfTI file can share an IEC's number.
+  const loneExam =
+    place?.scope === "exam" && place.format === "dicom" ? place.id : null;
+  const reviewId = useExamReview(loneExam);
+  const crumbs = getPageCrumbs(pathname, title, reviewId);
   return (
     <nav className="header-subtitle header-crumbs" aria-label="Breadcrumb">
       {crumbs.map((crumb, index) => (

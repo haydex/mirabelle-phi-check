@@ -2,6 +2,7 @@ import React, { useEffect } from "react";
 import { useLoaderData } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { resetOptions } from "@/features/optionSlice";
+import { redirectToReview } from "@/lib/examInReview";
 
 import MaskIEC from "@/features/mask/MaskIEC";
 
@@ -15,7 +16,7 @@ export async function loader({ params }) {
   // const details = await getDetails(params.iec);
   // return { details, iec: params.iec };
 
-  return { iec: params.iec };
+  return (await redirectToReview("mask", params.iec)) ?? { iec: params.iec };
 }
 
 export default function RouteMaskIEC() {
@@ -28,7 +29,9 @@ export default function RouteMaskIEC() {
     dispatch(resetOptions());
     dispatch(reset());
     dispatch(setMaskerConfig());
-  }, []);
+    // Again for each exam: a number typed in Navigation can go from one exam
+    // on its own to another, with this page still up.
+  }, [iec]);
 
   return <MaskIEC iec={iec} />;
 }

@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import { useLoaderData } from "react-router-dom";
 import { resetOptions } from "@/features/optionSlice";
+import { redirectToReview } from "@/lib/examInReview";
 
 import { Context } from "@/components/Context";
 import useConfigState from "@/hooks/useConfigState";
@@ -14,7 +15,7 @@ import MaskReviewIEC from "@/features/mask-review/MaskReviewIEC";
 import "./RouteMaskReviewIEC.css";
 
 export async function loader({ params }) {
-  return { iec: params.iec };
+  return (await redirectToReview("check", params.iec)) ?? { iec: params.iec };
 }
 
 export default function RouteMaskReviewIEC() {
@@ -25,7 +26,9 @@ export default function RouteMaskReviewIEC() {
     dispatch(resetOptions());
     dispatch(reset());
     dispatch(setMaskerReviewConfig());
-  }, []);
+    // Again for each exam: a number typed in Navigation can go from one exam
+    // on its own to another, with this page still up.
+  }, [iec]);
 
   return <MaskReviewIEC iec={iec} />;
 }

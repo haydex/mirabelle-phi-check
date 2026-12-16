@@ -2,6 +2,7 @@
  * Functions related to masking
  */
 
+import { rememberExamReview } from "@/lib/examReviews";
 import { requestJSON } from "@/lib/http";
 import { messages } from "@/lib/messages";
 
@@ -28,9 +29,11 @@ export async function setNiftiStatus(file_id, status) {
 }
 
 export async function getDicomDetails(iec) {
-  return requestJSON(`/papi/v1/iecs/${iec}/info`, undefined, {
+  const details = await requestJSON(`/papi/v1/iecs/${iec}/info`, undefined, {
     errorMessage: messages.errors.loadImage,
   });
+  rememberExamReview(iec, details?.visual_review_instance_id);
+  return details;
 }
 
 export async function setDicomStatus(iec, status) {

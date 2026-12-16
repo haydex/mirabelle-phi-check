@@ -110,8 +110,8 @@ export function viewerPathOf(
 
 /**
  * The same exam in another workflow. One seen inside a review stays in it,
- * except on the way from DICOM review to masking: a review's mask list holds
- * only the exams flagged for masking, so there it opens on its own.
+ * except on the way from DICOM review to masking, which goes by the exam's own
+ * address: its loader finds the review (lib/examInReview).
  *
  * @param {object} place an exam's place
  * @param {string} workflow "review", "mask" or "check"

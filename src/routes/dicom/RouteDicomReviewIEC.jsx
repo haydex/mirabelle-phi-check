@@ -6,11 +6,12 @@ import DicomReviewIEC from "@/features/dicom-review/DicomReviewIEC";
 
 import { setVisualReviewConfig, reset } from "@/features/presentationSlice";
 import { resetOptions } from "@/features/optionSlice";
+import { redirectToReview } from "@/lib/examInReview";
 
 import "./RouteDicomReviewIEC.css";
 
 export async function loader({ params }) {
-  return { iec: params.iec };
+  return (await redirectToReview("review", params.iec)) ?? { iec: params.iec };
 }
 
 export default function RouteDicomReviewIEC() {
@@ -24,7 +25,9 @@ export default function RouteDicomReviewIEC() {
     dispatch(resetOptions());
     dispatch(reset());
     dispatch(setVisualReviewConfig());
-  }, []);
+    // Again for each exam: a number typed in Navigation can go from one exam
+    // on its own to another, with this page still up.
+  }, [iec]);
 
   return <DicomReviewIEC iec={iec} />;
 }

@@ -212,7 +212,10 @@ Dates show when each feature was first committed. Later changes are listed with 
   how the Masker is doing on the review on screen: waiting, being masked,
   failed, or possibly stuck. Checked every minute while the curator is active.
   The Masker doesn't report its own state, so it is judged by the review's
-  exams (15 Dec).
+  exams (15 Dec). The button is a ring beside the Memory ones: how quickly
+  Posda answers, or what is wrong. On hover, a card shows the way from you to
+  Posda to the Masker, the last 30 checks and *Check now*; a click opens the
+  same with every detail (16 Dec).
 - **Mirabelle Info** card: its own dock panel, resizable, shown as an icon row
   when folded (9 Dec).
 - **Panel scrolling**: panels fade where content continues, round up/down

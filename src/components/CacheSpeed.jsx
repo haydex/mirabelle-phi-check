@@ -77,7 +77,8 @@ export function formatDuration(ms) {
   return DURATION_FORMS.find((form) => ms < form.under).say(ms);
 }
 
-function formatWhen(at, now) {
+/** How long ago something was: "just now", "23 s ago", "4 min ago". */
+export function formatWhen(at, now) {
   const ago = Math.max(now - at, 0);
   if (ago < 5 * ONE_SECOND_MS) return "just now";
   if (ago < ONE_MINUTE_MS) return `${Math.floor(ago / ONE_SECOND_MS)} s ago`;

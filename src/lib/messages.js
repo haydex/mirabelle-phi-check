@@ -554,6 +554,28 @@ export const messages = {
       `Checked at ${time}. Checks every minute while you work.`,
     buttonLabel: (posda, masker) =>
       `Server status. Posda: ${posda}. Masker: ${masker}.`,
+    card: {
+      server: "Server",
+      you: "You",
+      online: "Online",
+      offline: "Offline",
+      details: "Details",
+      posdaPart: "server and database",
+      reviewPart: (id) => `visual review ${id}`,
+      checked: (when) => `Checked ${when}`,
+      usualAnswer: (time) => `Usually answers in ${time}`,
+      queue: "in line",
+      part: (label, count) => `${label}: ${count}`,
+    },
+    checks: {
+      label: (count) => `The last ${count} checks of Posda`,
+      count: (count) => (count === 1 ? "1 check" : `Last ${count} checks`),
+      now: "now",
+      answered: (time) => `Answered in ${time}`,
+      signedOut: "Signed out",
+      error: (status) => `Error ${status}`,
+      noAnswer: "No answer",
+    },
     posda: {
       name: "Posda",
       unread: { state: "Not checked yet", note: "" },

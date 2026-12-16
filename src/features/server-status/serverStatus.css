@@ -1,125 +1,397 @@
-/* serverStatus.css: the server status button's mark and its panel. The
-   button and the panel's frame are the activity log's (notifications.css). */
+/* serverStatus.css: the server status button, its card and its panel. The
+   panel's frame is the activity log's (notifications.css); the button's ring
+   and words are the Memory button's (CachePanel.css). */
 
-.server-status-mark {
-  position: absolute;
-  right: calc(-2px * var(--ui-scale, 1));
-  bottom: calc(-2px * var(--ui-scale, 1));
-  width: calc(9px * var(--ui-scale, 1));
-  height: calc(9px * var(--ui-scale, 1));
-  border-radius: 999px;
-  background: var(--ui-muted);
-  /* A ring of the bar's colour keeps it apart from the button's edge. */
-  box-shadow: 0 0 0 2px var(--ui-header-bg);
-  pointer-events: none;
+:root {
+  --perf-server-a: #c3f36b;
+  --perf-server-b: #2edc8c;
 }
 
-.server-status-mark[data-tone="ok"] {
-  background: var(--ui-success);
+:root[data-theme="light"] {
+  --perf-server-a: #6f9f0c;
+  --perf-server-b: #0a8f58;
 }
 
-/* Trouble is larger and has a sign, so it doesn't rest on colour alone. */
-.server-status-mark:is([data-tone="warning"], [data-tone="danger"]) {
-  width: calc(15px * var(--ui-scale, 1));
-  height: calc(15px * var(--ui-scale, 1));
-  color: #ffffff;
-  font-size: calc(11px * var(--ui-scale, 1));
-  font-weight: 700;
-  line-height: calc(15px * var(--ui-scale, 1));
-  text-align: center;
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    --perf-server-a: #6f9f0c;
+    --perf-server-b: #0a8f58;
+  }
 }
 
-/* Plain colours that white reads on, on light and dark bars alike; the
-   theme's own are pale in dark mode. */
-.server-status-mark[data-tone="warning"] {
-  background: #a85d00;
+/* The two stops' colour pairs: Posda's green, and the Masker's from the other
+   measures. */
+:is(.server-status-button, .server-view) [data-tone="posda"] {
+  --perf-a: var(--perf-server-a);
+  --perf-b: var(--perf-server-b);
 }
 
-.server-status-mark[data-tone="danger"] {
-  background: #d92d3a;
+.server-view [data-tone="masker"] {
+  --perf-a: var(--perf-memory-b);
+  --perf-b: var(--perf-graphics-a);
 }
 
-/* ————— The panel ————— */
-.server-status-rows {
+/* ————— The button ————— */
+
+/* As wide as its words, and without a plate, like the Memory button. */
+.notifications-button.server-status-button {
+  width: auto;
+  height: auto;
+  padding: calc(6px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
+  border-color: transparent;
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.notifications-button.server-status-button:not(:hover, [aria-expanded="true"]) {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Full screen and a hidden title bar have no room for words: the ring alone. */
+html:is([data-focus-mode], [data-docks~="top"])
+  .server-status-button
+  :is(.cache-usage-label, .cache-usage-short) {
+  display: none;
+}
+
+/* ————— The panel (ServerPanel.jsx) ————— */
+
+/* Tall enough for both details; the rest of the window when it isn't. */
+.notifications-panel.server-status-panel {
+  width: calc(372px * var(--ui-scale, 1));
+  max-height: min(calc(640px * var(--ui-scale, 1)), calc(100vh - 96px));
+}
+
+.server-status-body {
+  display: grid;
+  gap: calc(10px * var(--ui-scale, 1));
+  padding: calc(12px * var(--ui-scale, 1));
   overflow-y: auto;
 }
 
-.server-status-row {
-  display: flex;
-  gap: calc(10px * var(--ui-scale, 1));
-  padding: calc(12px * var(--ui-scale, 1)) calc(14px * var(--ui-scale, 1));
-}
-
-.server-status-row__icon {
-  flex: none;
-  color: var(--ui-muted);
-  font-size: calc(19px * var(--ui-scale, 1));
-}
-
-.server-status-row__body {
-  display: grid;
-  flex: 1;
-  gap: calc(6px * var(--ui-scale, 1));
-  min-width: 0;
-}
-
-.server-status-row__body p,
-.server-status-foot {
-  color: var(--ui-muted);
-  font-size: calc(12px * var(--ui-scale, 1));
-}
-
-.server-status-row__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: calc(8px * var(--ui-scale, 1));
-}
-
-.server-status-row__head h3 {
-  margin: 0;
-  font-size: calc(13px * var(--ui-scale, 1));
-  font-weight: 600;
-}
-
-.server-status-row__state {
-  color: var(--ui-muted);
-  font-weight: 600;
-}
-
-.server-status-row__state[data-tone="ok"] {
-  color: var(--ui-success-ink);
-}
-
-.server-status-row__state[data-tone="warning"] {
-  color: var(--ui-warning-ink);
-}
-
-.server-status-row__state[data-tone="danger"] {
-  color: var(--ui-danger-ink);
-}
-
-.server-status-counts {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: calc(8px * var(--ui-scale, 1));
-  margin: 0;
-}
-
-.server-status-counts dt {
-  color: var(--ui-muted);
-  font-size: calc(11.5px * var(--ui-scale, 1));
-}
-
-.server-status-counts dd {
-  margin: 0;
-  font-size: calc(16px * var(--ui-scale, 1));
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+/* A press does nothing more here, unlike on the card. */
+.server-status-panel :is(.server-way, .cache-peek-ring, .cache-peek-details) {
+  cursor: default;
 }
 
 .notifications-panel .server-status-foot {
   flex: none;
   padding: calc(10px * var(--ui-scale, 1)) calc(14px * var(--ui-scale, 1));
   border-top: 1px solid var(--ui-separator);
+  color: var(--ui-muted);
+  font-size: calc(12px * var(--ui-scale, 1));
+}
+
+/* ————— The card on hover (ServerPeek.jsx), and what it shares with the
+   panel (`server-view`) —————
+   The frame, the rings and the details are the Memory button's card's
+   (CachePanel.css, PerfCharts.css). Here: the way between the rings, the
+   strip of checks, the Masker's tiles and the card's foot. */
+
+.server-view {
+  --server-in-process: var(--perf-graphics-a);
+  --server-waiting: color-mix(
+    in srgb,
+    var(--perf-memory-b) 45%,
+    var(--ui-panel)
+  );
+  --server-failed: var(--perf-heavy-b);
+}
+
+.cache-peek.server-peek {
+  width: calc(372px * var(--ui-scale, 1));
+}
+
+.server-way {
+  /* Half way down a ring, where the lines meet it. */
+  --server-axis: calc(43px * var(--ui-scale, 1));
+
+  display: grid;
+  grid-template-columns:
+    auto minmax(calc(16px * var(--ui-scale, 1)), 1fr)
+    calc(124px * var(--ui-scale, 1)) minmax(0, calc(8px * var(--ui-scale, 1)))
+    calc(124px * var(--ui-scale, 1));
+  cursor: pointer;
+}
+
+.server-view .perf-part-inProcess {
+  color: var(--server-in-process);
+  stroke: var(--server-in-process);
+}
+
+.server-view .perf-part-waiting {
+  color: var(--server-waiting);
+  stroke: var(--server-waiting);
+}
+
+/* This computer: where the way starts. Not a measure, so not a ring. */
+.server-you {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 5px;
+  padding-top: calc(10px * var(--ui-scale, 1));
+}
+
+.server-you-icon {
+  display: grid;
+  width: calc(38px * var(--ui-scale, 1));
+  height: calc(38px * var(--ui-scale, 1));
+  margin: calc(14px * var(--ui-scale, 1)) 0;
+  margin-bottom: calc(16px * var(--ui-scale, 1));
+  border-radius: 999px;
+  background: var(--ui-panel-raised);
+  color: var(--ui-text);
+  place-items: center;
+}
+
+.server-you-icon .material-symbols-rounded {
+  font-size: calc(19px * var(--ui-scale, 1));
+}
+
+.server-you[data-offline] .server-you-icon {
+  color: var(--ui-danger-ink);
+}
+
+/* A line between two stops. It reaches into the ring's column, up to the
+   ring itself, and lies over the active ring's tile. */
+.server-link {
+  --link-a: var(--ui-muted);
+  --link-b: var(--ui-muted);
+
+  position: relative;
+  z-index: 1;
+  height: 3px;
+  margin: calc(var(--server-axis) - 1.5px) calc(-25px * var(--ui-scale, 1)) 0
+    calc(4px * var(--ui-scale, 1));
+  overflow: hidden;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--link-a) 30%, transparent),
+    color-mix(in srgb, var(--link-b) 30%, transparent)
+  );
+  pointer-events: none;
+}
+
+/* The second one leaves a ring too. */
+.cache-peek-ring + .server-link {
+  margin-left: calc(-25px * var(--ui-scale, 1));
+}
+
+.server-link:is([data-flow="live"], [data-flow="ready"]) {
+  --link-a: var(--perf-server-a);
+  --link-b: var(--perf-server-b);
+}
+
+.cache-peek-ring + .server-link:is([data-flow="live"], [data-flow="ready"]) {
+  --link-a: var(--perf-server-b);
+  --link-b: var(--perf-graphics-a);
+}
+
+.server-link:is([data-flow="slow"], [data-flow="held"]) {
+  --link-a: var(--perf-slow-a);
+  --link-b: var(--perf-slow-b);
+}
+
+/* The light that runs along a line in use. Off the line with motion off. */
+.server-link:is([data-flow="live"], [data-flow="slow"])::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--link-b) 75%,
+    var(--link-a)
+  );
+  content: "";
+  transform: translateX(-100%);
+  animation: server-flow calc(1500ms * var(--motion-scale, 1)) ease-in-out
+    infinite;
+}
+
+.server-link[data-flow="slow"]::after {
+  animation-duration: calc(3600ms * var(--motion-scale, 1));
+}
+
+@keyframes server-flow {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.server-link[data-flow="cut"] {
+  overflow: visible;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--perf-heavy-b) 0 4px,
+    transparent 4px 8px
+  );
+}
+
+.server-link .material-symbols-rounded {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  border-radius: 999px;
+  background: var(--ui-panel);
+  color: var(--perf-heavy-b);
+  font-size: calc(15px * var(--ui-scale, 1));
+  font-weight: 700;
+  transform: translate(-50%, -50%);
+}
+
+/* Both details about as tall, so the card doesn't jump between them. */
+.server-peek .cache-peek-details {
+  align-content: start;
+  min-height: calc(132px * var(--ui-scale, 1));
+}
+
+/* The strip of checks. */
+.server-checks {
+  display: grid;
+  gap: calc(5px * var(--ui-scale, 1));
+}
+
+.server-checks-bars {
+  display: flex;
+  height: calc(32px * var(--ui-scale, 1));
+  cursor: crosshair;
+}
+
+/* A check's whole column takes the pointer; its bar is drawn inside. */
+.server-check {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  padding: 0 1px;
+}
+
+.server-check::before {
+  width: 100%;
+  height: calc(var(--check-height, 0.12) * 100%);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ui-text) 10%, transparent);
+  content: "";
+  transition:
+    height var(--motion-base, 220ms) var(--motion-ease-out, ease),
+    opacity var(--motion-fast, 140ms) ease;
+}
+
+.server-check[data-tone]::before {
+  background: linear-gradient(var(--perf-a), var(--perf-b));
+}
+
+.server-checks:has([data-on]) .server-check[data-tone]:not([data-on])::before {
+  opacity: 0.4;
+}
+
+.server-checks-says {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ui-muted);
+  font-size: calc(10px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+}
+
+/* The Masker's counts, which light their part of its ring. */
+.server-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(6px * var(--ui-scale, 1));
+}
+
+.server-tile {
+  --tile-color: var(--server-waiting);
+
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: calc(6px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
+  border-radius: var(--ui-radius-control);
+  background: color-mix(in srgb, var(--tile-color) 16%, transparent);
+  transition: background var(--motion-fast, 140ms) ease;
+}
+
+.server-tile[data-part="inProcess"] {
+  --tile-color: var(--server-in-process);
+}
+
+.server-tile[data-part="failed"] {
+  --tile-color: var(--server-failed);
+}
+
+.server-tile[data-none] {
+  --tile-color: color-mix(in srgb, var(--ui-text) 22%, transparent);
+}
+
+.server-tile[data-on] {
+  background: color-mix(in srgb, var(--tile-color) 32%, transparent);
+}
+
+/* Its colour on the ring. */
+.server-tile::after {
+  position: absolute;
+  top: calc(9px * var(--ui-scale, 1));
+  right: calc(9px * var(--ui-scale, 1));
+  width: calc(7px * var(--ui-scale, 1));
+  height: calc(7px * var(--ui-scale, 1));
+  border-radius: 999px;
+  background: var(--tile-color);
+  content: "";
+}
+
+.server-tile strong {
+  color: var(--ui-text);
+  font-size: calc(15px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.server-tile small {
+  color: var(--ui-muted);
+  font-size: calc(10px * var(--ui-scale, 1));
+  white-space: nowrap;
+}
+
+.server-peek-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ui-muted);
+  font-size: calc(10.5px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+}
+
+.server-peek-foot button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: calc(4px * var(--ui-scale, 1)) calc(9px * var(--ui-scale, 1));
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  color: var(--ui-text);
+  cursor: pointer;
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-weight: 600;
+  transition: background var(--motion-fast, 140ms) ease;
+}
+
+.server-peek-foot button:hover {
+  background: var(--ui-panel-raised);
+}
+
+.server-peek-foot button:disabled {
+  color: var(--ui-muted);
+  cursor: default;
+}
+
+.server-peek-foot button .material-symbols-rounded {
+  font-size: calc(15px * var(--ui-scale, 1));
+}
+
+.server-peek-foot button[data-checking] .material-symbols-rounded {
+  animation: perf-spin calc(900ms * var(--motion-scale, 1)) linear infinite;
 }

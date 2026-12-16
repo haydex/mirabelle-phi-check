@@ -34,24 +34,20 @@ import React, {
 
 import MaterialIcon from "@/components/MaterialIcon";
 import { frameSpeed } from "@/engine/volume3d/paneSpeed";
+import useHoverCard from "@/hooks/useHoverCard";
 import { appBytesCounted, isWholeAppCounted } from "@/lib/appMemory";
 import { getMemoryLimit, subscribeMemoryLimit } from "@/lib/cacheSizing";
 import { useConnectionNotice } from "@/lib/connectionProblems";
 import { examMemoryInUse } from "@/lib/examMemory";
 import { useNetwork, watchNetwork } from "@/lib/networkSpeed";
 
+import ButtonMeasure from "./ButtonMeasure";
 import CachePanel, { formatMemory } from "./CachePanel";
 import CachePeek, { graphicsMeasure, networkMeasure } from "./CachePeek";
-import { RingGauge, splitReading } from "./PerfCharts";
+import { splitReading } from "./PerfCharts";
 
 const POLL_MS = 1000;
 const ONE_GB = 1024 ** 3;
-// How long the pointer rests on the button before its card shows: long
-// enough that crossing the title bar doesn't flash it.
-const PEEK_DELAY_MS = 250;
-// How long the card stays once the pointer has left the button or the card:
-// long enough to cross the gap between them.
-const PEEK_LINGER_MS = 220;
 // The memory counted, once a second for the last two minutes, for the line
 // on the card. Kept while the card is down, so it has a past when it comes up.
 const MEMORY_HISTORY_LENGTH = 120;
@@ -90,38 +86,6 @@ function useFrameMs() {
     return () => clearInterval(timer);
   }, []);
   return frameMs;
-}
-
-/**
- * One measure in the button: a small ring, filled as far round as the card's
- * ring and in its colours, with the measure's icon inside, and its number
- * over its name beside it. On narrow headers the name and full number go and
- * a small number under the ring takes their place (CachePanel.css).
- */
-function ButtonMeasure({ icon, name, value, short, share, tone, busy }) {
-  return (
-    <span className="cache-usage-measure">
-      <span className="cache-usage-stack">
-        <RingGauge
-          className="cache-usage-gauge"
-          share={share}
-          tone={tone}
-          busy={busy}
-          thickness={14}
-        >
-          <MaterialIcon icon={icon} />
-        </RingGauge>
-        <span className="cache-usage-short" aria-hidden="true">
-          {short.number}
-          <small>{short.unit}</small>
-        </span>
-      </span>
-      <span className="cache-usage-label">
-        <span className="cache-usage-value">{value}</span>
-        <span className="cache-usage-name">{name}</span>
-      </span>
-    </span>
-  );
 }
 
 // A card measure's centre as the button's value: "5 ms", "145 kbps",
@@ -181,52 +145,6 @@ function useDismiss({ open, setOpen, buttonRef, panelRef }) {
   }, [open, setOpen, buttonRef, panelRef]);
 }
 
-// Whether the card under the button shows, the button's handlers that decide
-// it, and the card's: up once the pointer has rested on the button, or the
-// Tab key has brought the focus to it, and down a moment after the pointer
-// leaves both (so it can cross onto the card), when the focus leaves, at a
-// press (the panel opens then) and at Escape. A finger has no hover, and its
-// tap opens the panel, which shows the same and more.
-function usePeek() {
-  const [shown, setShown] = useState(false);
-  const timer = useRef(0);
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  const hide = () => {
-    clearTimeout(timer.current);
-    setShown(false);
-  };
-  const showSoon = () => {
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setShown(true), PEEK_DELAY_MS);
-  };
-  const hideSoon = () => {
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setShown(false), PEEK_LINGER_MS);
-  };
-  const stay = () => clearTimeout(timer.current);
-  const handlers = {
-    onPointerEnter: (event) => {
-      if (event.pointerType !== "touch") showSoon();
-    },
-    onPointerLeave: hideSoon,
-    onPointerDown: hide,
-    onBlur: hide,
-    onKeyDown: hide,
-    // The Tab key is let go on the button it has moved the focus to.
-    onKeyUp: (event) => {
-      if (event.key === "Tab") setShown(true);
-    },
-  };
-  // A press on the card opens the panel (its rings' own handlers run first).
-  const cardHandlers = {
-    onPointerEnter: stay,
-    onPointerLeave: hideSoon,
-    onClick: hide,
-  };
-  return [shown, handlers, cardHandlers];
-}
-
 function CacheStatus() {
   const { limitBytes, limitGb } = useSyncExternalStore(
     subscribeMemoryLimit,
@@ -244,7 +162,7 @@ function CacheStatus() {
   const panelId = useId();
   const peekId = useId();
   useDismiss({ open, setOpen, buttonRef, panelRef });
-  const [peekAsked, peekHandlers, cardHandlers] = usePeek();
+  const [peekAsked, peekHandlers, cardHandlers] = useHoverCard();
   useEffect(watchNetwork, []);
   // Never over the open panel, which says it all.
   const peekShown = peekAsked && !open;

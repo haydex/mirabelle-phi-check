@@ -24,6 +24,7 @@ import { createPortal } from "react-dom";
 
 import MaterialIcon from "@/components/MaterialIcon";
 import { frameSpeed, recentShowings } from "@/engine/volume3d/paneSpeed";
+import { placeByButton } from "@/hooks/useHoverCard";
 import { isWholeAppCounted } from "@/lib/appMemory";
 import { useConnectionNotice } from "@/lib/connectionProblems";
 import {
@@ -48,10 +49,6 @@ import {
 import { HistoryLine, RingGauge, splitReading } from "./PerfCharts";
 
 const POLL_MS = 1000;
-// The gap between the button and the card, and the least between the card
-// and the window's edge.
-const GAP_PX = 8;
-const EDGE_PX = 6;
 // The frame times at 60 and 30 a second, round the graphics ring.
 const FRAME_TICKS = [frameMeterShare(1000 / 60), frameMeterShare(1000 / 30)];
 const SPEED_TICKS = [1 / 3, 2 / 3];
@@ -76,23 +73,6 @@ function useNumbers() {
     return () => clearInterval(timer);
   }, []);
   return numbers;
-}
-
-// Under the button with its right edge on the button's, or above it where
-// there is no room below (a title bar docked at the foot of the window), and
-// always inside the window.
-function placeBy(card, button) {
-  const box = button.getBoundingClientRect();
-  const { width, height } = card.getBoundingClientRect();
-  const fitsBelow =
-    box.bottom + GAP_PX + height + EDGE_PX <= window.innerHeight;
-  const fitsAbove = box.top - GAP_PX - height - EDGE_PX >= 0;
-  const top =
-    fitsBelow || !fitsAbove ? box.bottom + GAP_PX : box.top - GAP_PX - height;
-  const furthestLeft = window.innerWidth - width - EDGE_PX;
-  const left = Math.max(EDGE_PX, Math.min(box.right - width, furthestLeft));
-  card.style.top = `${Math.round(top)}px`;
-  card.style.left = `${Math.round(left)}px`;
 }
 
 function describeKept(keptExams) {
@@ -391,7 +371,7 @@ export default function CachePeek({
   // Its numbers can change its height, so it is placed after every drawing.
   useLayoutEffect(() => {
     if (cardRef.current && buttonRef.current) {
-      placeBy(cardRef.current, buttonRef.current);
+      placeByButton(cardRef.current, buttonRef.current);
     }
   });
 

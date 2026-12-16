@@ -13,7 +13,10 @@ const DAY_HOURS = 24;
 const SLUGGISH_MS = 3000;
 
 /** @typedef {"ok" | "none" | "warning" | "danger"} Tone */
-/** @typedef {{ state: string, note: string, tone: Tone }} Description */
+/**
+ * @typedef {{ kind: string, state: string, note: string, tone: Tone }}
+ *   Description `kind` is its key in the tones below
+ */
 
 // From nothing to say to the most pressing.
 const TONE_ORDER = ["none", "ok", "warning", "danger"];
@@ -58,7 +61,7 @@ function posdaKind(posda, notice) {
  */
 export function describePosda(posda, notice) {
   const kind = posdaKind(posda, notice);
-  return { ...copy.posda[kind], tone: POSDA_TONES[kind] };
+  return { kind, ...copy.posda[kind], tone: POSDA_TONES[kind] };
 }
 
 // The last reading is no longer to go by once Posda has stopped answering.
@@ -77,6 +80,7 @@ export function describeMasker(status) {
   const kind = maskerKind(status);
   const { state, note } = copy.masker[kind];
   return {
+    kind,
     state,
     note:
       typeof note === "function"
@@ -85,6 +89,33 @@ export function describeMasker(status) {
     tone: MASKER_TONES[kind],
     isCurrent: status.masker !== null && kind !== "unreadable",
   };
+}
+
+// How far round its ring an answer's speed reaches: all the way at
+// QUICKEST_MS, empty at SLOWEST_MS, on a log scale between.
+const QUICKEST_MS = 30;
+const SLOWEST_MS = 10_000;
+
+/**
+ * How quick an answer was, 0 to 1.
+ *
+ * @param {number} ms
+ */
+export function quickness(ms) {
+  const along = Math.log(ms / QUICKEST_MS) / Math.log(SLOWEST_MS / QUICKEST_MS);
+  return Math.min(Math.max(1 - along, 0.04), 1);
+}
+
+/**
+ * A check's colours: Posda's own, amber for a slow answer or a sign-in that
+ * has run out, red for none.
+ *
+ * @param {import("./serverStatus").PosdaCheck} check
+ * @returns {"posda" | "slow" | "heavy"}
+ */
+export function checkTone({ ok, ms, status }) {
+  if (ok) return ms > SLUGGISH_MS ? "slow" : "posda";
+  return status === 401 ? "slow" : "heavy";
 }
 
 /** The most pressing of some tones, for the button's mark. */

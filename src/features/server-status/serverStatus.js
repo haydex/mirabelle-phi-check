@@ -25,13 +25,20 @@ const CHECK_MS = 60_000;
 const AWAY_AFTER_MS = 10 * 60_000;
 // The first check lets the exam's own requests go first.
 const FIRST_CHECK_MS = 3000;
+// How many checks are remembered: half an hour of them.
+export const CHECKS_KEPT = 30;
 const ACTIVITY_EVENTS = ["pointermove", "pointerdown", "keydown", "wheel"];
+
+/**
+ * @typedef {{ at: number, ms: number, ok: boolean, status: number | null }}
+ *   PosdaCheck
+ */
 
 /**
  * @typedef {object} ServerStatus
  * @property {boolean} checking
- * @property {{ at: number, ms: number, ok: boolean,
- *   status: number | null } | null} posda the last check of Posda
+ * @property {PosdaCheck | null} posda the last check of Posda
+ * @property {PosdaCheck[]} checks the last CHECKS_KEPT, oldest first
  * @property {string | null} reviewId the review the Masker is judged by
  * @property {import("./maskerReading").MaskerReading | null} masker
  * @property {boolean} maskerUnreadable the last reading of it failed
@@ -41,6 +48,7 @@ const ACTIVITY_EVENTS = ["pointermove", "pointerdown", "keydown", "wheel"];
 let status = {
   checking: false,
   posda: null,
+  checks: [],
   reviewId: null,
   masker: null,
   maskerUnreadable: false,
@@ -97,7 +105,7 @@ export async function checkServer() {
   update({ checking: true });
   const { reviewId } = status;
   const posda = await checkPosda();
-  update({ posda });
+  update({ posda, checks: [...status.checks, posda].slice(-CHECKS_KEPT) });
   if (posda.ok && reviewId) await checkMasker(reviewId);
   update({ checking: false });
   // Another review was opened during the check.

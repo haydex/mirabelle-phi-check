@@ -79,6 +79,7 @@ components/
 ├── AppearanceCustomization.jsx      # Color picker, hex entry, contrast guidance, and style editor
 ├── CachePanel.css
 ├── CachePanel.jsx                   # Memory panel, in two tabs: usage, the limit, cached exams with Free
+├── ButtonMeasure.jsx                # One ring with its number in a title bar button (Memory, Server status)
 ├── CachePeek.jsx                    # Card under the header memory readout on hover: memory and graphics
 ├── CacheSpeed.jsx                   # Memory panel's Graphics tab: frame time, 3D textures, 3D pictures (Native renderer)
 ├── CacheStatus.jsx                  # Header memory readout; opens the Memory panel
@@ -527,6 +528,7 @@ hooks/
 ├── useDecimateInUrl.js              # Mirrors the decimate option to ?decimate=N
 ├── useErrorsPerImage.js             # Keeps error toasts with their image
 ├── useExamAction.js                 # Decisions on the exam on screen; one key press each
+├── useHoverCard.js                  # When a title bar button's hover card shows, and where it goes
 ├── useMediaQuery.js                 # Reactive screen-size queries for compact drawers
 ├── useRendererResize.js             # Renderer resize handling hook
 ├── useReopenOnViewerChange.js       # Reopens the exam on screen when the Viewer setting changes

@@ -140,6 +140,25 @@ function ExamOrder({ ids, id }) {
 }
 
 /**
+ * The cards' cube in the picture's other corner, on an exam that opens in 3D.
+ * Nothing on any other exam, or until its type is known.
+ */
+function Mark3d({ info }) {
+  const type = examTypeOf(info);
+  if (!type?.is3d) return null;
+  return (
+    <span
+      className="navigation-exam__3d"
+      role="img"
+      aria-label={type.title}
+      title={type.title}
+    >
+      <MaterialIcon icon={type.icon} />
+    </span>
+  );
+}
+
+/**
  * What a number's line says while it is searched from: what is open, since the
  * field is where its number was. The number has a tile's class, so Safe
  * Screenshot hides it.
@@ -205,6 +224,7 @@ export default function NavigationExam({ examId, idLabel }) {
           </div>
         )}
         {hasPicture && <ExamOrder ids={reviewExamIds} id={id} />}
+        {hasPicture && <Mark3d info={info} />}
         <dl ref={factsRef} className="navigation-exam__facts">
           <div>
             <dt>

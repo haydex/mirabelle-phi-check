@@ -7,7 +7,12 @@
 import { isTomoStack } from "@/features/tomo-view/tomoOptions";
 
 const EXAM_TYPES = Object.freeze({
-  volume: { label: "Volume", icon: "deployed_code", title: "Volume (3D)" },
+  volume: {
+    label: "Volume",
+    icon: "deployed_code",
+    title: "Volume (3D)",
+    is3d: true,
+  },
   stack: { label: "Stack", icon: "layers", title: "Stack (2D series)" },
   tomo: {
     label: "Tomo",
@@ -21,7 +26,7 @@ const EXAM_TYPES = Object.freeze({
  * An exam's type, or null while its row isn't known.
  *
  * @param {{ volumetric?: boolean, modality?: string, count?: number } | null} info
- * @returns {{ label: string, icon: string, title: string } | null}
+ * @returns {{ label: string, icon: string, title: string, is3d?: boolean } | null}
  */
 export function examTypeOf(info) {
   if (info?.volumetric == null) return null;

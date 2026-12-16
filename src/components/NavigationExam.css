@@ -58,6 +58,25 @@
   line-height: 1.6;
 }
 
+/* The cube of an exam that opens in 3D, in the other corner, on the same
+   dark plate so it reads over a bright scan. */
+.navigation-exam__3d {
+  position: absolute;
+  top: calc(8px * var(--ui-scale, 1));
+  right: calc(8px * var(--ui-scale, 1));
+  display: grid;
+  place-items: center;
+  width: calc(30px * var(--ui-scale, 1));
+  height: calc(30px * var(--ui-scale, 1));
+  border-radius: 50%;
+  background: rgb(0 0 0 / 60%);
+}
+
+.navigation-exam__3d .material-symbols-rounded {
+  color: inherit;
+  font-size: calc(20px * var(--ui-scale, 1));
+}
+
 /* The exam in one corner, its review in the other, on a shade that keeps
    them readable over a bright scan. White whatever the panel's colours are:
    they are on the picture, not on the panel. */

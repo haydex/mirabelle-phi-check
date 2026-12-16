@@ -170,8 +170,10 @@ neither. The viewer and the right column keep their room.
   every tile shows them at once while they refresh. Thumbnails aren't
   stored: they're images of the exam. Up to 2000 are kept in memory for the
   session.
-- **The open exam's thumbnail and size** come from its own cache once it has
-  loaded, with no extra download.
+- **The open exam's thumbnail comes first.** It is drawn from the exam's own
+  middle slice the moment that slice is in, before the panes are ready, with
+  no extra download. An exam's load fetches that slice among its first three
+  (a volume) or second (a stack, `fetchOrder` in `engine/dicom/imageId`).
 - **NIfTI thumbnails read only to the middle slice.** A .nii.gz can't be read
   from the middle, so the file is streamed, unzipped as it arrives
   (`DecompressionStream`), and the download is stopped once the middle slice

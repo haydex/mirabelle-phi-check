@@ -10,7 +10,9 @@
  * - bricks that show nothing are jumped over (volumeBricks.js), where vtk.js
  *   samples its way through the air around a patient;
  * - the six extra reads the lighting needs are only made for a sample that
- *   shows, where vtk.js makes them for every sample.
+ *   shows, where vtk.js makes them for every sample;
+ * - a mask box's glass is only looked at where the ray crosses it. The box is
+ *   hollow, so the empty bricks inside are jumped over like any others.
  *
  * Positions are in the volume texture's coordinates (0 to 1 along each axis)
  * and distances along a ray are in millimetres.
@@ -111,6 +113,11 @@ uniform MaskBox uMaskBoxes[2];
 uniform bool uAnyMaskBox;
 
 const int MAX_STEPS = 4096;
+// Farther along than any ray goes.
+const float BEYOND = 1.0e9;
+// The glass is looked for this much past where it was worked out to start and
+// end, in millimetres, so rounding can't lose a sample of it.
+const float GLASS_MARGIN = 0.01;
 // A ray this covered shows nothing more of what is behind it.
 const float OPAQUE = 0.99;
 // A sample fainter than this adds nothing.
@@ -135,10 +142,10 @@ float stretched(float opacity) {
   return uStretch > 1.0 ? 1.0 - pow(1.0 - opacity, uStretch) : opacity;
 }
 
-// Where along the ray it enters and leaves the box.
-vec2 crossBox(vec3 start) {
-  vec3 toLow = (uBoxLow - start) * uMmPerRay;
-  vec3 toHigh = (uBoxHigh - start) * uMmPerRay;
+// Where along the ray it enters and leaves a box.
+vec2 crossBox(vec3 start, vec3 low, vec3 high) {
+  vec3 toLow = (low - start) * uMmPerRay;
+  vec3 toHigh = (high - start) * uMmPerRay;
   vec3 nearest = min(toLow, toHigh);
   vec3 farthest = max(toLow, toHigh);
   return vec2(
@@ -172,6 +179,36 @@ vec3 lit(vec3 colour, vec3 place) {
   float glint = dot(uViewer, onward);
   float shine = glint > 0.0 ? pow(glint, uShading.w) : 0.0;
   return colour * (facing * uShading.y + uShading.x) + vec3(shine * uShading.z);
+}
+
+// Where along the ray a mask box's glass is: from x to y, and again from z to
+// w, where the ray comes out through the far side. Between the two the box is
+// hollow, and has nothing to add to a sample. A box that fills in, or that
+// the ray only passes through the shell of, is glass from end to end.
+vec4 glassAlong(vec3 start, MaskBox box) {
+  if (!box.shown) return vec4(BEYOND);
+  vec2 whole = crossBox(start, box.low, box.high);
+  if (whole.x >= whole.y) return vec4(BEYOND);
+  whole += vec2(-GLASS_MARGIN, GLASS_MARGIN);
+  vec3 hollowLow = box.low + box.shell;
+  vec3 hollowHigh = box.high - box.shell;
+  bool isHollow = box.coreAlpha <= 0.0 && all(lessThan(hollowLow, hollowHigh));
+  if (!isHollow) return vec4(whole, vec2(BEYOND));
+  vec2 hollow = crossBox(start, hollowLow, hollowHigh);
+  hollow += vec2(GLASS_MARGIN, -GLASS_MARGIN);
+  if (hollow.x >= hollow.y) return vec4(whole, vec2(BEYOND));
+  return vec4(whole.x, hollow.x, hollow.y, whole.y);
+}
+
+bool isInGlass(vec4 glass, float along) {
+  return (along >= glass.x && along <= glass.y)
+    || (along >= glass.z && along <= glass.w);
+}
+
+// Where the ray next comes into glass it isn't in yet.
+float nextGlass(vec4 glass, float along) {
+  if (along < glass.x) return glass.x;
+  return along < glass.z ? glass.z : BEYOND;
 }
 
 // A sample with a mask box's glass laid over it (lib/maskBox.js has why the
@@ -211,10 +248,83 @@ vec4 withMaskBox(vec4 here, vec3 place, MaskBox box) {
   );
 }
 
+// What the ray picks up on its way through the volume from span.x to span.y:
+// its colour, and how much of what lies behind it is covered. hasGlass is
+// always a plain true or false where this is called, so the compiler leaves
+// the glass out of the copy without it.
+vec4 march(vec3 start, vec2 span, bool hasGlass) {
+  vec4 seen = vec4(0.0);
+  float pace = uStepMm * uStretch;
+  float grain = fract(grainOf(gl_FragCoord.xy) + uGrainPhase);
+  // Samples are counted, and each one's place worked out from its number, so
+  // a ray takes the same ones whether it walked to them or jumped.
+  float first = span.x + (0.01 + 0.99 * grain) * pace;
+  float index = 0.0;
+  // Up to here the ray is inside one brick, and whether that one shows
+  // something of the volume.
+  float brickEnd = first;
+  bool brickShows = false;
+  vec4 previousGlass = vec4(BEYOND);
+  vec4 selectionGlass = vec4(BEYOND);
+  if (hasGlass) {
+    previousGlass = glassAlong(start, uMaskBoxes[0]);
+    selectionGlass = glassAlong(start, uMaskBoxes[1]);
+  }
+
+  for (int count = 0; count < MAX_STEPS; count += 1) {
+    float along = first + index * pace;
+    if (along >= span.y) break;
+    vec3 place = start + along * uRayPerMm;
+
+    if (along >= brickEnd) {
+      vec3 brick = clamp(floor(place / uBrick), vec3(0.0), uBrickCount - 1.0);
+      vec3 leaving = (brick + step(vec3(0.0), uRayPerMm)) * uBrick;
+      vec3 reach = (leaving - place) * uMmPerRay;
+      brickEnd = along + min(min(reach.x, reach.y), reach.z);
+      brickShows = texelFetch(uOccupied, ivec3(brick), 0).r > 0.0;
+    }
+
+    bool inPrevious = hasGlass && isInGlass(previousGlass, along);
+    bool inSelection = hasGlass && isInGlass(selectionGlass, along);
+    if (!brickShows && !inPrevious && !inSelection) {
+      // Jump past the brick, or to the glass inside it, landing on one of
+      // this ray's own samples.
+      float next = brickEnd;
+      if (hasGlass) {
+        next = min(next, nextGlass(previousGlass, along));
+        next = min(next, nextGlass(selectionGlass, along));
+      }
+      index += max(1.0, ceil((next - along) / pace));
+      brickEnd = first + index * pace;
+      continue;
+    }
+
+    vec4 here = vec4(0.0);
+    if (brickShows) {
+      float value = valueAt(place);
+      float opacity = opacityOf(value);
+      if (opacity >= FAINTEST_SHOWN) {
+        here = vec4(lit(colourOf(value), place), stretched(opacity));
+      }
+    }
+    if (inPrevious) here = withMaskBox(here, place, uMaskBoxes[0]);
+    if (inSelection) here = withMaskBox(here, place, uMaskBoxes[1]);
+    if (here.a > 0.0) {
+      seen += vec4(here.rgb * here.a, here.a) * (1.0 - seen.a);
+      if (seen.a > OPAQUE) {
+        seen.a = 1.0;
+        break;
+      }
+    }
+    index += 1.0;
+  }
+  return seen;
+}
+
 void main() {
   vec2 picture = vPicture + uPictureShift;
   vec3 start = uRayStart + picture.x * uRayRight + picture.y * uRayUp;
-  vec2 span = crossBox(start);
+  vec2 span = crossBox(start, uBoxLow, uBoxHigh);
   vec4 seen = vec4(0.0);
   vec3 behind = uBackground;
 
@@ -246,50 +356,10 @@ void main() {
   }
 
   if (span.x < span.y) {
-    float pace = uStepMm * uStretch;
-    float grain = fract(grainOf(gl_FragCoord.xy) + uGrainPhase);
-    float along = span.x + (0.01 + 0.99 * grain) * pace;
-    // Up to here the ray is inside a brick already known to show something.
-    float brickEnd = along;
-
-    for (int count = 0; count < MAX_STEPS; count += 1) {
-      if (along >= span.y) break;
-      vec3 place = start + along * uRayPerMm;
-
-      if (along >= brickEnd) {
-        vec3 brick = clamp(floor(place / uBrick), vec3(0.0), uBrickCount - 1.0);
-        vec3 leaving = (brick + step(vec3(0.0), uRayPerMm)) * uBrick;
-        vec3 reach = (leaving - place) * uMmPerRay;
-        brickEnd = along + min(min(reach.x, reach.y), reach.z);
-        if (texelFetch(uOccupied, ivec3(brick), 0).r == 0.0) {
-          // Jump past it, landing on one of this ray's own sample places.
-          along += max(1.0, ceil((brickEnd - along) / pace)) * pace;
-          brickEnd = along;
-          continue;
-        }
-      }
-
-      float value = valueAt(place);
-      float opacity = opacityOf(value);
-      vec4 here = opacity >= FAINTEST_SHOWN
-        ? vec4(lit(colourOf(value), place), stretched(opacity))
-        : vec4(0.0);
-      if (uAnyMaskBox) {
-        for (int box = 0; box < 2; box += 1) {
-          if (uMaskBoxes[box].shown) {
-            here = withMaskBox(here, place, uMaskBoxes[box]);
-          }
-        }
-      }
-      if (here.a > 0.0) {
-        seen += vec4(here.rgb * here.a, here.a) * (1.0 - seen.a);
-        if (seen.a > OPAQUE) {
-          seen.a = 1.0;
-          break;
-        }
-      }
-      along += pace;
-    }
+    // One march, compiled twice: rays with no glass to cross don't carry what
+    // it takes to find it, which would slow every sample by a third.
+    if (uAnyMaskBox) seen = march(start, span, true);
+    else seen = march(start, span, false);
   }
 
   outColour = vec4(seen.rgb + behind * (1.0 - seen.a), 1.0);

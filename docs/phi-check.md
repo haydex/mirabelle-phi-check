@@ -589,6 +589,13 @@ route render ──> usePhiCheck ──> rows           └─> face check
   masked should be gone, so anything flagged there survived the mask.
 - **A volume follows `volume.imageIds`**, which sorts by position, for where marks go.
   Boxes are kept per image id, so Decimate changes reuse them.
+- **The on-screen 3D check doesn't hold the page.** While the 3D view moves, it reads
+  the view every 2 seconds as the check sees it: full sharpness, on black. On the
+  Native renderer the next frame drawn is copied as a `VideoFrame`, and a worker reads
+  its pixels ([pictureReader.js](../src/engine/volume3d/pictureReader.js)). The page
+  waits about 6 ms, not the 25 to 150 ms a `readPixels` of the whole picture took, and
+  the pixels are the same to the byte. The camera is taken with the copy, so a mark
+  goes where the view was. A browser without `VideoFrame` reads the old way.
 
 Adding the check to a new route takes three calls: `usePhiCheck(examKey, detailRows,
 isErrored)` when rendering, `beginPhiCheck(examKey)` at the start of its load, and

@@ -426,7 +426,7 @@ function VolumeViewport3d({
       <ViewportResetButton viewportId={viewportId} />
       <ViewportTurnButton turning={turning} onToggle={toggleTurning} />
       <ViewportTurnSpeed />
-      <ViewportFrameRate elementRef={elementRef} />
+      <ViewportFrameRate elementRef={elementRef} turning={turning} />
     </div>
   );
 }

@@ -166,38 +166,30 @@ function growBox(low, high, place) {
 }
 
 /**
- * Mark every brick a box touches as showing something, whatever its values:
- * a mask box is drawn over empty air too.
+ * The bricks a mask box touches, first and last along each axis. It is drawn
+ * over empty air too, so the rays have to reach it, but it doesn't make its
+ * bricks count as occupied: the shader works out where a ray crosses its
+ * glass, and goes on jumping over the empty bricks inside.
  *
+ * @param {{ low: number[], high: number[] } | null} box The bricks to march
+ *   through so far (markOccupiedBricks), or null for none.
  * @param {object} bricks
  * @param {number[]} voxelCounts The volume's voxel counts.
- * @param {number[]} low The box's low corner, as shares of the volume.
+ * @param {number[]} low The mask box's low corner, as shares of the volume.
  * @param {number[]} high Its high corner.
- * @param {{ low: number[], high: number[] } | null} occupiedBox What
- *   markOccupiedBricks returned.
- * @returns {{ low: number[], high: number[] }} That box, grown to hold this one.
+ * @returns {{ low: number[], high: number[] }} `box`, grown to hold them.
  */
-export function occupyBox(bricks, voxelCounts, low, high, occupiedBox) {
-  const first = [];
-  const last = [];
-  for (let axis = 0; axis < 3; axis += 1) {
-    const perBrick = BRICK_VOXELS / voxelCounts[axis];
-    const lastBrick = bricks.counts[axis] - 1;
-    first.push(
-      Math.min(lastBrick, Math.max(0, Math.floor(low[axis] / perBrick))),
-    );
-    last.push(
-      Math.min(lastBrick, Math.max(0, Math.floor(high[axis] / perBrick))),
-    );
-  }
-  const [across, down] = bricks.counts;
-  for (let layer = first[2]; layer <= last[2]; layer += 1) {
-    for (let row = first[1]; row <= last[1]; row += 1) {
-      const rowStart = (layer * down + row) * across;
-      bricks.occupied.fill(255, rowStart + first[0], rowStart + last[0] + 1);
-    }
-  }
-  const grown = occupiedBox ?? { low: [...first], high: [...last] };
+export function boxGrownToHold(box, bricks, voxelCounts, low, high) {
+  const brickAt = (share, axis) => {
+    const brick = Math.floor((share * voxelCounts[axis]) / BRICK_VOXELS);
+    return Math.min(bricks.counts[axis] - 1, Math.max(0, brick));
+  };
+  const first = low.map(brickAt);
+  const last = high.map(brickAt);
+  const grown = {
+    low: [...(box?.low ?? first)],
+    high: [...(box?.high ?? last)],
+  };
   growBox(grown.low, grown.high, first);
   growBox(grown.low, grown.high, last);
   return grown;

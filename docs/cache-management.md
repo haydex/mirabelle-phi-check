@@ -441,12 +441,14 @@ download. No exam is named.
   frames slow, with marks at those two rates (full at 50 ms), and small bars
   show the frames timed last. The 3D
   pane times a frame by itself as it draws
-  ([frameTimes.js](../src/engine/volume3d/frameTimes.js)): the graphics card
-  has to be waited for, which holds the page for about one frame, so it times
-  one frame every two seconds at most, fewer on a slow card (never more than
-  one in fifty), and never a frame that takes in new slices or a new look, so
-  an exam's first picture isn't held up. The number given is the middle one of
-  the last five. **Measure now** draws the view on screen up to 15 times, for
+  ([frameTimes.js](../src/engine/volume3d/frameTimes.js)), one every two
+  seconds at most, fewer on a slow card (never more than one in fifty), and
+  never a frame that takes in new slices or a new look. In Chrome the graphics
+  card's own clock times it (`EXT_disjoint_timer_query_webgl2`), and the page
+  doesn't wait. A browser without that clock waits for the card before and
+  after the frame, which holds the page for about one frame. The number given
+  is the middle one of the last five. **Measure now** draws the view on screen
+  up to 15 times, for
   at most 0.4 s, and adds the middle frame's time as the newest.
 - **3D textures.** What the exams' textures take on the graphics card, and for
   how many exams, and the graphics card's name as the browser gives it. A name
@@ -463,6 +465,27 @@ download. No exam is named.
   downloading** if the curator moved on first. (Each row used to be fixed at
   the moment of the first picture, so every newly opened exam went on reading
   "Still downloading" after it had finished.)
+
+The 3D pane shows its own speed in a corner, in both viewers
+([ViewportFrameRate.jsx](../src/components/ViewportFrameRate.jsx)): the frames
+drawn a second while the view moves, named by what moves it (Rotate, Pan, Zoom
+or Turning). A frame counts only when the camera moved for it, so Cornerstone's
+redraws for rounding noise don't. A stop of more than 100 ms, during which the
+screen showed a frame without a new one, ends the count. At rest the number for
+the last hand movement stays, dimmed. The screen's refresh rate is the most it
+can show.
+
+Moving the Native 3D view no longer stumbles every two seconds. Two things used
+to hold the page then: the frame timing above, and the PHI check's read of the
+picture on screen (now done in a worker, see the PHI Check doc, §3). A mask box
+no longer slows it either. Every brick the box touched used to count as showing
+something, so rays marched through all the air inside the box. On the invented
+test body that was 148 samples a ray instead of 20. Now the shader works out
+where a ray crosses the box's glass and jumps over the empty bricks inside, as
+it does everywhere else
+([rayMarchShader.js](../src/engine/volume3d/rayMarchShader.js)). The picture is
+the same to the byte, except where a box face lies exactly on a brick boundary.
+There the old march skipped one sample of the glass, and the new one draws it.
 
 ### 4.1 The Network tab
 

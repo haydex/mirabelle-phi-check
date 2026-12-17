@@ -228,8 +228,8 @@ function sideOfCamera([x, y, z]) {
   return x > 0 ? "left" : "right";
 }
 
-function cameraSignature(viewport) {
-  const { position, viewUp, parallelScale } = viewport.getCamera();
+function cameraSignature(viewport, camera = viewport.getCamera()) {
+  const { position, viewUp, parallelScale } = camera;
   const { clientWidth, clientHeight } = viewport.canvas;
   return [...position, ...viewUp, parallelScale, clientWidth, clientHeight]
     .map((value) => Math.round(value * 100))
@@ -244,15 +244,20 @@ function pictureHash(data) {
   return hash;
 }
 
-// What the pane is showing, as rows of pixels from the top. Cornerstone
-// draws into a 2D canvas that can be read as it is. The native 3D pane
-// (features/native-3d) draws with the graphics card, and hands its own over.
-function pictureOf(viewport) {
-  if (typeof viewport.readPicture === "function") return viewport.readPicture();
+// What the pane is showing, as rows of pixels from the top, and the camera it
+// is seen from. Cornerstone draws into a 2D canvas that can be read as it is.
+// The native 3D pane (features/native-3d) draws with the graphics card, and
+// hands its own over a few frames later, or null when it has none just then:
+// whatever gives it one draws it again, and that has the check come back.
+async function pictureOf(viewport) {
+  if (typeof viewport.readPictureLater === "function") {
+    return viewport.readPictureLater();
+  }
   const { canvas } = viewport;
-  return canvas
+  const { data, width, height } = canvas
     .getContext("2d")
     .getImageData(0, 0, canvas.width, canvas.height);
+  return { data, width, height, camera: viewport.getCamera() };
 }
 
 function cropOfCanvas(data, canvasWidth, box) {
@@ -538,7 +543,7 @@ export function attachPhi3dMarks(viewport, element) {
     };
   }
 
-  function checkThisView({ whileMoving }) {
+  async function checkThisView({ whileMoving }) {
     const snapshot = getPhiSnapshot();
     const { canvas } = viewport;
     if (
@@ -550,18 +555,25 @@ export function attachPhi3dMarks(viewport, element) {
       return;
     }
     const { examKey } = snapshot;
-    const { data, width, height } = pictureOf(viewport);
-    const hash = pictureHash(data);
-    if (hash === lastPictureHash) return;
+    checkInFlight = true;
+    const picture = await pictureOf(viewport);
+    // Of a pane that has changed size since, it is no use: a hit's place on it
+    // isn't its place on the pane. The change has the next check on its way.
+    const isOfThisPane =
+      picture?.width === canvas.width && picture.height === canvas.height;
+    const hash = isOfThisPane ? pictureHash(picture.data) : lastPictureHash;
+    if (detached || hash === lastPictureHash) {
+      finishViewCheck();
+      return;
+    }
     lastPictureHash = hash;
 
-    const camera = viewport.getCamera();
-    const signature = cameraSignature(viewport);
+    const { data, width, height, camera } = picture;
+    const signature = cameraSignature(viewport, camera);
     const side = sideOfCamera(camera.viewPlaneNormal);
     const scale = canvas.width / Math.max(canvas.clientWidth, 1);
     // While the view turns, the pane's note would flash on every check.
     if (!whileMoving) setViewCheck(examKey, "checking");
-    checkInFlight = true;
     detectTextInWorker(
       {
         pixels: data.slice(),
@@ -624,12 +636,12 @@ export function attachPhi3dMarks(viewport, element) {
     );
   }
 
-  function runViewCheck() {
+  async function runViewCheck() {
     settleTimer = null;
     const whileMoving = performance.now() - viewChangedAt < VIEW_SETTLE_MS;
     changingSince = null;
     try {
-      checkThisView({ whileMoving });
+      await checkThisView({ whileMoving });
     } catch (error) {
       checkInFlight = false;
       console.warn(

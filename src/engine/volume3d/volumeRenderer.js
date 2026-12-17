@@ -49,7 +49,7 @@ const PLAIN_SAMPLE = Object.freeze({ phase: 0, shift: [0, 0] });
 // Spreads the refining frames' starting depths evenly, whatever their count.
 const GOLDEN_STEP = 0.6180339887498949;
 const BLACK = Object.freeze([0, 0, 0]);
-// How often whenFinished looks whether the graphics card is done.
+// How often whenReady looks whether the graphics card is done.
 const FINISHED_CHECK_MS = 2;
 
 // The graphics card as the browser names it, where it says.
@@ -130,6 +130,8 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
   let refined = null;
   let offscreen = null;
   let canRefine = false;
+  // The browser's clock for the graphics card's work, where it has one.
+  let clock = null;
   // Stands in for the shapes' picture while there are no shapes: a program's
   // texture inputs all need something bound, used or not.
   let blank = null;
@@ -153,6 +155,7 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
       gl.getExtension("EXT_color_buffer_float") ||
       gl.getExtension("EXT_color_buffer_half_float"),
     );
+    clock = gl.getExtension("EXT_disjoint_timer_query_webgl2");
 
     gl.activeTexture(gl.TEXTURE0 + UNITS.colours);
     colours = newTexture(gl, gl.TEXTURE_2D, gl.LINEAR);
@@ -473,6 +476,43 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     gl.bindTexture(gl.TEXTURE_2D, shapePicture?.depths ?? blank);
   }
 
+  // Waits until the graphics card has finished what it was sent. Reading a
+  // pixel back is the one call that waits.
+  function finish() {
+    if (lost) return;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, onePixel);
+  }
+
+  // Looks every so often whether `isReady`, and answers true once it is. The
+  // page stays free meanwhile. False if the browser takes the context first:
+  // nothing asked of a context outlives it.
+  function whenReady(isReady) {
+    gl.flush();
+    const lossesThen = losses;
+    return new Promise((resolve) => {
+      const look = () => {
+        if (disposed || losses !== lossesThen) resolve(false);
+        else if (isReady()) resolve(true);
+        else setTimeout(look, FINISHED_CHECK_MS);
+      };
+      // The browser only learns what the graphics card has done between two
+      // turns of the page, so the first look is on the next one.
+      setTimeout(look, 0);
+    });
+  }
+
+  // As finish, with the page free meanwhile (see whenReady).
+  async function finished() {
+    const mark = lost ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!mark) return false;
+    const isFinished = await whenReady(
+      () => gl.clientWaitSync(mark, 0, 0) !== gl.TIMEOUT_EXPIRED,
+    );
+    if (isFinished) gl.deleteSync(mark);
+    return isFinished;
+  }
+
   function onContextLost(event) {
     // Without this the browser never gives the context back.
     event.preventDefault();
@@ -688,6 +728,39 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     },
 
     /**
+     * As draw, and tell `done` how long the graphics card took over it, in
+     * milliseconds. Where the browser has a clock for that (Chrome does), the
+     * page goes on and hears of it a few frames later. Elsewhere the only way
+     * to know is to wait here until the frame is finished.
+     *
+     * @param {object} frame As for draw.
+     * @param {(frameMs: number) => void} done
+     */
+    async drawTimed(frame, done) {
+      if (lost || !volume) return;
+      if (!clock) {
+        finish();
+        const start = performance.now();
+        drawInto(null, frame, PLAIN_SAMPLE);
+        finish();
+        done(performance.now() - start);
+        return;
+      }
+      const query = gl.createQuery();
+      gl.beginQuery(clock.TIME_ELAPSED_EXT, query);
+      drawInto(null, frame, PLAIN_SAMPLE);
+      gl.endQuery(clock.TIME_ELAPSED_EXT);
+      const isKnown = await whenReady(() =>
+        gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE),
+      );
+      if (!isKnown) return;
+      const nanoseconds = gl.getQueryParameter(query, gl.QUERY_RESULT);
+      gl.deleteQuery(query);
+      // The clock says when something upset it, and the time is wrong then.
+      if (!gl.getParameter(clock.GPU_DISJOINT_EXT)) done(nanoseconds / 1e6);
+    },
+
+    /**
      * Add one more frame to the refined picture of a still view, and show
      * the picture so far. Frame 0 starts it again and looks like a plain
      * frame. Each later one counts as much as each one before it.
@@ -708,15 +781,8 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
       if (!lost) fillCanvas(colour);
     },
 
-    /**
-     * Wait until the graphics card has finished what it was sent. Reading a
-     * pixel back is the one call that waits, which is how a frame is timed.
-     */
-    finish() {
-      if (lost) return;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, onePixel);
-    },
+    /** Wait here until the graphics card has finished what it was sent. */
+    finish,
 
     /**
      * Call `done` once the graphics card has finished what it was sent so
@@ -726,23 +792,7 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
      * @param {() => void} done
      */
     whenFinished(done) {
-      const mark = lost ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      if (!mark) return;
-      gl.flush();
-      const lossesThen = losses;
-      const look = () => {
-        // A mark doesn't outlive the context it was made in.
-        if (disposed || losses !== lossesThen) return;
-        if (gl.clientWaitSync(mark, 0, 0) === gl.TIMEOUT_EXPIRED) {
-          setTimeout(look, FINISHED_CHECK_MS);
-          return;
-        }
-        gl.deleteSync(mark);
-        done();
-      };
-      // The browser only learns that the mark was reached between two turns
-      // of the page, so the first look is on the next one.
-      setTimeout(look, 0);
+      finished().then((isFinished) => isFinished && done());
     },
 
     /**
@@ -777,6 +827,32 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
         data.set(pictureBytes.subarray(from, from + rowBytes), row * rowBytes);
       }
       return { data, width, height };
+    },
+
+    /**
+     * Draw one frame into the canvas and copy it there, for pictureReader.js
+     * to read. The copy costs next to nothing and waits for nothing. What the
+     * canvas is to show has to be drawn over it before the page's turn ends
+     * (draw, showRefined): nobody sees this frame then.
+     *
+     * @param {object} frame As for draw.
+     * @returns {VideoFrame | null} To be closed by whoever reads it. null
+     *   while there is nothing to draw with, or the browser won't copy it.
+     */
+    drawCopy(frame) {
+      if (lost || !volume) return null;
+      drawInto(null, frame, PLAIN_SAMPLE);
+      try {
+        return new VideoFrame(canvas, { timestamp: 0 });
+      } catch (error) {
+        console.warn("[volumeRenderer] couldn't copy the picture:", error);
+        return null;
+      }
+    },
+
+    /** Put the refined picture back on the canvas, after drawCopy. */
+    showRefined() {
+      if (!lost && refined) showOnCanvas(refined);
     },
 
     /** Whether the browser has taken the context away for now. */

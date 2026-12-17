@@ -2,10 +2,12 @@
  * How long the graphics card takes over one frame of the native 3D pane, as
  * the pane finds out while it draws (volumePane.js).
  *
- * A frame can only be timed by waiting for the graphics card to finish it,
- * which holds the page for as long as the frame takes. So only a frame now
- * and then is timed: one every two seconds while the view is drawing, and
- * fewer on a slow graphics card, where the wait is longer.
+ * Only a frame now and then is timed: one every two seconds while the view
+ * is drawing. Where the browser has a clock on the graphics card (Chrome
+ * does), the time comes a few frames later and costs nothing. Elsewhere the
+ * page has to wait for the graphics card to finish the frame, which holds it
+ * for as long as the frame takes, so a slow graphics card is timed less
+ * often.
  *
  * The times are kept here and not by the pane, which lasts only as long as
  * its exam is on screen. They are read out through paneSpeed.js.
@@ -25,8 +27,16 @@ const frames = [];
 // When the next frame may be timed, on performance.now()'s clock.
 let nextDue = 0;
 
-/** Whether the frame about to be drawn should be timed. */
-export const isFrameTimeDue = () => performance.now() >= nextDue;
+/**
+ * Whether the frame about to be drawn should be timed. Once it says yes, it
+ * says no for the next while: how long that frame took is known only later.
+ */
+export function takeTurnToTime() {
+  const now = performance.now();
+  if (now < nextDue) return false;
+  nextDue = now + SAMPLE_GAP_MS;
+  return true;
+}
 
 /**
  * Note how long the graphics card took over one frame.

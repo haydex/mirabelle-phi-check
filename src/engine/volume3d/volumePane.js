@@ -31,9 +31,9 @@ import { SHAPE_MODES } from "./shapePass";
 import {
   BRICK_VOXELS,
   addSliceToBricks,
+  boxGrownToHold,
   createBricks,
   markOccupiedBricks,
-  occupyBox,
 } from "./volumeBricks";
 import {
   createGrid,
@@ -44,7 +44,8 @@ import {
   toTexturePoint,
   toTextureVector,
 } from "../volume/volumeGrid";
-import { isFrameTimeDue, noteFrameTime } from "./frameTimes";
+import { canReadCopies, pixelsOfCopy } from "./pictureReader";
+import { noteFrameTime, takeTurnToTime } from "./frameTimes";
 import { HALF_FLOAT_LIMIT, wholeNumbersToHalfFloats } from "./halfFloats";
 import { leaveRenderer, takeRenderer } from "./paneRenderers";
 import { NOT_LOADED, NativeRendererError } from "./volumeRenderer";
@@ -241,6 +242,9 @@ export function createVolumePane({
   let pictureHold = null;
   // What is told once the volume's next picture is on the screen.
   let awaitingPicture = [];
+  // Who waits for a copy of the frame the PHI check reads, until a frame is
+  // drawn it can be taken with (readPictureLater).
+  let giveCopy = null;
   let disposed = false;
 
   const aspect = () => (size.height > 0 ? size.width / size.height : 1);
@@ -502,7 +506,6 @@ export function createVolumePane({
     if (disposed) return;
     maskBoxes[slot] = box;
     sendMaskBoxEdges(slot);
-    occupancyStale = true;
     requestDraw();
   }
 
@@ -580,34 +583,35 @@ export function createVolumePane({
   }
 
   function refreshOccupancy() {
-    const { bricks, grid } = volume;
+    const { bricks } = volume;
     const showsBetween = shownRangeTest(currentOpacities());
     occupiedBox = markOccupiedBricks(bricks, showsBetween);
-    for (const slot of MASK_BOX_SLOTS) {
-      const fill = maskBoxes[slot]?.fill;
-      if (!fill) continue;
-      occupiedBox = occupyBox(
-        bricks,
-        grid.dimensions,
-        fill.boxMin,
-        fill.boxMax,
-        occupiedBox,
-      );
-    }
     renderer.setOccupied(bricks.occupied);
     occupancyStale = false;
   }
 
-  // The part of the texture worth marching through: around the bricks that
-  // show something, and never past the outermost voxels' centres.
+  // The bricks worth marching through: those that show something of the
+  // volume, and those the mask boxes are in.
+  function marchedBricks() {
+    const { bricks, grid } = volume;
+    return MASK_BOX_SLOTS.reduce((box, slot) => {
+      const fill = maskBoxes[slot]?.fill;
+      if (!fill) return box;
+      const { boxMin, boxMax } = fill;
+      return boxGrownToHold(box, bricks, grid.dimensions, boxMin, boxMax);
+    }, occupiedBox);
+  }
+
+  // The part of the texture that is, never past the outermost voxels' centres.
   function marchedBox() {
-    if (!occupiedBox) return NO_BOX;
+    const marched = marchedBricks();
+    if (!marched) return NO_BOX;
     const low = [];
     const high = [];
     volume.grid.dimensions.forEach((count, axis) => {
       const edge = 0.5 / count;
-      const firstBrick = (occupiedBox.low[axis] * BRICK_VOXELS) / count;
-      const lastBrick = ((occupiedBox.high[axis] + 1) * BRICK_VOXELS) / count;
+      const firstBrick = (marched.low[axis] * BRICK_VOXELS) / count;
+      const lastBrick = ((marched.high[axis] + 1) * BRICK_VOXELS) / count;
       low.push(Math.max(edge, firstBrick));
       high.push(Math.min(1 - edge, lastBrick));
     });
@@ -716,6 +720,49 @@ export function createVolumePane({
     return frameOf();
   }
 
+  // The view as the PHI check of the 3D picture reads it (see readPicture).
+  function checkedFrame() {
+    const now = currentFrame();
+    return now && { ...now, stretch: 1, background: BLACK };
+  }
+
+  const isCheckedFrame = ({ stretch, background: [red, green, blue] }) =>
+    stretch === 1 && red + green + blue === 0;
+
+  // Copies the frame the PHI check reads, drawn over what the canvas shows.
+  function copyCheckedFrame() {
+    const give = giveCopy;
+    giveCopy = null;
+    give({ copy: renderer.drawCopy(checkedFrame()), camera: getCamera() });
+  }
+
+  // A moving view is copied as its next frame is drawn (drawFrame). One at
+  // rest draws no more frames, so a frame is drawn for the copy here, and
+  // what the canvas showed is put back over it straight away.
+  function copyStillView() {
+    if (!giveCopy) return;
+    if (!disposed && (frame || refineTimer)) {
+      requestAnimationFrame(copyStillView);
+      return;
+    }
+    const now = disposed || pictureHold || !isShown() ? null : currentFrame();
+    if (!now) {
+      // Nothing to copy now. What changes that draws, and is checked then.
+      giveCopy(null);
+      giveCopy = null;
+      return;
+    }
+    copyCheckedFrame();
+    if (refinedFrames > 0) renderer.showRefined();
+    else renderer.draw(now);
+  }
+
+  // The picture readPicture gives, with the camera it is seen from.
+  const readPictureNow = () =>
+    disposed
+      ? null
+      : { ...renderer.readPicture(checkedFrame()), camera: getCamera() };
+
   function drawFrame() {
     cancelAnimationFrame(frame);
     frame = 0;
@@ -725,8 +772,13 @@ export function createVolumePane({
     // A volume kept off the screen is the pane's background for now.
     const now = pictureHold ? null : currentFrame();
     if (now) {
-      if (isSettled) drawTimedNowAndThen(now);
-      else renderer.draw(now);
+      const isCopied = Boolean(giveCopy);
+      if (isCopied) copyCheckedFrame();
+      // With the same frame copied, this one is on the canvas already.
+      if (!isCopied || !isCheckedFrame(now)) {
+        if (isSettled) drawTimedNowAndThen(now);
+        else renderer.draw(now);
+      }
       tellWhenDrawn();
     } else {
       renderer.clear(background);
@@ -738,21 +790,11 @@ export function createVolumePane({
   }
 
   // Draws the frame, and now and then times it for the speed readout
-  // (frameTimes.js). The graphics card is waited for before and after, as
-  // measureFrame does, so the time is this frame's alone. The wait holds the
-  // page for about a frame's length, which is why most frames aren't timed,
-  // and never one that takes in something new: an exam's first picture, and
-  // the frames its slices arrive in, are drawn without waiting.
+  // (frameTimes.js). Never one that takes in something new: an exam's first
+  // picture, and the frames its slices arrive in, aren't what a frame takes.
   function drawTimedNowAndThen(now) {
-    if (renderer.isLost() || !isFrameTimeDue()) {
-      renderer.draw(now);
-      return;
-    }
-    renderer.finish();
-    const start = performance.now();
-    renderer.draw(now);
-    renderer.finish();
-    noteFrameTime(performance.now() - start);
+    if (takeTurnToTime()) renderer.drawTimed(now, noteFrameTime);
+    else renderer.draw(now);
   }
 
   // The frame just sent is the picture some were waiting for: they hear of
@@ -1081,11 +1123,28 @@ export function createVolumePane({
      *
      * @returns {{ data: Uint8ClampedArray, width: number, height: number }}
      */
-    readPicture() {
-      const now = currentFrame();
-      return renderer.readPicture(
-        now && { ...now, stretch: 1, background: BLACK },
-      );
+    readPicture: () => renderer.readPicture(checkedFrame()),
+    /**
+     * What readPicture gives, without the wait for the graphics card that
+     * reading it here takes: in a view that is moving, that wait shows as a
+     * stumble. The next frame drawn is copied instead, which costs next to
+     * nothing, and the copy read on a thread of its own (pictureReader.js).
+     * Where that can't be done, it is read here as readPicture does.
+     *
+     * @returns {Promise<{ data: Uint8ClampedArray, width: number, height: number, camera: object } | null>}
+     *   With the camera it was drawn from. null while there is nothing to
+     *   draw, or the volume is kept off the screen (holdPicture).
+     */
+    async readPictureLater() {
+      // One copy at a time: a second ask is read here.
+      if (!canReadCopies() || giveCopy) return readPictureNow();
+      const taken = await new Promise((resolve) => {
+        giveCopy = resolve;
+        requestAnimationFrame(copyStillView);
+      });
+      if (!taken) return null;
+      const picture = taken.copy && (await pixelsOfCopy(taken.copy));
+      return picture ? { ...picture, camera: taken.camera } : readPictureNow();
     },
 
     /**

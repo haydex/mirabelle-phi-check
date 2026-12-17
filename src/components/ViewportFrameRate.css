@@ -20,6 +20,11 @@
   line-height: 1;
 }
 
+/* The view has stopped: the last speed by hand, until it moves again. */
+.viewport-frame-rate.is-resting {
+  color: rgba(226, 232, 240, 0.5);
+}
+
 @media (pointer: coarse) {
   .viewport-frame-rate {
     --frame-rate-top: 102px;

@@ -14,11 +14,15 @@ import { describeError } from "@/lib/describeError";
 import { placeKey, placeOfViewerPath } from "./explorerPlaces";
 
 const STORAGE_KEY = "mirabelle.explorer.recent";
-// Kept for each of images and reviews, so walking a long review doesn't push
+// Listed for each of images and reviews, so walking a long review doesn't push
 // every review off the list.
 const MAX_RECENT = 48;
+// Remembered for each of them: the IEC Explorer's "Recently opened" order
+// reaches back past the lists, through a long review.
+const MAX_REMEMBERED = 1000;
 
 let places = null; // read once, then kept in step with the storage
+let recentPlaces = null; // the newest MAX_RECENT of each, as listed
 const listeners = new Set();
 
 function isPlace(entry) {
@@ -58,10 +62,29 @@ function writePlaces() {
   }
 }
 
-/** The places opened lately, newest first. The same array until it changes. */
-export function getRecentPlaces() {
+function rememberedPlaces() {
   if (!places) places = readPlaces();
   return places;
+}
+
+/** The places opened lately, newest first. The same array until it changes. */
+export function getRecentPlaces() {
+  recentPlaces ??= newestOfEach(rememberedPlaces(), MAX_RECENT);
+  return recentPlaces;
+}
+
+/**
+ * When each remembered exam of `format` was last opened in this browser.
+ *
+ * @param {"dicom" | "nifti"} format
+ * @returns {Map<string, number>} exam id -> time in ms
+ */
+export function examOpenTimes(format) {
+  return new Map(
+    rememberedPlaces()
+      .filter((place) => place.scope === "exam" && place.format === format)
+      .map((place) => [place.id, place.at]),
+  );
 }
 
 export function subscribeRecentPlaces(listener) {
@@ -69,13 +92,20 @@ export function subscribeRecentPlaces(listener) {
   return () => listeners.delete(listener);
 }
 
-/** The newest MAX_RECENT images and the newest MAX_RECENT reviews. */
-function newestOfEach(list) {
+/** The newest `count` images and the newest `count` reviews. */
+function newestOfEach(list, count) {
   const kept = { vr: 0, exam: 0 };
   return list.filter((place) => {
     kept[place.scope] += 1;
-    return kept[place.scope] <= MAX_RECENT;
+    return kept[place.scope] <= count;
   });
+}
+
+function keepPlaces(next) {
+  places = next;
+  recentPlaces = null;
+  writePlaces();
+  listeners.forEach((listener) => listener());
 }
 
 /**
@@ -88,19 +118,17 @@ function newestOfEach(list) {
 export function recordRecentPlace({ scope, format, workflow, id, vr }) {
   const entry = { scope, format, workflow, id, at: Date.now() };
   if (scope === "exam" && vr) entry.vr = vr;
-  const newest = getRecentPlaces().find((place) => place.scope === scope);
+  const newest = rememberedPlaces().find((place) => place.scope === scope);
   const unchanged =
     newest &&
     placeKey(newest) === placeKey(entry) &&
     newest.workflow === workflow &&
     newest.vr === entry.vr;
   if (unchanged) return;
-  const others = getRecentPlaces().filter(
+  const others = rememberedPlaces().filter(
     (place) => placeKey(place) !== placeKey(entry),
   );
-  places = newestOfEach([entry, ...others]);
-  writePlaces();
-  listeners.forEach((listener) => listener());
+  keepPlaces(newestOfEach([entry, ...others], MAX_REMEMBERED));
 }
 
 /**
@@ -119,13 +147,11 @@ export function splitRecent(list) {
 
 /** Take one place off the list. */
 export function forgetRecentPlace(place) {
-  const kept = getRecentPlaces().filter(
+  const kept = rememberedPlaces().filter(
     (other) => placeKey(other) !== placeKey(place),
   );
   if (kept.length === places.length) return;
-  places = kept;
-  writePlaces();
-  listeners.forEach((listener) => listener());
+  keepPlaces(kept);
 }
 
 /** The recent list, re-rendering as it changes. */

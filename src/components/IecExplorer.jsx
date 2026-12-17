@@ -15,6 +15,13 @@ import { useDispatch, useSelector } from "react-redux";
 import ExplorerFilterMenu, {
   MenuSection,
 } from "@/components/ExplorerFilterMenu";
+import {
+  EXAM_ORDERS,
+  ordersFor,
+  REVIEW_ORDER,
+  useExamOrder,
+} from "@/components/explorerOrder";
+import ExplorerOrderMenu from "@/components/ExplorerOrderMenu";
 import ExamListTrack from "@/components/ExamListTrack";
 import { ExamPeekCard } from "@/components/ExamPeek";
 import { IecExplorerContext } from "@/components/IecExplorerContext";
@@ -179,6 +186,7 @@ const KEPT_FILTERS = {
   type: isOneOf(["all", "volume", "stack"]),
   loaded: isBoolean,
   phi: isBoolean,
+  order: isOneOf(Object.keys(EXAM_ORDERS)),
 };
 
 // A tile whose thumbnail has only markers or captions on it. Its PHI flags,
@@ -418,8 +426,24 @@ const ExplorerTile = memo(function ExplorerTile({
               {type.label}
             </span>
           )}
-          {info?.count != null && (
-            <span className="iec-tile__count">{info.count}</span>
+          {(info?.count != null || sizeLabel) && (
+            <span className="iec-tile__amounts">
+              {info?.count != null && (
+                <span className="iec-tile__count">{info.count}</span>
+              )}
+              {sizeLabel && (
+                <span
+                  className="iec-tile__size"
+                  title={
+                    sizeLabel.startsWith("~")
+                      ? "Estimated size in memory once loaded"
+                      : "Size in memory"
+                  }
+                >
+                  {sizeLabel}
+                </span>
+              )}
+            </span>
           )}
         </span>
       </span>
@@ -438,18 +462,6 @@ const ExplorerTile = memo(function ExplorerTile({
             <ModalityChip modality={info?.modality} />
             {info?.modality ? info.description : series}
           </span>
-          {sizeLabel && (
-            <span
-              className="iec-tile__size"
-              title={
-                sizeLabel.startsWith("~")
-                  ? "Estimated size in memory once loaded"
-                  : "Size in memory"
-              }
-            >
-              {sizeLabel}
-            </span>
-          )}
         </span>
       )}
     </button>
@@ -715,6 +727,17 @@ export function ExplorerCard({
     false,
   );
   const [phiFilter, setPhiFilter] = useRememberedState(memoryKey, "phi", false);
+  // The grid's order. One kept from another kind of list may not be offered
+  // here: the review's order then.
+  const [orderChosen, setOrderChosen] = useRememberedState(
+    memoryKey,
+    "order",
+    REVIEW_ORDER,
+  );
+  const orders = ordersFor(kind);
+  const order = orders.includes(orderChosen) ? orderChosen : REVIEW_ORDER;
+  // Counts the choices, so choosing the same order again sorts again.
+  const [orderChoices, setOrderChoices] = useState(0);
 
   const infoFor = useCallback(
     (id) => infos[id] ?? peekRowInfo(kind, id),
@@ -930,7 +953,9 @@ export function ExplorerCard({
     if (phiFilter && phiCounts.flagged === 0) setPhiFilter(false);
   }, [phiFilter, phiCounts.flagged, setPhiFilter]);
 
-  const visibleIds = useMemo(() => {
+  // The exams the search and filters leave, in the review's order: what the
+  // list bar shows.
+  const matchIds = useMemo(() => {
     const q = query.trim().toLowerCase();
     return ids.filter((id) => {
       const info = infoFor(id);
@@ -959,6 +984,26 @@ export function ExplorerCard({
     phiFor,
     draftIds,
   ]);
+  // Rows past the background fill arrive only as they're scrolled to, when
+  // they mustn't move.
+  const awaitsDetails = useCallback(
+    (id) => orderOf.get(id) <= MAX_BACKGROUND_ENRICH,
+    [orderOf],
+  );
+  // The same exams as the grid shows them. Sorted again when the list
+  // changes, an order is chosen or the explorer opens, and not in between.
+  const refreshKey = useMemo(
+    () => ({ ids, orderChoices, folded }),
+    [ids, orderChoices, folded],
+  );
+  const visibleIds = useExamOrder({
+    kind,
+    ids: matchIds,
+    order,
+    infoFor,
+    awaitsDetails,
+    refreshKey,
+  });
   const filtered =
     query.trim() !== "" ||
     statusFilter !== "all" ||
@@ -966,8 +1011,8 @@ export function ExplorerCard({
     loadedFilter ||
     phiFilter;
   const matchCounts = useMemo(
-    () => (filtered ? countStatuses(visibleIds, statusOf) : counts),
-    [filtered, visibleIds, statusOf, counts],
+    () => (filtered ? countStatuses(matchIds, statusOf) : counts),
+    [filtered, matchIds, statusOf, counts],
   );
   const clearFilters = () => {
     changeQuery("");
@@ -1011,6 +1056,12 @@ export function ExplorerCard({
       cancelAnimationFrame(scrollFrameRef.current);
     };
   }, []);
+
+  const chooseOrder = (key) => {
+    setOrderChosen(key);
+    setOrderChoices((count) => count + 1);
+    if (listRef.current) listRef.current.scrollTop = 0;
+  };
 
   const handleScroll = () => {
     if (scrollFrameRef.current) return;
@@ -1377,12 +1428,22 @@ export function ExplorerCard({
     </button>
   );
 
+  const orderMenu = (
+    <ExplorerOrderMenu
+      order={order}
+      orders={orders}
+      onChoose={chooseOrder}
+      withText={isPage}
+    />
+  );
+
   // As a page there is room for every control in view. A side panel shows
   // the search, and the rest in the Filters menu beside it.
   const controls = isPage ? (
     <div className="iec-explorer__controls">
       <div className="iec-explorer__toolbar">
         {search}
+        {orderMenu}
         {sizeControl}
         <Cards3dButton list="review" />
       </div>
@@ -1397,6 +1458,7 @@ export function ExplorerCard({
         <ExplorerFilterMenu activeCount={activeFilters.length}>
           {filterMenuSections}
         </ExplorerFilterMenu>
+        {orderMenu}
       </div>
       {filterChips}
     </div>
@@ -1427,7 +1489,7 @@ export function ExplorerCard({
   const listPosition = inNavigation && !listLoading && (
     <ListPosition
       kind={kind}
-      ids={filtered ? visibleIds : ids}
+      ids={filtered ? matchIds : ids}
       matching={filtered}
       current={current}
       counts={matchCounts}
@@ -1475,6 +1537,7 @@ export function ExplorerCard({
                 <ExplorerFilterMenu activeCount={activeFilters.length} withText>
                   {filterMenuSections}
                 </ExplorerFilterMenu>
+                {orderMenu}
                 <TileSizeCycle tileSize={tileSize} onChoose={chooseTileSize} />
                 {locateButton}
               </div>
@@ -1587,7 +1650,7 @@ export function ExplorerCard({
                       phiFace={phi?.isFace ?? false}
                       phiText={phi?.isText ?? false}
                       phiTitle={phi?.title ?? null}
-                      sizeLabel={caption ? sizeLabelFor(id) : null}
+                      sizeLabel={sizeLabelFor(id)}
                       showCaption={caption}
                       showType={isPage}
                       hover3d={isPage && cards3dOn}

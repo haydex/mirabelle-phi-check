@@ -158,6 +158,9 @@ Dates show when each feature was first committed. Later changes are listed with 
 
 - **IEC Explorer**: a thumbnail grid of a visual review's IECs, with PHI text
   flags (8 Nov). Since 9 Dec it lives in the Navigation card, folded by default.
+  An **order** button sorts the grid by review order, recently opened, recently
+  reviewed, or size; Previous and Next keep the review's order. Each picture
+  shows the exam's size in memory (16 Dec).
 - **Explorer page** (`/explore`): a library, a review grid and a 3D preview
   (12 Nov).
 - **VR resume**: a VR reopens at the last exam. Adds **First** and **Last**
@@ -167,12 +170,12 @@ Dates show when each feature was first committed. Later changes are listed with 
 - **Title-bar filters + search**: filters sit inline in the title bar.
   **Ctrl/⌘K** searches exams, tools, settings and help (16 Nov).
 - In Full screen, exam navigation moves into the title bar (28 Nov).
-- **Navigation layout: Search first**, and the **exam list track**: an
-  "Exam N of M" bar coloured by each exam's status. Scrub, click or use the
-  wheel on it (9 Dec).
 - The title bar's **strip of exam numbers** has every exam in the review: scroll
   it with the wheel or a trackpad, click a number to open it, and point at one
   to see its picture, place and status (16 Dec).
+- **Navigation layout: Search first**, and the **exam list track**: an
+  "Exam N of M" bar coloured by each exam's status. Scrub, click or use the
+  wheel on it (9 Dec).
 - **Navigation layout: Exam slider**, the default: the exam slider sits in
   the Navigation box, the IEC Explorer under it. Browsers that saved another
   layout move to it once; a choice made since is kept (15 Dec).

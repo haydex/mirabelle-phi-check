@@ -479,10 +479,20 @@
   scrollbar-color: var(--ui-border) transparent;
 }
 
-/* A tile is its picture, its number on it, and one line under it: the
-   images' counts and sizes are under the preview once one is chosen. */
-.iec-explorer--page
-  :is(.iec-tile__count, .iec-tile__size, .iec-tile__type, .iec-tile__loaded) {
+/* The order in use, named on its button. */
+.iec-explorer--page .iec-explorer__filter-button.has-text {
+  gap: calc(5px * var(--ui-scale, 1));
+  width: auto;
+  height: calc(32px * var(--ui-scale, 1));
+  padding: 0 calc(10px * var(--ui-scale, 1));
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+/* A tile is its picture, its number and size on it, and one line under it:
+   the images' count is under the preview once one is chosen. */
+.iec-explorer--page :is(.iec-tile__count, .iec-tile__type, .iec-tile__loaded) {
   display: none;
 }
 
@@ -531,7 +541,12 @@
 /* The chosen tile is outlined, and its picture left as it is. */
 .iec-explorer--page .iec-tile.is-selected .iec-tile__label {
   color: #fff;
-  background: linear-gradient(to top, rgb(0 0 0 / 85%), rgb(0 0 0 / 0%));
+  background: linear-gradient(
+    to top,
+    rgb(0 0 0 / 85%),
+    rgb(0 0 0 / 65%) 60%,
+    rgb(0 0 0 / 0%)
+  );
 }
 
 .iec-explorer--page .iec-tile.is-selected .iec-tile__image::after {

@@ -10,25 +10,53 @@ const EDGE_PX = 8;
 /**
  * The Filters button beside the IEC Explorer's search, and the menu it
  * opens with the explorer's filters and tile size (IecExplorer.jsx passes
- * them as `children`). The menu is a popover: it opens in the browser's top
- * layer, so the side panel doesn't clip it, and a press outside or Escape
- * closes it. `activeCount` is how many filters are on, shown on the button.
- * `withText` adds the word Filters beside the icon (Navigation laid out
- * search first).
+ * them as `children`). `activeCount` is how many filters are on, shown on the
+ * button. `withText` adds the word Filters beside the icon (Navigation laid
+ * out search first).
  */
 export default function ExplorerFilterMenu({
   activeCount,
   withText = false,
   children,
 }) {
+  return (
+    <ExplorerMenu
+      icon="filter_list"
+      label={
+        activeCount > 0
+          ? `Filters and tile size: ${activeCount} on`
+          : "Filters and tile size"
+      }
+      menuLabel="Explorer filters and tile size"
+      text={withText ? "Filters" : null}
+      count={activeCount}
+      isOn={activeCount > 0}
+    >
+      {children}
+    </ExplorerMenu>
+  );
+}
+
+/**
+ * A button in the explorer's bar and the menu it opens. The menu is a
+ * popover: it opens in the browser's top layer, so the side panel doesn't
+ * clip it, and a press outside or Escape closes it. `text` is a word beside
+ * the icon, `count` a number on the button, and `isOn` lights the button
+ * while what the menu sets isn't as it starts out.
+ */
+export function ExplorerMenu({
+  icon,
+  label,
+  menuLabel,
+  text = null,
+  count = 0,
+  isOn = false,
+  children,
+}) {
   const buttonRef = useRef(null);
   const menuRef = useRef(null);
   const menuId = useId();
   const open = useMenuPlacement(buttonRef, menuRef);
-  const label =
-    activeCount > 0
-      ? `Filters and tile size: ${activeCount} on`
-      : "Filters and tile size";
 
   return (
     <>
@@ -36,19 +64,23 @@ export default function ExplorerFilterMenu({
         ref={buttonRef}
         type="button"
         className={`iec-explorer__icon-button iec-explorer__filter-button${
-          activeCount > 0 ? " is-on" : ""
-        }${withText ? " has-text" : ""}`}
+          isOn ? " is-on" : ""
+        }${text ? " has-text" : ""}`}
         popoverTarget={menuId}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={label}
         title={label}
       >
-        <MaterialIcon icon="filter_list" />
-        {withText && <span aria-hidden="true">Filters</span>}
-        {activeCount > 0 && (
+        <MaterialIcon icon={icon} />
+        {text && (
+          <span className="iec-explorer__button-text" aria-hidden="true">
+            {text}
+          </span>
+        )}
+        {count > 0 && (
           <span className="iec-explorer__filter-count" aria-hidden="true">
-            {activeCount}
+            {count}
           </span>
         )}
       </button>
@@ -58,7 +90,7 @@ export default function ExplorerFilterMenu({
         className="iec-explorer__menu"
         popover="auto"
         role="dialog"
-        aria-label="Explorer filters and tile size"
+        aria-label={menuLabel}
       >
         {children}
       </div>

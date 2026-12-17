@@ -7,6 +7,7 @@ import { getPageHeader } from "@/lib/pageHeader";
 import MaterialIcon from "@/components/MaterialIcon";
 import CacheStatus from "./CacheStatus";
 import AccountMenu from "./AccountMenu";
+import ExamHistory from "./ExamHistory";
 import HeaderCrumbs from "./HeaderCrumbs";
 import ProductionLink from "./ProductionLink";
 import ShareLink from "./ShareLink";
@@ -122,6 +123,7 @@ function Header() {
         </div>
         <HeaderCrumbs pathname={pathname} title={page.title} />
       </div>
+      <ExamHistory available={page.showsImages} />
       {/* The page's exam filters portal in here (components/FilterPanel). */}
       <div id={HEADER_FILTERS_SLOT} className="header-filters" />
       {/* In Full screen, the exam navigation's buttons portal in here

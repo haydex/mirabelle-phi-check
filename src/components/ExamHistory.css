@@ -1,0 +1,128 @@
+/* The title bar's Back and Forward through the exams visited (ExamHistory.jsx).
+   Each button wears the gear's look (.settings-button); here they only sit
+   together, by the page title. */
+#header .exam-history {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(2px * var(--ui-scale, 1));
+}
+
+#header .exam-history__button[aria-disabled="true"] {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* The phone's title bar is a fixed grid with no place for them; the keys
+   still work. */
+@media (max-width: 760px) {
+  #header .exam-history {
+    display: none;
+  }
+}
+
+/* The list of every exam visited, under the history button. Its look is the
+   other title-bar cards' (ExamPeek.css): panel, group corners, shadow. */
+.exam-history__list {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: calc(260px * var(--ui-scale, 1));
+  max-height: min(70vh, calc(480px * var(--ui-scale, 1)));
+  margin: 0;
+  padding: calc(6px * var(--ui-scale, 1));
+  overflow: auto;
+  border: 0;
+  border-radius: var(--ui-radius-group);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  box-shadow: var(--ui-shadow);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+}
+
+.exam-history__list h3 {
+  margin: calc(2px * var(--ui-scale, 1)) calc(6px * var(--ui-scale, 1))
+    calc(6px * var(--ui-scale, 1));
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.exam-history__list ol {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2px * var(--ui-scale, 1));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exam-history__row {
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--ui-scale, 1));
+  width: 100%;
+  min-height: 0;
+  padding: calc(4px * var(--ui-scale, 1));
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.exam-history__row:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+/* The exam on screen: filled, no outline (the theme's chosen look). */
+.exam-history__row.is-current {
+  background: color-mix(
+    in srgb,
+    var(--ui-accent, currentColor) 18%,
+    transparent
+  );
+  cursor: default;
+}
+
+.exam-history__row .iec-tile__image,
+.exam-history__row > .material-symbols-rounded {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: calc(44px * var(--ui-scale, 1));
+  height: calc(44px * var(--ui-scale, 1));
+  overflow: hidden;
+  border-radius: var(--ui-radius-small);
+  background: #000;
+}
+
+.exam-history__row .iec-tile__image img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.exam-history__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.exam-history__text .iec-tile__id {
+  font-weight: 600;
+}
+
+.exam-history__page,
+.exam-history__empty {
+  overflow: hidden;
+  color: var(--ui-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.exam-history__empty {
+  margin: 0 calc(6px * var(--ui-scale, 1)) calc(4px * var(--ui-scale, 1));
+}

@@ -66,6 +66,23 @@ export const SHORTCUTS = Object.freeze({
   "nav.previous": external("Worklist", "Previous exam", "left"),
   "nav.first": bound("Worklist", "First exam", "shift+left"),
   "nav.last": bound("Worklist", "Last exam", "shift+right"),
+  // Back and Forward through the exams opened in this tab (ExamHistory), as
+  // a browser's ⌥←/Alt+← goes back a page; prevented, so the browser doesn't
+  // also leave the app's page.
+  "nav.visitBack": bound(
+    "Worklist",
+    "Back to the last exam visited",
+    "alt+left",
+    {
+      preventDefault: true,
+    },
+  ),
+  "nav.visitForward": bound(
+    "Worklist",
+    "Forward to the next exam visited",
+    "alt+right",
+    { preventDefault: true },
+  ),
   // Not Shift+S: that is screen.style, and Full screen keeps this button too,
   // so one press did both.
   "nav.slideshow": bound("Worklist", "Play or pause the slideshow", "shift+p"),

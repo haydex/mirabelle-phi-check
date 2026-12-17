@@ -532,6 +532,7 @@ hooks/
 ├── useDecimateInUrl.js              # Mirrors the decimate option to ?decimate=N
 ├── useErrorsPerImage.js             # Keeps error toasts with their image
 ├── useExamAction.js                 # Decisions on the exam on screen; one key press each
+├── useExamStrip.js                  # Strips of a review's exams: scrolling, following the open one, hover card
 ├── useHoverCard.js                  # When a title bar button's hover card shows, and where it goes
 ├── useMediaQuery.js                 # Reactive screen-size queries for compact drawers
 ├── useRendererResize.js             # Renderer resize handling hook

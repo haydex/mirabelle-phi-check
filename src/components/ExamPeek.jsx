@@ -3,6 +3,7 @@ import React, { useLayoutEffect, useRef } from "react";
 import MaterialIcon from "@/components/MaterialIcon";
 import { shortcutKeys } from "@/features/shortcuts/shortcuts";
 import useExamThumbnail from "@/hooks/useExamThumbnail";
+import { peekRowInfo, statusKind } from "@/lib/iecExplorerData";
 import { anchorOf, placePopover } from "@/lib/placePopover";
 
 import "./ExamPeek.css";
@@ -113,5 +114,31 @@ export function ExamPeek({ anchor, children }) {
     >
       {children}
     </div>
+  );
+}
+
+/**
+ * The card of the exam pointed at in a strip of a review's exams
+ * (hooks/useExamStrip). Nothing once the list no longer has that place.
+ *
+ * @param {object} props
+ * @param {string} props.kind the list's kind (lib/iecExplorerData)
+ * @param {string[]} props.ids the review's exams, in list order
+ * @param {number} props.index the exam's place in them, from 0
+ * @param {HTMLElement} props.anchor what stands for it in the strip
+ */
+export function ListedExamPeek({ kind, ids, index, anchor }) {
+  const id = ids[index];
+  if (id === undefined) return null;
+  return (
+    <ExamPeek anchor={anchor}>
+      <ExamPeekCard
+        kind={kind}
+        id={id}
+        place={index + 1}
+        total={ids.length}
+        status={statusKind(kind, peekRowInfo(kind, id)?.status)}
+      />
+    </ExamPeek>
   );
 }

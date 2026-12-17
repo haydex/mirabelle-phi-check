@@ -170,6 +170,9 @@ Dates show when each feature was first committed. Later changes are listed with 
 - **Navigation layout: Search first**, and the **exam list track**: an
   "Exam N of M" bar coloured by each exam's status. Scrub, click or use the
   wheel on it (9 Dec).
+- The title bar's **strip of exam numbers** has every exam in the review: scroll
+  it with the wheel or a trackpad, click a number to open it, and point at one
+  to see its picture, place and status (16 Dec).
 - **Navigation layout: Exam slider**, the default: the exam slider sits in
   the Navigation box, the IEC Explorer under it. Browsers that saved another
   layout move to it once; a choice made since is kept (15 Dec).

@@ -401,29 +401,117 @@ html[data-docks~="top"] #navigation-bar.in-header .material-button-set {
 }
 
 /* ————— Exam strip in the title bar —————
-   Full screen, on a VR: the exam on screen between its neighbours in the
-   list (ExamTrail in NavigationPanel.jsx). Each is a quiet text button; the
-   one on screen is bold on a pill of its own ink. Hover and press match the
-   buttons beside it. */
+   Full screen, on a VR: every exam in the list, seven in view, scrolling
+   sideways (ExamTrail.jsx). Each is a quiet text button, placed by its number
+   in the list, so only those in view need to be there. The one on screen is
+   bold on a pill of its own ink, with "IEC" before its number, so it and
+   those after it take --label-room more. Hover and press match the buttons
+   beside it. */
 :is(#navigation-panel, #navigation-bar) .navigation-trail {
-  display: flex;
-  align-items: center;
-  gap: calc(2px * var(--ui-scale, 1));
+  --gap: calc(2px * var(--ui-scale, 1));
+  --pitch: calc(var(--digits) * 1ch + 16px * var(--ui-scale, 1) + var(--gap));
+  --label-room: calc(var(--label) * 1ch);
+
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  font-variant-numeric: tabular-nums;
   opacity: 1;
   animation: none;
 }
 
+/* A longest width, not a width: Safe Screenshot sets that one, so that a
+   hidden strip doesn't show how long its numbers are. */
+#navigation-bar.in-header .navigation-trail {
+  max-width: calc(
+    min(var(--total), 7) * var(--pitch) + var(--label-room) - var(--gap)
+  );
+}
+
+.navigation-trail__all {
+  position: relative;
+  width: calc(var(--total) * var(--pitch) + var(--label-room) - var(--gap));
+  height: calc(22px * var(--ui-scale, 1));
+}
+
+/* A number cut by the strip's end could be read as another, shorter one: it
+   fades out there, as a side panel's contents do (RouteLayout.css), for as
+   long as there is more that way. */
+@property --trail-fade-left {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --trail-fade-right {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes trail-fade-left {
+  from {
+    --trail-fade-left: 0px;
+  }
+  to {
+    --trail-fade-left: var(--trail-fade);
+  }
+}
+
+@keyframes trail-fade-right {
+  from {
+    --trail-fade-right: var(--trail-fade);
+  }
+  to {
+    --trail-fade-right: 0px;
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  :is(#navigation-panel, #navigation-bar) .navigation-trail {
+    /* A whole number at the end keeps its digits readable. */
+    --trail-fade: calc(16px * var(--ui-scale, 1));
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--trail-fade-left),
+      #000 calc(100% - var(--trail-fade-right)),
+      transparent
+    );
+    /* The shorthand resets the timeline, so the timeline comes after it. */
+    animation:
+      trail-fade-left linear both,
+      trail-fade-right linear both;
+    animation-timeline: scroll(self inline), scroll(self inline);
+    animation-range:
+      0 var(--trail-fade),
+      calc(100% - var(--trail-fade)) 100%;
+  }
+}
+
 :is(#navigation-panel, #navigation-bar) .navigation-trail button {
-  flex: none;
+  position: absolute;
+  top: 0;
+  left: calc(var(--index) * var(--pitch));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--pitch) - var(--gap));
+  min-width: 0;
+  height: 100%;
   min-height: 0;
-  padding: calc(3px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
+  padding: 0;
   border: 0;
   border-radius: 999px;
   background: transparent;
   color: inherit;
   font: inherit;
+  font-variant-numeric: inherit;
   opacity: 0.7;
   cursor: pointer;
+}
+
+:is(#navigation-panel, #navigation-bar) .navigation-trail button.is-after-open {
+  left: calc(var(--index) * var(--pitch) + var(--label-room));
 }
 
 :is(#navigation-panel, #navigation-bar) .navigation-trail button:hover {
@@ -432,10 +520,16 @@ html[data-docks~="top"] #navigation-bar.in-header .material-button-set {
 }
 
 :is(#navigation-panel, #navigation-bar) .navigation-trail button[aria-current] {
+  width: calc(var(--pitch) - var(--gap) + var(--label-room));
   background: color-mix(in srgb, currentColor 22%, transparent);
-  font-weight: 700;
   opacity: 1;
   cursor: default;
+}
+
+/* On the words, not the button: a bold button's own ch is wider, which would
+   move it along the strip. */
+.navigation-trail button[aria-current] span {
+  font-weight: 700;
 }
 
 :is(#navigation-panel, #navigation-bar)

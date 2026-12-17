@@ -1000,6 +1000,12 @@ export function createVolumePane({
 
     /** Draw on the next frame. Many calls in one frame draw once. */
     render: requestDraw,
+    /**
+     * Draw right now, in place of the next frame's draw. For what moves the
+     * view from an animation frame of its own: render() would show it a
+     * screen frame later.
+     */
+    drawNow: drawFrame,
     /** Whether the picture on screen is the still view's refined one. */
     isRefined: () => refinedFrames >= REFINING_FRAMES,
     /** Draw right now, and wait for the graphics card to finish. */

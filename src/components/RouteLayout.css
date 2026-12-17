@@ -442,6 +442,27 @@
     var(--ui-viewport-border-width, 1px)
   );
 }
+/* A full-size pane has no outline: with nothing beside it there is nothing
+   to tell apart. Transparent, not removed, so the picture never moves. Comes
+   after the hover/active rules so it wins at equal specificity. */
+.viewport.expanded::after,
+.viewer[data-pane-count="1"] > .viewport::after {
+  border-color: transparent;
+}
+/* Nor does the frame around it, whether the pane is full size or the only
+   one switched on (Viewports menu): no padding, edge or "Behind viewports"
+   colour, so no grey rim or corners show. The pane takes the frame's own
+   radius so the two outlines are one. */
+.viewer.expanded,
+.viewer[data-pane-count="1"] {
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+.viewer.expanded > .viewport.expanded,
+.viewer[data-pane-count="1"] > .viewport {
+  border-radius: var(--ui-radius-panel);
+}
 .main--3col {
   grid-template-columns: auto minmax(0, 1fr) auto;
 }

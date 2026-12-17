@@ -208,6 +208,20 @@ html[data-focus-overlay] #middle-panel > .viewer {
   background: var(--ui-viewport-frame);
 }
 
+/* One pane at full size fills the screen edge to edge: square corners and
+   nothing behind it, so no grey shows past its corners. */
+html[data-focus-overlay] #middle-panel > .viewer.expanded,
+html[data-focus-overlay] #middle-panel > .viewer[data-pane-count="1"] {
+  background: transparent;
+}
+html[data-focus-overlay] #middle-panel > .viewer.expanded > .viewport.expanded,
+html[data-focus-overlay]
+  #middle-panel
+  > .viewer[data-pane-count="1"]
+  > .viewport {
+  border-radius: 0;
+}
+
 html[data-focus-overlay] #middle-panel > .viewer-loading-indicator {
   grid-area: images;
 }

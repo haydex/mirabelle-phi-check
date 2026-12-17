@@ -536,6 +536,12 @@
 .engine-chip--native {
   color: var(--ui-success);
   background: color-mix(in srgb, var(--ui-success) 16%, transparent);
+  /* Clicked, it switches the Viewer to Cornerstone (RendererTag.jsx). */
+  cursor: pointer;
+}
+
+.engine-chip--native:hover {
+  filter: brightness(1.2);
 }
 
 .engine-chip--cornerstone {

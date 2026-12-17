@@ -47,7 +47,9 @@
     color-mix(in srgb, var(--renderer-tag-ink) 55%, transparent);
 }
 
+/* Clicked, the Native tag switches the Viewer to Cornerstone. */
 .renderer-tag--native {
+  cursor: pointer;
   --renderer-tag-fill: color-mix(in srgb, var(--ui-success) 30%, transparent);
   --renderer-tag-ink: color-mix(in srgb, var(--ui-success) 55%, #fff);
 }

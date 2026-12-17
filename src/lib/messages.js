@@ -24,7 +24,8 @@ export const messages = {
     tagCornerstone: (version) => `Cornerstone ${version}`,
     // The app's tooltip on hovering the tag.
     tagNativeHint:
-      "Native renderer: Mirabelle's own engine draws this pane, no Cornerstone. Change it in Settings > Viewing > Viewer.",
+      "Native renderer: Mirabelle's own engine draws this pane, no Cornerstone. Click to switch to Cornerstone, or change it in Settings > Viewing > Viewer.",
+    nativeChipHint: "Click to switch to Cornerstone",
     tagCornerstoneHint: (version) =>
       `Cornerstone ${version}: the earlier viewer draws this pane. Change it in Settings > Viewing > Viewer.`,
     // The card's foldable title, like the other side panels' titles.

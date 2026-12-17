@@ -18,7 +18,10 @@
 import React, { useEffect, useReducer, useRef, useState } from "react";
 
 import MaterialIcon from "@/components/MaterialIcon";
-import { CORNERSTONE_VERSION } from "@/components/RendererTag";
+import {
+  CORNERSTONE_VERSION,
+  switchToCornerstoneHandlers,
+} from "@/components/RendererTag";
 import { EVENTS, eventTarget, getViewports } from "@/engine";
 import {
   cornerstoneIfStarted,
@@ -138,7 +141,12 @@ const capitalised = (phrase) =>
 function RendererChip({ renderer }) {
   const isNative = renderer === NATIVE;
   return (
-    <span className={`engine-chip engine-chip--${renderer}`}>
+    <span
+      className={`engine-chip engine-chip--${renderer}`}
+      {...(isNative
+        ? { ...switchToCornerstoneHandlers, "data-tip": text.nativeChipHint }
+        : {})}
+    >
       <MaterialIcon icon={isNative ? "bolt" : "extension"} />
       {isNative ? text.native : text.cornerstone}
     </span>

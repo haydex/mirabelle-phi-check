@@ -475,9 +475,10 @@ export const SETTINGS = Object.freeze([
     type: "range",
     live: true,
     min: 0.25,
-    // The PHI check reads the turning view every 2 s (phi3dMarks): faster
-    // than this, it would see too few sides in each turn.
-    max: 3,
+    // The PHI check reads the turning view every 2 s (phi3dMarks). At 10× a
+    // turn takes 2.7 s, so it sees about one side per turn, a different one
+    // each time; user asked for 10× (2026-12-17).
+    max: 10,
     step: 0.25,
     format: times,
     builtIn: 1,

@@ -95,6 +95,8 @@ components/
 ├── ErrorPanel.css
 ├── ErrorPanel.jsx                   # Error display panel
 ├── ExplorerFilterMenu.jsx           # The IEC Explorer's Filters button and the popover menu it opens
+├── ExplorerOrderMenu.jsx            # The IEC Explorer's order button and its menu of orders
+├── explorerOrder.js                 # The orders the IEC Explorer's grid can show (review, opened, reviewed, size)
 ├── FilterPanel.css
 ├── FilterPanel.jsx                  # Filtering controls
 ├── Header.css

@@ -351,6 +351,7 @@
 .iec-explorer__order {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: calc(8px * var(--ui-scale, 1));
   padding: calc(6px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
   border: 0;

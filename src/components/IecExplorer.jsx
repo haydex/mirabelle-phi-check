@@ -992,9 +992,12 @@ export function ExplorerCard({
   );
   // The same exams as the grid shows them. Sorted again when the list
   // changes, an order is chosen or the explorer opens, and not in between.
+  // The route may hand over the same list anew with each exam: what's in it
+  // counts, not the array.
+  const listKey = useMemo(() => ids.join(","), [ids]);
   const refreshKey = useMemo(
-    () => ({ ids, orderChoices, folded }),
-    [ids, orderChoices, folded],
+    () => ({ listKey, orderChoices, folded }),
+    [listKey, orderChoices, folded],
   );
   const visibleIds = useExamOrder({
     kind,

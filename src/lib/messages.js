@@ -26,8 +26,9 @@ export const messages = {
     tagNativeHint:
       "Native renderer: Mirabelle's own engine draws this pane, no Cornerstone. Click to switch to Cornerstone, or change it in Settings > Viewing > Viewer.",
     nativeChipHint: "Click to switch to Cornerstone",
+    cornerstoneChipHint: "Click to switch to the Native renderer",
     tagCornerstoneHint: (version) =>
-      `Cornerstone ${version}: the earlier viewer draws this pane. Change it in Settings > Viewing > Viewer.`,
+      `Cornerstone ${version}: the earlier viewer draws this pane. Click to switch to the Native renderer, or change it in Settings > Viewing > Viewer.`,
     // The card's foldable title, like the other side panels' titles.
     panelTitle: "Mirabelle Info",
     // Shown on the card whichever viewer is chosen.

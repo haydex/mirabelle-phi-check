@@ -33,7 +33,8 @@
   letter-spacing: 0.04em;
   /* The label lets the mouse through; the tag takes it for its hint. */
   pointer-events: auto;
-  cursor: help;
+  /* Clicked, it switches the Viewer to the other renderer (RendererTag). */
+  cursor: pointer;
   transition:
     filter 120ms ease,
     box-shadow 120ms ease;
@@ -47,9 +48,7 @@
     color-mix(in srgb, var(--renderer-tag-ink) 55%, transparent);
 }
 
-/* Clicked, the Native tag switches the Viewer to Cornerstone. */
 .renderer-tag--native {
-  cursor: pointer;
   --renderer-tag-fill: color-mix(in srgb, var(--ui-success) 30%, transparent);
   --renderer-tag-ink: color-mix(in srgb, var(--ui-success) 55%, #fff);
 }

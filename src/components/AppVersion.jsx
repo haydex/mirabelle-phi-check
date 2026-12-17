@@ -20,7 +20,7 @@ import React, { useEffect, useReducer, useRef, useState } from "react";
 import MaterialIcon from "@/components/MaterialIcon";
 import {
   CORNERSTONE_VERSION,
-  switchToCornerstoneHandlers,
+  switchViewerHandlers,
 } from "@/components/RendererTag";
 import { EVENTS, eventTarget, getViewports } from "@/engine";
 import {
@@ -143,9 +143,8 @@ function RendererChip({ renderer }) {
   return (
     <span
       className={`engine-chip engine-chip--${renderer}`}
-      {...(isNative
-        ? { ...switchToCornerstoneHandlers, "data-tip": text.nativeChipHint }
-        : {})}
+      {...switchViewerHandlers(renderer)}
+      data-tip={isNative ? text.nativeChipHint : text.cornerstoneChipHint}
     >
       <MaterialIcon icon={isNative ? "bolt" : "extension"} />
       {isNative ? text.native : text.cornerstone}

@@ -17,7 +17,7 @@ and §6), and curators choosing a limit (§4). Ported to this branch from
 | [src/utilities.js](../src/utilities.js) | The eviction engine: visit tracking, size estimation, `makeRoomForExam` / `makeRoomForStackExam`, `trimExamCache`, `decacheVolume`, `startVolumeLoad`, the load-generation guard, and the list of cached exams for the panel |
 | [src/lib/examMemory.js](../src/lib/examMemory.js) | What cached exams really hold: decoded pixels, downloaded files and 3D textures |
 | [src/lib/fileTrimming.js](../src/lib/fileTrimming.js) | Cuts a DICOM file down to its header once its image is decoded, and makes every DICOM load start from a whole file |
-| [src/lib/savingOptions.js](../src/lib/savingOptions.js) | The panel's four switches (free downloaded files, rest the assistant button, 3D turn at 30 fps, count the whole app), all on by default |
+| [src/lib/savingOptions.js](../src/lib/savingOptions.js) | The panel's four switches (free downloaded files, rest the assistant button, limit the 3D turn to 30 fps, count the whole app), all on by default but the 3D limit |
 | [src/lib/appMemory.js](../src/lib/appMemory.js) | What the whole app holds in its tab, measured by the browser, for the readout and the limit |
 | [src/lib/cacheSizing.js](../src/lib/cacheSizing.js) | The memory limit: its levels, the Auto choice from device memory, and the curator's saved choice |
 | [src/components/CacheStatus.jsx](../src/components/CacheStatus.jsx) | The header's used / limit readout, a button that opens the panel |
@@ -351,7 +351,8 @@ PHI check had finished, as shares of one processor core:
 
 Runs vary by several points, so compare within a row pair, not across. Of the
 turning's cost, the PHI check reading the turning view every 2 seconds is about
-9 points. A first version of the 30 fps cap woke on every screen frame to skip
+9 points. The limit to 30 is off unless the curator turns it on: a view turning
+at 30 frames a second looks jerky. A first version of the 30 fps cap woke on every screen frame to skip
 it and saved nothing; the loop now sleeps between frames. On a 120 Hz screen
 the full rate costs more again. Motion set to Reduced in Appearance stops both
 the turning and the animation.
@@ -407,13 +408,13 @@ stays open. The Memory tab:
   ring or in the legend, lights it on both and puts its size in the ring.
 - **Memory limit.** The levels of §3, Low first and chosen by default. The
   choice applies at once and is saved for this browser.
-- **Lighter on the computer.** Four switches, all on by default
+- **Lighter on the computer.** Four switches, all on by default but the third
   ([savingOptions.js](../src/lib/savingOptions.js), saved in
   `localStorage["mirabelle.savingOptions"]`): **Free downloaded files** (§2),
   **Rest the assistant button**, which lets it float three times and then
   stay still (`data-rest-animations` on the page, read by
   [AssistantLauncher.css](../src/features/curator-assistant/AssistantLauncher.css)),
-  **Turn the 3D view at 30 frames a second**
+  **Limit the 3D view's turning to 30 frames a second**
   ([useAutoTurn3d.js](../src/features/volume-view/useAutoTurn3d.js)), and
   **Count the whole app against the limit** (§3).
 - **Exams kept ready.** Each cached exam, most recently viewed first, with its
@@ -424,8 +425,8 @@ stays open. The Memory tab:
 - **Counted.** The total by what holds it: decoded images, downloaded files,
   3D textures and, with the whole app counted, Mirabelle itself and when it was
   last measured.
-- **Reset to defaults** puts back Low and every switch on, the least memory and
-  work, and forgets what was saved.
+- **Reset to defaults** puts back Low and the switches' defaults, and forgets
+  what was saved.
 
 The Graphics tab ([CacheSpeed.jsx](../src/components/CacheSpeed.jsx), numbers
 from [paneSpeed.js](../src/engine/volume3d/paneSpeed.js)) is for the Native
@@ -435,8 +436,8 @@ download. No exam is named.
 
 - **Frame time.** How long the graphics card takes over one frame of the 3D
   view, with what that means for a view that turns: **Smooth** up to a frame
-  at 60 a second, **Good** up to one at 30 (the rate the view turns at by
-  default), **Slow** up to 100 ms, **Very slow** past that. A ring fills as
+  at 60 a second, **Good** up to one at 30 (the rate the view turns at
+  when limited), **Slow** up to 100 ms, **Very slow** past that. A ring fills as
   frames slow, with marks at those two rates (full at 50 ms), and small bars
   show the frames timed last. The 3D
   pane times a frame by itself as it draws

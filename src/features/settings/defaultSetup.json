@@ -189,7 +189,7 @@
     "mirabelle.savingOptions": {
       "dropFiles": true,
       "restAnimations": true,
-      "turnAt30": true,
+      "limitTurning": false,
       "countWholeApp": true
     },
     "mirabelle.mask.mode": "multi",

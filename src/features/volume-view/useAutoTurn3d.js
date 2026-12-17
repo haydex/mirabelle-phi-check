@@ -37,10 +37,11 @@ const SECONDS_PER_TURN = 27;
 const MAX_STEP_SECONDS = 0.1;
 // An off pane is 1 px across. Turning it would only cost renders.
 const MIN_TURNED_PANE_PX = 8;
-// With the Memory panel's "Turn the 3D view at 30 frames a second" on, the loop
-// sleeps this long after each frame and turns on the screen's next frame after
-// that: every 2nd on a 60 Hz screen, every 4th at 120 Hz. Sleeping, rather than
-// waking on every screen frame to skip it, is what saves the work.
+// The pane turns on every frame the screen shows. With the Memory panel's "Limit
+// the 3D view's turning to 30 frames a second" on, the loop sleeps this long
+// after each frame and turns on the screen's next frame after that: every 2nd on
+// a 60 Hz screen, every 4th at 120 Hz. Sleeping, rather than waking on every
+// screen frame to skip it, is what saves the work.
 const CAPPED_SLEEP_MS = 28;
 
 function prefersReducedMotion({ motion }) {
@@ -103,7 +104,7 @@ function useTurningLoop({
     let sleep = null;
     let lastTime = null;
     const scheduleNext = () => {
-      if (!getSavingOptions().turnAt30) {
+      if (!getSavingOptions().limitTurning) {
         frame = requestAnimationFrame(step);
         return;
       }

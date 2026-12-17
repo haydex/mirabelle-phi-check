@@ -1,6 +1,6 @@
 /**
  * The Memory panel's switches that make Mirabelle lighter on the computer
- * (components/CachePanel). Mirabelle's own defaults are all on:
+ * (components/CachePanel). Mirabelle's own defaults are all on but limitTurning:
  *
  * - dropFiles: once a DICOM image is decoded, keep only its file's header
  *   (lib/fileTrimming). The file's pixel data is a second copy of the image,
@@ -8,8 +8,10 @@
  * - restAnimations: the assistant floats a few times, then rests
  *   (AssistantLauncher.css). Left endless, the animation keeps every page
  *   drawing while nothing else moves.
- * - turnAt30: the 3D pane turns by itself at 30 frames a second, not at the
- *   screen's own rate, up to 120 (features/volume-view/useAutoTurn3d).
+ * - limitTurning: the 3D pane turns by itself at 30 frames a second, not at the
+ *   screen's own rate (features/volume-view/useAutoTurn3d). Off, as 30 looks
+ *   jerky. It was called turnAt30 while it was on by default, and every browser
+ *   saved that: under a new name, what was saved no longer counts.
  * - countWholeApp: the memory limit covers everything the app holds in its tab,
  *   not only the cached exams (lib/appMemory), so fewer exams stay cached and
  *   the tab stays near the limit. Only where the browser can measure it.
@@ -29,7 +31,7 @@ const REST_ANIMATIONS_ATTRIBUTE = "data-rest-animations";
 const BUILT_IN_SWITCHES = Object.freeze({
   dropFiles: true,
   restAnimations: true,
-  turnAt30: true,
+  limitTurning: false,
   countWholeApp: true,
 });
 
@@ -109,7 +111,7 @@ function changed() {
 /**
  * The switches as they are.
  *
- * @returns {{ dropFiles: boolean, restAnimations: boolean, turnAt30: boolean, countWholeApp: boolean }}
+ * @returns {{ dropFiles: boolean, restAnimations: boolean, limitTurning: boolean, countWholeApp: boolean }}
  */
 export function getSavingOptions() {
   options ??= readOptions();
@@ -125,7 +127,7 @@ export function subscribeSavingOptions(listener) {
 /**
  * Turn one switch on or off, and save it for this browser.
  *
- * @param {"dropFiles" | "restAnimations" | "turnAt30" | "countWholeApp"} key
+ * @param {"dropFiles" | "restAnimations" | "limitTurning" | "countWholeApp"} key
  * @param {boolean} isOn
  */
 export function setSavingOption(key, isOn) {

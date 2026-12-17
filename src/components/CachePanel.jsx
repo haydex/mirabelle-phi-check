@@ -6,9 +6,9 @@
  * come down from Posda and how healthy the connection is (CacheNetwork).
  *
  * An exam stays cached after the curator leaves it so that going back is
- * instant (the exam cache in utilities.js). Everything here starts at what is
+ * instant (the exam cache in utilities.js). Memory here starts at what is
  * lightest on the computer, for curators on low-spec computers: the Low limit
- * (lib/cacheSizing) and every switch on (lib/savingOptions). A curator with
+ * (lib/cacheSizing) and the switches that save it (lib/savingOptions). A curator with
  * memory to spare raises the limit; anyone can see what is using it.
  *
  * Under a safe screenshot only buttons, labels and headings stay readable
@@ -129,9 +129,9 @@ const SWITCHES = Object.freeze([
     note: "It floats a few times, then stays still.",
   },
   {
-    key: "turnAt30",
-    title: "Turn the 3D view at 30 frames a second",
-    note: "Smooth enough to look around, with far less work than your screen's full rate.",
+    key: "limitTurning",
+    title: "Limit the 3D view's turning to 30 frames a second",
+    note: "Less work for a slow computer, but less smooth. Off, the view turns at your screen's full rate.",
   },
   {
     key: "countWholeApp",

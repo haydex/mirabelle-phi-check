@@ -30,8 +30,8 @@ const ONE_HOUR_MS = 60 * ONE_MINUTE_MS;
 // Past this many frames a second the number says nothing more.
 const MOST_FRAMES_SAID = 500;
 // A frame at 60 a second, the rate of most screens, and at 30, the rate the
-// 3D view turns at unless the curator lets it run faster (Memory > Turn the
-// 3D view at 30 frames a second).
+// 3D view turns at when the curator limits it (Memory > Limit the 3D view's
+// turning to 30 frames a second).
 const SCREEN_FRAME_MS = ONE_SECOND_MS / 60;
 const TURNING_FRAME_MS = ONE_SECOND_MS / 30;
 // Under ten frames a second, turning the view is a struggle.

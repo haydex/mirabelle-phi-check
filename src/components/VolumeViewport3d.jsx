@@ -23,6 +23,7 @@ import { presetNamed, thresholdedOpacityCurve } from "@/lib/volumePresets";
 import PaneHandle from "@/features/volume-view/PaneHandle";
 import ViewportExpandButton from "@/components/ViewportExpandButton";
 import ViewportFitButton from "@/components/ViewportFitButton";
+import ViewportFrameRate from "@/components/ViewportFrameRate";
 import ViewportResetButton from "@/components/ViewportResetButton";
 import ViewportTurnButton from "@/components/ViewportTurnButton";
 import ViewportTurnSpeed from "@/components/ViewportTurnSpeed";
@@ -425,6 +426,7 @@ function VolumeViewport3d({
       <ViewportResetButton viewportId={viewportId} />
       <ViewportTurnButton turning={turning} onToggle={toggleTurning} />
       <ViewportTurnSpeed />
+      <ViewportFrameRate elementRef={elementRef} />
     </div>
   );
 }

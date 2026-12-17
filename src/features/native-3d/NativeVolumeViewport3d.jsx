@@ -20,6 +20,7 @@ import { useDispatch, useSelector } from "react-redux";
 
 import ViewportExpandButton from "@/components/ViewportExpandButton";
 import ViewportFitButton from "@/components/ViewportFitButton";
+import ViewportFrameRate from "@/components/ViewportFrameRate";
 import ViewportResetButton from "@/components/ViewportResetButton";
 import ViewportTurnButton from "@/components/ViewportTurnButton";
 import ViewportTurnSpeed from "@/components/ViewportTurnSpeed";
@@ -305,6 +306,7 @@ function NativeVolumeViewport3d({
       <ViewportResetButton viewportId={viewportId} />
       <ViewportTurnButton turning={turning} onToggle={toggleTurning} />
       <ViewportTurnSpeed />
+      <ViewportFrameRate elementRef={elementRef} />
     </div>
   );
 }

@@ -1,0 +1,27 @@
+/* ViewportFrameRate.css */
+
+/* Under the 3D pane's turning speed (ViewportTurnSpeed.css), in its colours. */
+.viewport-frame-rate {
+  --frame-rate-top: calc(14px + 2 * 26px * var(--ui-scale, 1));
+  position: absolute;
+  top: var(--frame-rate-top);
+  right: 6px;
+  z-index: 16;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: calc(22px * var(--ui-scale, 1));
+  padding: 0 8px;
+  border-radius: var(--ui-radius-control);
+  background: rgba(15, 23, 42, 0.55);
+  color: rgba(226, 232, 240, 0.9);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+@media (pointer: coarse) {
+  .viewport-frame-rate {
+    --frame-rate-top: 102px;
+  }
+}

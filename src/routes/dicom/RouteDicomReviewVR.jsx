@@ -70,10 +70,16 @@ export default function RouteDicomReviewVR() {
   // or touch the curator's tools.
   useEffect(() => {
     if (examOnScreenRef.current !== iec) {
+      // The page's controls are set up once, as it opens. After that each exam's
+      // own load sets them up again in one step, once it knows the exam's type.
+      // Emptied here too, they came and went on every move to another exam, and
+      // the title bar and the panels jumped with them.
+      if (examOnScreenRef.current === null) {
+        dispatch(reset());
+        dispatch(setVisualReviewConfig());
+      }
       examOnScreenRef.current = iec;
       dispatch(resetOptions());
-      dispatch(reset());
-      dispatch(setVisualReviewConfig());
       dispatch(setLoading(true));
     }
 

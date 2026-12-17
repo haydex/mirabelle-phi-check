@@ -56,6 +56,18 @@
   overflow-wrap: anywhere;
 }
 
+/* Between exams: the last one's values keep their room and can't be seen. They
+   go at once; the next exam's fade in. */
+#details-panel .detail-item dd {
+  transition: opacity var(--motion-base) var(--motion-ease-out);
+}
+
+#details-panel.is-pending .detail-item dd {
+  visibility: hidden;
+  opacity: 0;
+  transition: none;
+}
+
 #details-panel .detail-item--compact {
   flex-direction: row;
   justify-content: space-between;

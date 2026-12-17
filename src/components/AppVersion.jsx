@@ -15,7 +15,7 @@
  * are on it, the volume store, Cornerstone's own cache), so it can't claim
  * more than is true.
  */
-import React, { useEffect, useReducer, useState } from "react";
+import React, { useEffect, useReducer, useRef, useState } from "react";
 
 import MaterialIcon from "@/components/MaterialIcon";
 import { CORNERSTONE_VERSION } from "@/components/RendererTag";
@@ -117,6 +117,21 @@ function useEngineChanges() {
   }, []);
 }
 
+/**
+ * The facts for the rows about this page. Between exams no pane is on the
+ * page for a moment: the rows then keep the last exam's shape, marked
+ * `isWaiting` so that their values are hidden. Gone and back again for every
+ * exam, they made the card grow and shrink and moved the ones above it.
+ */
+function useSteadyPageFacts(facts) {
+  const lastFacts = useRef(null);
+  useEffect(() => {
+    if (facts.hasPanes) lastFacts.current = facts;
+  });
+  if (facts.hasPanes || !lastFacts.current) return facts;
+  return { ...lastFacts.current, isWaiting: true };
+}
+
 const capitalised = (phrase) =>
   phrase.charAt(0).toUpperCase() + phrase.slice(1);
 
@@ -130,9 +145,9 @@ function RendererChip({ renderer }) {
   );
 }
 
-function EngineRow({ icon, label, renderers }) {
+function EngineRow({ icon, label, renderers, isWaiting = false }) {
   return (
-    <div className="engine-row">
+    <div className={`engine-row${isWaiting ? " is-waiting" : ""}`}>
       <MaterialIcon icon={icon} className="engine-row-icon" />
       <span className="engine-row-label">{label}</span>
       <span className="engine-row-value">
@@ -154,6 +169,7 @@ function PageRows({ facts }) {
           icon="view_in_ar"
           label={text.view3d}
           renderers={facts.view3d}
+          isWaiting={facts.isWaiting}
         />
       )}
       {facts.views2d.length > 0 && (
@@ -161,12 +177,14 @@ function PageRows({ facts }) {
           icon="grid_view"
           label={text.views2d}
           renderers={facts.views2d}
+          isWaiting={facts.isWaiting}
         />
       )}
       <EngineRow
         icon="download"
         label={text.loading}
         renderers={facts.loading}
+        isWaiting={facts.isWaiting}
       />
     </>
   );
@@ -241,7 +259,7 @@ function CornerstoneStatus({ cornerstone, exam }) {
 }
 
 // The card's rows under its version line.
-function EngineCardRows({ chosen, facts, cornerstone }) {
+function EngineCardRows({ chosen, facts, steadyFacts, cornerstone }) {
   return (
     <>
       <div className="engine-row">
@@ -255,7 +273,7 @@ function EngineCardRows({ chosen, facts, cornerstone }) {
         <span className="engine-row-value">v{CORNERSTONE_VERSION}</span>
       </div>
       <EngineRow icon="tune" label={text.viewerSetting} renderers={[chosen]} />
-      <PageRows facts={facts} />
+      <PageRows facts={steadyFacts} />
       <div className="engine-divider" />
       <CornerstoneStatus cornerstone={cornerstone} exam={facts.exam} />
     </>
@@ -307,11 +325,16 @@ function FoldedFact({ icon, tip, status, children }) {
   );
 }
 
-function RendererFact({ icon, label, renderers }) {
+function RendererFact({ icon, label, renderers, isWaiting = false }) {
   return (
     <FoldedFact
       icon={icon}
-      tip={`${label}: ${renderers.map(rendererName).join(" and ")}`}
+      status={isWaiting ? "waiting" : undefined}
+      tip={
+        isWaiting
+          ? label
+          : `${label}: ${renderers.map(rendererName).join(" and ")}`
+      }
     >
       {renderers.map((renderer) => (
         <span
@@ -381,6 +404,7 @@ function FoldedFacts({ chosen, facts, cornerstone }) {
           icon="view_in_ar"
           label={text.view3d}
           renderers={facts.view3d}
+          isWaiting={facts.isWaiting}
         />
       )}
       {facts.hasPanes && facts.views2d.length > 0 && (
@@ -388,6 +412,7 @@ function FoldedFacts({ chosen, facts, cornerstone }) {
           icon="grid_view"
           label={text.views2d}
           renderers={facts.views2d}
+          isWaiting={facts.isWaiting}
         />
       )}
       {facts.hasPanes && (
@@ -395,6 +420,7 @@ function FoldedFacts({ chosen, facts, cornerstone }) {
           icon="download"
           label={text.loading}
           renderers={facts.loading}
+          isWaiting={facts.isWaiting}
         />
       )}
       <CornerstoneFact cornerstone={cornerstone} />
@@ -432,6 +458,7 @@ export default function AppVersion() {
   // Shut down, it loads no exam: its code is all that is left of it.
   const cornerstoneInUse = Boolean(cornerstone) && !isCornerstoneShutDown();
   const facts = pageFacts(cornerstoneInUse);
+  const steadyFacts = useSteadyPageFacts(facts);
   const chosen = usesNativeEngine() ? NATIVE : CORNERSTONE;
 
   return (
@@ -441,11 +468,16 @@ export default function AppVersion() {
         <EngineCardRows
           chosen={chosen}
           facts={facts}
+          steadyFacts={steadyFacts}
           cornerstone={cornerstone}
         />
       </div>
       {folded && (
-        <FoldedFacts chosen={chosen} facts={facts} cornerstone={cornerstone} />
+        <FoldedFacts
+          chosen={chosen}
+          facts={steadyFacts}
+          cornerstone={cornerstone}
+        />
       )}
     </>
   );

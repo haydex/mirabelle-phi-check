@@ -995,20 +995,21 @@ export default function DicomReviewIEC({
         seg: details && isSeg && (
           <SegPanel loading={!isInitialized && !isErrored} />
         ),
-        details: details ? (
+        // Null while the exam's details are on their way: the card stays where
+        // it is, with its values blank.
+        details: (
           <DetailsPanel
-            details={transformDetails(details, maskingDetails, currentImageId)}
+            details={
+              details &&
+              transformDetails(details, maskingDetails, currentImageId)
+            }
             onReload={handleReload}
             whoWhen={{
-              reviewedBy: details.update_user,
-              reviewedAt: details.update_date,
+              reviewedBy: details?.update_user,
+              reviewedAt: details?.update_date,
               vr,
             }}
           />
-        ) : (
-          <div className="side-panel">
-            <div className="wrapper" />
-          </div>
         ),
       }}
       middlePanel={

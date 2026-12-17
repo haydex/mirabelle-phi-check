@@ -72,6 +72,30 @@ export function DockSlot({ node }) {
   return <div ref={ref} className="dock-slot" />;
 }
 
+/** Ends an entrance at once. Loops and scroll-driven animations go on. */
+function skipEntrance(panel) {
+  for (const animation of panel.getAnimations({ subtree: true })) {
+    const { endTime } = animation.effect.getComputedTiming();
+    if (animation.timeline !== document.timeline) continue;
+    if (Number.isFinite(endTime)) animation.finish();
+  }
+}
+
+/**
+ * A panel that takes over from another in the same frame (an empty card that
+ * gets its tools, or the mask page's Tools, made anew for every exam) is
+ * there at once: motion.css would slide it in from the side each time.
+ */
+function useStillWhenReplaced(frameRef) {
+  const panelRef = useRef(null);
+  useLayoutEffect(() => {
+    const panel = frameRef.current.querySelector(".side-panel");
+    const isReplacement = panelRef.current && panel !== panelRef.current;
+    if (panel && isReplacement) skipEntrance(panel);
+    panelRef.current = panel;
+  });
+}
+
 /**
  * Holds one panel inside its node, with the grip that moves it and the line
  * under it that resizes it. `height` is set once a curator has sized it.
@@ -93,8 +117,11 @@ export function DockFrame({
   if (dragging) classes.push("is-dragging");
   if (flownOut) classes.push("is-open");
   const { style: tintStyle, ...tintAttributes } = usePanelTint(id) ?? {};
+  const frameRef = useRef(null);
+  useStillWhenReplaced(frameRef);
   return (
     <div
+      ref={frameRef}
       className={classes.join(" ")}
       data-panel={id}
       {...tintAttributes}

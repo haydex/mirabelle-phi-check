@@ -9,6 +9,8 @@
     while a safe screenshot is open (end of file).
   - Side panel widths change at once (Cornerstone's resize observer needs
     it), so panels animate their contents, not their size.
+  - Moving to another exam is not an entrance: what was on the page stays
+    still, and only what it says changes.
   - Selectors sit in :where(), so a component's own motion always wins.
   - Movement uses the `translate` and `scale` properties, which add to any
     `transform` a component already uses to position itself.
@@ -347,13 +349,9 @@ button {
   animation-name: motion-rise-again;
 }
 
-/* Image panes only fade in (see the rules at the top). */
-:where(
-  #middle-panel
-    > :not(#filter-panel, #operations-panel, .viewer-loading-indicator)
-) {
-  animation: motion-fade var(--motion-enter) var(--motion-ease-out) backwards;
-}
+/* The image area has no entrance. Its frame is made anew twice for every exam
+   (the empty panes, then the viewer), and a fade made the middle of the page
+   blink both times. */
 
 /* The active viewport's edge flashes as it takes focus. It's the overlay
    edge from RouteLayout.css, above the picture, not the picture itself. */

@@ -550,15 +550,13 @@ export default function NiftiReviewFile({
               <div className="wrapper" />
             </div>
           ),
-        details: details ? (
+        // Null while the exam's details are on their way: the card stays where
+        // it is, with its values blank.
+        details: (
           <DetailsPanel
-            details={transformDetails(details)}
+            details={details && transformDetails(details)}
             onReload={handleReload}
           />
-        ) : (
-          <div className="side-panel">
-            <div className="wrapper" />
-          </div>
         ),
       }}
       middlePanel={

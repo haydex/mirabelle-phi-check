@@ -63,6 +63,10 @@
 
 .cache-usage-short {
   display: none;
+  /* Room for three digits and a unit, so a number that gains one doesn't
+     move the bar. */
+  min-width: 3.5em;
+  text-align: center;
   color: var(--ui-text);
   font-size: calc(9px * var(--ui-scale, 1));
   font-weight: 600;

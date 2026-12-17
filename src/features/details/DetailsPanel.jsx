@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import quinceLogo from "@/assets/quince-small-logo.svg";
 import MaterialIcon from "@/components/MaterialIcon";
 import { getReviewCreated } from "@/features/explorer/reviewDirectory";
@@ -129,7 +129,41 @@ function WhoWhenSection({ reviewedBy, reviewedAt, vr }) {
   );
 }
 
+/**
+ * The exam's details. `details` is null while they are on their way: the card
+ * then keeps the last exam's rows, with every value hidden, so moving between
+ * exams changes what it says and not its size or place. Nothing of the last
+ * exam can be read, searched or clicked meanwhile.
+ */
 export default function DetailsPanel({ details, onReload, whoWhen }) {
+  const lastShown = useRef(null);
+  useEffect(() => {
+    if (details) lastShown.current = { details, whoWhen };
+  });
+  const isPending = !details;
+  const shown = isPending ? lastShown.current : { details, whoWhen };
+
+  return (
+    <div
+      id="details-panel"
+      className={`side-panel${isPending ? " is-pending" : ""}`}
+      data-curator-target="details"
+      aria-busy={isPending}
+    >
+      <h2 id="title">
+        <MaterialIcon icon="info" />
+        <span>Details</span>
+      </h2>
+      {shown ? (
+        <DetailsContents {...shown} isPending={isPending} onReload={onReload} />
+      ) : (
+        <div className="wrapper" />
+      )}
+    </div>
+  );
+}
+
+function DetailsContents({ details, whoWhen, isPending, onReload }) {
   const phiSnapshot = usePhiSnapshot();
   const handleDownload = "File ID" in details ? downloadFile : download;
   const entries = useMemo(
@@ -138,7 +172,7 @@ export default function DetailsPanel({ details, onReload, whoWhen }) {
     [details],
   );
   // The title-bar search finds a row by its words and points at it here.
-  useSearchSource("details", entries);
+  useSearchSource("details", isPending ? null : entries);
   const examKeys = ["IEC", "File ID", "Images in IEC", "Review Status"];
   const isMaskKey = (key) => /^(mask|other parameters)/i.test(key);
   const groups = [
@@ -163,16 +197,8 @@ export default function DetailsPanel({ details, onReload, whoWhen }) {
   }
 
   return (
-    <div
-      id="details-panel"
-      className="side-panel"
-      data-curator-target="details"
-    >
-      <h2 id="title">
-        <MaterialIcon icon="info" />
-        <span>Details</span>
-      </h2>
-      <div className="wrapper">
+    <>
+      <div className="wrapper" inert={isPending}>
         {groups
           .filter((group) => group.entries.length > 0)
           .map((group) => (
@@ -190,7 +216,8 @@ export default function DetailsPanel({ details, onReload, whoWhen }) {
                     "Body Part Examined",
                     "Masking Status",
                   ].includes(key);
-                  const flag = rowFlag(phiSnapshot, key);
+                  // The check is on the next exam by now, not on these rows.
+                  const flag = isPending ? null : rowFlag(phiSnapshot, key);
                   return (
                     <div
                       key={key}
@@ -250,7 +277,7 @@ export default function DetailsPanel({ details, onReload, whoWhen }) {
           ))}
         {whoWhen && <WhoWhenSection {...whoWhen} />}
       </div>
-      <div className="details-actions">
+      <div className="details-actions" inert={isPending}>
         {onReload && (
           <button
             id="reload"
@@ -278,6 +305,6 @@ export default function DetailsPanel({ details, onReload, whoWhen }) {
         </button>
         <DicomDumpButton iec={details.IEC} />
       </div>
-    </div>
+    </>
   );
 }

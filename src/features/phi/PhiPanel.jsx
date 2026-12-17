@@ -390,6 +390,31 @@ function FindingGroups({ snapshot }) {
   );
 }
 
+/** The card's height with its whole list in view, in px; 0 while it's hidden. */
+function naturalHeight(panel) {
+  const body = panel.querySelector(".phi-body");
+  const height = panel.getBoundingClientRect().height;
+  if (height === 0) return 0;
+  return height - body.getBoundingClientRect().height + body.scrollHeight;
+}
+
+/**
+ * The height the card keeps while a new exam's check has nothing to show yet,
+ * so it doesn't fold up for a moment and move every card under it. It is the
+ * height its last list asked for, not the one it got: the column then shares
+ * out its room as it just did, and can still make the card smaller. Undefined
+ * the rest of the time, when the list itself sizes the card.
+ */
+function useHeldHeight(panelRef, isHeld) {
+  const lastHeight = useRef(undefined);
+  // After the paint, when reading sizes costs no extra layout.
+  useEffect(() => {
+    if (isHeld || !panelRef.current) return;
+    lastHeight.current = naturalHeight(panelRef.current) || lastHeight.current;
+  });
+  return isHeld ? lastHeight.current : undefined;
+}
+
 /**
  * The curator's list of what to look at on this exam. Selecting a flag moves the
  * view to it; values and crops that may be PHI stay blurred until selected or
@@ -398,7 +423,12 @@ function FindingGroups({ snapshot }) {
 export default function PhiPanel() {
   const snapshot = usePhiSnapshot();
   if (!snapshot.active) return null;
+  return <PhiCard snapshot={snapshot} />;
+}
 
+function PhiCard({ snapshot }) {
+  const panelRef = useRef(null);
+  const height = useHeldHeight(panelRef, isRingSpinning(snapshot));
   const { panelTitle, actions, status } = messages.phi;
   const { marksVisible, everydayTextLabeled, findings } = snapshot;
   const everydayTitle = everydayTextLabeled
@@ -406,7 +436,13 @@ export default function PhiPanel() {
     : actions.everydayLabelsOff;
 
   return (
-    <div id="phi-panel" className="side-panel" data-curator-target="phi-check">
+    <div
+      id="phi-panel"
+      ref={panelRef}
+      className="side-panel"
+      data-curator-target="phi-check"
+      style={{ height }}
+    >
       <h2 id="title">
         <MaterialIcon icon="shield" />
         {panelTitle}

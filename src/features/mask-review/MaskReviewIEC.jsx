@@ -715,20 +715,18 @@ export default function MaskReviewIEC({
               <div className="wrapper" />
             </div>
           ),
-        details: details ? (
+        // Null while the exam's details are on their way: the card stays where
+        // it is, with its values blank.
+        details: (
           <DetailsPanel
-            details={transformDetails(details, maskingDetails)}
+            details={details && transformDetails(details, maskingDetails)}
             onReload={handleReload}
             whoWhen={{
-              reviewedBy: details.update_user,
-              reviewedAt: details.update_date,
+              reviewedBy: details?.update_user,
+              reviewedAt: details?.update_date,
               vr,
             }}
           />
-        ) : (
-          <div className="side-panel">
-            <div className="wrapper" />
-          </div>
         ),
       }}
       middlePanel={

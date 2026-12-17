@@ -23,9 +23,14 @@ export default function RouteMaskReviewIEC() {
   const { iec } = useLoaderData();
 
   useEffect(() => {
-    dispatch(resetOptions());
+    // Once, as the page opens: after that each exam's own load sets the controls
+    // up again in one step, so they don't come and go between exams.
     dispatch(reset());
     dispatch(setMaskerReviewConfig());
+  }, [dispatch]);
+
+  useEffect(() => {
+    dispatch(resetOptions());
     // Again for each exam: a number typed in Navigation can go from one exam
     // on its own to another, with this page still up.
   }, [iec]);

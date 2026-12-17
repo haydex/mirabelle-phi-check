@@ -500,6 +500,12 @@
   white-space: nowrap;
 }
 
+/* Between exams a row keeps its place, without a value. */
+.engine-row.is-waiting .engine-chip,
+.engine-fact--waiting .engine-chip {
+  visibility: hidden;
+}
+
 .engine-row-value {
   display: flex;
   flex-wrap: wrap;

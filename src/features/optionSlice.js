@@ -141,6 +141,10 @@ const PRESERVED_ON_RESET = new Set([
   // alone: a reset that no exam load follows would kill the control for an
   // exam that stays on screen, with nothing left to recompute it.
   "prevMaskAvailable",
+  // Owned by the exam loads too: each sets the view once it knows whether the
+  // exam is a volume or a stack. Reset here, a stack's title and tools said "3D
+  // volume" for a moment on every move to the next one.
+  "view",
   // Owned by the exam loads, which raise the indicator when they start and
   // take it down when they finish or are abandoned. The single-exam routes
   // reset options in their own effect, which runs AFTER the viewer's load

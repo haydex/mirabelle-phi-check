@@ -5,7 +5,9 @@
  * Kept in sessionStorage, so it belongs to this tab and outlasts a reload of
  * the viewer. It holds two addresses and nothing else. The button shows on
  * the exam opened from the Explorer and, for a review, on every other exam
- * of that review the curator moves on to with Next or Previous.
+ * of that review the curator moves on to with Next or Previous, on both
+ * sides of the Mask | Review switch. Going anywhere else forgets it, so the
+ * same exam reached another way later has no close button.
  */
 import { describeError } from "@/lib/describeError";
 import { viewerPathOf } from "./explorerPlaces";
@@ -69,6 +71,37 @@ export function moveExplorerReturn(from, to) {
 }
 
 /**
+ * The same place on the other side of the Mask | Review switch, or null for
+ * a viewer the switch isn't on. The review routes mirror the mask routes
+ * under /mask/review (MaskReviewSwitch's maskStepTarget).
+ *
+ * @param {string} viewerPath
+ * @returns {string | null}
+ */
+function otherMaskStep(viewerPath) {
+  if (viewerPath.startsWith("/mask/review/")) {
+    return viewerPath.replace("/mask/review/", "/mask/");
+  }
+  if (viewerPath.startsWith("/mask/")) {
+    return viewerPath.replace("/mask/", "/mask/review/");
+  }
+  return null;
+}
+
+function isUnder(pathname, path) {
+  return pathname === path || pathname.startsWith(`${path}/`);
+}
+
+/** Whether `pathname` shows the place opened from the Explorer. */
+function showsOpenedPlace(pathname, viewerPath) {
+  const otherStep = otherMaskStep(viewerPath);
+  return (
+    isUnder(pathname, viewerPath) ||
+    (otherStep !== null && isUnder(pathname, otherStep))
+  );
+}
+
+/**
  * The Explorer page to close back to from the viewer page at `pathname`, or
  * null if that page wasn't reached from the Explorer.
  *
@@ -79,7 +112,24 @@ export function explorerReturnFor(pathname) {
   const stored = readReturn();
   if (!stored) return null;
   const { explorerPath, viewerPath } = stored;
-  const within =
-    pathname === viewerPath || pathname.startsWith(`${viewerPath}/`);
-  return within ? explorerPath : null;
+  return showsOpenedPlace(pathname, viewerPath) ? explorerPath : null;
+}
+
+/**
+ * The curator left the place opened from the Explorer: forget the way back,
+ * so reaching it again some other way shows no close button.
+ *
+ * @param {string} pathname without the app's base ("/mira")
+ */
+export function forgetExplorerReturnOutside(pathname) {
+  const stored = readReturn();
+  if (!stored || showsOpenedPlace(pathname, stored.viewerPath)) return;
+  try {
+    sessionStorage.removeItem(STORAGE_KEY);
+  } catch (error) {
+    console.warn(
+      "[explorerReturn] couldn't forget where to go back to:",
+      describeError(error),
+    );
+  }
 }

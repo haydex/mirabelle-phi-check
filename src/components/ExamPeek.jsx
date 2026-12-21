@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef } from "react";
 
 import MaterialIcon from "@/components/MaterialIcon";
+import { FavoriteMark } from "@/features/explorer/FavoriteStar";
 import { shortcutKeys } from "@/features/shortcuts/shortcuts";
 import useExamFacts from "@/hooks/useExamFacts";
 import useExamThumbnail from "@/hooks/useExamThumbnail";
@@ -100,7 +101,10 @@ export function ExamPeekCard({
           {STATUS_WORDS[status]}
         </span>
       )}
-      <span className="exam-peek__id iec-tile__id">{id}</span>
+      <span className="exam-peek__named">
+        <FavoriteMark kind={kind} id={id} />
+        <span className="exam-peek__id iec-tile__id">{id}</span>
+      </span>
       <ExamPeekFacts kind={kind} id={id} />
     </>
   );

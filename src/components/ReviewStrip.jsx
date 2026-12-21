@@ -1,6 +1,7 @@
 import React from "react";
 
 import { ExamPicture, ListedExamPeek } from "@/components/ExamPeek";
+import { ListedFavoriteStar } from "@/features/explorer/FavoriteStar";
 import useExamStrip from "@/hooks/useExamStrip";
 
 import "./ReviewStrip.css";
@@ -9,7 +10,8 @@ import "./ReviewStrip.css";
  * Every exam of the open review as a strip of small pictures, in list order,
  * each with its place in the list and its number on it.
  * It scrolls sideways and follows the open exam, which is marked; a click
- * opens an exam, and pointing at one shows its card. Only the pictures in
+ * opens an exam, and pointing at one shows its card and its star, which makes
+ * it a favorite (a favorite's star stays in sight). Only the pictures in
  * view, and a few beside them, are drawn or asked for (hooks/useExamStrip).
  * Key it by review.
  *
@@ -60,6 +62,7 @@ export default function ReviewStrip({ kind, ids, current, onOpen }) {
               </span>
               {/* A tile's class, so Safe Screenshot hides it. */}
               <span className="review-strip__id iec-tile__id">{id}</span>
+              <ListedFavoriteStar kind={kind} id={id} />
             </button>
           );
         })}

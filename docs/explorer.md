@@ -230,6 +230,17 @@ title bar has one for the exam on screen, in the bar on every exam page
 on the home page and in the library, and a review's grid can show only its
 favorites (Filters > Show only). Reviews have no star.
 
+On an exam page the star is also on the Navigation panel's large picture, and
+a favorite is marked with a small star on the title bar's strip of numbers, on
+the hover cards and in the list of exams visited. The title bar's **Favorites**
+button ([FavoritesMenu.jsx](../src/features/explorer/FavoritesMenu.jsx)), on
+every page, lists every favorite: a row opens one, its star takes it off the
+list, and Previous and Next at the head step through the favorites alone,
+wherever each one is. On an exam page the list also stars the exam on screen.
+In a review, "Walk only this review's favorites" turns the grid's Favorites
+filter on from there, so Next, Previous and the strips keep to that review's
+favorites.
+
 The list is kept in this browser only
 ([favoritePlaces.js](../src/features/explorer/favoritePlaces.js)): exam and
 review numbers from the address, on a key of its own, so it is never part of a

@@ -9,6 +9,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import { ExamPeek, ExamPicture } from "@/components/ExamPeek";
 import MaterialIcon from "@/components/MaterialIcon";
+import { FavoriteMark } from "@/features/explorer/FavoriteStar";
 import useShortcut from "@/features/shortcuts/useShortcut";
 import { shortcutKeys, shortcutProps } from "@/features/shortcuts/shortcuts";
 import {
@@ -96,7 +97,10 @@ function VisitRow({ visit, index, isCurrent, onOpen }) {
         )}
         <span className="exam-history__text">
           {/* A tile's class, so Safe Screenshot hides the number. */}
-          <span className="iec-tile__id">{visit.examId}</span>
+          <span className="exam-history__named">
+            <span className="iec-tile__id">{visit.examId}</span>
+            {visit.kind && <FavoriteMark kind={visit.kind} id={visit.examId} />}
+          </span>
           <span className="exam-history__page">
             {isCurrent ? `Open now · ${visit.page ?? ""}` : visit.page}
           </span>

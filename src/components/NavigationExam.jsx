@@ -20,6 +20,7 @@ import {
   showInExplorer,
 } from "@/components/navigationSearch";
 import { placeOfViewerPath, walkOf } from "@/features/explorer/explorerPlaces";
+import { ListedFavoriteStar } from "@/features/explorer/FavoriteStar";
 import { useRecentPlaces } from "@/features/explorer/recentPlaces";
 import { setCompactPanel } from "@/features/presentationSlice";
 import { settingValue, useSettings } from "@/features/settings/settingsStore";
@@ -227,6 +228,8 @@ export default function NavigationExam({ examId, idLabel }) {
         )}
         {hasPicture && <ExamOrder ids={walkedExamIds} id={id} />}
         {hasPicture && <Mark3d info={info} />}
+        {/* The star that makes this exam a favorite, under its place. */}
+        {hasPicture && kind && id && <ListedFavoriteStar kind={kind} id={id} />}
         <dl ref={factsRef} className="navigation-exam__facts">
           <div>
             <dt>

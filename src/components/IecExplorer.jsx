@@ -835,10 +835,11 @@ export function ExplorerCard({
     () => new Map(ids.map((id) => [id, examOfKind(kind, id, reviewId)])),
     [ids, kind, reviewId],
   );
-  const favoriteCount = useMemo(
-    () => ids.filter((id) => favoriteIds.has(id)).length,
+  const favoritesHere = useMemo(
+    () => ids.filter((id) => favoriteIds.has(id)),
     [ids, favoriteIds],
   );
+  const favoriteCount = favoritesHere.length;
 
   const infoFor = useCallback(
     (id) => infos[id] ?? peekRowInfo(kind, id),
@@ -1137,9 +1138,26 @@ export function ExplorerCard({
   const reordered = order !== REVIEW_ORDER;
   useEffect(() => {
     if (isPage) return undefined;
-    setExplorerShown({ kind, ids: visibleIds, reordered });
+    // With the Favorites filter and the review's starred exams, so the title
+    // bar's Favorites list can turn the filter on and off (FavoritesMenu).
+    setExplorerShown({
+      kind,
+      ids: visibleIds,
+      reordered,
+      favoritesOnly: favoriteFilter,
+      favoritesHere,
+      setFavoritesOnly: setFavoriteFilter,
+    });
     return () => setExplorerShown(null);
-  }, [isPage, kind, visibleIds, reordered]);
+  }, [
+    isPage,
+    kind,
+    visibleIds,
+    reordered,
+    favoriteFilter,
+    favoritesHere,
+    setFavoriteFilter,
+  ]);
   const clearFilters = () => {
     changeQuery("");
     setStatusFilter("all");

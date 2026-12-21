@@ -3,8 +3,11 @@ import { useLocation } from "react-router-dom";
 
 import MaterialIcon from "@/components/MaterialIcon";
 
+import { walkOfKind } from "./explorerPlaces";
 import {
+  examOfKind,
   examOfViewerPath,
+  reviewOfPath,
   toggleFavoriteExam,
   useIsFavorite,
 } from "./favoritePlaces";
@@ -56,6 +59,39 @@ export function PlaceFavoriteStar({ place, className }) {
   const favorite = useIsFavorite(place.format, place.id);
   return (
     <FavoriteStar exam={place} favorite={favorite} className={className} />
+  );
+}
+
+/**
+ * The star of one exam of a list of `kind` (lib/iecExplorerData), on its
+ * picture in the Navigation panel. Starred in the review the page shows.
+ * Nothing for a kind the Explorer doesn't walk.
+ */
+export function ListedFavoriteStar({ kind, id, className }) {
+  const { pathname } = useLocation();
+  const exam = examOfKind(kind, id, reviewOfPath(pathname));
+  const favorite = useIsFavorite(exam?.format, id);
+  if (!exam) return null;
+  return <FavoriteStar exam={exam} favorite={favorite} className={className} />;
+}
+
+/**
+ * A filled star where a favorite is only named, not starred from: the title
+ * bar's strip of numbers, the hover cards, the list of exams visited. Nothing
+ * for an exam that isn't one.
+ */
+export function FavoriteMark({ kind, id, className }) {
+  const favorite = useIsFavorite(walkOfKind(kind)?.format, id);
+  if (!favorite) return null;
+  return (
+    <span
+      className={`favorite-mark${className ? ` ${className}` : ""}`}
+      role="img"
+      aria-label="Favorite"
+      title="Favorite"
+    >
+      <MaterialIcon icon="star" />
+    </span>
   );
 }
 

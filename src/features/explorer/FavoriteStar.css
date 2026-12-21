@@ -95,3 +95,75 @@
 .iec-explorer__toggle.is-favorite:not(.is-active) .material-symbols-rounded {
   color: var(--favorite-star);
 }
+
+/* ————— In the viewer —————
+   On the Navigation panel's large picture: under the exam's place in the
+   list, always in sight, since it is the exam on screen. */
+.navigation-exam__open > .favorite-star {
+  top: calc(38px * var(--ui-scale, 1));
+  left: calc(8px * var(--ui-scale, 1));
+  opacity: 1;
+}
+
+/* On the strip of pictures under it: the top right corner, sized by the
+   picture. */
+.review-strip__exam > .favorite-star {
+  top: calc(5px * var(--ui-scale, 1));
+  right: calc(3px * var(--ui-scale, 1));
+  width: calc(var(--picture) * 0.34);
+  height: calc(var(--picture) * 0.34);
+}
+
+.review-strip__exam > .favorite-star .material-symbols-rounded {
+  font-size: calc(var(--picture) * 0.24);
+}
+
+.review-strip__exam:hover > .favorite-star {
+  opacity: 1;
+}
+
+/* Where a favorite is only named (FavoriteMark): a small filled star. */
+.favorite-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  color: var(--favorite-star);
+  vertical-align: middle;
+}
+
+.favorite-mark .material-symbols-rounded {
+  color: inherit;
+  font-size: calc(13px * var(--ui-scale, 1));
+  font-variation-settings: "FILL" 1;
+  line-height: 1;
+}
+
+/* On a block of the title bar's strip of numbers: its top right corner, over
+   the block, so no number moves for it. A dark rim keeps it readable on the
+   open exam's bright tile. */
+.navigation-trail .navigation-trail__star {
+  position: absolute;
+  top: calc(1px * var(--ui-scale, 1));
+  right: calc(2px * var(--ui-scale, 1));
+  filter: drop-shadow(0 0 1px rgb(0 0 0 / 70%));
+  pointer-events: none;
+}
+
+.navigation-trail .navigation-trail__star .material-symbols-rounded {
+  color: var(--favorite-star);
+  font-size: calc(9px * var(--ui-scale, 1));
+  font-variation-settings: "FILL" 1;
+}
+
+/* On a hover card and in the list of exams visited: beside the number. */
+.exam-peek__named,
+.exam-history__named {
+  display: flex;
+  align-items: center;
+  gap: calc(4px * var(--ui-scale, 1));
+  min-width: 0;
+}
+
+.exam-peek__named {
+  justify-content: center;
+}

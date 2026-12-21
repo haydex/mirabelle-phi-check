@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect } from "react";
 
 import { ListedExamPeek } from "@/components/ExamPeek";
 import MaterialIcon from "@/components/MaterialIcon";
+import { FavoriteMark } from "@/features/explorer/FavoriteStar";
 import ExamStepSwitch from "@/features/mask/ExamStepSwitch";
 import useExamFacts, { useExamSizeUpdates } from "@/hooks/useExamFacts";
 import useExamLoadShares from "@/hooks/useExamLoadShares";
@@ -160,6 +161,8 @@ function TrailExam({
           <span className="navigation-trail__fact">{size ?? "—"}</span>
         </span>
         {mark && <StatusMark mark={mark} />}
+        {/* A favorite's star, in the block's corner: it takes no room. */}
+        <FavoriteMark kind={kind} id={id} className="navigation-trail__star" />
         <LoadedBar share={loaded} />
       </button>
       {step && (

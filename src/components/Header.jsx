@@ -9,6 +9,7 @@ import CacheStatus from "./CacheStatus";
 import ExamHistory from "./ExamHistory";
 import HeaderCrumbs from "./HeaderCrumbs";
 import { ExplorerCloseButton } from "@/features/explorer";
+import FavoritesMenu from "@/features/explorer/FavoritesMenu";
 import { useIsDocked, useSideDocks } from "@/features/focus-mode/sideDocks";
 import { NotificationsButton } from "@/features/notifications";
 import { ServerStatusButton } from "@/features/server-status";
@@ -123,6 +124,7 @@ function Header() {
         <HeaderCrumbs pathname={pathname} title={page.title} />
       </div>
       <ExamHistory available={page.showsImages} />
+      <FavoritesMenu />
       {/* The page's exam filters portal in here (components/FilterPanel). */}
       <div id={HEADER_FILTERS_SLOT} className="header-filters" />
       {/* In Full screen, the exam navigation's buttons portal in here

@@ -5,14 +5,19 @@ import { examIdOf } from "@/components/IecExplorerContext";
 /**
  * The exams the IEC Explorer in the Navigation card shows, after its search,
  * filters and order: `{ kind, ids, reordered }`, or null while there's no
- * explorer. The title bar's strip of exams (ExamTrail) shows the same list,
+ * explorer. It also says whether the Favorites filter is on (`favoritesOnly`,
+ * set by `setFavoritesOnly`) and which of the review's exams are starred
+ * (`favoritesHere`, in the review's order), for the title bar's Favorites
+ * list (features/explorer/FavoritesMenu). The title bar's strip of exams (ExamTrail) shows the same list,
  * so the explorer's choices reach it in Full screen too. A store, not a
  * context: the explorer sits under the Navigation panel, not above it.
  */
 let shown = null;
 const listeners = new Set();
 
-/** @param {{ kind: string, ids: string[], reordered: boolean } | null} next */
+/** @param {{ kind: string, ids: string[], reordered: boolean,
+ *   favoritesOnly?: boolean, favoritesHere?: string[],
+ *   setFavoritesOnly?: (on: boolean) => void } | null} next */
 export function setExplorerShown(next) {
   if (next === shown) return;
   shown = next;

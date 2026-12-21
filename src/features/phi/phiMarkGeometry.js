@@ -153,6 +153,27 @@ export function applyOwnColor(element, finding) {
   if (finding.color) element.style.setProperty("--phi-tone", finding.color);
 }
 
+const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+/**
+ * The colour a mark is drawn in, as the 3D renderers take one. It is read off
+ * the mark itself, so a tone's colour stays written in one place, the CSS.
+ *
+ * @param {HTMLElement | SVGElement} element one of the box's marks
+ * @returns {number[] | null} red, green and blue, each 0 to 1, or null when
+ *   the mark's colour isn't a hex one
+ */
+export function toneRgbOf(element) {
+  const tone = getComputedStyle(element).getPropertyValue("--phi-tone").trim();
+  const [, digits] = HEX_COLOR.exec(tone) ?? [];
+  if (!digits) return null;
+  const pairs =
+    digits.length === 3
+      ? [...digits].map((digit) => digit + digit)
+      : digits.match(/../g);
+  return pairs.map((pair) => parseInt(pair, 16) / 255);
+}
+
 /**
  * @param {object} finding
  * @returns {string} what the flag's mark on the image says

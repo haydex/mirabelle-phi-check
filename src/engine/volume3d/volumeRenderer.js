@@ -19,7 +19,11 @@ import {
   newTexture,
   uniformsOf,
 } from "../gl/glHelpers";
-import { FRAGMENT_SHADER, VERTEX_SHADER } from "./rayMarchShader";
+import {
+  FRAGMENT_SHADER,
+  MASK_BOX_COUNT,
+  VERTEX_SHADER,
+} from "./rayMarchShader";
 import { createShapePass } from "./shapePass";
 import { TABLE_SIZE } from "./transferTables";
 
@@ -42,8 +46,6 @@ const NOT_LOADED_HALF_FLOAT = 0xf800;
 const NOT_LOADED_COLOUR = new Float32Array([NOT_LOADED, 0, 0, 0]);
 // Slices filled per upload when a new texture is cleared by sending a fill.
 const FILL_SLICES = 8;
-// The previous mask's box and the selection's.
-const MASK_BOX_COUNT = 2;
 // A single frame: rays start where the pixel's own grain says, mid-pixel.
 const PLAIN_SAMPLE = Object.freeze({ phase: 0, shift: [0, 0] });
 // Spreads the refining frames' starting depths evenly, whatever their count.
@@ -411,13 +413,13 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     gl.disable(gl.BLEND);
   }
 
+  // `boxes` are the ones on show, in the order their glass is laid.
   function setMaskBoxUniforms(boxes) {
-    set.flag("uAnyMaskBox", boxes.some(Boolean));
-    for (let index = 0; index < MASK_BOX_COUNT; index += 1) {
+    const count = Math.min(boxes.length, MASK_BOX_COUNT);
+    set.whole("uMaskBoxCount", count);
+    for (let index = 0; index < count; index += 1) {
       const box = boxes[index];
       const name = (part) => `uMaskBoxes[${index}].${part}`;
-      set.flag(name("shown"), Boolean(box));
-      if (!box) continue;
       set.vector(name("low"), box.low);
       set.vector(name("high"), box.high);
       set.vector(name("shell"), box.shell);

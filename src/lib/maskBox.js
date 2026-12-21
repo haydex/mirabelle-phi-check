@@ -45,7 +45,9 @@
 
 import { vtk } from "@/engine/cornerstoneLink";
 
-import { ensureMaskBoxMapper } from "@/lib/maskBoxVolumeMapper";
+import { MAX_MARK_BOXES, ensureMaskBoxMapper } from "@/lib/maskBoxVolumeMapper";
+
+export { MAX_MARK_BOXES };
 
 // Cornerstone's own, reached through engine/cornerstoneLink: stand-ins until
 // it is loaded.
@@ -57,6 +59,7 @@ const { Representation } = vtk;
 // Stable ids so each box can be found, replaced, and removed on a viewport.
 const MASK_BOX_ACTOR_UID = "mask-selection-box";
 const PREV_BOX_ACTOR_UID = "mask-previous-box";
+const markBoxActorUid = (id) => `mask-mark-box:${id}`;
 
 /**
  * The one green the whole selection is drawn in, 0-1 per channel as vtk wants
@@ -158,6 +161,10 @@ const FILL_BOXES = new WeakMap();
 // selection it is also re-applied without a caller in the loop: a drag
 // preview rescales BOTH shells (see applyStoredPrevFill).
 const PREV_FILL_BOXES = new WeakMap();
+
+// The numbered boxes (the Multi mode's) shown per 3D viewport, for the same
+// reason as the previous mask's: a drag preview rescales every shell.
+const MARK_BOXES = new WeakMap();
 
 // How thick (in voxels) the glass shell around the box's faces is. Thin
 // enough to read as panes, thick enough that the ray march can't step across
@@ -338,6 +345,24 @@ function applyStoredPrevFill(viewport, previewScale) {
   if (stored) {
     applyPrevFill(viewport, stored.coords, stored.style, previewScale);
   }
+}
+
+// The numbered boxes' glass, at the scale the viewport is rendering at. False
+// while the volume isn't ready to carry it.
+function applyMarkFills(viewport, boxes, previewScale = 1) {
+  const target = fillTarget(viewport);
+  if (!target) return false;
+  target.mapper.setMaskBoxMarkParams(
+    boxes.map((box) =>
+      buildFillParams(target.dims, box.coords, markStyleOf(box), previewScale),
+    ),
+  );
+  return true;
+}
+
+function applyStoredMarkFills(viewport, previewScale) {
+  const boxes = MARK_BOXES.get(viewport);
+  if (boxes?.length) applyMarkFills(viewport, boxes, previewScale);
 }
 
 // Turn one of the shader fills off, if this viewport's volume actor carries
@@ -535,11 +560,13 @@ export function addMaskBox(viewport, volume, coords, options = {}) {
   if (previewOnly) {
     applyFill(viewport, coords, style, PREVIEW_SHELL_SCALE);
     applyStoredPrevFill(viewport, PREVIEW_SHELL_SCALE);
+    applyStoredMarkFills(viewport, PREVIEW_SHELL_SCALE);
     enterPreviewQuality(viewport);
   } else {
     exitPreviewQuality(viewport);
     applyFill(viewport, coords, style);
     applyStoredPrevFill(viewport, 1);
+    applyStoredMarkFills(viewport, 1);
   }
 
   viewport.render();
@@ -690,6 +717,7 @@ export function removeMaskBox(viewport) {
   // back to full sampling — the previous mask's shell has to come back down
   // with it (no-op when that box isn't shown).
   applyStoredPrevFill(viewport, 1);
+  applyStoredMarkFills(viewport, 1);
 
   if (disableFill(viewport)) {
     changed = true;
@@ -716,4 +744,102 @@ export function removePreviousMaskBox(viewport) {
   if (changed) {
     viewport.render();
   }
+}
+
+// ---------------------------------------------------------------------------
+// The numbered boxes of the Multi mode
+// ---------------------------------------------------------------------------
+
+// A chosen box's edges are drawn this much wider (Cornerstone's lines only).
+const CHOSEN_EDGE_WIDTH = 2;
+// And its glass this much stronger, so it stands out among the others.
+const CHOSEN_FILL_ALPHA = 0.3;
+
+// The glass of a numbered box: its own colour, darkened as the selection's is.
+function markStyleOf({ color, opacity = DEFAULT_STYLE.opacity, chosen }) {
+  return {
+    color,
+    fillColor: color.map((channel) => channel * FILL_DARKEN),
+    fillAlpha: chosen ? CHOSEN_FILL_ALPHA : DEFAULT_STYLE.fillAlpha,
+    opacity,
+  };
+}
+
+function showNativeMarkBoxes(pane, imageData, boxes) {
+  // Taking them all away needs no volume, and can come when there is none.
+  const dimensions = boxes.length ? imageData.getDimensions() : null;
+  pane.setMarkBoxes(
+    boxes.map((box) => ({
+      key: box.id,
+      fill: buildFillParams(dimensions, box.coords, markStyleOf(box), 1),
+      edges: boxEdgePoints(imageData, box.coords),
+      edgeColour: box.color,
+    })),
+  );
+}
+
+function removeMarkWireframes(viewport) {
+  const shown = MARK_BOXES.get(viewport) ?? [];
+  const uids = shown
+    .map(({ id }) => markBoxActorUid(id))
+    .filter((uid) => viewport.getActor(uid));
+  if (uids.length) viewport.removeActors(uids);
+  return uids.length > 0;
+}
+
+/**
+ * Show the numbered mask boxes of the Multi mode on a 3D viewport, in place
+ * of those shown before. Each is drawn as the selection is, edges the volume
+ * can cover and glass inside the ray march, in its own colour. An empty list
+ * takes them all away.
+ *
+ * @param {object} viewport A cornerstone VOLUME_3D viewport, or the native
+ *   3D pane.
+ * @param {object} imageData The volume's, for indexToWorld and getDimensions.
+ * @param {{id: string, coords: {i, j, k}, color: [number, number, number],
+ *   opacity?: number, chosen?: boolean}[]} boxes No more than MAX_MARK_BOXES
+ *   are drawn. `opacity` fades the glass only, as it does the selection's.
+ * @returns {boolean} False when the volume wasn't ready for the glass: call
+ *   again once it is.
+ */
+export function setMarkBoxes(viewport, imageData, boxes) {
+  const shown = boxes.slice(0, MAX_MARK_BOXES);
+  if (isNativePane(viewport)) {
+    showNativeMarkBoxes(viewport, imageData, shown);
+    return true;
+  }
+
+  const hadBoxes = removeMarkWireframes(viewport);
+  MARK_BOXES.set(viewport, shown);
+  shown.forEach((box) =>
+    addWireframeActor(
+      viewport,
+      markBoxActorUid(box.id),
+      { imageData },
+      box.coords,
+      {
+        color: box.color,
+        width: box.chosen ? CHOSEN_EDGE_WIDTH : DEFAULT_STYLE.width,
+      },
+    ),
+  );
+
+  let applied = true;
+  if (shown.length) {
+    applied = applyMarkFills(
+      viewport,
+      shown,
+      PREVIEW_QUALITY.has(viewport) ? PREVIEW_SHELL_SCALE : 1,
+    );
+  } else {
+    // Never creates the mapper: taking boxes away must not convert it.
+    const mapper = getVolumeActor(viewport)?.getMapper?.();
+    if (mapper?.isA?.("vtkMaskBoxVolumeMapper"))
+      mapper.setMaskBoxMarkParams([]);
+  }
+
+  // Not for a volume that wasn't ready: the caller's next try would come from
+  // this render, and so on for as long as it isn't.
+  if (applied && (shown.length || hadBoxes)) viewport.render();
+  return applied;
 }

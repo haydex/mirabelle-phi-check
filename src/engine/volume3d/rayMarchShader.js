@@ -29,6 +29,12 @@ void main() {
 }
 `;
 
+/**
+ * The most mask boxes whose glass one picture can hold: the previous mask's,
+ * the selection's, and the numbered boxes of the Multi mode.
+ */
+export const MASK_BOX_COUNT = 14;
+
 export const FRAGMENT_SHADER = /* glsl */ `#version 300 es
 precision highp float;
 precision highp sampler3D;
@@ -94,11 +100,10 @@ uniform sampler2D uShapeColours;
 uniform sampler2D uShapeDepths;
 uniform vec2 uShapeSpan;
 
-// The mask boxes' glass: the previous mask's, then the selection's, so the
-// selection is laid over the other where the two overlap. Corners and
-// thicknesses are shares of the volume.
+// The mask boxes' glass, the first uMaskBoxCount of these, laid in this
+// order: a later box goes over an earlier one where the two overlap. Corners
+// and thicknesses are shares of the volume.
 struct MaskBox {
-  bool shown;
   vec3 low;
   vec3 high;
   vec3 shell;
@@ -109,8 +114,9 @@ struct MaskBox {
   float coreAlpha;
   float edgeBoost;
 };
-uniform MaskBox uMaskBoxes[2];
-uniform bool uAnyMaskBox;
+const int MASK_BOXES = ${MASK_BOX_COUNT};
+uniform MaskBox uMaskBoxes[MASK_BOXES];
+uniform int uMaskBoxCount;
 
 const int MAX_STEPS = 4096;
 // Farther along than any ray goes.
@@ -186,7 +192,6 @@ vec3 lit(vec3 colour, vec3 place) {
 // hollow, and has nothing to add to a sample. A box that fills in, or that
 // the ray only passes through the shell of, is glass from end to end.
 vec4 glassAlong(vec3 start, MaskBox box) {
-  if (!box.shown) return vec4(BEYOND);
   vec2 whole = crossBox(start, box.low, box.high);
   if (whole.x >= whole.y) return vec4(BEYOND);
   whole += vec2(-GLASS_MARGIN, GLASS_MARGIN);
@@ -264,11 +269,13 @@ vec4 march(vec3 start, vec2 span, bool hasGlass) {
   // something of the volume.
   float brickEnd = first;
   bool brickShows = false;
-  vec4 previousGlass = vec4(BEYOND);
-  vec4 selectionGlass = vec4(BEYOND);
+  // Where each box's glass lies along this ray.
+  vec4 glass[MASK_BOXES];
   if (hasGlass) {
-    previousGlass = glassAlong(start, uMaskBoxes[0]);
-    selectionGlass = glassAlong(start, uMaskBoxes[1]);
+    for (int box = 0; box < MASK_BOXES; box += 1) {
+      if (box >= uMaskBoxCount) break;
+      glass[box] = glassAlong(start, uMaskBoxes[box]);
+    }
   }
 
   for (int count = 0; count < MAX_STEPS; count += 1) {
@@ -284,15 +291,25 @@ vec4 march(vec3 start, vec2 span, bool hasGlass) {
       brickShows = texelFetch(uOccupied, ivec3(brick), 0).r > 0.0;
     }
 
-    bool inPrevious = hasGlass && isInGlass(previousGlass, along);
-    bool inSelection = hasGlass && isInGlass(selectionGlass, along);
-    if (!brickShows && !inPrevious && !inSelection) {
+    bool inGlass = false;
+    if (hasGlass) {
+      for (int box = 0; box < MASK_BOXES; box += 1) {
+        if (box >= uMaskBoxCount) break;
+        if (isInGlass(glass[box], along)) {
+          inGlass = true;
+          break;
+        }
+      }
+    }
+    if (!brickShows && !inGlass) {
       // Jump past the brick, or to the glass inside it, landing on one of
       // this ray's own samples.
       float next = brickEnd;
       if (hasGlass) {
-        next = min(next, nextGlass(previousGlass, along));
-        next = min(next, nextGlass(selectionGlass, along));
+        for (int box = 0; box < MASK_BOXES; box += 1) {
+          if (box >= uMaskBoxCount) break;
+          next = min(next, nextGlass(glass[box], along));
+        }
       }
       index += max(1.0, ceil((next - along) / pace));
       brickEnd = first + index * pace;
@@ -307,8 +324,14 @@ vec4 march(vec3 start, vec2 span, bool hasGlass) {
         here = vec4(lit(colourOf(value), place), stretched(opacity));
       }
     }
-    if (inPrevious) here = withMaskBox(here, place, uMaskBoxes[0]);
-    if (inSelection) here = withMaskBox(here, place, uMaskBoxes[1]);
+    if (inGlass) {
+      for (int box = 0; box < MASK_BOXES; box += 1) {
+        if (box >= uMaskBoxCount) break;
+        if (isInGlass(glass[box], along)) {
+          here = withMaskBox(here, place, uMaskBoxes[box]);
+        }
+      }
+    }
     if (here.a > 0.0) {
       seen += vec4(here.rgb * here.a, here.a) * (1.0 - seen.a);
       if (seen.a > OPAQUE) {
@@ -358,7 +381,7 @@ void main() {
   if (span.x < span.y) {
     // One march, compiled twice: rays with no glass to cross don't carry what
     // it takes to find it, which would slow every sample by a third.
-    if (uAnyMaskBox) seen = march(start, span, true);
+    if (uMaskBoxCount > 0) seen = march(start, span, true);
     else seen = march(start, span, false);
   }
 

@@ -27,6 +27,7 @@ import {
   shadingOf,
   shownRangeTest,
 } from "./transferTables";
+import { MASK_BOX_COUNT } from "./rayMarchShader";
 import { SHAPE_MODES } from "./shapePass";
 import {
   BRICK_VOXELS,
@@ -103,6 +104,8 @@ const NO_BOX = Object.freeze({ low: [1, 1, 1], high: [0, 0, 0] });
 // The mask boxes a pane can show, in the order their glass is laid: the
 // selection goes over the previous mask where the two overlap.
 export const MASK_BOX_SLOTS = Object.freeze(["previous", "selection"]);
+/** How many numbered boxes a pane draws beside those two. */
+export const MAX_MARK_BOXES = MASK_BOX_COUNT - MASK_BOX_SLOTS.length;
 // How far past the volume's corners the shapes' depths reach.
 const SHAPE_DEPTH_MARGIN = 1.05;
 const edgesKey = (slot) => `mask-box:${slot}`;
@@ -210,6 +213,7 @@ export function createVolumePane({
     onRestored: () => {
       volume = null;
       MASK_BOX_SLOTS.forEach(sendMaskBoxEdges);
+      markBoxes.forEach(sendMarkBoxEdges);
       surfaces.forEach((_, key) => sendSurface(key));
       onContextRestored?.();
     },
@@ -226,6 +230,8 @@ export function createVolumePane({
   let occupancyStale = true;
   let background = BLACK;
   const maskBoxes = { previous: null, selection: null };
+  // The numbered boxes of the Multi mode, each {key, fill, edges, edgeColour}.
+  let markBoxes = [];
   const surfaces = new Map();
 
   let camera = null;
@@ -510,6 +516,41 @@ export function createVolumePane({
     requestDraw();
   }
 
+  function sendMarkBoxEdges(box) {
+    renderer.setShape(edgesKey(box.key), {
+      mode: SHAPE_MODES.lines,
+      positions: box.edges,
+    });
+    renderer.styleShape(edgesKey(box.key), { colour: box.edgeColour });
+  }
+
+  /**
+   * Show the numbered mask boxes, in place of those shown before. Each is
+   * drawn as setMaskBox draws its own, and their glass is laid over the
+   * previous mask's and under the selection's.
+   *
+   * @param {object[]} boxes Each as setMaskBox takes one, with a `key` of
+   *   its own. No more than MAX_MARK_BOXES are drawn.
+   */
+  function setMarkBoxes(boxes) {
+    if (disposed) return;
+    const shown = boxes.slice(0, MAX_MARK_BOXES);
+    const kept = new Set(shown.map(({ key }) => key));
+    markBoxes
+      .filter(({ key }) => !kept.has(key))
+      .forEach(({ key }) => renderer.removeShape(edgesKey(key)));
+    markBoxes = shown;
+    markBoxes.forEach(sendMarkBoxEdges);
+    requestDraw();
+  }
+
+  // Every box on show, in the order their glass is laid.
+  function shownMaskBoxes() {
+    return [maskBoxes.previous, ...markBoxes, maskBoxes.selection].filter(
+      (box) => box?.fill,
+    );
+  }
+
   function sendSurface(key) {
     const { points, normals, triangles, colour, visible, shading } =
       surfaces.get(key);
@@ -579,8 +620,9 @@ export function createVolumePane({
   // projection takes every sample too: the brightest may be any of them.
   function currentStretch() {
     if (appearance.maximum) return 1;
-    const hasGlass = MASK_BOX_SLOTS.some((slot) => maskBoxes[slot]?.fill);
-    return hasGlass ? 1 : stretchFor(appearance.curve, volume.stepMm);
+    return shownMaskBoxes().length > 0
+      ? 1
+      : stretchFor(appearance.curve, volume.stepMm);
   }
 
   function refreshOccupancy() {
@@ -595,9 +637,7 @@ export function createVolumePane({
   // volume, and those the mask boxes are in.
   function marchedBricks() {
     const { bricks, grid } = volume;
-    return MASK_BOX_SLOTS.reduce((box, slot) => {
-      const fill = maskBoxes[slot]?.fill;
-      if (!fill) return box;
+    return shownMaskBoxes().reduce((box, { fill }) => {
       const { boxMin, boxMax } = fill;
       return boxGrownToHold(box, bricks, grid.dimensions, boxMin, boxMax);
     }, occupiedBox);
@@ -622,9 +662,7 @@ export function createVolumePane({
   // A box's glass as the shader takes it. In a volume kept at one voxel in
   // several, the rays' steps are longer and would step over a thin pane, so
   // it thickens to suit.
-  function maskBoxFrame(slot, stretch) {
-    const fill = maskBoxes[slot]?.fill;
-    if (!fill) return null;
+  function maskBoxFrame({ fill }, stretch) {
     return {
       low: fill.boxMin,
       high: fill.boxMax,
@@ -678,8 +716,8 @@ export function createVolumePane({
     return {
       shapeView: shapes.view,
       shapeSpan: shapes.span,
-      maskBoxes: MASK_BOX_SLOTS.map((slot) =>
-        maskBoxFrame(slot, volume.stride),
+      maskBoxes: shownMaskBoxes().map((box) =>
+        maskBoxFrame(box, volume.stride),
       ),
       rayStart: toTexturePoint(transform, camera.focalPoint),
       rayRight: toTextureVector(transform, scale(right, halfHeight * aspect())),
@@ -1025,6 +1063,7 @@ export function createVolumePane({
     },
 
     setMaskBox,
+    setMarkBoxes,
     setSurface,
     styleSurface,
     removeSurface,

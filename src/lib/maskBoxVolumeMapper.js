@@ -63,6 +63,13 @@ const {
 
 const RENDERABLE_CLASS = "vtkMaskBoxVolumeMapper";
 
+/**
+ * The most numbered boxes (the Multi mode's) the shader holds the glass of,
+ * beside the selection and the previous mask.
+ */
+export const MAX_MARK_BOXES = 12;
+const NO_MARK_PARAMS = Object.freeze([]);
+
 // Everything off; also what getMaskBoxParams reports before any box is set.
 const DISABLED_PARAMS = Object.freeze({
   enabled: false,
@@ -135,6 +142,20 @@ uniform vec3 maskBoxPrevFaceShade;
 uniform float maskBoxPrevEdgeBoost;
 uniform vec3 maskBoxPrevEdgeThickness;
 
+// The numbered boxes of the Multi mode: the first maskBoxMarkCount of these.
+// They are all the same glass, so only place, colour and opacity are each
+// box's own.
+uniform int maskBoxMarkCount;
+uniform vec3 maskBoxMarkMin[${MAX_MARK_BOXES}];
+uniform vec3 maskBoxMarkMax[${MAX_MARK_BOXES}];
+uniform vec3 maskBoxMarkColor[${MAX_MARK_BOXES}];
+uniform float maskBoxMarkAlpha[${MAX_MARK_BOXES}];
+uniform float maskBoxMarkCoreAlpha[${MAX_MARK_BOXES}];
+uniform vec3 maskBoxMarkThickness;
+uniform vec3 maskBoxMarkFaceShade;
+uniform float maskBoxMarkEdgeBoost;
+uniform vec3 maskBoxMarkEdgeThickness;
+
 // Injected by mirabelle's mask-box plugin (src/lib/maskBoxVolumeMapper.js).
 vec4 maskBoxBlendShell(vec4 color, vec3 posIS, vec3 boxMin, vec3 boxMax,
                        vec3 thickness, vec3 boxColor, float boxAlpha,
@@ -206,6 +227,15 @@ ${COLOR_FN_SIGNATURE}
                               maskBoxPrevFaceShade, maskBoxPrevEdgeBoost,
                               maskBoxPrevEdgeThickness);
   }
+  // The numbered boxes go between the two, in their own order.
+  for (int mark = 0; mark < ${MAX_MARK_BOXES}; mark++) {
+    if (mark >= maskBoxMarkCount) { break; }
+    color = maskBoxBlendShell(color, posIS, maskBoxMarkMin[mark],
+                              maskBoxMarkMax[mark], maskBoxMarkThickness,
+                              maskBoxMarkColor[mark], maskBoxMarkAlpha[mark],
+                              maskBoxMarkCoreAlpha[mark], maskBoxMarkFaceShade,
+                              maskBoxMarkEdgeBoost, maskBoxMarkEdgeThickness);
+  }
   if (maskBoxEnabled == 1) {
     color = maskBoxBlendShell(color, posIS, maskBoxMin, maskBoxMax,
                               maskBoxThickness, maskBoxColor,
@@ -247,6 +277,7 @@ function vtkMaskBoxVolumeMapperClass(publicAPI, model) {
 
   model.maskBoxParams = DISABLED_PARAMS;
   model.maskBoxPrevParams = DISABLED_PARAMS;
+  model.maskBoxMarkParams = NO_MARK_PARAMS;
 
   // Deliberately NOT macro.setGet: setting box params must not bump the
   // mapper's mtime, or getNeedToRebuildShaders would re-run the whole shader
@@ -264,6 +295,14 @@ function vtkMaskBoxVolumeMapperClass(publicAPI, model) {
     model.maskBoxPrevParams = params || DISABLED_PARAMS;
   };
   publicAPI.getMaskBoxPrevParams = () => model.maskBoxPrevParams;
+
+  // The numbered boxes' params, a list of the same kind as the two above.
+  publicAPI.setMaskBoxMarkParams = (list) => {
+    model.maskBoxMarkParams = list?.length
+      ? list.slice(0, MAX_MARK_BOXES)
+      : NO_MARK_PARAMS;
+  };
+  publicAPI.getMaskBoxMarkParams = () => model.maskBoxMarkParams;
 }
 
 function extendRenderable(publicAPI, model, initialValues = {}) {
@@ -386,6 +425,27 @@ function vtkMaskBoxOpenGLVolumeMapperClass(publicAPI, model) {
     setVec3("EdgeThickness", params.edgeThickness);
   };
 
+  // The numbered boxes: each one's own numbers by its place in the list, and
+  // the glass they share from the first.
+  const setMarkUniforms = (program, list = NO_MARK_PARAMS) => {
+    program.setUniformi("maskBoxMarkCount", list.length);
+    if (!list.length) return;
+    const setVec3 = (name, value) =>
+      program.setUniform3f(name, value[0], value[1], value[2]);
+    list.forEach((params, index) => {
+      setVec3(`maskBoxMarkMin[${index}]`, params.boxMin);
+      setVec3(`maskBoxMarkMax[${index}]`, params.boxMax);
+      setVec3(`maskBoxMarkColor[${index}]`, params.color);
+      program.setUniformf(`maskBoxMarkAlpha[${index}]`, params.alpha);
+      program.setUniformf(`maskBoxMarkCoreAlpha[${index}]`, params.coreAlpha);
+    });
+    const [shared] = list;
+    setVec3("maskBoxMarkThickness", shared.thickness);
+    setVec3("maskBoxMarkFaceShade", shared.faceShade);
+    program.setUniformf("maskBoxMarkEdgeBoost", shared.edgeBoost);
+    setVec3("maskBoxMarkEdgeThickness", shared.edgeThickness);
+  };
+
   const superSetMapperShaderParameters = publicAPI.setMapperShaderParameters;
   publicAPI.setMapperShaderParameters = (cellBO, ren, actor) => {
     superSetMapperShaderParameters(cellBO, ren, actor);
@@ -399,6 +459,7 @@ function vtkMaskBoxOpenGLVolumeMapperClass(publicAPI, model) {
       "maskBoxPrev",
       model.renderable?.getMaskBoxPrevParams?.(),
     );
+    setMarkUniforms(program, model.renderable?.getMaskBoxMarkParams?.());
   };
 }
 

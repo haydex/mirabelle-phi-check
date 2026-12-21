@@ -4,14 +4,21 @@
  * view has settled, or every couple of seconds while it keeps turning, its pixels
  * go past the same text detector as the slices.
  *
- * The box is an SVG over the canvas rather than part of the rendering, so it can't
- * disturb the volume or the mask box, and stays visible whatever the preset hides.
+ * A box, a flag's or a mask box of the Multi mode, is drawn inside the volume, as
+ * the selection is (lib/maskBox.js), so the anatomy in front of it covers it. Its
+ * label stays over the canvas, where it can always be read. Past what the volume
+ * can hold, a box is an SVG over the canvas instead.
  * Only the labels take the mouse, so rotating works through the rest.
  */
 
 import { Enums } from "@/engine/enums";
 
 import { describeError } from "@/lib/describeError";
+import {
+  MAX_MARK_BOXES,
+  SELECTION_EDGE_COLOR,
+  setMarkBoxes,
+} from "@/lib/maskBox";
 import { messages } from "@/lib/messages";
 
 import { DECISION } from "./phiDecisions";
@@ -20,6 +27,7 @@ import {
   dot,
   labelFor,
   shownFindings,
+  toneRgbOf,
   volumeCoordsOf,
 } from "./phiMarkGeometry";
 import { detectTextInWorker, readKinds } from "./phiScanner";
@@ -39,6 +47,9 @@ const LAYER_CLASS = "phi-marks";
 const FLASH_MS = 1400;
 const LABEL_WIDTH_PX = 60;
 const LABEL_HEIGHT_PX = 22;
+const LABEL_GAP_PX = 2;
+// How strong a flag's glass is, on the scale of the mask opacity slider.
+const FLAG_GLASS_OPACITY = 0.3;
 
 // How long the view has to hold still before what's on it is checked.
 const VIEW_SETTLE_MS = 700;
@@ -205,8 +216,13 @@ function boxClassName(finding, selected, flashing) {
     .join(" ");
 }
 
-// The label goes at the box's top corner, kept inside the pane.
-function placeLabel(label, points, paneWidth) {
+const overlaps = (spot, other) =>
+  Math.abs(spot.x - other.x) < LABEL_WIDTH_PX &&
+  Math.abs(spot.y - other.y) < LABEL_HEIGHT_PX;
+
+// The label goes at the box's top corner, kept inside the pane, and below any
+// label already placed there (`placed`), so none hides another.
+function placeLabel(label, points, paneWidth, placed) {
   const top = points.reduce((best, point) =>
     point[1] < best[1] ? point : best,
   );
@@ -214,9 +230,27 @@ function placeLabel(label, points, paneWidth) {
     Math.max(top[0] - LABEL_WIDTH_PX / 2, 2),
     Math.max(paneWidth - LABEL_WIDTH_PX, 2),
   );
-  const y = Math.max(top[1] - LABEL_HEIGHT_PX, 2);
-  label.style.left = `${x}px`;
-  label.style.top = `${y}px`;
+  const spot = { x, y: Math.max(top[1] - LABEL_HEIGHT_PX, 2) };
+  while (placed.some((other) => overlaps(spot, other))) {
+    spot.y += LABEL_HEIGHT_PX + LABEL_GAP_PX;
+  }
+  placed.push(spot);
+  label.style.left = `${spot.x}px`;
+  label.style.top = `${spot.y}px`;
+}
+
+const AXES = ["i", "j", "k"];
+
+// Everything the drawing of a mask box in the volume depends on.
+function volumeBoxKey({ finding, coords }, selectedId) {
+  return [
+    finding.id,
+    finding.color ?? finding.severity,
+    finding.fillOpacity,
+    finding.id === selectedId,
+    finding.decision,
+    ...AXES.flatMap((axis) => [coords[axis].min, coords[axis].max]),
+  ].join(",");
 }
 
 // Where the view is looking from, in words for the panel. The normal points from
@@ -325,6 +359,41 @@ export function attachPhi3dMarks(viewport, element) {
 
   const imageDataOf = () => viewport.getImageData()?.imageData;
 
+  // What the mask boxes in the volume were last drawn from: they are drawn
+  // again when that changes, not on every frame of a turning view.
+  let volumeBoxesKey = "";
+
+  // Cornerstone's volume on show. A new one comes with none of the boxes, so
+  // they are drawn into it again. The native pane keeps its own.
+  const shownVolumeUid = () =>
+    viewport.getActors?.().find((item) => item?.actor?.isA?.("vtkVolume"))
+      ?.uid ?? "";
+
+  function drawBoxesInVolume(imageData, inVolume, snapshot) {
+    const key = [
+      snapshot.examKey,
+      shownVolumeUid(),
+      ...inVolume.map((box) => volumeBoxKey(box, snapshot.selectedId)),
+    ].join("|");
+    if (key === volumeBoxesKey) return;
+    const drawn = setMarkBoxes(
+      viewport,
+      imageData,
+      inVolume.map(({ finding, coords, entry }) => ({
+        id: finding.id,
+        coords,
+        color: toneRgbOf(entry.label) ?? SELECTION_EDGE_COLOR,
+        // A flag has no opacity slider: it is faint glass, never a solid block.
+        opacity: finding.fillOpacity ?? FLAG_GLASS_OPACITY,
+        chosen:
+          finding.id === snapshot.selectedId ||
+          finding.decision === DECISION.PHI,
+      })),
+    );
+    // A volume that wasn't ready for them is tried again on the next frame.
+    if (drawn) volumeBoxesKey = key;
+  }
+
   function drawBoxes(snapshot, paneWidth) {
     const imageData = imageDataOf();
     const shown =
@@ -332,6 +401,8 @@ export function attachPhi3dMarks(viewport, element) {
         ? shownFindings(snapshot)
         : [];
     const seen = new Set();
+    const placedLabels = [];
+    const inVolume = [];
     for (const finding of shown) {
       seen.add(finding.id);
       let entry = boxes.get(finding.id);
@@ -339,7 +410,11 @@ export function attachPhi3dMarks(viewport, element) {
         entry = createBox(finding.id, svg, layer);
         boxes.set(finding.id, entry);
       }
-      const drawing = boxDrawing(viewport, imageData, volumeCoordsOf(finding));
+      const coords = volumeCoordsOf(finding);
+      const drawing = boxDrawing(viewport, imageData, coords);
+      // Past what the volume can hold, a box is drawn over it.
+      const isInVolume = inVolume.length < MAX_MARK_BOXES;
+      if (isInVolume) inVolume.push({ finding, coords, entry });
       entry.group.setAttribute(
         "class",
         boxClassName(
@@ -351,17 +426,18 @@ export function attachPhi3dMarks(viewport, element) {
       // Text can lie inside a face zone or among objects, so neither stands for it.
       entry.isTextMark = finding.kind !== "face" && finding.kind !== "object";
       entry.bounds = boundsOfPoints(drawing.points);
-      entry.fill.setAttribute("d", drawing.fill);
-      entry.back.setAttribute("d", drawing.back);
-      entry.front.setAttribute("d", drawing.front);
+      entry.fill.setAttribute("d", isInVolume ? "" : drawing.fill);
+      entry.back.setAttribute("d", isInVolume ? "" : drawing.back);
+      entry.front.setAttribute("d", isInVolume ? "" : drawing.front);
       entry.label.className = `phi-mark-label phi-3d-label phi-tone-${finding.severity}`;
       applyOwnColor(entry.group, finding);
       applyOwnColor(entry.label, finding);
       // Setting the same words again still replaces the text, and restyles for it.
       const text = labelFor(finding);
       if (entry.label.textContent !== text) entry.label.textContent = text;
-      placeLabel(entry.label, drawing.points, paneWidth);
+      placeLabel(entry.label, drawing.points, paneWidth, placedLabels);
     }
+    drawBoxesInVolume(imageData, inVolume, snapshot);
     boxes.forEach((entry, id) => {
       if (seen.has(id)) return;
       removeBox(entry);
@@ -740,6 +816,7 @@ export function attachPhi3dMarks(viewport, element) {
     clearTimeout(flashTimer);
     clearTimeout(settleTimer);
     element.removeEventListener(Enums.Events.IMAGE_RENDERED, onRendered);
+    safely(() => setMarkBoxes(viewport, imageDataOf(), []))();
     layer.remove();
   };
 }

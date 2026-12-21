@@ -25,37 +25,56 @@
    Native renderer, amber for Cornerstone, as on the Tools card. Appearance >
    Pane renderer tag sets the accent or a custom colour, or hides it. */
 .renderer-tag {
+  display: inline-flex;
   margin-left: 6px;
-  padding: 0 5px;
   border-radius: var(--ui-radius-small);
-  background: var(--renderer-tag-fill);
   color: var(--renderer-tag-ink);
   letter-spacing: 0.04em;
   /* The label lets the mouse through; the tag takes it for its hint. */
   pointer-events: auto;
   /* Clicked, it switches the Viewer to the other renderer (RendererTag). */
   cursor: pointer;
-  transition:
-    filter 120ms ease,
-    box-shadow 120ms ease;
+  transition: background-color 140ms ease;
 }
 
-/* Hovered: a touch brighter, with a thin ring of its own ink, so it reads as
-   something that answers the pointer. */
-.renderer-tag:hover {
-  filter: brightness(1.25);
-  box-shadow: 0 0 0 1px
-    color-mix(in srgb, var(--renderer-tag-ink) 55%, transparent);
+/* The renderer drawing now: the filled part, all there is at rest. */
+.renderer-tag__current {
+  padding: 0 5px;
+  border-radius: var(--ui-radius-small);
+  background: var(--renderer-tag-fill);
+}
+
+/* Hovered, the tag becomes the switch's track (RendererSwitch.css): dark
+   enough to read over any image. */
+.renderer-tag:is(:hover, :focus-visible) {
+  background: color-mix(
+    in srgb,
+    var(--renderer-tag-fill) 35%,
+    rgb(0 0 0 / 55%)
+  );
 }
 
 .renderer-tag--native {
   --renderer-tag-fill: color-mix(in srgb, var(--ui-success) 30%, transparent);
   --renderer-tag-ink: color-mix(in srgb, var(--ui-success) 55%, #fff);
+  /* The other option's name, in the colours of where a click goes. */
+  --renderer-other-ink: color-mix(in srgb, var(--ui-warning) 55%, #fff);
 }
 
 .renderer-tag--cornerstone {
   --renderer-tag-fill: color-mix(in srgb, var(--ui-warning) 30%, transparent);
   --renderer-tag-ink: color-mix(in srgb, var(--ui-warning) 55%, #fff);
+  --renderer-other-ink: color-mix(in srgb, var(--ui-success) 55%, #fff);
+}
+
+/* A tag in one colour for both renderers names the other in that colour. */
+:root:is(
+    [data-pane-renderer-tag="accent"],
+    [data-pane-renderer-tag="custom"],
+    [data-renderer-text="custom"]
+  )
+  .renderer-tag {
+  --renderer-other-ink: var(--renderer-tag-ink);
 }
 
 :root[data-pane-renderer-tag="accent"] .renderer-tag {

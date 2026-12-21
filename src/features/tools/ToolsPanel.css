@@ -534,24 +534,42 @@
 }
 
 .engine-chip--native {
+  --engine-chip-fill: color-mix(in srgb, var(--ui-success) 16%, transparent);
+  --renderer-other-ink: var(--ui-warning);
   color: var(--ui-success);
-  background: color-mix(in srgb, var(--ui-success) 16%, transparent);
+  background: var(--engine-chip-fill);
 }
 
-/* Clicked, a chip switches the Viewer to the other one (RendererTag.jsx). */
-.engine-chip--native,
-.engine-chip--cornerstone {
+/* A chip that switches the Viewer (AppVersion's RendererChip): its filled
+   part is the renderer drawing now, and hovered, the chip becomes the track
+   with the other renderer beside it (RendererSwitch.css). */
+.engine-chip[role="button"] {
+  padding: 0;
+  gap: 0;
+  background: transparent;
   cursor: pointer;
+  transition: background-color 140ms ease;
 }
 
-.engine-chip--native:hover,
-.engine-chip--cornerstone:hover {
-  filter: brightness(1.2);
+.engine-chip[role="button"]:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+
+.engine-chip__current {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(3px * var(--ui-scale, 1));
+  padding: calc(2px * var(--ui-scale, 1)) calc(7px * var(--ui-scale, 1))
+    calc(2px * var(--ui-scale, 1)) calc(5px * var(--ui-scale, 1));
+  border-radius: var(--ui-radius-small);
+  background: var(--engine-chip-fill);
 }
 
 .engine-chip--cornerstone {
+  --engine-chip-fill: color-mix(in srgb, var(--ui-warning) 16%, transparent);
+  --renderer-other-ink: var(--ui-success);
   color: var(--ui-warning);
-  background: color-mix(in srgb, var(--ui-warning) 16%, transparent);
+  background: var(--engine-chip-fill);
 }
 
 /* Appearance > Renderer tag text, shared with the tags after pane names

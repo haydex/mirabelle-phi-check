@@ -16,6 +16,8 @@ import { messages } from "@/lib/messages";
 
 import cornerstonePackage from "@cornerstonejs/core/package.json";
 
+import "./RendererSwitch.css";
+
 export const CORNERSTONE_VERSION = cornerstonePackage.version;
 
 export const RENDERERS = Object.freeze({
@@ -56,6 +58,19 @@ export function switchViewerHandlers(renderer) {
   };
 }
 
+/**
+ * Hovered, a tag or chip opens into a two-way switch: the renderer drawing
+ * now stays filled, and the other one's name appears beside it, the one a
+ * click goes to. At rest it folds to nothing, so the tag keeps its size.
+ */
+export function RendererSwitchReveal({ otherLabel }) {
+  return (
+    <span className="renderer-switch" aria-hidden="true">
+      <span className="renderer-switch__other">{otherLabel}</span>
+    </span>
+  );
+}
+
 export default function RendererTag({ renderer }) {
   if (!renderer) return null;
   const isNative = renderer === RENDERERS.NATIVE;
@@ -69,7 +84,14 @@ export default function RendererTag({ renderer }) {
           : text.tagCornerstoneHint(CORNERSTONE_VERSION)
       }
     >
-      {isNative ? text.tagNative : text.tagCornerstone(CORNERSTONE_VERSION)}
+      <span className="renderer-tag__current">
+        {isNative ? text.tagNative : text.tagCornerstone(CORNERSTONE_VERSION)}
+      </span>
+      <RendererSwitchReveal
+        otherLabel={
+          isNative ? text.tagCornerstone(CORNERSTONE_VERSION) : text.tagNative
+        }
+      />
     </span>
   );
 }

@@ -1,0 +1,52 @@
+/* ————— Renderer switch —————
+   The second option of a renderer tag (RendererTag.jsx) or engine chip
+   (AppVersion) when hovered: the other renderer's name, in its colours,
+   beside the filled one drawing now. Together they read as a two-way pill
+   switch; a click anywhere on it goes to the other. At rest it is folded to
+   no width, so the tag keeps its size. */
+.renderer-switch {
+  display: inline-flex;
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  white-space: nowrap;
+  transition:
+    max-width calc(180ms * var(--motion-scale, 1)) ease,
+    opacity calc(140ms * var(--motion-scale, 1)) ease;
+}
+
+:is(.renderer-tag, .engine-chip):is(:hover, :focus-visible) .renderer-switch {
+  max-width: 16em;
+  opacity: 1;
+}
+
+.renderer-switch__other {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.5em;
+  border-radius: var(--ui-radius-small);
+  color: var(--renderer-other-ink, currentColor);
+  opacity: 0.8;
+  transition:
+    opacity 120ms ease,
+    background-color 120ms ease;
+}
+
+/* Pointed at, and pressed, the option a click goes to lights up. */
+:is(.renderer-tag, .engine-chip):hover .renderer-switch__other {
+  opacity: 1;
+}
+
+:is(.renderer-tag, .engine-chip):active .renderer-switch__other {
+  background: color-mix(
+    in srgb,
+    var(--renderer-other-ink, currentColor) 22%,
+    transparent
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .renderer-switch {
+    transition: none;
+  }
+}

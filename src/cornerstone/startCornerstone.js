@@ -115,10 +115,50 @@ export function stopCornerstone() {
   tools.ToolGroupManager.destroy();
   tools.segmentation.removeAllSegmentations();
   tools.segmentation.removeAllSegmentationRepresentations();
-  // Its graphics context, and with it every texture on the graphics card.
-  core.getRenderingEngines().forEach((engine) => engine.destroy());
+  // Its graphics contexts, and with them every texture on the graphics card.
+  core.getRenderingEngines().forEach(destroyEngine);
   letGoOfExamsAndWorkers();
   sweepLateArrivals();
+}
+
+// Destroying an engine doesn't end its WebGL contexts: they live on until the
+// page frees them, and Chrome allows 16 at once. Left alone, each switch to
+// the Native renderer and back added eight, and from the third Chrome began
+// dropping the oldest contexts still in use (panes', the assistant's).
+function destroyEngine(engine) {
+  const contexts = contextsOf(engine);
+  engine.destroy();
+  contexts.forEach(endContext);
+}
+
+// The WebGL contexts an engine draws with, each on a canvas off the page: a
+// pool of seven (Cornerstone 5's engine), or one (the tiled engine it makes
+// for thumbnails). Cornerstone has no call for them, so its fields are read;
+// should an upgrade rename them, none is found and the stop is as before.
+function contextsOf(engine) {
+  const inner = engine._implementation ?? engine;
+  const offscreens = inner.contextPool?.getAllContexts() ?? [
+    inner.offscreenMultiRenderWindow,
+  ];
+  return offscreens
+    .map((offscreen) => offscreen?.getOpenGLRenderWindow?.())
+    .filter((glWindow) => glWindow?.getContext?.())
+    .map((glWindow) => ({
+      gl: glWindow.getContext(),
+      canvas: glWindow.getCanvas(),
+    }));
+}
+
+// Ends a context now. Cornerstone's own listeners don't hear of it: a loss
+// soon after a large upload reads to it as the graphics card running out of
+// memory, and it would lower the texture size it allows.
+function endContext({ gl, canvas }) {
+  canvas.addEventListener(
+    "webglcontextlost",
+    (event) => event.stopImmediatePropagation(),
+    { capture: true, once: true },
+  );
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
 }
 
 // Every exam it has cached, then the files those were read from, then its
@@ -170,6 +210,24 @@ function stopWorkers() {
   Object.keys(workers.workerRegistry).forEach((name) =>
     workers.terminate(name),
   );
+  emptyTaskQueue(workers);
+}
+
+// A task a worker was running when it stopped never settles: the stop drops
+// its reply (Comlink). Cornerstone's queue of worker tasks went on counting
+// it as running, and lets only five of a volume's slice decodes run at once,
+// so a stop in the middle of a load could take every place for good. Every
+// Cornerstone load after that waited forever ("Loading...", with the last
+// panes' still copy on screen). The new queue counts nothing as running; the
+// tasks left in the old one were for images the stop has let go.
+function emptyTaskQueue(workers) {
+  const old = workers.workerPoolManager;
+  const fresh = new old.constructor(old.id);
+  Object.entries(old.maxNumRequests).forEach(([type, most]) =>
+    fresh.setMaxSimultaneousRequests(type, most),
+  );
+  old.destroy();
+  workers.workerPoolManager = fresh;
 }
 
 // Gives every pool of workers its full number back. Left to itself,

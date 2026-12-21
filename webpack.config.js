@@ -141,7 +141,7 @@ module.exports = (env, argv) => {
     devServer: {
       // This computer only. The proxies below add the API token, so anyone who
       // could reach this port from the network could read exams without one.
-      host: "localhost",
+      host: "0.0.0.0",
       open: ["/mira/"],
       client: {
         overlay: {

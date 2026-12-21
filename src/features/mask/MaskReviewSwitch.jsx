@@ -148,7 +148,9 @@ function noteCrossingBegun(step) {
  * (the page came first); null when there is none to show.
  */
 function crossingAge(step) {
-  if (crossing?.to !== step) return null;
+  // No crossing yet: also on a page with no mask step, whose `step` is
+  // undefined, as a missing crossing's `to` would be.
+  if (!crossing || crossing.to !== step) return null;
   const now = performance.now();
   if (crossing.begunAt === null) {
     return now - crossing.askedAt < LONGEST_WAIT_MS ? 0 : null;
@@ -164,7 +166,10 @@ function useNotesCrossing(step) {
     const from = shown.current;
     shown.current = step;
     const crossed = from && step && from !== step;
-    const cameForIt = !from && crossing?.to === step && !crossing.begunAt;
+    // `crossing &&`, not `?.`: with no crossing and no step (a page with no
+    // mask step) both sides would be undefined, and so equal.
+    const cameForIt =
+      !from && crossing && crossing.to === step && !crossing.begunAt;
     if (crossed || cameForIt) noteCrossingBegun(step);
   }, [step]);
 }

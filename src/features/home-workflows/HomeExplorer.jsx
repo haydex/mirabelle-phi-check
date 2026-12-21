@@ -15,6 +15,7 @@ import {
   useReviewNames,
 } from "@/features/explorer/explorerSearch";
 import { SCOPE_ICONS, SOURCE_LOOKS } from "@/features/explorer/explorerTones";
+import { useFavoritePlaces } from "@/features/explorer/favoritePlaces";
 import { useWidePreview } from "@/features/explorer/ExplorerReview";
 import { usePageChoice } from "@/features/explorer/libraryChoice";
 import LibraryPreview from "@/features/explorer/LibraryPreview";
@@ -40,8 +41,8 @@ import "@/features/explorer/Explorer.css";
 import "./HomeWorkflows.css";
 
 /*
- * Inside the tile, under its words and picture, three of the Explorer's
- * lists cut to one line each:
+ * Inside the tile, under its words and picture, four of the Explorer's
+ * lists cut to one line each: the curator's favorites,
  * recent images, recent VRs, and the reviews in progress on Posda. The
  * cards are the Explorer's own (pictures and Posda's line, as on /explore);
  * Safe Screenshot hides their pictures as it does there.
@@ -160,6 +161,24 @@ function PlaceList({
         <p className="home-places__quiet">{children}</p>
       )}
     </section>
+  );
+}
+
+/** The exams the curator starred: left out while there are none. */
+function FavoritesList({ favorites, matches, searching, onSeeAll }) {
+  if (favorites.length === 0) return null;
+  const look = SOURCE_LOOKS.favorites;
+  return (
+    <PlaceList
+      id="favorites"
+      icon={look.icon}
+      tone={look.tone}
+      title="Favorites"
+      places={favorites.filter(matches.recent)}
+      onSeeAll={onSeeAll}
+    >
+      {searching && "None of them match."}
+    </PlaceList>
   );
 }
 
@@ -382,6 +401,9 @@ export default function HomeExplorer() {
   const searching = query.trim() !== "" || filters !== NO_FILTERS;
 
   const recent = useRecentPlaces();
+  const favorites = useFavoritePlaces();
+  // What the filters ask Posda about: a favorite may not be a recent place.
+  const listed = useMemo(() => [...favorites, ...recent], [favorites, recent]);
   const open = useOpenReviews();
   // The corner button of an image's card shows its preview.
   const [chosen, choose] = usePageChoice(HERE);
@@ -396,7 +418,7 @@ export default function HomeExplorer() {
     [namesNeeded, open.ids],
   );
   const names = useReviewNames(namedIds);
-  const facts = useRecentFacts(recent, needsFacts(filters));
+  const facts = useRecentFacts(listed, needsFacts(filters));
   const found = useNumberLookup(query);
 
   const matches = useMemo(() => {
@@ -441,6 +463,12 @@ export default function HomeExplorer() {
         <div className="home-explorer-body">
           <div className="home-explorer-lists">
             <LookupList found={found} onSeeAll={carrySearch} />
+            <FavoritesList
+              favorites={favorites}
+              matches={matches}
+              searching={searching}
+              onSeeAll={carrySearch}
+            />
             <RecentLists
               matches={matches}
               searching={searching}

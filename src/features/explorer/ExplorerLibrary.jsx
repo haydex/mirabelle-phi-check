@@ -12,6 +12,7 @@ import ExplorerGlyph from "./ExplorerGlyph";
 import ExplorerIntro from "./ExplorerIntro";
 import ExplorerKeys, { KeyHintsButton, useKeyHints } from "./ExplorerKeys";
 import { placeKey, placeOfViewerPath, viewerPathOf } from "./explorerPlaces";
+import { useFavoritePlaces } from "./favoritePlaces";
 import {
   dicomReview,
   lookupCards,
@@ -47,6 +48,7 @@ const FORMATS = [
 // one.
 const SOURCES = [
   { key: "all", label: "All", shortcut: "explorer.listAll" },
+  { key: "favorites", label: "Favorites" },
   { key: "recent", label: "Recent", shortcut: "explorer.listRecent" },
   { key: "open", label: "In progress", shortcut: "explorer.listOpen" },
   { key: "examples", label: "Examples", shortcut: "explorer.listExamples" },
@@ -82,6 +84,7 @@ const SOURCE_KEYS = SOURCES.map(({ key }) => key);
 // choices saved then still load.
 const SECTION_IDS = [
   "lookup",
+  "favorites",
   "open",
   "recent",
   "recent-images",
@@ -310,6 +313,7 @@ export default function ExplorerLibrary() {
   }, [format, source]);
 
   const recent = useRecentPlaces();
+  const favorites = useFavoritePlaces();
   const open = useOpenReviews();
   const openPlaces = useMemo(
     () => (open.ids ?? []).map(dicomReview),
@@ -383,6 +387,7 @@ export default function ExplorerLibrary() {
   );
   const searching = query.trim() !== "" || format !== "all";
   const shown = {
+    favorites: favorites.filter(matches),
     recent: recent.filter(matches),
     open: openPlaces.filter(matches),
     examples: EXAMPLE_PLACES.filter(matches),
@@ -390,7 +395,10 @@ export default function ExplorerLibrary() {
   const recentShown = splitRecent(shown.recent);
   const countOf = (key) =>
     key === "all"
-      ? shown.recent.length + shown.open.length + shown.examples.length
+      ? shown.favorites.length +
+        shown.recent.length +
+        shown.open.length +
+        shown.examples.length
       : shown[key].length;
   const shows = (key) => source === "all" || source === key;
   const nothingListed = countOf(source) === 0;
@@ -447,6 +455,16 @@ export default function ExplorerLibrary() {
 
         <LookupSection found={found} />
 
+        {shows("favorites") && shown.favorites.length > 0 && (
+          <Section
+            id="favorites"
+            title="Favorites"
+            count={shown.favorites.length}
+          >
+            <Cards places={shown.favorites} />
+          </Section>
+        )}
+
         {shows("recent") && recentShown.images.length > 0 && (
           <Section
             id="recent-images"
@@ -488,8 +506,9 @@ export default function ExplorerLibrary() {
           <div className="explorer-message" role="status">
             <ExplorerGlyph icon="search_off" tone="amber" size="large" />
             <p>
-              Nothing listed here matches. Type a VR, IEC or NIfTI file number
-              to look it up on Posda.
+              {source === "favorites" && favorites.length === 0
+                ? "No favorites yet. The star on an exam's picture keeps it here."
+                : "Nothing listed here matches. Type a VR, IEC or NIfTI file number to look it up on Posda."}
             </p>
             {(searching || source !== "all") && (
               <button type="button" onClick={clearSearch}>

@@ -21,6 +21,7 @@ import {
   walkOf,
 } from "./explorerPlaces";
 import { FORMAT_LOOKS, SCOPE_ICONS, WORKFLOW_LOOKS } from "./explorerTones";
+import { PlaceFavoriteStar } from "./FavoriteStar";
 import { useCardChoice } from "./libraryChoice";
 import { cardListOf, useCards3d } from "./preview/cards3d";
 import CardHover3D from "./preview/CardHover3D";
@@ -92,7 +93,8 @@ function cornerLook(isReview, previews) {
 // exam is reviewed, and, while the pointer or the keyboard is on the card,
 // its corner button: where it leads (a review's grid, or the viewer), or on
 // a page that `previews`, the exam's preview. With `hover3d`, an exam's
-// picture turns in 3D while the pointer rests on it.
+// picture turns in 3D while the pointer rests on it. An exam's also has the
+// star that makes it a favorite.
 function Cover({ place, examIds, share, previews, hover3d, warm3d }) {
   const { kind } = walkOf(place.format, place.workflow);
   const isReview = place.scope === "vr";
@@ -118,6 +120,7 @@ function Cover({ place, examIds, share, previews, hover3d, warm3d }) {
         />
       ))}
       {hover3d && <CardHover3D kind={kind} id={place.id} warm={warm3d} />}
+      {!isReview && <PlaceFavoriteStar place={place} />}
       {share === 1 && (
         <MaterialIcon
           icon="check_circle"

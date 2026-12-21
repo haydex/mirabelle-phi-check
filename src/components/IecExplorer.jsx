@@ -37,6 +37,12 @@ import {
 } from "@/components/navigationLayout";
 import useGridKeys from "@/components/useGridKeys";
 import { placeOfViewerPath } from "@/features/explorer/explorerPlaces";
+import {
+  examOfKind,
+  reviewOfPath,
+  useFavoriteIds,
+} from "@/features/explorer/favoritePlaces";
+import { FavoriteStar } from "@/features/explorer/FavoriteStar";
 import { useCards3d } from "@/features/explorer/preview/cards3d";
 import CardHover3D, {
   Cards3dButton,
@@ -194,6 +200,7 @@ const KEPT_FILTERS = {
   type: isOneOf(["all", "volume", "stack"]),
   loaded: isBoolean,
   phi: isBoolean,
+  favorite: isBoolean,
   order: isOneOf(Object.keys(EXAM_ORDERS)),
 };
 
@@ -323,6 +330,8 @@ const ExplorerTile = memo(function ExplorerTile({
   showCaption,
   showType,
   hover3d,
+  favoriteExam,
+  favorite,
   onSelect,
   onPreview,
 }) {
@@ -380,6 +389,9 @@ const ExplorerTile = memo(function ExplorerTile({
         {status && <span className={`iec-tile__status is-${status}`} />}
         {/* Its place in the whole list, the number Navigation counts by. */}
         <span className="iec-tile__order">{order}</span>
+        {favoriteExam && (
+          <FavoriteStar exam={favoriteExam} favorite={favorite} />
+        )}
         {onPreview && (
           // The tile is a button already, so this one is a span with the
           // button role; stopping the click keeps it from opening the exam.
@@ -789,6 +801,11 @@ export function ExplorerCard({
     false,
   );
   const [phiFilter, setPhiFilter] = useRememberedState(memoryKey, "phi", false);
+  const [favoriteFilter, setFavoriteFilter] = useRememberedState(
+    memoryKey,
+    "favorite",
+    false,
+  );
   // The grid's order. One kept from another kind of list may not be offered
   // here: the review's order then.
   const [orderChosen, setOrderChosen] = useRememberedState(
@@ -807,6 +824,21 @@ export function ExplorerCard({
     const place = isPage ? null : placeOfViewerPath(pathname);
     return place?.scope === "vr" ? `${place.format}:${place.id}` : null;
   }, [isPage, pathname]);
+
+  // The exams starred as favorites, and each tile's exam as a star keeps it:
+  // in the review this page shows. One object per exam, so a tile isn't drawn
+  // again for it.
+  const favoriteWalk = useMemo(() => examOfKind(kind, ""), [kind]);
+  const favoriteIds = useFavoriteIds(favoriteWalk?.format);
+  const reviewId = reviewOfPath(pathname);
+  const favoriteExams = useMemo(
+    () => new Map(ids.map((id) => [id, examOfKind(kind, id, reviewId)])),
+    [ids, kind, reviewId],
+  );
+  const favoriteCount = useMemo(
+    () => ids.filter((id) => favoriteIds.has(id)).length,
+    [ids, favoriteIds],
+  );
 
   const infoFor = useCallback(
     (id) => infos[id] ?? peekRowInfo(kind, id),
@@ -1027,6 +1059,10 @@ export function ExplorerCard({
   useEffect(() => {
     if (phiFilter && phiCounts.flagged === 0) setPhiFilter(false);
   }, [phiFilter, phiCounts.flagged, setPhiFilter]);
+  useEffect(() => {
+    if (listLoading) return;
+    if (favoriteFilter && favoriteCount === 0) setFavoriteFilter(false);
+  }, [listLoading, favoriteFilter, favoriteCount, setFavoriteFilter]);
 
   // The exams the search and filters leave, in the review's order: what the
   // list bar shows.
@@ -1043,6 +1079,7 @@ export function ExplorerCard({
       if (typeFilter === "stack" && info?.volumetric !== false) return false;
       if (loadedFilter && !loadedIds.has(id)) return false;
       if (phiFilter && !phiFor(id)) return false;
+      if (favoriteFilter && !favoriteIds.has(id)) return false;
       if (!q) return true;
       return `${id} ${info?.secondary ?? ""}`.toLowerCase().includes(q);
     });
@@ -1057,6 +1094,8 @@ export function ExplorerCard({
     loadedIds,
     phiFilter,
     phiFor,
+    favoriteFilter,
+    favoriteIds,
     draftIds,
   ]);
   // Rows past the background fill arrive only as they're scrolled to, when
@@ -1088,7 +1127,8 @@ export function ExplorerCard({
     statusFilter !== "all" ||
     typeFilter !== "all" ||
     loadedFilter ||
-    phiFilter;
+    phiFilter ||
+    favoriteFilter;
   const matchCounts = useMemo(
     () => (filtered ? countStatuses(matchIds, statusOf) : counts),
     [filtered, matchIds, statusOf, counts],
@@ -1106,6 +1146,7 @@ export function ExplorerCard({
     setTypeFilter("all");
     setLoadedFilter(false);
     setPhiFilter(false);
+    setFavoriteFilter(false);
   };
 
   // ————— The grid, rendered a window of rows at a time —————
@@ -1313,6 +1354,11 @@ export function ExplorerCard({
       label: "PHI?",
       clear: () => setPhiFilter(false),
     },
+    favoriteFilter && {
+      key: "favorite",
+      label: "Favorites",
+      clear: () => setFavoriteFilter(false),
+    },
     typeFilter !== "all" && {
       key: "type",
       label: typeFilter === "volume" ? "3D" : "Stack",
@@ -1412,8 +1458,23 @@ export function ExplorerCard({
 
   const showControl = (showTypeFilter ||
     loadedCount > 0 ||
+    favoriteCount > 0 ||
     phiCounts.flagged > 0) && (
     <div className="iec-explorer__toggles">
+      {favoriteCount > 0 && (
+        <button
+          type="button"
+          className={`iec-explorer__toggle is-favorite${
+            favoriteFilter ? " is-active" : ""
+          }`}
+          aria-pressed={favoriteFilter}
+          title="Exams starred as favorites. The star on an exam's picture adds it."
+          onClick={() => setFavoriteFilter((on) => !on)}
+        >
+          <MaterialIcon icon="star" />
+          Favorites {favoriteCount}
+        </button>
+      )}
       {phiCounts.flagged > 0 && (
         <button
           type="button"
@@ -1764,6 +1825,8 @@ export function ExplorerCard({
                       showCaption={caption}
                       showType={isPage}
                       hover3d={isPage && cards3dOn}
+                      favoriteExam={favoriteExams.get(id)}
+                      favorite={favoriteIds.has(id)}
                       onSelect={onOpen ? openExam : selectExam}
                       onPreview={onPreview ? previewExam : undefined}
                     />

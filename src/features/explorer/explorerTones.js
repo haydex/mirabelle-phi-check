@@ -24,6 +24,7 @@ export const FORMAT_LOOKS = Object.freeze({
 /** The library's lists, and what a typed number finds. */
 export const SOURCE_LOOKS = Object.freeze({
   all: { icon: "apps", tone: null },
+  favorites: { icon: "star", tone: "amber" },
   recent: { icon: "history", tone: "violet" },
   open: { icon: "pending_actions", tone: "amber" },
   examples: { icon: "auto_awesome", tone: "teal" },

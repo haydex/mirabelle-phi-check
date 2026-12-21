@@ -221,6 +221,21 @@ leaves it out, and Next goes to the first exam on the list
 its own. Its Navigation panel has no Previous and Next, but the visual review
 and exam numbers can still be typed there.
 
+### Favorites
+
+Every exam's picture has a star: on the home page's and the library's cards, on
+the tiles of a review's grid, and on the Navigation panel's thumbnails. The
+title bar has one for the exam on screen, in the bar on every exam page
+("Favorite" in Settings > Title bar and rail moves or hides it). A starred exam is listed under **Favorites**
+on the home page and in the library, and a review's grid can show only its
+favorites (Filters > Show only). Reviews have no star.
+
+The list is kept in this browser only
+([favoritePlaces.js](../src/features/explorer/favoritePlaces.js)): exam and
+review numbers from the address, on a key of its own, so it is never part of a
+saved setup. An exam is a favorite in every workflow, and one starred inside a
+review reopens in that review.
+
 ## 3. The 3D preview
 
 A tile's corner button shows that exam in the preview without opening it.

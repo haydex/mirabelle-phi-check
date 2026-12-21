@@ -1,0 +1,97 @@
+/* FavoriteStar.css: the star that makes an exam a favorite, on its picture
+   (a library card, a tile of a review's grid) and in the title bar. */
+
+:root {
+  --favorite-star: #f5b82e;
+}
+
+.favorite-star {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: calc(26px * var(--ui-scale, 1));
+  height: calc(26px * var(--ui-scale, 1));
+  border-radius: 50%;
+  background: rgb(0 0 0 / 60%);
+  color: #fff;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--motion-fast, 0.15s) ease;
+}
+
+.favorite-star .material-symbols-rounded {
+  font-size: calc(17px * var(--ui-scale, 1));
+}
+
+.favorite-star:hover {
+  background: rgb(0 0 0 / 80%);
+}
+
+/* A favorite keeps its star in sight, filled. */
+.favorite-star.is-on {
+  color: var(--favorite-star);
+  opacity: 1;
+}
+
+.favorite-star.is-on .material-symbols-rounded,
+.favorite-exam-button.is-on .material-symbols-rounded {
+  font-variation-settings: "FILL" 1;
+}
+
+/* On a library card: the picture's top left corner (a review's tick sits
+   there, and a review has no star). */
+.place-card__cover > .favorite-star {
+  top: calc(8px * var(--ui-scale, 1));
+  left: calc(8px * var(--ui-scale, 1));
+}
+
+.place-card:is(:hover, :focus-visible) .favorite-star {
+  opacity: 1;
+}
+
+/* On a tile: the left edge, under the status dot and the exam's number. */
+.iec-tile__image > .favorite-star {
+  top: calc(24px * var(--ui-scale, 1));
+  left: 4px;
+  width: calc(22px * var(--ui-scale, 1));
+  height: calc(22px * var(--ui-scale, 1));
+}
+
+.iec-tile__image > .favorite-star .material-symbols-rounded {
+  font-size: calc(15px * var(--ui-scale, 1));
+}
+
+.iec-tile:is(:hover, .is-selected) .favorite-star {
+  opacity: 1;
+}
+
+/* A touch screen has no hover to show it. */
+@media (hover: none) {
+  .favorite-star {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .favorite-star {
+    transition: none;
+  }
+}
+
+/* The title bar's star: the gear's size, fill and hover (.settings-button). */
+#header .favorite-exam-button.is-on {
+  color: var(--favorite-star);
+}
+
+/* The phone's title bar is a fixed grid with no place for it. */
+@media (max-width: 760px) {
+  #header .favorite-exam-button {
+    display: none;
+  }
+}
+
+/* The "Favorites" filter in a review's grid. */
+.iec-explorer__toggle.is-favorite:not(.is-active) .material-symbols-rounded {
+  color: var(--favorite-star);
+}

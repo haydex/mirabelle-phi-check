@@ -138,7 +138,7 @@ const PLACE_CHOICES = Object.freeze([
 ]);
 
 /** Where one title-bar button sits (features/title-bar). It applies at once. */
-const titleBarSetting = ({ id, menu, label, hint, canHide = true }) =>
+const titleBarSetting = ({ id, menu, label, hint, place, canHide = true }) =>
   Object.freeze({
     id: placeSettingId(id),
     section: "bars",
@@ -149,7 +149,7 @@ const titleBarSetting = ({ id, menu, label, hint, canHide = true }) =>
     options: canHide
       ? PLACE_CHOICES
       : PLACE_CHOICES.filter(({ value }) => value !== PLACES.HIDDEN),
-    builtIn: PLACES.MENU,
+    builtIn: place ?? PLACES.MENU,
   });
 
 /** Whether one mouse tool has a button on the left rail. It applies at once. */

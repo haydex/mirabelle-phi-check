@@ -25,6 +25,9 @@ import ButtonMeasure from "@/components/ButtonMeasure";
 import ProductionLink from "@/components/ProductionLink";
 import ShareLink from "@/components/ShareLink";
 import SidePanelToggles from "@/components/SidePanelToggles";
+import FavoriteExamButton, {
+  FavoriteExamStatus,
+} from "@/features/explorer/FavoriteStar";
 import { FocusModeToggle } from "@/features/focus-mode";
 import {
   getFocusStyle,
@@ -52,6 +55,7 @@ const RENDER = {
   viewports: ({ available }) => <ViewportPanesControl available={available} />,
   fullScreen: ({ available }) => <FocusModeToggle available={available} />,
   safeScreenshot: () => <SafeScreenshot />,
+  favorite: () => <FavoriteExamButton />,
   share: () => <ShareLink />,
   production: () => <ProductionLink />,
   shortcuts: () => <ShortcutsButton />,
@@ -66,6 +70,7 @@ const MAIN_CONTROL = {
   viewports: ".viewport-layout-trigger",
   fullScreen: ".focus-mode-toggle",
   safeScreenshot: "button",
+  favorite: "button",
   share: "button, a[href]",
   production: "button, a[href]",
   shortcuts: "button",
@@ -88,7 +93,9 @@ const SHUTS_MENU = {
 /** Where a button sits now. Settings never goes out of reach. */
 function placeOf(item) {
   const place = settingValue(placeSettingId(item.id));
-  if (!Object.values(PLACES).includes(place)) return PLACES.MENU;
+  if (!Object.values(PLACES).includes(place)) {
+    return item.place ?? PLACES.MENU;
+  }
   if (place === PLACES.HIDDEN && item.canHide === false) return PLACES.MENU;
   return place;
 }
@@ -137,6 +144,7 @@ function SettingsStatus() {
 const ROW_STATUS = {
   sides: SidesStatus,
   fullScreen: FullScreenStatus,
+  favorite: FavoriteExamStatus,
   share: () => "Copies the address of this page",
   production: () => "posda.uams.edu/mira, in a new tab",
   shortcuts: () => "Or press ?",

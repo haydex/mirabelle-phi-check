@@ -25,13 +25,14 @@ export const MENUS = Object.freeze({
   more: Object.freeze({
     label: "More",
     icon: "more_horiz",
-    tip: "More: share, production, shortcuts, settings, appearance and account",
+    tip: "More: favorite, share, production, shortcuts, settings, appearance and account",
   }),
 });
 
 /**
  * In the order they sit in, in the bar or in their menu. `canHide: false`:
  * Settings is where a hidden button comes back from, so it never goes.
+ * `place` is where a button starts, when that isn't its menu.
  */
 export const TITLE_BAR_ITEMS = Object.freeze(
   [
@@ -58,6 +59,13 @@ export const TITLE_BAR_ITEMS = Object.freeze(
       menu: "view",
       label: "Safe Screenshot",
       hint: "A picture of the page with its PHI hidden.",
+    },
+    {
+      id: "favorite",
+      menu: "more",
+      label: "Favorite",
+      hint: "Stars the exam on screen, for the Favorites lists.",
+      place: PLACES.BAR,
     },
     {
       id: "share",

@@ -65,6 +65,19 @@ export function walkOf(format, workflow) {
   return WALKS[`${format}:${workflow}`] ?? null;
 }
 
+/**
+ * The format and workflow whose exams a list of `kind` holds
+ * (lib/iecExplorerData), or null.
+ *
+ * @returns {{ format: string, workflow: string } | null}
+ */
+export function walkOfKind(kind) {
+  const key = Object.keys(WALKS).find((name) => WALKS[name].kind === kind);
+  if (!key) return null;
+  const [format, workflow] = key.split(":");
+  return { format, workflow };
+}
+
 /** A positive whole number, as a place's id. Null for anything else. */
 export function numberId(value) {
   const text = String(value ?? "").trim();

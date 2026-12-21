@@ -12,6 +12,7 @@ import DetailsPanel from "@/features/details/DetailsPanel";
 import ToolsWithoutExam from "@/features/tools/ToolsWithoutExam";
 import IecExplorer from "@/components/IecExplorer";
 import { IecExplorerContext } from "@/components/IecExplorerContext";
+import { useWalkedNeighbours } from "@/components/explorerShown";
 import NavigationPanel from "@/components/NavigationPanel";
 import RouteLayout from "@/components/RouteLayout";
 import ViewportGridPlaceholder from "@/components/ViewportGridPlaceholder";
@@ -72,24 +73,13 @@ export default function RouteNiftiReviewVR() {
     }
   }, [vr, file, fileList, dispatch, navigate]);
 
-  // calculate the next and previous IECs
-  let nextFile = null;
-  let previousFile = null;
-
-  if (fileList && file) {
-    const fileNumber = parseInt(file);
-    const offset = fileList.indexOf(fileNumber);
-    const nextOffset = offset + 1;
-    const previousOffset = offset - 1;
-
-    if (nextOffset < fileList.length) {
-      nextFile = fileList[nextOffset];
-    }
-
-    if (previousOffset >= 0) {
-      previousFile = fileList[previousOffset];
-    }
-  }
+  // Next and Previous walk the exams as the explorer shows them (its search,
+  // filters and order), so the keys and the buttons agree with the strip.
+  const { next: nextFile, previous: previousFile } = useWalkedNeighbours(
+    "nifti",
+    fileList,
+    file,
+  );
 
   const handleNext = () => {
     if (nextFile) {

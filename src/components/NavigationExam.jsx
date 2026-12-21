@@ -11,7 +11,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { ExamPicture } from "@/components/ExamPeek";
 import MaterialIcon from "@/components/MaterialIcon";
 import { IecExplorerContext, examIdOf } from "@/components/IecExplorerContext";
-import { useExplorerShown } from "@/components/explorerShown";
+import { useWalkedExamIds } from "@/components/explorerShown";
 import NavigationNumber from "@/components/NavigationNumber";
 import ReviewStrip from "@/components/ReviewStrip";
 import {
@@ -113,17 +113,6 @@ function useReviewExamIds(place) {
   const explorer = useContext(IecExplorerContext);
   if (place?.scope !== "vr" || !Array.isArray(explorer?.items)) return [];
   return explorer.items.map(examIdOf).filter(Boolean);
-}
-
-/**
- * The exams as Next walks them: the explorer's search, filters and order
- * (NavigationPanel's walkedList has the same rule), or the review's own list
- * while the explorer shows none of this kind or has filtered the open exam out.
- */
-function useWalkedExamIds(kind, reviewExamIds, id) {
-  const shown = useExplorerShown();
-  const follows = shown?.kind === kind && shown.ids.includes(id);
-  return follows ? shown.ids : reviewExamIds;
 }
 
 /** Where a picture goes, while there is none to show. */

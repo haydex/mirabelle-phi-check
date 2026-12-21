@@ -13,6 +13,7 @@ import { resetOptions, setLoading, setOption } from "@/features/optionSlice";
 import { openExamPage } from "@/features/presentationSlice";
 import DicomReviewVR from "@/features/dicom-review/DicomReviewVR";
 import { IecExplorerContext } from "@/components/IecExplorerContext";
+import { useWalkedNeighbours } from "@/components/explorerShown";
 import { lastExamPath, useRememberLastExam } from "@/lib/lastExamInVr";
 
 import "./RouteDicomReviewVR.css";
@@ -151,33 +152,13 @@ export default function RouteDicomReviewVR() {
       });
   }, [vr, reviewStatus, dicomType, listKey, dispatch, iec, navigate]);
 
-  // calculate the next and previous IECs (supports numbers or objects)
-  const idOf = (item) => {
-    if (item == null) return null;
-    if (typeof item === "string" || typeof item === "number")
-      return String(item);
-    return String(
-      item.image_equivalence_class_id ?? item.IEC ?? item.id ?? item.value,
-    );
-  };
-
-  let nextIECId = null;
-  let previousIECId = null;
-
-  if (iecList && iec) {
-    const currentId = String(iec);
-    const offset = iecList.findIndex((it) => idOf(it) === currentId);
-    const nextOffset = offset + 1;
-    const previousOffset = offset - 1;
-
-    if (nextOffset >= 0 && nextOffset < iecList.length) {
-      nextIECId = idOf(iecList[nextOffset]);
-    }
-
-    if (previousOffset >= 0 && previousOffset < iecList.length) {
-      previousIECId = idOf(iecList[previousOffset]);
-    }
-  }
+  // Next and Previous walk the exams as the explorer shows them (its search,
+  // filters and order), so the keys and the buttons agree with the strip.
+  const { next: nextIECId, previous: previousIECId } = useWalkedNeighbours(
+    "dicom-review",
+    iecList,
+    iec,
+  );
 
   const handleNext = () => {
     if (nextIECId) {

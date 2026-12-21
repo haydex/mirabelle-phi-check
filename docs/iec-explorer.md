@@ -21,6 +21,9 @@ restyled, resizable and faster, and draws NIfTI files too.
 | [src/lib/loadedExams.js](../src/lib/loadedExams.js) | Which exams are wholly in the image cache |
 | [src/lib/examDownloads.js](../src/lib/examDownloads.js) | `isExamFile`, for the thumbnails |
 | [src/lib/renderImageToCanvas.js](../src/lib/renderImageToCanvas.js) | Draws a DICOM thumbnail (shared with the slice browser) |
+| [src/hooks/useExamThumbnail.js](../src/hooks/useExamThumbnail.js), [useFourViews.js](../src/hooks/useFourViews.js) | An exam's picture for whatever shows one: the middle image, then a volume's four views |
+| [src/features/explorer/preview/fourViewStore.js](../src/features/explorer/preview/fourViewStore.js) | The four-view pictures made this session, and the queue that makes them |
+| [src/features/explorer/preview/fourViewPicture.js](../src/features/explorer/preview/fourViewPicture.js), [solidPicture.js](../src/features/explorer/preview/solidPicture.js) | Draws the four views in one square; the 3D one, a ray a pixel |
 
 The text check reuses the PHI Check's detector
 ([burnedInText.worker.js](../src/features/phi/burnedInText.worker.js), in a
@@ -146,6 +149,18 @@ neither. The viewer and the right column keep their room.
   details. It's tried again a minute later.
 - **When the list fails to load,** the grid says so quietly. The toast names
   the cause.
+- **A volume's picture becomes its four views.** Wherever an exam's picture
+  shows (tiles, cards, Navigation's large picture and strip, the title-bar
+  strip's hover cards, the history list, search results), a volume's middle
+  image is replaced by one square of Axial and 3D over Coronal and Sagittal:
+  the viewer's four viewports in the viewer's order
+  (`viewportPanes`' `GRID_ORDER`), each flat view cut through the exam's
+  middle, the 3D one as the Explorer's preview first shows it (a lit surface
+  at the body's threshold; a projection for PT and NM). Stacks, single
+  images and exams of fewer than four slices keep the middle image; so does
+  a review's cover, which is already four exams in one square. Settings >
+  Viewing > **Exam pictures** (`examPictures`: Four views, the default, or
+  Middle image) turns it off; it changes at once.
 
 ## 3. Speed
 
@@ -188,6 +203,20 @@ neither. The viewer and the right column keep their room.
   detector worker of its own, off the main thread, so it never waits behind
   the exam on screen's scan of every slice.
 
+- **A four-view picture costs a small copy of the exam,** the preview's
+  CARD copy: 48 of its slices where the middle image needs one (a NIfTI file
+  is read whole). So it is asked for only once the middle image shows, for
+  the pictures on screen, two at a time, the last asked for first, and not
+  while the exam on screen is downloading (up to 20 s). A picture nobody
+  shows any more is given up and carries on from where it stopped when it is
+  asked for again. A copy the preview already holds is drawn from at once;
+  the exam on screen's slices are read from memory, not downloaded again.
+  Only the picture is kept (a JPEG of about 15 to 30 KB, 600 at most): a copy
+  made for it is let go of once drawn. Drawing takes about 40 ms and waits
+  for an idle moment. The 3D view is worked out in JavaScript, not by a 3D
+  pane: a browser allows a handful of WebGL contexts, and the viewer's panes
+  need them.
+
 What's still slow: a DICOM thumbnail downloads its exam's whole middle file.
 That's small for CT or MR slices, but for single-frame DX or MG, or
 multi-frame files, it can be tens of MB. A server-rendered thumbnail endpoint
@@ -214,7 +243,9 @@ told from one that loaded.
 ## 5. PHI
 
 - Thumbnails are `<img>` elements, which Safe Screenshot hides in every
-  mode.
+  mode. That covers a four-view picture too, whose 3D view can show a face,
+  as the viewer's 3D pane can. The text check still reads the middle image
+  only.
 - Tiles are buttons, and Safe Screenshot shows button text by default. So
   `safeScreenshotMasks.css` hides `.iec-tile__series`, which is free text
   (series descriptions, NIfTI file names), in every mode. It hides

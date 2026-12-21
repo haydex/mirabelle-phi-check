@@ -6,6 +6,7 @@ import { messages } from "@/lib/messages";
 
 import MaskVR from "@/features/mask/MaskVR";
 import { IecExplorerContext } from "@/components/IecExplorerContext";
+import { useWalkedNeighbours } from "@/components/explorerShown";
 import { lastExamPath, useRememberLastExam } from "@/lib/lastExamInVr";
 import { nextExamAddress, useWalkingStep } from "@/features/mask/oneExamStep";
 import { resetOptions, setLoading, setOption } from "@/features/optionSlice";
@@ -129,15 +130,13 @@ export default function RouteMaskVR() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vr, maskingStatus, dicomType, listKey, dispatch, iec, navigate]);
 
-  let nextIEC = null;
-  let previousIEC = null;
-
-  if (iecList && iec) {
-    const iecNumber = parseInt(iec);
-    const offset = iecList.indexOf(iecNumber);
-    if (offset + 1 < iecList.length) nextIEC = iecList[offset + 1];
-    if (offset - 1 >= 0) previousIEC = iecList[offset - 1];
-  }
+  // Next and Previous walk the exams as the explorer shows them (its search,
+  // filters and order), so the keys and the buttons agree with the strip.
+  const { next: nextIEC, previous: previousIEC } = useWalkedNeighbours(
+    "mask",
+    iecList,
+    iec,
+  );
 
   // Reset the per-exam tool options only when actually moving to another exam.
   // On the last exam there is nowhere to go, and resetting there (e.g. Decimate

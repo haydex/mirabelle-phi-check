@@ -13,6 +13,7 @@ import { openExamPage } from "@/features/presentationSlice";
 import { keepExamList, keptExamList } from "@/features/mask/stepExamList";
 import MaskReviewVR from "@/features/mask-review/MaskReviewVR";
 import { IecExplorerContext } from "@/components/IecExplorerContext";
+import { useWalkedNeighbours } from "@/components/explorerShown";
 import { lastExamPath, useRememberLastExam } from "@/lib/lastExamInVr";
 import { nextExamAddress, useWalkingStep } from "@/features/mask/oneExamStep";
 
@@ -132,15 +133,13 @@ export default function RouteMaskReviewVR() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vr, maskingStatus, dicomType, listKey, dispatch, iec, navigate]);
 
-  let nextIEC = null;
-  let previousIEC = null;
-
-  if (iecList && iec) {
-    const iecNumber = parseInt(iec);
-    const offset = iecList.indexOf(iecNumber);
-    if (offset + 1 < iecList.length) nextIEC = iecList[offset + 1];
-    if (offset - 1 >= 0) previousIEC = iecList[offset - 1];
-  }
+  // Next and Previous walk the exams as the explorer shows them (its search,
+  // filters and order), so the keys and the buttons agree with the strip.
+  const { next: nextIEC, previous: previousIEC } = useWalkedNeighbours(
+    "mask-review",
+    iecList,
+    iec,
+  );
 
   // Another exam opens on this step, or with the Mask | Review switch set
   // to Each exam, on the step that exam keeps.

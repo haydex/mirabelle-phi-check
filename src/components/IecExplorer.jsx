@@ -11,6 +11,7 @@ import React, {
 } from "react";
 import { createPortal } from "react-dom";
 import { useDispatch, useSelector } from "react-redux";
+import { useLocation } from "react-router-dom";
 
 import ExplorerFilterMenu, {
   MenuSection,
@@ -19,6 +20,7 @@ import {
   EXAM_ORDERS,
   ordersFor,
   REVIEW_ORDER,
+  sortWalksAgain,
   useExamOrder,
 } from "@/components/explorerOrder";
 import ExplorerOrderMenu from "@/components/ExplorerOrderMenu";
@@ -34,6 +36,7 @@ import {
   useNavigationSlot,
 } from "@/components/navigationLayout";
 import useGridKeys from "@/components/useGridKeys";
+import { placeOfViewerPath } from "@/features/explorer/explorerPlaces";
 import { useCards3d } from "@/features/explorer/preview/cards3d";
 import CardHover3D, {
   Cards3dButton,
@@ -740,6 +743,7 @@ export function ExplorerCard({
   const openedBySearchRef = useRef(false);
   const toggleFolded = () => {
     openedBySearchRef.current = false;
+    sortWalksAgain();
     setFolded((wasFolded) => {
       writePreference(FOLDED_KEY, wasFolded ? "0" : "1");
       return !wasFolded;
@@ -796,6 +800,13 @@ export function ExplorerCard({
   const order = orders.includes(orderChosen) ? orderChosen : REVIEW_ORDER;
   // Counts the choices, so choosing the same order again sorts again.
   const [orderChoices, setOrderChoices] = useState(0);
+  // In the viewer Next and Previous walk the order, so it is kept from one
+  // exam page to the next: by review, Mask and Mask review as one.
+  const { pathname } = useLocation();
+  const walkName = useMemo(() => {
+    const place = isPage ? null : placeOfViewerPath(pathname);
+    return place?.scope === "vr" ? `${place.format}:${place.id}` : null;
+  }, [isPage, pathname]);
 
   const infoFor = useCallback(
     (id) => infos[id] ?? peekRowInfo(kind, id),
@@ -1070,6 +1081,7 @@ export function ExplorerCard({
     infoFor,
     awaitsDetails,
     refreshKey,
+    holdName: walkName,
   });
   const filtered =
     query.trim() !== "" ||
@@ -1132,6 +1144,7 @@ export function ExplorerCard({
   }, []);
 
   const chooseOrder = (key) => {
+    sortWalksAgain();
     setOrderChosen(key);
     setOrderChoices((count) => count + 1);
     if (listRef.current) listRef.current.scrollTop = 0;

@@ -1,6 +1,7 @@
 /**
- * The orders the IEC Explorer can show its exams in. Only the grid follows
- * them: Previous and Next, and the list bar, keep the review's own order.
+ * The orders the IEC Explorer can show its exams in. In the viewer the title
+ * bar's strip of exams and First, Last, Next and Previous follow the order
+ * too (components/explorerShown); the list bar keeps the review's own.
  */
 import { useMemo } from "react";
 
@@ -79,13 +80,45 @@ function sizeToOrderBy({ id, info }) {
   return info.count * (USUAL_IMAGE_BYTES[info.modality] ?? DEFAULT_IMAGE_BYTES);
 }
 
+function newHold(format) {
+  return { values: new Map(), openTimes: examOpenTimes(format) };
+}
+
+// The values a walked list was last sorted by, by `holdName` and order. They
+// outlast the explorer: each exam page has its own, and Mask and Mask review
+// are two pages, so Next from an exam on one step to an exam on the other
+// starts a new explorer. Reading the values again there moved the exam just
+// opened to the front of "Recently opened", and Next then went back to the
+// exam before it.
+const MOST_WALKS_HELD = 4;
+const walkHolds = new Map();
+
+function walkHold(key, format) {
+  if (!walkHolds.has(key)) {
+    walkHolds.set(key, newHold(format));
+    if (walkHolds.size > MOST_WALKS_HELD) {
+      walkHolds.delete(walkHolds.keys().next().value);
+    }
+  }
+  return walkHolds.get(key);
+}
+
+/**
+ * Forgets the values the walked lists were sorted by, so the next draw sorts
+ * from what is known now. For the curator's own asks: an order chosen (the
+ * same one again too), or the explorer opened or folded.
+ */
+export function sortWalksAgain() {
+  walkHolds.clear();
+}
+
 /**
  * `ids` in the chosen order. Exams with the same value, or none, keep the
  * review's order.
  *
  * An exam's value is held from when it's first known, so tiles don't move as
  * exams are opened and rated or sizes land. A new `refreshKey` reads them all
- * again.
+ * again; a list with a `holdName` keeps them until sortWalksAgain.
  *
  * @param {object} options
  * @param {string} options.kind the list's name in lib/iecExplorerData
@@ -95,6 +128,9 @@ function sizeToOrderBy({ id, info }) {
  * @param {(id: string) => boolean} options.awaitsDetails whether a row not
  *   here yet is on its way; the others stay where they are when it comes
  * @param {unknown} options.refreshKey compared by identity
+ * @param {string | null} [options.holdName] names a list that Next and
+ *   Previous walk (the viewer's): its values are also kept from one explorer
+ *   to the next
  * @returns {string[]}
  */
 export function useExamOrder({
@@ -104,15 +140,17 @@ export function useExamOrder({
   infoFor,
   awaitsDetails,
   refreshKey,
+  holdName = null,
 }) {
+  const format = kind === "nifti" ? "nifti" : "dicom";
   const held = useMemo(
-    () => ({
-      values: new Map(),
-      openTimes: examOpenTimes(kind === "nifti" ? "nifti" : "dicom"),
-    }),
-    // A new order or refreshKey starts again.
+    () =>
+      holdName === null
+        ? newHold(format)
+        : walkHold(`${holdName}|${order}`, format),
+    // A new order or refreshKey starts again, or finds the walk's values.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [kind, order, refreshKey],
+    [format, order, refreshKey, holdName],
   );
   return useMemo(() => {
     const { value: readValue, ascending = false } = EXAM_ORDERS[order];

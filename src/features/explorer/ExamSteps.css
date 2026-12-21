@@ -1,65 +1,109 @@
-/* Review | Mask at the foot of an exam's card (ExamSteps). A link can't hold
-   links, so the two lie over room the card leaves for them. They are what a
-   card is for, so each is filled with its step's full colour. */
+/* Review | Mask on an exam's card (ExamSteps). A link can't hold links, so
+   the two lie over the foot of the card's picture. A row of cards each with
+   its own pair read as one long line of buttons, so only the card under the
+   pointer or the keyboard shows its pair. They are what a card is for, so
+   each is filled, but with a deep shade of its step's colour under white
+   words: the full pastel under black read as candy on the card. */
 .place-card-frame {
-  --steps-height: calc(42px * var(--ui-scale, 1));
+  --steps-height: calc(28px * var(--ui-scale, 1));
   position: relative;
   display: grid;
   min-width: 0;
 }
 
-.place-card-frame > .place-card {
-  padding-bottom: calc(var(--steps-height) + 12px * var(--ui-scale, 1));
-}
-
+/* The same box as the picture: the card's full width, 4 / 3
+   (.place-card__cover). Only the buttons themselves take the pointer, so the
+   picture under them still opens, turns and stars. */
 .exam-steps {
   container-type: inline-size;
   position: absolute;
-  right: calc(12px * var(--ui-scale, 1));
-  bottom: calc(12px * var(--ui-scale, 1));
-  left: calc(12px * var(--ui-scale, 1));
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: calc(6px * var(--ui-scale, 1));
+  top: 0;
+  right: 0;
+  left: 0;
+  /* Two small pills in the picture's corner, each as wide as its word. */
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: calc(5px * var(--ui-scale, 1));
+  aspect-ratio: 4 / 3;
+  padding: calc(8px * var(--ui-scale, 1));
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--motion-fast, 0.15s) ease;
+}
+
+.place-card-frame:is(:hover, :focus-within) > .exam-steps {
+  opacity: 1;
+}
+
+.place-card-frame:is(:hover, :focus-within) .exam-steps__step {
+  pointer-events: auto;
+}
+
+/* On a button the pointer has left the card's link: keep the card lit. */
+.place-card-frame:hover > .place-card {
+  border-color: var(--ui-accent-border);
+  box-shadow: 0 8px 26px color-mix(in srgb, var(--ui-accent) 16%, transparent);
+}
+
+.place-card-frame:hover :is(.place-card__go, .favorite-star) {
+  opacity: 1;
+}
+
+/* A touch screen has no hover to show them. */
+@media (hover: none) {
+  .exam-steps {
+    opacity: 1;
+  }
+
+  .exam-steps__step {
+    pointer-events: auto;
+  }
 }
 
 .exam-steps__step {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: calc(7px * var(--ui-scale, 1));
+  gap: calc(5px * var(--ui-scale, 1));
   height: var(--steps-height);
   min-width: 0;
+  padding: 0 calc(10px * var(--ui-scale, 1)) 0 calc(8px * var(--ui-scale, 1));
   border-radius: var(--ui-radius-control);
-  background: var(--tone);
-  /* Dark in every theme: the tones are the same light colours in each. */
-  color: #0d1420;
-  font-size: calc(15px * var(--ui-scale, 1));
-  font-weight: 700;
+  --step-fill: color-mix(in oklab, var(--tone) 58%, #10131a);
+  background: var(--step-fill);
+  /* White in every theme: the fills are the same deep colours in each. */
+  color: #fff;
+  font-size: calc(12.5px * var(--ui-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0.01em;
   white-space: nowrap;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 40%);
   transition: background-color var(--motion-fast, 0.15s) ease;
 }
 
 .exam-steps__step:is(:hover, :focus-visible) {
-  background: color-mix(in srgb, var(--tone) 78%, #fff);
-  color: #0d1420;
+  background: color-mix(in oklab, var(--tone) 72%, #10131a);
+  color: #fff;
   text-decoration: none;
 }
 
 .exam-steps__step .material-symbols-rounded {
   color: inherit;
-  font-size: calc(23px * var(--ui-scale, 1));
+  font-size: calc(16px * var(--ui-scale, 1));
+  opacity: 0.9;
 }
 
 /* Small cards: both words still fit in full. */
 @container (max-width: 190px) {
   .exam-steps__step {
     gap: 3px;
+    padding: 0 calc(7px * var(--ui-scale, 1)) 0 calc(5px * var(--ui-scale, 1));
     font-size: calc(11.5px * var(--ui-scale, 1));
   }
 
   .exam-steps__step .material-symbols-rounded {
-    font-size: calc(15px * var(--ui-scale, 1));
+    font-size: calc(14px * var(--ui-scale, 1));
   }
 }
 
@@ -70,6 +114,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .exam-steps,
   .exam-steps__step {
     transition: none;
   }

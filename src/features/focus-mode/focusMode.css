@@ -298,7 +298,8 @@ html[data-focus-overlay] #stack-view > .slice-browser {
    paneInsets.js measures by how much, in the styles that leave something
    there all the time, and around the docks of the normal window. */
 html:is([data-focus-overlay], [data-docks]) .viewport-label {
-  top: calc(6px + var(--pane-inset-top, 0px));
+  /* Down only when a cover lies over the name's own corner. */
+  top: calc(6px + var(--pane-label-inset-top, var(--pane-inset-top, 0px)));
   left: calc(8px + var(--pane-inset-left, 0px));
 }
 

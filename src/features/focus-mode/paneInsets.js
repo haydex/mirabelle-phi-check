@@ -8,6 +8,9 @@
  * measures how far each of them reaches into each pane, and writes that on the
  * pane as --pane-inset-top, -right, -bottom and -left. focusMode.css moves the
  * pane's controls in by as much.
+ * The pane's name moves down only when a cover lies over its own corner
+ * (--pane-label-inset-top): a bar over the rest of the pane's top leaves the
+ * name where it is.
  * The pictures themselves are never moved.
  */
 
@@ -46,6 +49,12 @@ const SIDES = ["top", "right", "bottom", "left"];
 const PANES = "#volume-view > .viewport, #stack-view .viewport";
 // A pane's controls stay inside it, however much of it is covered.
 const MOST_OF_A_PANE = 0.85;
+// The name's place in its pane (ViewportLabel.css), and the room kept
+// between it and a cover beside it.
+const LABEL = ".viewport-label";
+const LABEL_LEFT = 8;
+const LABEL_ROOM = 8;
+const LABEL_INSET = "--pane-label-inset-top";
 
 function visibleElements(selector) {
   return [...document.querySelectorAll(selector)].filter((element) => {
@@ -78,6 +87,28 @@ function insetOf(side, pane, covers) {
   return Math.round(inset);
 }
 
+/** Writes a pane's property only when it changes, so a scroll restyles nothing. */
+function setInset(pane, name, value) {
+  if (pane.style.getPropertyValue(name) !== value) {
+    pane.style.setProperty(name, value);
+  }
+}
+
+/** The strip of a pane its name takes up, once moved in from the left. */
+function labelCorner(pane, box, leftInset) {
+  const label = pane.querySelector(LABEL);
+  if (!label) return null;
+  const left = box.left + leftInset;
+  const right = left + LABEL_LEFT + label.offsetWidth + LABEL_ROOM;
+  return { left, right, top: box.top, height: box.height };
+}
+
+/** How far the top covers reach down over the pane's name alone. */
+function labelInsetTop(pane, box, leftInset, topCovers) {
+  const corner = labelCorner(pane, box, leftInset);
+  return corner ? insetOf("top", corner, topCovers) : 0;
+}
+
 /** Writes every pane's insets, and returns the elements they came from. */
 function measure(style) {
   const covers = Object.fromEntries(
@@ -91,14 +122,14 @@ function measure(style) {
   );
   for (const pane of document.querySelectorAll(PANES)) {
     const box = pane.getBoundingClientRect();
+    const insets = Object.fromEntries(
+      SIDES.map((side) => [side, insetOf(side, box, boxes[side])]),
+    );
     for (const side of SIDES) {
-      const value = `${insetOf(side, box, boxes[side])}px`;
-      const name = `--pane-inset-${side}`;
-      // Written only when it changes, so a scroll doesn't restyle the pane.
-      if (pane.style.getPropertyValue(name) !== value) {
-        pane.style.setProperty(name, value);
-      }
+      setInset(pane, `--pane-inset-${side}`, `${insets[side]}px`);
     }
+    const labelTop = labelInsetTop(pane, box, insets.left, boxes.top);
+    setInset(pane, LABEL_INSET, `${labelTop}px`);
   }
   return Object.values(covers).flat();
 }
@@ -106,6 +137,7 @@ function measure(style) {
 function clear() {
   for (const pane of document.querySelectorAll(PANES)) {
     SIDES.forEach((side) => pane.style.removeProperty(`--pane-inset-${side}`));
+    pane.style.removeProperty(LABEL_INSET);
   }
 }
 

@@ -1,10 +1,11 @@
 /**
  * The Mask | Review switch kept per exam (Settings > Masking > "Mask | Review
- * switch": Each exam). Every exam keeps the step the switch last put it on:
- * moving to it again (Next, Previous, a pick from a list or a search) opens it
- * there. An exam the switch never touched opens on the step the curator is
- * walking the review on, which is the step the last untouched exam was shown
- * on.
+ * switch": Each exam). Every exam keeps the step its own switch last put it
+ * on (the small one on each exam of the title bar's strip): moving to it again
+ * (Next, Previous, a pick from a list or a search) opens it there. An exam
+ * never switched opens on the step the curator is walking the review on, which
+ * is the step the last such exam was shown on. The title bar's large switch
+ * moves every exam of the review at once (switchWholeReview).
  *
  * Each exam's step is kept in this browser, so it outlasts a reload; only the
  * newest MOST_EXAMS are kept. The step each review is walked on is kept for
@@ -69,6 +70,11 @@ function keptPerExam() {
   return settingValue("maskStepSwitch") === SCOPES.EXAM;
 }
 
+/** Whether each exam keeps a step of its own, so one alone can be switched. */
+export function keepsEachExamStep() {
+  return keptPerExam();
+}
+
 function examKey(vr, iec) {
   return `${vr}|${iec}`;
 }
@@ -104,6 +110,35 @@ function walkingStep(vr) {
 export function noteStepSwitch({ vr, iec, step }) {
   if (!keptPerExam() || !vr || !iec) return;
   rememberExamStep(vr, String(iec), OTHER_STEP[step]);
+}
+
+/** One exam's own switch was set to `step`: the exam keeps it. */
+export function setExamStep({ vr, iec, step }) {
+  if (!keptPerExam() || !vr || !iec || !STEP_ROOTS[step]) return;
+  rememberExamStep(vr, String(iec), step);
+}
+
+/** The steps kept for the exams of every review but `vr`. */
+function stepsOfOtherReviews(vr) {
+  const steps = readStore(localStorage, EXAM_STEPS_KEY);
+  const ofOthers = Object.entries(steps).filter(
+    ([key]) => !key.startsWith(`${vr}|`),
+  );
+  return Object.fromEntries(ofOthers);
+}
+
+/**
+ * The title bar's switch was clicked on a page on `step`: every exam of the
+ * review goes to the other step. None keeps a step of its own, and the review
+ * is walked on the new one.
+ */
+export function switchWholeReview({ vr, step }) {
+  if (!keptPerExam() || !vr) return;
+  writeStore(localStorage, EXAM_STEPS_KEY, stepsOfOtherReviews(vr));
+  const walking = readStore(sessionStorage, WALKING_STEPS_KEY);
+  walking[vr] = OTHER_STEP[step];
+  writeStore(sessionStorage, WALKING_STEPS_KEY, walking);
+  announceChange();
 }
 
 /**

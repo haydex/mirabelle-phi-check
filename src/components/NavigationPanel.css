@@ -421,11 +421,12 @@ html[data-docks~="top"] #navigation-bar.in-header .material-button-set {
 /* ————— Exam strip in the title bar —————
    Full screen, on a VR: every exam in the list, five in view, scrolling
    sideways (ExamTrail.jsx), and the exam slider under them. Each exam is a
-   quiet two-line block, placed by its number in the list, so only those in
-   view need to be there: its place, step mark and number, and under them its
-   type icon, modality, images and size. The one on screen is bold on a tile
-   of its own ink, with "IEC" before its number, so it and those after it
-   take --label-room more. Hover and press match the buttons beside it. */
+   quiet one-line block, placed by its number in the list, so only those in
+   view need to be there: on the mask pages its own Mask | Review switch,
+   then its place and number, then its status mark. The one on screen is bold
+   on a tile of its own ink, with "IEC" before its number and its type,
+   images and size after it, so it and those after it take --label-room
+   more. Hover and press match the buttons beside it. */
 /* On a short title bar (a laptop) the strip narrows, to two exams in view at
    least, rather than leave the bar. */
 #navigation-bar.in-header .navigation-trail-box {
@@ -446,6 +447,29 @@ html[data-docks~="top"] #navigation-bar.in-header .material-button-set {
    TrackSummary). */
 #navigation-bar.in-header .navigation-slot--title-bar:empty {
   display: none;
+}
+
+/* The whole review's Mask | Review switch (features/mask/MaskReviewSwitch)
+   leads the group on the mask pages: as tall as the buttons after it, so its
+   round end sits inside the pill's as the explorer's button does at the other
+   end, and its word as bold as the exams' numbers. Each exam's own small
+   switch on the strip is the same switch made small (ExamStepSwitch.css), so
+   this one reads as theirs. Two ids, to be the buttons' height in a dock too
+   (focusDock.css makes the title bar's own taller). */
+#header #navigation-bar.in-header .mask-review-switch {
+  --switch-width: calc(100px * var(--ui-scale, 1));
+  --switch-height: calc(32px * var(--ui-scale, 1));
+}
+
+#navigation-bar.in-header .mask-review-label {
+  font-size: calc(13px * var(--ui-scale, 1));
+  font-weight: 700;
+}
+
+@media (any-pointer: coarse) {
+  #header #navigation-bar.in-header .mask-review-switch {
+    --switch-height: 44px;
+  }
 }
 
 /* The explorer (NavigationPanel's ExplorerPartButton): after the strip and
@@ -509,9 +533,7 @@ html[data-docks~="top"] #navigation-bar.in-header .material-button-set {
   inset: calc(-4px * var(--ui-scale, 1)) 0 calc(-2px * var(--ui-scale, 1));
 }
 
-/* Positioned, so it paints over the lit stretch drawn before it. */
 #navigation-bar.in-header .is-compact .exam-track__bar {
-  position: relative;
   height: calc(3px * var(--ui-scale, 1));
   border-radius: 999px;
   background-color: var(--nav-tray);
@@ -527,27 +549,31 @@ html[data-docks~="top"] #navigation-bar.in-header .material-button-set {
   height: calc(5px * var(--ui-scale, 1));
 }
 
-/* The stretch of the list the strip above shows, a soft band behind the
-   line, as a scrollbar's thumb: it moves as the strip scrolls (ExamTrail
-   writes --view-from and --view-to on the box). The strip follows the
-   explorer's search, filters and order (explorerShown.js); the bar its
-   search and filters only. Not while an order is chosen, where the strip's
-   places aren't the bar's. */
-#navigation-bar.in-header .is-compact .exam-track::before {
+/* Where the strip above is scrolled to, as a scrollbar's thumb on the line:
+   as long as the share of the list the strip shows, never too short to see
+   in a long list, and it moves as the strip scrolls (ExamTrail writes
+   --view-from, --view-to and --view-at on the box). Positioned, so it paints
+   over the line; the open exam's capsule, after it, over both. Not there
+   while the strip shows every exam. */
+#navigation-bar.in-header
+  [data-strip-scrolls]
+  .is-compact
+  .exam-track::before {
+  --view-width: max(
+    calc((var(--view-to, 0) - var(--view-from, 0)) * 100%),
+    calc(14px * var(--ui-scale, 1))
+  );
+
   content: "";
   position: absolute;
   top: 50%;
-  left: calc(var(--view-from, 0) * 100%);
-  width: calc((var(--view-to, 0) - var(--view-from, 0)) * 100%);
+  left: calc(var(--view-at, 0) * (100% - var(--view-width)));
+  width: var(--view-width);
   height: calc(6px * var(--ui-scale, 1));
   border-radius: 999px;
-  background: color-mix(in srgb, var(--nav-tray-ink) 12%, transparent);
+  background: color-mix(in oklab, var(--nav-tray-ink) 80%, var(--nav-tray));
   transform: translateY(-50%);
   pointer-events: none;
-}
-
-#navigation-bar.in-header .is-compact.is-reordered .exam-track::before {
-  display: none;
 }
 
 /* The open exam (or where a drag is): a short capsule in the ink. */
@@ -572,14 +598,21 @@ html[data-docks~="top"] #navigation-bar.in-header .material-button-set {
 
 :is(#navigation-panel, #navigation-bar) .navigation-trail {
   --gap: calc(4px * var(--ui-scale, 1));
-  /* On the mask pages each number has its step's mark before it. */
-  --mark-room: calc(var(--mark, 0) * 15px * var(--ui-scale, 1));
+  /* On the mask pages each exam has its own Mask | Review switch before its
+     place and number (--mark), and where the list has statuses, each has a
+     status mark after them (--status). --places is the digits of the longest
+     place. */
+  --mark-room: calc(var(--mark, 0) * 36px * var(--ui-scale, 1));
+  --status-room: calc(var(--status, 0) * 20px * var(--ui-scale, 1));
   --pitch: max(
     calc(
-      var(--digits) * 1ch + 16px * var(--ui-scale, 1) + var(--gap) +
-        var(--mark-room)
+      var(--digits) * 1ch + var(--places, 2) * 0.8ch + 22px *
+        var(--ui-scale, 1) + var(--gap) + var(--mark-room) + var(--status-room)
     ),
-    calc(114px * var(--ui-scale, 1))
+    calc(
+      (114px + var(--mark, 0) * 22px + var(--status, 0) * 16px) *
+        var(--ui-scale, 1)
+    )
   );
   /* The open exam's tile is wider by its label ("IEC ") and by its facts,
      which only it shows, after its number. */
@@ -666,17 +699,17 @@ html[data-docks~="top"] #navigation-bar.in-header .material-button-set {
   top: 0;
   left: calc(var(--index) * var(--pitch));
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 0;
+  align-items: center;
+  justify-content: flex-start;
+  gap: calc(6px * var(--ui-scale, 1));
   width: calc(var(--pitch) - var(--gap));
   min-width: 0;
   height: 100%;
   min-height: 0;
-  padding: 0 calc(7px * var(--ui-scale, 1));
+  /* Its switch lies over its start (ExamStepSwitch, below). */
+  padding: 0 calc(7px * var(--ui-scale, 1)) 0
+    calc(7px * var(--ui-scale, 1) + var(--mark-room));
   border: 0;
-  /* Two lines sit better on a tile than on a pill's round ends. */
   border-radius: var(--ui-radius-control, 9px);
   /* A faint chip of the ink: each exam reads as one block. */
   background: color-mix(
@@ -800,23 +833,93 @@ html[data-docks~="top"] #navigation-bar.in-header .material-button-set {
   color: color-mix(in srgb, currentColor 85%, transparent);
 }
 
-/* The step each exam opens on, Mask or Review, in the colours of the title
-   bar's Mask | Review switch (MaskReviewSwitch.css). Above the bold rule for
-   the open exam's words, which would thicken the icon too. */
-.navigation-trail button[data-step] .navigation-trail__step {
+/* Each exam's own Mask | Review switch (features/mask/ExamStepSwitch), over
+   the start of its block: not inside it, a block being a button. Placed as
+   the block is, by the exam's place in the list. */
+.navigation-trail .exam-step-switch {
+  position: absolute;
+  z-index: 1;
+  top: calc(50% - var(--switch-height) / 2);
+  left: calc(var(--index) * var(--pitch) + 5px * var(--ui-scale, 1));
+}
+
+.navigation-trail .exam-step-switch.is-after-open {
+  left: calc(
+    var(--index) * var(--pitch) + var(--label-room) + 5px * var(--ui-scale, 1)
+  );
+}
+
+/* Where the exam is in its work (lib/examStatusMark), at the block's end:
+   one small icon, in the colour of the step it is waiting on or was finished
+   by on the mask pages (pink Mask, blue Review, the switch's own colours),
+   and in a shade of the ink where it belongs to neither. Hollow while there
+   is work to do, filled once it is done. */
+.navigation-trail__status {
+  --tone: currentColor;
+
+  display: grid;
   flex: none;
-  margin-right: calc(2px * var(--ui-scale, 1));
-  font-size: calc(13px * var(--ui-scale, 1));
-  font-variation-settings: "FILL" 1;
+  place-items: center;
+  margin-left: auto;
+  color: color-mix(in srgb, currentColor 62%, transparent);
+}
+
+.navigation-trail__status[data-step="mask"] {
+  --tone: #f472b6;
+
+  color: var(--tone);
+}
+
+.navigation-trail__status[data-step="review"] {
+  --tone: #4f9dff;
+
+  color: var(--tone);
+}
+
+.navigation-trail .navigation-trail__status .material-symbols-rounded {
+  color: inherit;
+  font-size: calc(14px * var(--ui-scale, 1));
   font-weight: 400;
+  line-height: 1;
 }
 
-.navigation-trail button[data-step="mask"] .navigation-trail__step {
-  color: #f472b6;
+.navigation-trail
+  .navigation-trail__status[data-filled]
+  .material-symbols-rounded {
+  font-variation-settings: "FILL" 1;
 }
 
-.navigation-trail button[data-step="review"] .navigation-trail__step {
-  color: #4f9dff;
+/* How much of the exam is in memory (lib/examLoadShare): a hairline along
+   the block's foot, under its words and clear of its switch. A faint track
+   always, so an exam not loaded reads as empty; the fill is the block's own
+   ink, so it shows on the quiet chips and on the open exam's solid tile. It
+   grows by a transform: nothing in the block moves for it. */
+.navigation-trail__loaded {
+  position: absolute;
+  right: calc(7px * var(--ui-scale, 1));
+  bottom: calc(2px * var(--ui-scale, 1));
+  left: calc(7px * var(--ui-scale, 1) + var(--mark-room));
+  height: calc(2px * var(--ui-scale, 1));
+  overflow: hidden;
+  border-radius: 1px;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  pointer-events: none;
+}
+
+.navigation-trail__loaded::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, currentColor 78%, transparent);
+  content: "";
+  transform: scaleX(var(--loaded, 0));
+  transform-origin: left center;
+  transition: transform 300ms linear;
+}
+
+/* Wholly in memory: the full line steps back, it has no more to tell. */
+.navigation-trail__loaded[data-whole]::after {
+  background: color-mix(in srgb, currentColor 46%, transparent);
 }
 
 /* One line: the other exams are their place, step and number alone (their
@@ -843,9 +946,26 @@ html[data-docks~="top"] #navigation-bar.in-header .material-button-set {
   font-size: calc(10px * var(--ui-scale, 1));
 }
 
-/* On the open exam's bright tile the step colours don't read: its own ink. */
-.navigation-trail button[aria-current][data-step] .navigation-trail__step {
-  color: inherit;
+/* On the open exam's bright tile the step colours don't read by themselves:
+   the mark gets the switch's dark tray under it, a dot the switch's height at
+   the tile's other end. One with no step keeps the tile's ink. */
+.navigation-trail button[aria-current] .navigation-trail__status {
+  color: color-mix(in srgb, currentColor 80%, transparent);
+}
+
+.navigation-trail button[aria-current] .navigation-trail__status[data-step] {
+  width: calc(18px * var(--ui-scale, 1));
+  height: calc(18px * var(--ui-scale, 1));
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tone) 24%, #0b0b10);
+  color: var(--tone);
+}
+
+.navigation-trail
+  button[aria-current]
+  .navigation-trail__status[data-step]
+  .material-symbols-rounded {
+  font-size: calc(13px * var(--ui-scale, 1));
 }
 
 :is(#navigation-panel, #navigation-bar)

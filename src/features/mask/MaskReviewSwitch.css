@@ -167,10 +167,58 @@
   }
 }
 
+/* The switch in the title bar's Navigation group comes anew with each page
+   (MaskReviewSwitch's useSwitchMotion). One that has just come stands still:
+   there is nothing to show. */
+.mask-review-switch[data-motion="still"]
+  :is(.mask-review-knob, .mask-review-icon, .mask-review-label) {
+  animation: none;
+}
+
+/* Unless it came in the middle of a crossing the last page's switch began:
+   it carries that on from where the other had it, --crossing-age in. The
+   knob comes from the far end as the other's was doing, with the same
+   timing; its stretch, the icon and the word are as far along. */
+.mask-review-switch[data-motion="arriving"] .mask-review-knob {
+  animation:
+    mask-review-stretch-left var(--motion-enter) var(--motion-ease-out)
+      calc(-1 * var(--crossing-age)),
+    mask-review-arrive-left var(--motion-enter) cubic-bezier(0.3, 1.2, 0.5, 1)
+      calc(-1 * var(--crossing-age));
+}
+
+.mask-review-switch[data-motion="arriving"][data-step="review"]
+  .mask-review-knob {
+  animation-name: mask-review-stretch-right, mask-review-arrive-right;
+}
+
+.mask-review-switch[data-motion="arriving"] .mask-review-icon {
+  animation-delay: calc(-1 * var(--crossing-age));
+}
+
+.mask-review-switch[data-motion="arriving"] .mask-review-label {
+  animation-delay: calc(110ms * var(--motion-scale) - var(--crossing-age));
+}
+
+@keyframes mask-review-arrive-left {
+  from {
+    translate: var(--knob-travel) 0;
+  }
+}
+
+@keyframes mask-review-arrive-right {
+  from {
+    translate: 0 0;
+  }
+}
+
 /* The switch names the page, so the title beside it would only repeat it (and
    was the first thing to be cut short when the bar got full). Screen readers
-   still get it. The breadcrumb under the switch stays (user's call). */
-.header-title-row:has(.mask-review-switch) .header-title {
+   still get it. The breadcrumb under the switch stays (user's call). The
+   same while the switch is in the bar's Navigation group instead (Header's
+   is-named-by-switch). */
+.header-title-row:is(:has(.mask-review-switch), .is-named-by-switch)
+  .header-title {
   position: absolute;
   width: 1px;
   height: 1px;

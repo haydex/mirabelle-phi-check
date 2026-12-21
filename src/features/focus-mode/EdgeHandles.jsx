@@ -21,8 +21,10 @@
  */
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useLocation } from "react-router-dom";
 
 import MaterialIcon from "@/components/MaterialIcon";
+import { maskStepTarget } from "@/features/mask/MaskReviewSwitch";
 import Readout from "@/features/readouts/Readout";
 import useDecidedReadout from "@/features/readouts/useDecidedReadout";
 import usePanelReadouts from "@/features/readouts/usePanelReadouts";
@@ -82,7 +84,7 @@ function useSteppedAside(ref, waiting) {
   return [away, () => setAway(!waiting)];
 }
 
-function EdgeHandle({ handle, readout, waiting }) {
+function EdgeHandle({ handle, readout, waiting, step }) {
   const ref = useRef(null);
   const [away, onPointerLeave] = useSteppedAside(ref, waiting);
   const pinned = isRailPinned(handle.side);
@@ -95,6 +97,7 @@ function EdgeHandle({ handle, readout, waiting }) {
       type="button"
       className={names.join(" ")}
       data-edge-handle={handle.side}
+      data-step={step}
       data-tip={handleTip(handle.name, readout, pinned)}
       data-tip-side={handle.tipSide}
       aria-label={`Keep the ${handle.name.toLowerCase()} shown`}
@@ -118,6 +121,9 @@ export default function EdgeHandles({ hidden }) {
   const waiting = hidden.split(" ");
   useSettings();
   const readouts = { ...usePanelReadouts(), decided: useDecidedReadout() };
+  // The review actions' button is in its bar's colour: the step's, on the
+  // mask pages (OperationsPanel.css).
+  const step = maskStepTarget(useLocation().pathname)?.step;
   // Outside the bars, which are see-through while they wait.
   const host = document.getElementById("app");
   if (!host) return null;
@@ -129,6 +135,7 @@ export default function EdgeHandles({ hidden }) {
           handle={handle}
           readout={readouts[handle.reads] ?? null}
           waiting={waiting.includes(handle.side)}
+          step={handle.side === "bottom" ? step : undefined}
         />
       ))}
     </>,

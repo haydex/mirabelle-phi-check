@@ -1,0 +1,97 @@
+/* One exam's own Mask | Review switch (ExamStepSwitch.jsx): the title bar's
+   switch (MaskReviewSwitch.css) made small, built the same way. A deep tray of
+   the step's colour in a lighter ring, and a solid knob with the step's icon,
+   on the left for Mask and on the right for Review. The tray is its own dark,
+   so it reads the same on a quiet exam and on the open exam's bright tile. */
+.exam-step-switch {
+  --tone: #f472b6;
+  --step-base: #0b0b10;
+  --switch-width: calc(32px * var(--ui-scale, 1));
+  --switch-height: calc(18px * var(--ui-scale, 1));
+  --ring-width: calc(1.5px * var(--ui-scale, 1));
+  --knob-size: calc(var(--switch-height) - 2 * var(--ring-width));
+  --knob-travel: calc(var(--switch-width) - var(--switch-height));
+  /* Under the pointer the knob leans towards the side a click takes it to. */
+  --knob-lean: 0px;
+
+  position: relative;
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--switch-width);
+  height: var(--switch-height);
+  border: var(--ring-width) solid
+    color-mix(in srgb, var(--tone) 46%, var(--step-base));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tone) 24%, var(--step-base));
+  cursor: pointer;
+  transition:
+    background-color var(--motion-enter) var(--motion-ease-out),
+    border-color var(--motion-enter) var(--motion-ease-out);
+}
+
+.exam-step-switch[data-step="review"] {
+  --tone: #4f9dff;
+}
+
+/* In light mode a pale tray, as the title bar's switch has. */
+:root[data-theme="light"] .exam-step-switch {
+  --step-base: var(--ui-panel);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) .exam-step-switch {
+    --step-base: var(--ui-panel);
+  }
+}
+
+.exam-step-switch:hover:not([aria-disabled]) {
+  --knob-lean: calc(2px * var(--motion-scale, 1));
+
+  background: color-mix(in srgb, var(--tone) 34%, var(--step-base));
+}
+
+/* Where one exam can't be switched alone it only shows the step. */
+.exam-step-switch[aria-disabled] {
+  cursor: default;
+}
+
+.exam-step-switch__knob {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: var(--knob-size);
+  height: var(--knob-size);
+  border-radius: 999px;
+  background: var(--tone);
+  /* Dark in every theme: the tones are the same light colours in each. */
+  color: #0d1420;
+  translate: var(--knob-lean) 0;
+  /* A little past its place and back, as the large one goes. */
+  transition:
+    translate var(--motion-enter) cubic-bezier(0.3, 1.2, 0.5, 1),
+    background-color var(--motion-enter) var(--motion-ease-out);
+}
+
+.exam-step-switch[data-step="review"] .exam-step-switch__knob {
+  translate: calc(var(--knob-travel) - var(--knob-lean)) 0;
+}
+
+.exam-step-switch .exam-step-switch__knob .material-symbols-rounded {
+  color: inherit;
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-variation-settings: "FILL" 1;
+  font-weight: 400;
+  line-height: 1;
+  animation: exam-step-icon-in var(--motion-enter) var(--motion-ease-out)
+    backwards;
+}
+
+@keyframes exam-step-icon-in {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+}

@@ -71,6 +71,127 @@
   border-color: var(--ui-danger-ink);
 }
 
+/* ————— The step's colour —————
+   On the mask pages the bar is in the colour of the title bar's Mask | Review
+   switch (MaskReviewSwitch.css): pink for Mask, blue for Review, the switch's
+   tray for the bar and its knob for the main decision. The colour goes into
+   the variables each look of the bar reads (plain and Glass: --ui-panel; Dock:
+   --dock-surface; floating: --focus-glass), so every look takes it and keeps
+   its own transparency, and what sits on the bar matches its surface. The
+   button the bar waits behind, later its pin tab (EdgeHandles.jsx), is a
+   piece of the same surface. */
+:is(#operations-panel, .edge-handle--bottom)[data-step] {
+  --step-tone: #f472b6;
+  /* Near-black, as in the switch: the panel's gray dulls the colour. */
+  --step-base: #0b0b10;
+  --step-tray: color-mix(in srgb, var(--step-tone) 24%, var(--step-base));
+  /* One ink for every word, number and icon on the bar: the theme's
+     strongest (white on dark, black on light) with a little of the step's
+     colour. Not the palette's text gray, which the Contrast setting dims for
+     gray panels and which reads muddy on a coloured one; and not the step's
+     colour itself, which is too close to the bar under it. */
+  --step-ink: color-mix(in srgb, var(--step-tone) 10%, var(--ui-contrast-ink));
+
+  --ui-text: var(--step-ink);
+  --ui-muted: color-mix(in srgb, var(--step-ink) 72%, transparent);
+  --ui-panel: var(--step-tray);
+  --ui-panel-raised: var(--step-tray);
+  --ui-separator: color-mix(in srgb, var(--step-tone) 42%, var(--step-base));
+  --dock-surface: color-mix(
+    in srgb,
+    var(--step-tray) var(--dock-alpha, 94%),
+    transparent
+  );
+  --dock-halo: color-mix(
+    in srgb,
+    var(--step-tray),
+    transparent var(--dock-alpha, 94%)
+  );
+  --focus-glass: color-mix(in srgb, var(--step-tray) 86%, transparent);
+  /* The buttons' own fills and outlines (the plain bar) are washes of the
+     ink over the bar, not the palette's grays. */
+  --ui-selected: color-mix(in srgb, var(--step-ink) 8%, transparent);
+  --ui-border: color-mix(in srgb, var(--step-ink) 14%, transparent);
+  --ui-border-strong: color-mix(in srgb, var(--step-ink) 32%, transparent);
+  /* The main decision is the switch's knob: the solid colour, dark ink. */
+  --ui-action-bg: var(--step-tone);
+  --ui-action-hover: color-mix(in srgb, var(--step-tone) 86%, #fff);
+  --ui-action-text: #0d1420;
+  /* A switched-on button (Multi, Auto PHI masks) is a stronger wash with the
+     same ink: the accent is another hue, and the step's colour on a fill of
+     the step's colour can't be read. */
+  --ui-accent-selected: color-mix(in srgb, var(--step-ink) 20%, transparent);
+  --ui-accent-ink: var(--step-ink);
+}
+
+/* Each icon in the bar's ink, not its ring's colour (PerfCharts.css): violet
+   on a blue bar and pink on a pink one are lost. The ring round it still says
+   how the button is doing, in its own colours. */
+#operations-panel[data-step] .perf-ring-centre .material-symbols-rounded {
+  color: inherit;
+}
+
+/* On the main decision's solid colour the ring and its dot are the dark ink
+   too: the pass ring's green and blue don't show on pink or blue. */
+#operations-panel[data-step] .operation-primary .perf-ring-arc {
+  stroke: currentColor;
+  filter: none;
+}
+
+#operations-panel[data-step]
+  .operation-primary
+  .readout[data-mark]
+  .readout-ring::after {
+  background: currentColor;
+}
+
+:is(#operations-panel, .edge-handle--bottom)[data-step="review"] {
+  --step-tone: #4f9dff;
+}
+
+#operations-panel[data-step] button.operation-primary {
+  border-color: var(--step-tone);
+}
+
+/* In light mode a pale bar (the ink turns dark by itself). The palette's
+   panel colour, not --ui-panel, which this bar sets from the tray. */
+:root[data-theme="light"]
+  :is(#operations-panel, .edge-handle--bottom)[data-step] {
+  --step-base: var(--ui-panel-palette);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme])
+    :is(#operations-panel, .edge-handle--bottom)[data-step] {
+    --step-base: var(--ui-panel-palette);
+  }
+}
+
+/* ————— This exam's Mask | Review switch —————
+   The small switch of the title bar's strip (ExamStepSwitch.css), leading the
+   actions, as tall as the rings the buttons beside it have. Its tray is deeper
+   than the bar, which is the tray's own colour here, so it reads as a track. */
+#operations-panel .exam-step-switch {
+  --switch-width: calc(44px * var(--ui-scale, 1));
+  --switch-height: calc(24px * var(--ui-scale, 1));
+
+  background: color-mix(in srgb, var(--tone) 12%, var(--step-base));
+}
+
+#operations-panel .exam-step-switch:hover:not([aria-disabled]) {
+  background: color-mix(in srgb, var(--tone) 22%, var(--step-base));
+}
+
+#operations-panel .exam-step-switch__knob .material-symbols-rounded {
+  font-size: calc(14px * var(--ui-scale, 1));
+}
+
+/* In the dock it stands in a button's place: as far from the bar's round end
+   as from its top and foot. */
+html[data-docks~="bottom"] #operations-panel .exam-step-switch {
+  margin-inline: calc((var(--dock-icon) - var(--switch-height)) / 2);
+}
+
 /* ————— Giving up room —————
    Each level keeps what the ones before it gave up. Decisions keep their
    names longest, and the PHI count keeps its words until the last level

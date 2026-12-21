@@ -7,6 +7,7 @@ import React, {
 } from "react";
 import { createPortal } from "react-dom";
 import { useDispatch } from "react-redux";
+import { useLocation } from "react-router-dom";
 import { ExamPeek, ExamPeekCard } from "@/components/ExamPeek";
 import ExamTrail from "@/components/ExamTrail";
 import MaterialButtonSet from "@/components/MaterialButtonSet";
@@ -25,7 +26,12 @@ import {
   subscribeOpenPart,
 } from "@/features/focus-mode/revealOnHover";
 import { useIsDocked } from "@/features/focus-mode/sideDocks";
+import MaskReviewSwitch, {
+  maskStepTarget,
+} from "@/features/mask/MaskReviewSwitch";
+import { useSwitchInNavigator } from "@/features/mask/switchInNavigator";
 import useExamStepMarks from "@/features/mask/useExamStepMarks";
+import useExamStepSwitch from "@/features/mask/useExamStepSwitch";
 import { setCompactPanel } from "@/features/presentationSlice";
 import { settingValue, useSettings } from "@/features/settings/settingsStore";
 import useMediaQuery from "@/hooks/useMediaQuery";
@@ -266,11 +272,6 @@ function walkedList(ends, trailIds) {
   };
 }
 
-/** True when both lists hold the same exams in the same order. */
-function sameOrder(a, b) {
-  return a.length === b.length && a.every((id, index) => id === b[index]);
-}
-
 /** The slideshow's way back from the last exam to the first, if there is one. */
 function restartFor(ends) {
   if (!ends?.first || ends.first === ends.current) return null;
@@ -290,16 +291,9 @@ function NavigationPanel({
   // The title bar's strip shows what the explorer shows: its search, filters
   // and order. The buttons walk that list too.
   const trailIds = useTrailIds(listEnds);
+  // (The routes' own Next and Previous walk it as well: useWalkedNeighbours.)
   const ends = walkedList(listEnds, trailIds);
-  // In the review's own order the routes' Next and Previous do the walking.
-  const walksExplorer = ends && !sameOrder(ends.ids, listEnds.ids);
   const beside = ends ? examBehind(ends) : {};
-  if (walksExplorer) {
-    hasNext = Boolean(beside.Next);
-    hasPrevious = Boolean(beside.Previous);
-    onNext = () => ends.open(beside.Next);
-    onPrevious = () => ends.open(beside.Previous);
-  }
   const headerSlot = useHeaderSlot();
   const navigationInRail = useNavigationInRail();
   const navigationLayout = useNavigationLayout();
@@ -309,6 +303,12 @@ function NavigationPanel({
   const [peek, setPeek] = useState(null);
   useSettings();
   const stepOf = useExamStepMarks();
+  const switchExamStep = useExamStepSwitch();
+  // On the mask pages the whole review's Mask | Review switch leads the title
+  // bar's group, before the buttons and each exam's own small switch; the
+  // header then leaves its own out (switchInNavigator).
+  const { pathname } = useLocation();
+  useSwitchInNavigator(Boolean(headerSlot && maskStepTarget(pathname)));
   const slideshow = useExamSlideshow({
     examId: currentId,
     hasNext,
@@ -414,6 +414,8 @@ function NavigationPanel({
         aria-label="Navigation"
         data-curator-target="navigation"
       >
+        {/* Nothing off the mask pages. */}
+        <MaskReviewSwitch />
         {navButtons && (
           <div className="navigation-buttons">
             <MaterialButtonSet
@@ -440,6 +442,7 @@ function NavigationPanel({
               idLabel={idLabel}
               onOpen={(id) => openEnd(id)()}
               stepOf={stepOf}
+              onSwitchStep={switchExamStep}
             />
             <div
               ref={navigationSlotRef(TITLE_BAR_SLIDER)}

@@ -1,9 +1,12 @@
 import React, { useRef } from "react";
 import { useSelector } from "react-redux";
+import { useLocation } from "react-router-dom";
 import MaterialIcon from "@/components/MaterialIcon";
 import AutoMaskToggle from "@/features/auto-mask/AutoMaskToggle";
 import MaskModeSwitch from "@/features/auto-mask/MaskModeSwitch";
 import { useIsDocked } from "@/features/focus-mode/sideDocks";
+import { maskStepTarget } from "@/features/mask/MaskReviewSwitch";
+import OpenExamStepSwitch from "@/features/mask/OpenExamStepSwitch";
 import Readout, { tipWithReadout } from "@/features/readouts/Readout";
 import { formatCount } from "@/features/readouts/readoutShape";
 import useDecisionReadouts from "@/features/readouts/useDecisionReadouts";
@@ -109,6 +112,9 @@ function OperationsPanel({ onAction, undoSteps = 0, redoSteps = 0 }) {
     "redo-selection": stepsReadout(redoSteps, "redo"),
   };
   const panelRef = useRef(null);
+  // Mask or Review on the mask pages, where the bar takes the step's colour
+  // (OperationsPanel.css); no step, and the bar's own colour, anywhere else.
+  const step = maskStepTarget(useLocation().pathname)?.step;
   const docked = useIsDocked("bottom");
   useFitLevel(
     panelRef,
@@ -176,6 +182,7 @@ function OperationsPanel({ onAction, undoSteps = 0, redoSteps = 0 }) {
       ref={panelRef}
       role="group"
       aria-label="Review actions"
+      data-step={step}
       data-curator-target="review-actions"
     >
       <div className="operations-context">
@@ -184,6 +191,8 @@ function OperationsPanel({ onAction, undoSteps = 0, redoSteps = 0 }) {
         />
         <span>{masker.accept ? "Mask selection" : "Review image"}</span>
       </div>
+      {/* Leads the actions: this exam's own Mask | Review switch. */}
+      <OpenExamStepSwitch />
       {masker.accept && <MaskModeSwitch multiReadout={maskReadouts.multi} />}
       {masker.accept && <AutoMaskToggle readout={maskReadouts.auto} />}
       {actions

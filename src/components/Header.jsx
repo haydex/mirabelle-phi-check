@@ -14,6 +14,7 @@ import { NotificationsButton } from "@/features/notifications";
 import { ServerStatusButton } from "@/features/server-status";
 import { TitleBarAccount, TitleBarButtons } from "@/features/title-bar";
 import MaskReviewSwitch from "@/features/mask/MaskReviewSwitch";
+import { useIsSwitchInNavigator } from "@/features/mask/switchInNavigator";
 import { HEADER_FILTERS_SLOT } from "@/components/FilterPanel";
 import { HEADER_NAVIGATION_SLOT } from "@/components/NavigationPanel";
 import { HeaderSearch } from "@/features/search";
@@ -83,6 +84,9 @@ function Header() {
   // On the homepage the header wears the page's palette so the two match.
   const homePalette = useHomePalette();
   const onHome = pathname === "/";
+  // The title bar's Navigation group shows the Mask | Review switch while it
+  // is there; the switch stands here, for the page title, only without it.
+  const switchInNavigator = useIsSwitchInNavigator();
 
   useEffect(() => {
     // Browser tabs/history get the same authored labels, never exam text.
@@ -102,9 +106,13 @@ function Header() {
         </Link>
       </div>
       <div id="title">
-        <div className="header-title-row">
+        <div
+          className={`header-title-row${
+            switchInNavigator ? " is-named-by-switch" : ""
+          }`}
+        >
           <h1 className="header-title">{page.title}</h1>
-          <MaskReviewSwitch />
+          {!switchInNavigator && <MaskReviewSwitch />}
           {page.view && (
             <span className="header-view">
               <MaterialIcon icon={page.view.icon} />

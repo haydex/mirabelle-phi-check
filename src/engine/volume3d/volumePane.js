@@ -50,6 +50,7 @@ import { HALF_FLOAT_LIMIT, wholeNumbersToHalfFloats } from "./halfFloats";
 import { leaveRenderer, takeRenderer } from "./paneRenderers";
 import { NOT_LOADED, NativeRendererError } from "./volumeRenderer";
 import { dot, scale, subtract } from "../math/vec3";
+import { fitAfterWindowResize } from "../windowResize";
 
 // Cornerstone's names for this kind of viewport and for these events. The
 // app's checks and listeners already use them.
@@ -983,7 +984,7 @@ export function createVolumePane({
   const sizeObserver = new ResizeObserver(fitToElement);
   sizeObserver.observe(element);
   // A change of screen or of browser zoom changes the pixels per CSS pixel.
-  window.addEventListener("resize", fitToElement);
+  const stopFittingOnWindowResize = fitAfterWindowResize(fitToElement);
   fitToElement();
 
   return {
@@ -1159,7 +1160,7 @@ export function createVolumePane({
       cancelAnimationFrame(frame);
       stopRefining();
       sizeObserver.disconnect();
-      window.removeEventListener("resize", fitToElement);
+      stopFittingOnWindowResize();
       canvas.remove();
       leaveRenderer(held);
     },

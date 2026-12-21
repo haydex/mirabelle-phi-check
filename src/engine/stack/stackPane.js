@@ -35,6 +35,7 @@ import { valuesOfImage } from "../volume/imageScaling";
 import { placeInPatient } from "../volume/nativeVolume";
 import { createGrid, fitTarget } from "../volume/volumeGrid";
 import { windowAsRange } from "../window";
+import { fitAfterWindowResize } from "../windowResize";
 
 // Cornerstone's name for this kind of viewport, which the app checks for.
 export const STACK_PANE_TYPE = "stack";
@@ -456,7 +457,7 @@ export function createStackPane({ element, canvas, id }) {
 
   const sizeObserver = new ResizeObserver(fitToElement);
   sizeObserver.observe(element);
-  window.addEventListener("resize", fitToElement);
+  const stopFittingOnWindowResize = fitAfterWindowResize(fitToElement);
   eventTarget.addEventListener(EVENTS.IMAGE_CACHE_IMAGE_ADDED, onImageArrived);
   eventTarget.addEventListener(EVENTS.IMAGE_LOAD_FAILED, onImageFailed);
   fitToElement();
@@ -549,7 +550,7 @@ export function createStackPane({ element, canvas, id }) {
       disposed = true;
       cancelAnimationFrame(frame);
       sizeObserver.disconnect();
-      window.removeEventListener("resize", fitToElement);
+      stopFittingOnWindowResize();
       eventTarget.removeEventListener(
         EVENTS.IMAGE_CACHE_IMAGE_ADDED,
         onImageArrived,

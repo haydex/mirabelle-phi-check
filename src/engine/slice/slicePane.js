@@ -20,6 +20,7 @@ import { dot, scale } from "../math/vec3";
 import { valuesOfImage } from "../volume/imageScaling";
 import { createGrid, fitTarget, indexToWorld } from "../volume/volumeGrid";
 import { windowAsRange } from "../window";
+import { fitAfterWindowResize } from "../windowResize";
 import {
   PROJECTIONS,
   addToProjection,
@@ -494,7 +495,7 @@ export function createSlicePane({ element, canvas, id }) {
 
   const sizeObserver = new ResizeObserver(fitToElement);
   sizeObserver.observe(element);
-  window.addEventListener("resize", fitToElement);
+  const stopFittingOnWindowResize = fitAfterWindowResize(fitToElement);
   eventTarget.addEventListener(EVENTS.IMAGE_CACHE_IMAGE_ADDED, onImageArrived);
   // A label layer over this volume was added, changed or taken away.
   const stopWatchingLayers = watchLabelLayers((layer) => {
@@ -589,7 +590,7 @@ export function createSlicePane({ element, canvas, id }) {
       disposed = true;
       cancelAnimationFrame(frame);
       sizeObserver.disconnect();
-      window.removeEventListener("resize", fitToElement);
+      stopFittingOnWindowResize();
       eventTarget.removeEventListener(
         EVENTS.IMAGE_CACHE_IMAGE_ADDED,
         onImageArrived,

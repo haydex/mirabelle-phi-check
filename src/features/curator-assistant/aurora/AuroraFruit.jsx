@@ -213,6 +213,7 @@ export default function AuroraFruit({
         const scene = createAuroraScene({
           look: lookRef.current,
           detail: "small",
+          idles: true,
         });
         scene.restart();
         sceneRef.current = scene;

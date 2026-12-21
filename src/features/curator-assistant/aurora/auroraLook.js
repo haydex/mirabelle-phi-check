@@ -67,6 +67,28 @@ export const MOTIONS = Object.freeze(
     ["Float", "M2 9Q7 4 12 9T22 9M2 15Q7 10 12 15T22 15"],
     ["Twirl", "M12 12C12 9 17 9 17 13S7 20 6 12S21 0 21 12S3 25 2 12"],
     ["Up and down", "M12 3V21M7 8L12 3L17 8M7 16L12 21L17 16"],
+    [
+      "Look around",
+      "M2 12Q12 4 22 12Q12 20 2 12ZM14.5 12A2.5 2.5 0 1 1 9.5 12A2.5 2.5 0 1 1 14.5 12",
+    ],
+    ["Nod", "M12 4V18M6 12L12 18L18 12M5 21H19"],
+    ["Shake", "M2 12H22M6 8L2 12L6 16M18 8L22 12L18 16"],
+    ["Peek", "M4 3V21M9 12Q14 6 21 12Q14 18 9 12Z"],
+    [
+      "Bounce",
+      "M3 21H21M12 17A4 4 0 1 1 12 9A4 4 0 1 1 12 17M12 5V2M7 6L5 4M17 6L19 4",
+    ],
+    [
+      "Wobble",
+      "M5 5Q2 12 5 19M19 5Q22 12 19 19M16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12",
+    ],
+    ["Curious", "M8 8A4 4 0 1 1 13.5 11.5Q12 12.5 12 15M12 19V19.2"],
+    ["Sleep", "M4 5H12L4 14H12M14 12H21L14 20H21"],
+    [
+      "Dance",
+      "M9 18V5L20 3V16M9 18A3 3 0 1 1 3 18A3 3 0 1 1 9 18M20 16A3 3 0 1 1 14 16A3 3 0 1 1 20 16",
+    ],
+    ["Wave", "M4 20Q4 6 20 4Q20 18 6 20ZM4 20L14 10"],
   ].map(([name, symbol]) => Object.freeze({ name, symbol })),
 );
 
@@ -139,6 +161,11 @@ export const ORIGINAL_LOOK = Object.freeze({
   // Pointed at, the floating fruit shows its moves one after another, then
   // goes back to its own (the curator asked on 2026-12-21).
   hoverMoves: true,
+  // Left alone, the floating fruit makes a small move by itself (looks
+  // around, nods, peeks) every idleEvery seconds, then goes back to its own
+  // (the curator asked on 2026-12-21).
+  idleMoves: true,
+  idleEvery: 12,
   // Light around the fruit (SWITCH_GROUPS.effects), and how bright it is.
   halo: false,
   rays: false,
@@ -153,6 +180,9 @@ export const ORIGINAL_LOOK = Object.freeze({
   // With "On hover", it also shows by itself for this many seconds when the
   // assistant first appears (0: never).
   messageFirst: 5,
+  // Left alone, it also speaks by itself every this many seconds: a saying
+  // or a tip in its bubble (0: never).
+  messageIdle: 45,
   messageText: "Hi, I'm Mira! Need a hand? Just ask.",
   // The words above, or a different help tip each time it shows
   // (MESSAGE_WORDS, MIRA_TIPS).
@@ -272,6 +302,14 @@ export const SLIDERS = Object.freeze({
     step: 1,
     unit: " s",
   },
+  messageIdle: {
+    label: "Speaks by herself every",
+    min: 0,
+    max: 300,
+    step: 5,
+    unit: " s",
+  },
+  idleEvery: { label: "Every", min: 4, max: 120, step: 1, unit: " s" },
   messageWidth: { label: "Width", min: 140, max: 520, step: 10, unit: " px" },
   messageGap: { label: "Distance", min: 0, max: 60, step: 2, unit: " px" },
   messageFillAlpha: {
@@ -403,6 +441,29 @@ export const MIRA_TIPS = Object.freeze([
 /** A tip from MIRA_TIPS, never the same as `previous` when there's a choice. */
 export function randomTip(previous) {
   const others = MIRA_TIPS.filter((tip) => tip !== previous);
+  return others[Math.floor(Math.random() * others.length)];
+}
+
+/** Things Mira says by herself when left alone, besides the tips. */
+export const MIRA_SAYINGS = Object.freeze([
+  "Still here if you need me.",
+  "Psst… click me if you get stuck.",
+  "Just looking around. Carry on!",
+  "Need a hand with anything?",
+  "I'm right here. Ask me anything.",
+  "Take your time. I'll keep watch.",
+  "Hmm, what are we looking at?",
+  "You're doing great.",
+]);
+
+/**
+ * What Mira says by herself: one of her sayings or a tip, never the same as
+ * `previous`.
+ */
+export function randomSaying(previous) {
+  const others = [...MIRA_SAYINGS, ...MIRA_TIPS].filter(
+    (saying) => saying !== previous,
+  );
   return others[Math.floor(Math.random() * others.length)];
 }
 

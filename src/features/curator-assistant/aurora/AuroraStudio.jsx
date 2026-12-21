@@ -748,6 +748,19 @@ function MotionPage({ look, shownMotion, onPickMotion }) {
             : "Pointed at, she keeps to her own move."}
         </p>
       </Group>
+      <Group title="When left alone">
+        <Switch
+          label="Idle moves"
+          checked={look.idleMoves}
+          onChange={(on) => changeAuroraLook({ idleMoves: on })}
+        />
+        {look.idleMoves && <Slider name="idleEvery" look={look} />}
+        <p className="aurora-studio-hint">
+          {look.idleMoves
+            ? "Not pointed at, the floating assistant looks around, nods, peeks or waves now and then, then goes back to her own move."
+            : "Left alone, she keeps to her own move."}
+        </p>
+      </Group>
       <Group title="Timing">
         <Slider name="rate" look={look} />
         {/* Choosing a spin speed starts the spin, as on the Studio page. */}
@@ -1165,6 +1178,16 @@ function MessagePage({ look, onReplay }) {
         />
         {look.messageShow === "hover" && (
           <Slider name="messageFirst" look={look} />
+        )}
+        {look.messageShow !== "off" && (
+          <>
+            <Slider name="messageIdle" look={look} />
+            <p className="aurora-studio-hint">
+              {look.messageIdle > 0
+                ? "Left alone, she says something or gives a tip in her bubble for a few seconds."
+                : "At 0 she never speaks by herself."}
+            </p>
+          </>
         )}
       </Group>
       <Group title="Words">

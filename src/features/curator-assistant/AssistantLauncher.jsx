@@ -15,7 +15,7 @@ import {
 
 import AuroraFruit from "./aurora/AuroraFruit";
 import AuroraMessage from "./aurora/AuroraMessage";
-import { MIRABELLE_LOOK, randomTip } from "./aurora/auroraLook";
+import { MIRABELLE_LOOK, randomSaying, randomTip } from "./aurora/auroraLook";
 import { useAuroraLook } from "./aurora/auroraStore";
 import { openAuroraStudio } from "./aurora/openAuroraStudio";
 import { useAssistantLook } from "./assistantLook";
@@ -77,6 +77,8 @@ const BUTTON_ROW_ROOM = 38;
 // it takes to fade (AssistantLauncher.css), so crossing to a button doesn't
 // start its writing over or jump its shimmer back.
 const GREETING_LINGER_MS = 660;
+// How long a bubble Mira speaks by herself stays up.
+const SAYING_SHOWN_MS = 6000;
 
 function contain(point, size = DEFAULT_SIZE) {
   return {
@@ -405,14 +407,62 @@ export default function AssistantLauncher({
     return () => clearTimeout(timer);
   }, [aurora, stowed, firstSeconds]);
   const introOn = introducing && firstSeconds > 0;
+
+  // Left alone, Aurora speaks by herself every few seconds (the look's
+  // "Speaks by herself every"): a saying or a tip, up for SAYING_SHOWN_MS.
+  // Pointed at, moved, opened or hidden, she stops, and her own words return.
+  const [saying, setSaying] = useState(null);
+  const [speaking, setSpeaking] = useState(false);
+  const lastSaying = useRef(null);
+  const speaksEvery = auroraLook.messageIdle;
+  const leftAlone =
+    aurora &&
+    !stowed &&
+    !expanded &&
+    !lookedAt &&
+    !dragging &&
+    !resizing &&
+    !rotating &&
+    !introOn &&
+    auroraLook.messageShow !== "off" &&
+    speaksEvery > 0;
+  useEffect(() => {
+    if (!leftAlone) {
+      setSpeaking(false);
+      setSaying(null);
+      return undefined;
+    }
+    const timers = [];
+    function speak() {
+      // Not behind another tab or window, where nobody would read it.
+      if (document.hidden) return;
+      lastSaying.current = randomSaying(lastSaying.current);
+      setSaying(lastSaying.current);
+      setSpeaking(true);
+      timers.push(
+        setTimeout(() => setSpeaking(false), SAYING_SHOWN_MS),
+        // Her own words come back once the bubble has faded.
+        setTimeout(() => setSaying(null), SAYING_SHOWN_MS + GREETING_LINGER_MS),
+      );
+    }
+    const every = setInterval(
+      speak,
+      speaksEvery * 1000 + SAYING_SHOWN_MS + GREETING_LINGER_MS,
+    );
+    return () => {
+      clearInterval(every);
+      timers.forEach(clearTimeout);
+    };
+  }, [leftAlone, speaksEvery]);
   // The curator's words are the greeting; empty, the usual one stands in.
   const greetingWords = auroraLook.messageText.trim()
     ? auroraLook.messageText
     : MIRABELLE_LOOK.messageText;
-  const messageWords =
+  const ownWords =
     auroraLook.messageWords === "tips"
       ? (tip ?? greetingWords)
       : auroraLook.messageText;
+  const messageWords = saying ?? ownWords;
 
   // Kept once a move or resize has ended, not on every step of it.
   useEffect(() => {
@@ -771,14 +821,14 @@ export default function AssistantLauncher({
         messageWords.trim() && (
           <span
             ref={caption}
-            className={`curator-launcher-caption${auroraLook.messageShow === "always" ? " is-always" : ""}${introOn ? " is-intro" : ""}${auroraLook.messageLayer === "behind" ? " is-behind" : ""}${auroraLook.messageDrag === "hide" ? " is-drag-hide" : ""}`}
+            className={`curator-launcher-caption${auroraLook.messageShow === "always" ? " is-always" : ""}${introOn || speaking ? " is-intro" : ""}${auroraLook.messageLayer === "behind" ? " is-behind" : ""}${auroraLook.messageDrag === "hide" ? " is-drag-hide" : ""}`}
             aria-hidden="true"
           >
             <AuroraMessage
               look={auroraLook}
               text={messageWords}
               side={captionSide}
-              playing={greeting || introOn}
+              playing={greeting || introOn || speaking}
             />
           </span>
         )}

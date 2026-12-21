@@ -16,10 +16,11 @@ export const FIELD_STRANDS = Object.freeze([2, 2, 3, 9, 6, 3]);
 // How fast the field runs, and how tall it stands, under each move (MOTIONS).
 const MOTION_FIELD_SPEED = [
   1, 1.37, 1.53, 1.92, 0.6, 1.45, 0.43, 0.68, 1.11, 0.78, 1.15, 1.5, 0.88, 0.65,
-  1.21, 1.2,
+  1.21, 1.2, 0.9, 1.1, 1.5, 0.85, 1.4, 1.05, 0.8, 0.35, 1.45, 1.1,
 ];
 const MOTION_FIELD_HEIGHT = [
-  1, 1.04, 1, 0.92, 0.76, 0.97, 0.45, 0.8, 0.97, 1, 1, 1, 1, 1, 1, 1,
+  1, 1.04, 1, 0.92, 0.76, 0.97, 0.45, 0.8, 0.97, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+  1, 1, 1, 1, 0.6, 1, 1,
 ];
 
 /** How fast the field runs under `motion`, for a scene that adds it up. */

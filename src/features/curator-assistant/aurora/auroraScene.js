@@ -46,16 +46,34 @@ const MOTION_POSES = [
   [0.17, 0.12, 0.06, 0, -0.13],
   [0.25, 0.13, 0, 0, -0.18],
   [0.2, 0.1, 0, 0, -0.3],
+  [0, 0.12, 0, 0, -0.18],
+  [0.1, 0.12, 0, 0, -0.18],
+  [0, 0.12, 0, 0, -0.18],
+  [0.1, 0.12, 0, 0, -0.18],
+  [0.15, 0.1, 0, 0, -0.34],
+  [0.1, 0.12, 0, 0, -0.18],
+  [0.12, 0.12, 0, 0, -0.18],
+  [0.2, 0.22, 0.22, 0, -0.22],
+  [0.1, 0.1, 0, 0, -0.26],
+  [0.15, 0.12, 0.08, 0, -0.24],
 ];
 // How high each move's reaction symbol floats beside the fruit.
 const SYMBOL_HEIGHTS = [
   -0.13, 0.57, 0.19, -0.63, 0.62, -0.5, -0.09, -0.61, 0.38, 0.25, 0.37, 0.22,
-  -0.19, 0.49, 0.46, 0.3,
+  -0.19, 0.49, 0.46, 0.3, 0.3, 0.35, 0.3, 0.2, 0.4, 0.3, 0.45, 0.4, 0.35, 0.4,
 ];
 const WAIT = 0;
 const OFFLINE = 4;
 const RETRY = 5;
 const GOODBYE = 8;
+// The small moves a fruit left alone makes by itself ("Idle moves"): Look
+// around (twice as often), Nod, Peek, Bounce, Wobble, Curious and Wave.
+const IDLE_MOVES = [16, 16, 17, 19, 20, 21, 22, 25];
+// How long one of them lasts: one beat of a move.
+const IDLE_MOVE_SECONDS = 3.8;
+// A wave (-1 to 1) that stays a while at each end, as a look to one side
+// does, and still crosses the middle smoothly.
+const lingering = (wave) => Math.tanh(2.4 * wave) / Math.tanh(2.4);
 
 const START_CLOCK = 1.26;
 // How long a cycled field takes to fade into the next, and the fruit takes to
@@ -178,10 +196,13 @@ export function stageUnit(width, height) {
  * @param {object} [options.look] - The look to start with (auroraLook).
  * @param {"full" | "small"} [options.detail] - "small" for a fruit drawn at
  *   the assistant's sizes: a lighter surface grid that looks the same there.
+ * @param {boolean} [options.idles] - Makes the look's idle moves when left
+ *   alone: for the floating fruit, not the Studio's stage.
  */
 export function createAuroraScene({
   look: startLook = MIRABELLE_LOOK,
   detail = "full",
+  idles = false,
 } = {}) {
   const root = new Object3D();
   // The curator's view of it, then the move's lean, the body, stem and leaf.
@@ -241,6 +262,10 @@ export function createAuroraScene({
     idleFor: 0,
     // Pointed at (setAwake): it shows its moves, and turns as it likes.
     awake: false,
+    // Making an idle move, and the seconds since the last one ended (or,
+    // while making one, since it began).
+    idling: false,
+    idleTimer: 0,
   };
 
   /** Showing its moves off under the pointer, one after another. */
@@ -311,6 +336,29 @@ export function createAuroraScene({
     state.motion = motion;
     state.age = 0;
     state.motionTimer = 0;
+    state.idling = false;
+    state.idleTimer = 0;
+  }
+
+  /**
+   * Left alone, a fruit with "Idle moves" makes one of IDLE_MOVES every few
+   * seconds for a beat, then goes back to its own. `seconds` is real time,
+   * `step` the look's.
+   */
+  function playIdleMoves(seconds, step) {
+    const { look } = state;
+    if (!idles || !look.idleMoves || look.cycle) return;
+    if (state.idling) {
+      state.idleTimer += step;
+      if (state.idleTimer >= IDLE_MOVE_SECONDS) setMotion(look.motion);
+      return;
+    }
+    if (state.awake) return;
+    state.idleTimer += seconds;
+    if (state.idleTimer < look.idleEvery) return;
+    const others = IDLE_MOVES.filter((move) => move !== look.motion);
+    setMotion(others[Math.floor(Math.random() * others.length)]);
+    state.idling = true;
   }
 
   function setLook(look) {
@@ -339,6 +387,7 @@ export function createAuroraScene({
     state.clock += step;
     state.age += step;
     if (!state.holding) {
+      playIdleMoves(seconds, step);
       const moveSeconds = showingMoves() ? SHOW_SECONDS : CYCLE_SECONDS;
       if (
         (look.cycle || showingMoves()) &&
@@ -478,6 +527,93 @@ export function createAuroraScene({
         stretch = 1 + 0.03 * cos(swing);
         stemLean = 0.05 + 0.04 * cos(swing);
         bob *= 0.3;
+        break;
+      }
+      case 16: {
+        // Look around: to one side, then the other, with a glance up and
+        // down on the way; the stem trails behind.
+        const side = lingering(sin((TAU * beat) / 3.8));
+        turn += 0.85 * side;
+        right += 0.05 * side;
+        tilt += 0.07 * sin((2 * TAU * beat) / 3.8);
+        stemLean = 0.05 - 0.12 * side;
+        break;
+      }
+      case 17: {
+        // Nod: three nods to a beat.
+        const nod = sin((3 * TAU * beat) / 3.8);
+        tilt += 0.22 * nod;
+        up -= 0.02 * nod;
+        stemLean = 0.05 + 0.06 * nod;
+        break;
+      }
+      case 18: {
+        // Shake: no, four times to a beat.
+        const shake = sin((4 * TAU * beat) / 3.8);
+        turn += 0.42 * shake;
+        roll += 0.05 * shake;
+        stemLean = 0.05 - 0.08 * shake;
+        break;
+      }
+      case 19: {
+        // Peek: leans out to one side, stays, and comes back.
+        const out = lingering(sin((PI * beat) / 3.8) * 1.4);
+        right += 0.22 * out;
+        roll -= 0.28 * out;
+        turn += 0.3 * out;
+        stemLean = 0.05 + 0.1 * out;
+        break;
+      }
+      case 20: {
+        // Bounce: two hops to a beat, squashed on landing.
+        const hop = abs(sin((TAU * beat) / 3.8));
+        up += 0.13 * hop;
+        stretch = 0.95 + 0.08 * hop;
+        stemLean = 0.05 + 0.08 * (1 - hop);
+        bob *= 0.2;
+        break;
+      }
+      case 21: {
+        // Wobble: rocks from side to side on its base.
+        const rock = sin((2 * TAU * beat) / 3.8);
+        roll += 0.3 * rock;
+        right += 0.1 * rock;
+        stemLean = 0.05 - 0.1 * rock;
+        break;
+      }
+      case 22: {
+        // Curious: tips its head to one side and leans in.
+        const lean = lingering(sin((PI * beat) / 3.8) * 1.4);
+        roll += 0.3 * lean;
+        tilt += 0.12 * lean;
+        turn += 0.18 * lean;
+        stemLean = 0.05 + 0.14 * lean;
+        break;
+      }
+      case 23:
+        // Sleep: dim, slumped, breathing slowly, its leaf drooping.
+        dim = 0.6;
+        stretch = 1 + 0.025 * sin(clock * 1.1);
+        stemLean = 0.42;
+        leafLean = 3.3;
+        bob *= 0.25;
+        break;
+      case 24: {
+        // Dance: steps from side to side with a hop on each.
+        const step = sin((2 * TAU * beat) / 3.8);
+        right += 0.2 * step;
+        roll += 0.22 * step;
+        up += 0.08 * abs(step);
+        turn += 0.3 * sin((TAU * beat) / 3.8);
+        stemLean = 0.05 - 0.1 * step;
+        break;
+      }
+      case 25: {
+        // Wave: its stem and leaf wave, five times to a beat.
+        const wave = sin((5 * TAU * beat) / 3.8);
+        stemLean = 0.22 + 0.2 * wave;
+        leafLean = 0.3 * wave;
+        roll += 0.03 * wave;
         break;
       }
       default:

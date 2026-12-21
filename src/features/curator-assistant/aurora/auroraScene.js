@@ -134,8 +134,63 @@ const MESH_SIZES = Object.freeze({
   small: { rows: 48, columns: 80 },
 });
 const OUTLINE_STEPS = 320;
-const RIBBON_LAYERS = 21;
-const SHIMMER_DOTS = 1250;
+
+/**
+ * How finely a frame is drawn. The full drawing is the Studio page's own. The
+ * light one keeps every part of the fruit and lays fewer copies of each glow
+ * and fewer strips, points and dots: at the floating assistant's sizes most
+ * of those are finer than a pixel, so it looks much the same for a fraction
+ * of the work (the `light` of paint, for a slow computer).
+ *
+ * glowLayers: wider, fainter copies under each line of light.
+ * bodyShadow: the blurred shadow that glows round the body.
+ * sheetStrips, sheetSteps: strips across a sheet of light, points along it.
+ * ribbonLayers, ribbonSteps, ribbonSparks: the silk ribbon round the fruit.
+ * shimmerDots: specks of light on the glass.
+ * seamSteps, stemSteps, leafSteps, veinSteps: points along each line.
+ * veinGlow, twigs: the leaf's veins with their own glow, and their twigs.
+ * glassEvery: the glass is shaded afresh on every this many frames, and its
+ *   last picture laid again between: its reflections drift slowly.
+ * fieldQuality: drawField's quality (auroraFields).
+ */
+const DRAWINGS = Object.freeze({
+  full: Object.freeze({
+    glowLayers: 9,
+    bodyShadow: true,
+    sheetStrips: 12,
+    sheetSteps: 75,
+    ribbonLayers: 21,
+    ribbonSteps: 192,
+    ribbonSparks: 175,
+    shimmerDots: 1250,
+    seamSteps: 159,
+    stemSteps: 99,
+    leafSteps: 149,
+    veinSteps: 31,
+    veinGlow: true,
+    twigs: true,
+    glassEvery: 1,
+    fieldQuality: 1,
+  }),
+  light: Object.freeze({
+    glowLayers: 1,
+    bodyShadow: false,
+    sheetStrips: 5,
+    sheetSteps: 30,
+    ribbonLayers: 7,
+    ribbonSteps: 72,
+    ribbonSparks: 50,
+    shimmerDots: 260,
+    seamSteps: 48,
+    stemSteps: 32,
+    leafSteps: 44,
+    veinSteps: 10,
+    veinGlow: false,
+    twigs: false,
+    glassEvery: 2,
+    fieldQuality: 0.5,
+  }),
+});
 
 const sharedMeshes = {};
 
@@ -224,6 +279,9 @@ export function createAuroraScene({
   const mesh = plumMesh(detail);
   let glass = null;
   let glassResolution = 0;
+  // Frames drawn since the glass was last shaded (DRAWINGS' glassEvery):
+  // none yet, so the first frame shades it.
+  let glassAge = Infinity;
 
   const state = {
     look: startLook,
@@ -356,7 +414,11 @@ export function createAuroraScene({
     if (state.awake) return;
     state.idleTimer += seconds;
     if (state.idleTimer < look.idleEvery) return;
-    const others = IDLE_MOVES.filter((move) => move !== look.motion);
+    startIdleMove();
+  }
+
+  function startIdleMove() {
+    const others = IDLE_MOVES.filter((move) => move !== state.look.motion);
     setMotion(others[Math.floor(Math.random() * others.length)]);
     state.idling = true;
   }
@@ -365,6 +427,8 @@ export function createAuroraScene({
     const previous = state.look;
     state.look = look;
     state.colors = lookColors(look);
+    // New colours or reflections: the glass is shaded afresh.
+    glassAge = Infinity;
     if (look.motion !== previous.motion) setMotion(look.motion);
     if (look.mode !== previous.mode) {
       state.field = look.mode;
@@ -710,8 +774,19 @@ export function createAuroraScene({
     if (!glass || resolution !== glassResolution) {
       glass = createGlassPainter(mesh, resolution);
       glassResolution = resolution;
+      glassAge = Infinity;
     }
     return glass;
+  }
+
+  /**
+   * Whether this frame lays the glass's last picture again instead of
+   * shading it afresh, which a drawing with `glassEvery` above 1 does between
+   * its shadings. Counts the frame.
+   */
+  function reusesGlass(drawing) {
+    glassAge = glassAge + 1 < drawing.glassEvery ? glassAge + 1 : 0;
+    return glassAge > 0;
   }
 
   return {
@@ -742,6 +817,18 @@ export function createAuroraScene({
       setMotion(
         isAwake ? (state.motion + 1) % MOTIONS.length : state.look.motion,
       );
+    },
+    /**
+     * Makes one of its idle moves now, if its look has them and it is left
+     * alone: for a fruit that rests between them, whose clock stands still.
+     * Returns whether it began one.
+     */
+    idleNow() {
+      const { look } = state;
+      const free = idles && look.idleMoves && !look.cycle;
+      if (!free || state.idling || state.awake || state.holding) return false;
+      startIdleMove();
+      return true;
     },
     /** Pressed or touched: no cycling or gliding while held. */
     hold(isHeld) {
@@ -865,21 +952,29 @@ export function createAuroraScene({
      * unit at `ratio` device pixels to the CSS pixel. `glassPixels` sizes the
      * glass picture: smaller is faster, and softer. `lift` raises the whole
      * picture by that many of the fruit's units. Without `backdrop` the
-     * starfield is left out, for a fruit floating on the page.
+     * starfield is left out, for a fruit floating on the page. `light` draws
+     * the light drawing (DRAWINGS), for a slow computer.
      */
-    paint(g, { unit, ratio, glassPixels, lift = 0, backdrop = true }) {
+    paint(
+      g,
+      { unit, ratio, glassPixels, lift = 0, backdrop = true, light = false },
+    ) {
       root.updateMatrixWorld();
+      const drawing = light ? DRAWINGS.light : DRAWINGS.full;
+      const paintGlass = glassPainter(glassPixels);
       paintScene(g, {
         scale: unit * state.zoom * ratio,
         lift,
         backdrop,
+        drawing,
+        reuseGlass: reusesGlass(drawing),
         ratio,
         state,
         body,
         stem,
         leaf,
         mesh,
-        paintGlass: glassPainter(glassPixels),
+        paintGlass,
       });
     },
     /** How many glass pixels match the page's own softness at this size. */
@@ -933,10 +1028,15 @@ function canvasHelpers(g) {
     g.globalAlpha = clamp(alpha, 0, 1);
     stroke(style, width);
   };
-  /** A line with a soft glow of wider, fainter copies around it. */
-  const strandOf = (look) => (points, stops, width, alpha, boost) => {
+  /**
+   * A line with a soft glow of wider, fainter copies around it: nine of them,
+   * or in the light drawing one copy as bright as the nine together.
+   */
+  const strandOf = (look, drawing) => (points, stops, width, alpha, boost) => {
     const paint = grad(points[0], points[points.length - 1], stops);
-    if (look.glow) {
+    if (look.glow && drawing.glowLayers === 1) {
+      colorline(points, paint, width * 7.5, alpha * 0.2 * boost);
+    } else if (look.glow) {
       for (let k = 2; k <= 10; k++) {
         colorline(
           points,
@@ -1043,23 +1143,26 @@ function flamePainter(g, helpers, colors) {
 }
 
 /** A translucent sheet between two edges of `curveAt`, edged with a strand. */
-function sheetPainter(g, helpers, strand) {
+function sheetPainter(g, helpers, strand, drawing) {
   const { trace, fill, grad, colorline } = helpers;
+  const { sheetStrips: strips, sheetSteps: steps } = drawing;
   return (curveAt, stops, alpha, widthScale = 1) => {
     const edge = (across) =>
-      Array.from({ length: 76 }, (_, k) => curveAt(k / 75, across));
+      Array.from({ length: steps + 1 }, (_, k) => curveAt(k / steps, across));
     let previous = edge(0);
     const last = edge(1);
-    const paint = grad(previous[0], previous[75], stops);
-    for (let k = 1; k <= 12; k++) {
-      const share = k / 12;
-      const current = k === 12 ? last : edge(share);
+    const paint = grad(previous[0], previous[steps], stops);
+    for (let k = 1; k <= strips; k++) {
+      const share = k / strips;
+      const current = k === strips ? last : edge(share);
       trace(previous.concat(current.slice().reverse()), true);
+      // Lit as the page's twelve strips are at this strip's middle, so
+      // fewer, wider strips shine as brightly (with twelve, lit is the share).
+      const lit = share - 0.5 / strips + 0.5 / 12;
       g.globalAlpha =
-        alpha *
-        (0.116 + 0.4 * (1 - share) ** 2 + 0.065 * cos(share * PI * 1.5));
+        alpha * (0.116 + 0.4 * (1 - lit) ** 2 + 0.065 * cos(lit * PI * 1.5));
       fill(paint);
-      colorline(current, paint, 0.0035, alpha * (k === 12 ? 0.32 : 0.081));
+      colorline(current, paint, 0.0035, alpha * (k === strips ? 0.32 : 0.081));
       previous = current;
     }
     strand(edge(0), stops, 0.009 * widthScale, alpha, 1);
@@ -1068,8 +1171,9 @@ function sheetPainter(g, helpers, strand) {
 
 /** The silk ribbon round the fruit, its back half or its front half. */
 function paintRibbon(g, helpers, scene, behind) {
-  const { look, colors, body, cx, cy, time, strength } = scene;
+  const { look, colors, body, cx, cy, time, strength, drawing } = scene;
   const { grad, colorline, dot } = helpers;
+  const { ribbonLayers, ribbonSteps, ribbonSparks } = drawing;
   const drift = time * 0.63;
   const ribbonPoint = (angle, share) => {
     let radius =
@@ -1093,26 +1197,26 @@ function paintRibbon(g, helpers, scene, behind) {
   ];
   g.save();
   g.globalCompositeOperation = "lighter";
-  for (let layer = 0; layer <= RIBBON_LAYERS; layer++) {
-    const share = layer / RIBBON_LAYERS;
+  for (let layer = 0; layer <= ribbonLayers; layer++) {
+    const share = layer / ribbonLayers;
     const drawRun = (run) => {
       if (run.length < 2) return;
       const paint = grad([cx - 1.3, cy], [cx + 1.3, cy], stops);
       colorline(
         run,
         paint,
-        0.09 / RIBBON_LAYERS,
+        0.09 / ribbonLayers,
         (0.054 + 0.24 * (1 - share) ** 3) * strength,
       );
-      if (layer === 0 || layer === RIBBON_LAYERS) {
+      if (layer === 0 || layer === ribbonLayers) {
         colorline(run, paint, 0.044, 0.064 * strength);
         colorline(run, paint, 0.018, 0.18 * strength);
         colorline(run, paint, 0.004, (layer === 0 ? 0.9 : 0.43) * strength);
       }
     };
     const run = [];
-    for (let k = 0; k <= 192; k++) {
-      const point = ribbonPoint(-PI + (TAU * k) / 192, share);
+    for (let k = 0; k <= ribbonSteps; k++) {
+      const point = ribbonPoint(-PI + (TAU * k) / ribbonSteps, share);
       if (behind ? point[2] < 0.016 : point[2] > -0.016) run.push(point);
       else if (run.length) {
         drawRun(run);
@@ -1122,7 +1226,7 @@ function paintRibbon(g, helpers, scene, behind) {
     drawRun(run);
   }
   if (look.sparks) {
-    for (let k = 0; k < 175; k++) {
+    for (let k = 0; k < ribbonSparks; k++) {
       const point = ribbonPoint(
         k * 2.39996 + time * 0.22,
         0.4 + 0.8 * sin(k * 6.14),
@@ -1153,13 +1257,16 @@ function paintShell(g, helpers, scene) {
     matrix,
     outline,
     glowBlur,
+    drawing,
   } = scene;
   const { trace, fill, dot, strand, sheet } = helpers;
   const { primary, mid, accent } = colors;
   const drift = time * 0.63;
   g.save();
   trace(outline, true);
-  g.shadowBlur = look.glow ? glowBlur : 0;
+  // A blurred shadow is the dearest thing on the canvas: the light drawing
+  // leaves it to the soft glow already painted behind the fruit.
+  g.shadowBlur = look.glow && drawing.bodyShadow ? glowBlur : 0;
   g.shadowColor = mid;
   // See-through: the dark body and its glass fade, and the glass's light is
   // added instead, so its reflections stay on a clear body.
@@ -1171,7 +1278,8 @@ function paintShell(g, helpers, scene) {
   g.shadowBlur = 0;
   g.shadowColor = "transparent";
   g.clip();
-  scene.paintGlass(g, matrix, cx, cy, time, colors.glass, shine);
+  if (scene.reuseGlass) scene.paintGlass.again(g, cx, cy);
+  else scene.paintGlass(g, matrix, cx, cy, time, colors.glass, shine);
   if (clear > 0) {
     g.globalAlpha = alpha * clear * 0.22;
     g.globalCompositeOperation = "lighter";
@@ -1215,11 +1323,12 @@ function paintShell(g, helpers, scene) {
       0.55,
     );
   }
-  const seam = Array.from({ length: 160 }, (_, k) => {
-    const down = (k / 159) * PI;
+  const { seamSteps } = drawing;
+  const seam = Array.from({ length: seamSteps + 1 }, (_, k) => {
+    const down = (k / seamSteps) * PI;
     return onPlum(down, Math.atan(0.048 - 0.16 * cos(down)));
   });
-  if (seam[80][2] > 0) {
+  if (seam[Math.ceil(seamSteps / 2)][2] > 0) {
     strand(
       seam,
       ["#ffffff", `${primary}6a`, `${mid}15`, `${mid}36`, primary],
@@ -1229,7 +1338,7 @@ function paintShell(g, helpers, scene) {
     );
   }
   if (look.trim) {
-    for (let k = 0; k < SHIMMER_DOTS; k++) {
+    for (let k = 0; k < drawing.shimmerDots; k++) {
       const height = ((k * 0.7642231) % 1) * 2 - 1;
       const point = onPlum(
         Math.acos(height),
@@ -1273,9 +1382,10 @@ function paintShell(g, helpers, scene) {
 
 /** The stem, and the leaf with its veins. */
 function paintStemAndLeaf(g, helpers, scene) {
-  const { look, colors, stem, leaf, time, strength, stemBase } = scene;
+  const { look, colors, stem, leaf, time, strength, stemBase, drawing } = scene;
   const { fill, stroke, trace, grad, colorline, strand, sheet, flame } =
     helpers;
+  const { stemSteps, leafSteps, veinSteps } = drawing;
   const { primary, mid, petal } = colors;
   const leafPoint = (along, across) => {
     const width = max(0, sin(PI * along)) ** 0.86 * (1.14 - 0.31 * along);
@@ -1293,8 +1403,8 @@ function paintStemAndLeaf(g, helpers, scene) {
     );
   };
   g.save();
-  const stemCurve = Array.from({ length: 100 }, (_, k) => {
-    const t = k / 99;
+  const stemCurve = Array.from({ length: stemSteps + 1 }, (_, k) => {
+    const t = k / stemSteps;
     return toCanvas(
       stem,
       0.162 * t ** 3 - 0.076 * sin(t * PI),
@@ -1304,7 +1414,7 @@ function paintStemAndLeaf(g, helpers, scene) {
   });
   trace(stemCurve);
   stroke(
-    grad(stemBase, stemCurve[99], [
+    grad(stemBase, stemCurve[stemSteps], [
       primary,
       mid,
       petal,
@@ -1316,7 +1426,9 @@ function paintStemAndLeaf(g, helpers, scene) {
   strand(stemCurve, [primary, "#cbfaff", petal, "#ffefff"], 0.009, 0.87, 1.12);
   g.globalCompositeOperation = "source-over";
   const leafEdge = (across) =>
-    Array.from({ length: 150 }, (_, k) => leafPoint(k / 149, across));
+    Array.from({ length: leafSteps + 1 }, (_, k) =>
+      leafPoint(k / leafSteps, across),
+    );
   const edgeA = leafEdge(0);
   const edgeB = leafEdge(1);
   const midrib = leafEdge(0.5);
@@ -1324,7 +1436,7 @@ function paintStemAndLeaf(g, helpers, scene) {
   fill(
     grad(
       edgeA[0],
-      edgeA[149],
+      edgeA[leafSteps],
       [0.58, 0.38, 0.28, 0.39, 0.68].map((share) =>
         mixColor("#050928", petal, share),
       ),
@@ -1350,14 +1462,26 @@ function paintStemAndLeaf(g, helpers, scene) {
           from + (0.245 - 0.183 * from) * t,
           0.5 + side * 0.493 * t ** 1.58,
         );
-      strand(
-        Array.from({ length: 32 }, (_, k) => veinAt(k / 31)),
-        ["#ffffff", petal, `${petal}32`],
-        0.003,
-        0.6,
-        1.1,
+      const veinCurve = Array.from({ length: veinSteps + 1 }, (_, k) =>
+        veinAt(k / veinSteps),
       );
-      for (let twig = 1; twig <= 4; twig++) {
+      if (drawing.veinGlow) {
+        strand(veinCurve, ["#ffffff", petal, `${petal}32`], 0.003, 0.6, 1.1);
+      } else {
+        // A vein is a hair's width at the assistant's sizes: one line, a
+        // little wider and fainter, stands for it and its glow.
+        colorline(
+          veinCurve,
+          grad(veinCurve[0], veinCurve[veinSteps], [
+            "#ffffff",
+            petal,
+            `${petal}32`,
+          ]),
+          0.0075,
+          0.5,
+        );
+      }
+      for (let twig = 1; drawing.twigs && twig <= 4; twig++) {
         const startAt = twig * 0.173;
         const twigCurve = Array.from({ length: 12 }, (_, k) => {
           const t = startAt + ((1 - startAt) * k) / 11;
@@ -1377,7 +1501,20 @@ function paintStemAndLeaf(g, helpers, scene) {
 
 function paintScene(
   g,
-  { scale, lift, backdrop, ratio, state, body, stem, leaf, mesh, paintGlass },
+  {
+    scale,
+    lift,
+    backdrop,
+    drawing,
+    reuseGlass,
+    ratio,
+    state,
+    body,
+    stem,
+    leaf,
+    mesh,
+    paintGlass,
+  },
 ) {
   const { canvas } = g;
   const { drawnLook: look, colors, clock, age, motion, surgeAt } = state;
@@ -1396,11 +1533,11 @@ function paintScene(
   g.lineCap = "round";
   g.lineJoin = "round";
   const base = canvasHelpers(g);
-  const strand = base.strandOf(look);
+  const strand = base.strandOf(look, drawing);
   const helpers = {
     ...base,
     strand,
-    sheet: sheetPainter(g, base, strand),
+    sheet: sheetPainter(g, base, strand, drawing),
     flame: flamePainter(g, base, colors),
   };
   const [cx, cy] = toCanvas(body);
@@ -1427,6 +1564,8 @@ function paintScene(
     // pixels to the unit; a smaller fruit gets a glow in proportion.
     glowBlur: 18 * ratio * min(1, scale / ratio / FULL_SIZE_UNIT),
     paintGlass,
+    drawing,
+    reuseGlass,
     stemBase: toCanvas(stem),
     // A point in the body's units on the canvas, for the glasses.
     project: (x, y, z) => toCanvas(body, x, y, z),
@@ -1449,7 +1588,7 @@ function paintScene(
     body,
     time,
     motion,
-    quality: 1,
+    quality: drawing.fieldQuality,
     trace: base.trace,
     ray: base.ray,
     grad: base.grad,

@@ -74,12 +74,18 @@ import {
 } from "@/features/curator-assistant/assistantLook";
 import {
   BUTTON_PLACES,
+  DRAWINGS,
   MOVEMENTS,
   XRAY_VIEWS,
   changeAssistantOptions,
   defaultAssistantOptions,
   useAssistantOptions,
 } from "@/features/curator-assistant/assistantOptions";
+import {
+  DRAWING_HINT,
+  drawingNote,
+  useAutoDrawing,
+} from "@/features/curator-assistant/aurora/auroraDrawing";
 import { openAuroraStudio } from "@/features/curator-assistant/aurora/openAuroraStudio";
 import {
   sendAssistantCommand,
@@ -191,6 +197,11 @@ const SECTIONS = Object.freeze([
       {
         label: "X-ray",
         words: "xray x ray see through inside stone pit seed radiograph film",
+      },
+      {
+        label: "Drawing",
+        words:
+          "light full auto slow old low spec computer performance speed fast lightweight power battery cpu processor aurora mira rest",
       },
       { label: "Assistant size", words: "bigger smaller resize px" },
       { label: "Show the assistant", words: "hide stow show" },
@@ -1286,6 +1297,7 @@ function AssistantButtonRows() {
 function AssistantSection({ onClose }) {
   const look = useAssistantLook();
   const options = useAssistantOptions();
+  const autoDrawing = useAutoDrawing();
   const studioLabelId = useId();
   return (
     <div className="settings-rows">
@@ -1309,6 +1321,13 @@ function AssistantSection({ onClose }) {
         options={XRAY_VIEWS}
         value={options.xray}
         onChange={(xray) => changeAssistantOptions({ xray })}
+      />
+      <LiveRow
+        label="Drawing"
+        hint={`${DRAWING_HINT} ${drawingNote(options.drawing, autoDrawing)} Aurora only.`}
+        options={DRAWINGS}
+        value={options.drawing}
+        onChange={(drawing) => changeAssistantOptions({ drawing })}
       />
       <LiveRow
         label="Assistant buttons"

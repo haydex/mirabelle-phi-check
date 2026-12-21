@@ -1,7 +1,8 @@
 /**
  * How the floating assistant behaves, whichever look it has: where its small
- * buttons sit, what closes its conversation box, how it moves by itself, and
- * the 3D plum's X-ray. Kept for this browser in
+ * buttons sit, what closes its conversation box, how it moves by itself, the
+ * 3D plum's X-ray, and how hard Aurora's drawing works the computer. Kept for
+ * this browser in
  * localStorage["mirabelle.assistant.options"] (Settings › Assistant).
  */
 
@@ -38,18 +39,33 @@ export const XRAY_VIEWS = Object.freeze([
   Object.freeze({ value: "film", label: "X-ray", icon: "radiology" }),
 ]);
 
+/**
+ * How hard Aurora's drawing may work the computer. Full is her own drawing,
+ * moving for as long as her loop says. Light is for a slow computer: fewer
+ * layers and frames, and she rests between her moves (aurora/auroraDrawing).
+ * Auto is Full until this computer shows itself slow, then Light.
+ */
+export const DRAWINGS = Object.freeze([
+  Object.freeze({ value: "auto", label: "Auto", icon: "auto_mode" }),
+  Object.freeze({ value: "full", label: "Full", icon: "high_quality" }),
+  Object.freeze({ value: "light", label: "Light", icon: "eco" }),
+]);
+
 const isOneOfValues = (choices) => (value) =>
   choices.some((choice) => choice.value === value);
 
 // The curator's choices of 2026-12-14: the buttons in a row under the
 // assistant, and the conversation box closing on a click outside it and on
 // Escape anywhere on the page. Float and no X-ray are how it always was.
+// Auto drawing: they asked on 2026-12-21 that Aurora be very light on the
+// curators' low-spec computers, and Auto leaves a fast one as it was.
 const DEFAULT_OPTIONS = Object.freeze({
   buttons: "under",
   closeOnOutsideClick: true,
   closeOnEscape: true,
   movement: "float",
   xray: "off",
+  drawing: "auto",
 });
 
 const CHECKS = Object.freeze({
@@ -58,6 +74,7 @@ const CHECKS = Object.freeze({
   closeOnEscape: (value) => typeof value === "boolean",
   movement: isOneOfValues(MOVEMENTS),
   xray: isOneOfValues(XRAY_VIEWS),
+  drawing: isOneOfValues(DRAWINGS),
 });
 
 const isOptionsObject = (value) =>

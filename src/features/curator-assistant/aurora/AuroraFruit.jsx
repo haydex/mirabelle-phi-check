@@ -12,6 +12,7 @@ import { describeError } from "@/lib/describeError";
 import { cappedPixelRatio, getGraphicsProfile } from "@/lib/graphicsQuality";
 import { getSavingOptions, subscribeSavingOptions } from "@/lib/savingOptions";
 
+import { LIGHT_FPS, noteFullFrame, useLightDrawing } from "./auroraDrawing";
 import { MOTIONS, SUCCESS_SPARKLE, symbolStyle } from "./auroraLook";
 import { createAuroraLoop, motionIsReduced } from "./auroraLoop";
 import { useAuroraLook } from "./auroraStore";
@@ -34,6 +35,9 @@ const MAX_FPS = 30;
 // "Rest the assistant button"), or "Once", one beat of its move at its speed.
 const REST_AFTER_MS = 12000;
 const BEAT_MS = 3800;
+// The light drawing (auroraDrawing) moves for one beat and this long more,
+// in which an idle move blends back into her own move and settles.
+const SETTLE_MS = 1400;
 const MAX_PIXEL_RATIO = 2;
 
 /** Whether motion is reduced, by the system or Appearance, kept up to date. */
@@ -60,6 +64,17 @@ export function useMotionReduced() {
 function useRestAnimations() {
   return useSyncExternalStore(subscribeSavingOptions, getSavingOptions)
     .restAnimations;
+}
+
+/**
+ * How long the floating fruit moves, in milliseconds, after it appears or is
+ * let go of, before it rests: one beat of its move for the loop "Once", a
+ * beat and time to settle for the light drawing, else a while.
+ */
+function moveTime(look, light) {
+  const beat = (BEAT_MS * 100) / look.rate;
+  if (light) return beat + (SETTLE_MS * 100) / look.rate;
+  return look.loop === "once" ? beat : REST_AFTER_MS;
 }
 
 /** Puts the move's symbol where the scene placed it, or hides it (null). */
@@ -152,6 +167,9 @@ export default function AuroraFruit({
   const restTimer = useRef(0);
   const look = useAuroraLook();
   const lookRef = useRef(look);
+  const light = useLightDrawing();
+  const lightRef = useRef(light);
+  const runningRef = useRef(false);
   const reduced = useMotionReduced();
   const restAnimations = useRestAnimations();
   const [ready, setReady] = useState(false);
@@ -161,9 +179,8 @@ export default function AuroraFruit({
   const restAfter = useRef(REST_AFTER_MS);
   // Before the effects below, which wake it with this time.
   useLayoutEffect(() => {
-    restAfter.current =
-      look.loop === "once" ? (BEAT_MS * 100) / look.rate : REST_AFTER_MS;
-  }, [look.loop, look.rate]);
+    restAfter.current = moveTime(look, light);
+  }, [look, light]);
 
   const wake = useCallback(() => {
     setLively(true);
@@ -185,13 +202,19 @@ export default function AuroraFruit({
       canvas.width = pixels;
       canvas.height = pixels;
     }
+    const started = performance.now();
     scene.paint(canvas.getContext("2d"), {
       unit,
       ratio,
       glassPixels: scene.glassPixelsFor(unit, ratio),
       lift: LIFT,
       backdrop: false,
+      light: lightRef.current,
     });
+    // For Auto: how long this computer takes over a moving full frame.
+    if (runningRef.current && !lightRef.current) {
+      noteFullFrame(performance.now() - started);
+    }
     placeSymbol(
       symbolRef.current,
       scene.symbolPlacement(side, side, unit, LIFT),
@@ -220,8 +243,13 @@ export default function AuroraFruit({
         loopRef.current = createAuroraLoop({
           scene,
           draw,
-          // Graphics quality can ask for fewer (Settings > Graphics).
-          maxFps: () => Math.min(MAX_FPS, getGraphicsProfile().fps),
+          // Graphics quality can ask for fewer (Settings > Graphics), and
+          // so does the light drawing.
+          maxFps: () =>
+            Math.min(
+              lightRef.current ? LIGHT_FPS : MAX_FPS,
+              getGraphicsProfile().fps,
+            ),
         });
         // Its first picture, also for a fruit that never moves (still, or
         // reduced motion).
@@ -243,11 +271,17 @@ export default function AuroraFruit({
   }, [draw]);
 
   // Moves for a while on arriving, as the plum floats a few times, and again
-  // when its loop is changed, to show it.
+  // when its loop or its drawing is changed, to show it.
   useEffect(() => {
     wake();
     return () => clearTimeout(restTimer.current);
-  }, [wake, look.loop]);
+  }, [wake, look.loop, light]);
+
+  // The other drawing shows at once, moving or resting.
+  useLayoutEffect(() => {
+    lightRef.current = light;
+    loopRef.current?.invalidate();
+  }, [light]);
 
   // A changed look is drawn at once, moving or resting. Before the browser
   // paints, so a backdrop that has just appeared is already in its place.
@@ -287,14 +321,28 @@ export default function AuroraFruit({
   );
 
   // "Forever" never rests; "A while" rests under the Memory panel's switch.
+  // The light drawing always rests between her moves.
   const rests =
-    look.loop === "once" || (look.loop === "while" && restAnimations);
-  const running =
-    ready && !paused && !still && !reduced && (!rests || awake || lively);
+    light || look.loop === "once" || (look.loop === "while" && restAnimations);
+  const mayMove = ready && !paused && !still && !reduced;
+  const running = mayMove && (!rests || awake || lively);
   useEffect(() => {
+    runningRef.current = running;
     loopRef.current?.setRunning(running);
     if (!running) loopRef.current?.invalidate();
   }, [running]);
+
+  // Resting, the light drawing's clock stands still, so the scene can't count
+  // the seconds to her next idle move: a timer wakes her for each one.
+  const idlesAtRest =
+    light && mayMove && !running && look.idleMoves && !look.cycle;
+  useEffect(() => {
+    if (!idlesAtRest) return undefined;
+    const timer = setTimeout(() => {
+      if (sceneRef.current?.idleNow()) wake();
+    }, look.idleEvery * 1000);
+    return () => clearTimeout(timer);
+  }, [idlesAtRest, look.idleEvery, wake]);
 
   // Before the browser paints: a resized canvas is empty until drawn.
   useLayoutEffect(() => {

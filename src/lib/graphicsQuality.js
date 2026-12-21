@@ -81,10 +81,15 @@ export function setGraphicsChoice(next) {
   listeners.forEach((listener) => listener());
 }
 
+/** The quality in force, by name: Auto resolved to "light" or "balanced". */
+export function getGraphicsLevel() {
+  if (choice !== "auto") return choice;
+  return looksLikeSmallComputer() ? "light" : "balanced";
+}
+
 /** The profile in force: Auto resolved to Light or Balanced. */
 export function getGraphicsProfile() {
-  if (choice !== "auto") return PROFILES[choice];
-  return looksLikeSmallComputer() ? PROFILES.light : PROFILES.balanced;
+  return PROFILES[getGraphicsLevel()];
 }
 
 /** Calls `listener` whenever the choice changes; returns the unsubscribe. */

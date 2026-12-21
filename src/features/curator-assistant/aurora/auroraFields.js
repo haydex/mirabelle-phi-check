@@ -29,6 +29,54 @@ export const fieldSpeed = (motion) => MOTION_FIELD_SPEED[motion];
 /** How tall the field stands under `motion`, for a scene that eases it. */
 export const fieldHeight = (motion) => MOTION_FIELD_HEIGHT[motion];
 const STRAND_LIGHT = [1, 0.88, 0.74, 0.69, 0.8, 0.64];
+
+/**
+ * How finely a field is drawn for a frame's `quality`: 1 as the floating
+ * fruit and the Studio draw it, above 1 for a large picture, below 1 for the
+ * light drawing on a slow computer.
+ *
+ * density: lines across all its strands, at 100% of the look's density.
+ * steps, spiralSteps: points along a line (the Spiral field winds more).
+ * glowLayers: wider, fainter copies under a bright line.
+ * sparks: the share of its sparks drawn.
+ * boltSteps, forkSteps: points along a lightning bolt and each of its forks.
+ */
+const FIELD_DETAILS = Object.freeze({
+  light: Object.freeze({
+    density: 40,
+    steps: 36,
+    spiralSteps: 52,
+    glowLayers: 1,
+    sparks: 0.4,
+    boltSteps: 40,
+    forkSteps: 10,
+  }),
+  usual: Object.freeze({
+    density: 66,
+    steps: 72,
+    spiralSteps: 100,
+    glowLayers: 3,
+    sparks: 1,
+    boltSteps: 80,
+    forkSteps: 21,
+  }),
+  large: Object.freeze({
+    density: 196,
+    steps: 216,
+    spiralSteps: 216,
+    glowLayers: 3,
+    sparks: 1,
+    boltSteps: 80,
+    forkSteps: 21,
+  }),
+});
+
+function fieldDetail(quality) {
+  if (quality > 1) return FIELD_DETAILS.large;
+  if (quality < 1) return FIELD_DETAILS.light;
+  return FIELD_DETAILS.usual;
+}
+
 const THINK = 10;
 const SPEAK = 11;
 const PULSE = 12;
@@ -214,9 +262,10 @@ function drawStrands(frame, look, colors, field, phase, light, at, glowAt) {
   } = frame;
   const { start, center, end } = colors;
   const strands = FIELD_STRANDS[field];
-  const density = ((quality > 1 ? 196 : 66) * look.complexity) / 100;
+  const detail = fieldDetail(quality);
+  const density = (detail.density * look.complexity) / 100;
   const lines = max(4, Math.round(density / (strands * 4)) * 4);
-  const steps = quality > 1 ? 216 : field === 2 ? 100 : 72;
+  const steps = field === 2 ? detail.spiralSteps : detail.steps;
   const ribbon = [
     `${start}22`,
     start,
@@ -277,7 +326,11 @@ function drawStrands(frame, look, colors, field, phase, light, at, glowAt) {
       if (line === lines / 2 || line === 0 || line === lines) {
         const middle = line === lines / 2;
         const edgeLight = strandLight * light * (middle ? 0.98 : 0.57);
-        if (look.glow) {
+        if (look.glow && detail.glowLayers === 1) {
+          // One copy for the three: as wide as the middle one, as bright
+          // as the three together where they overlap.
+          colorline(curve, paint, 0.05, 0.3 * edgeLight);
+        } else if (look.glow) {
           colorline(curve, paint, 0.105, 0.067 * edgeLight);
           colorline(curve, paint, 0.053, 0.105 * edgeLight);
           colorline(curve, paint, 0.022, 0.28 * edgeLight);
@@ -290,7 +343,9 @@ function drawStrands(frame, look, colors, field, phase, light, at, glowAt) {
     if (look.glow) glowAt(head, 0.22, strandColor, field === 3 ? 0.31 : 0.49);
     if (look.sparks) {
       flame(head, 0.019 + 0.014 * kick, min(0.95, light * 0.8));
-      const sparks = Math.ceil(((114 / strands) * look.complexity) / 100);
+      const sparks = Math.ceil(
+        (((114 / strands) * look.complexity) / 100) * detail.sparks,
+      );
       for (let i = 0; i < sparks; i++) {
         const along = (i * 0.618 + strand * 0.83 + phase * 0.084) % 1;
         const spark = at(along, sin(i * 17), strand);
@@ -324,6 +379,7 @@ function drawStrands(frame, look, colors, field, phase, light, at, glowAt) {
 function drawArcs(frame, look, colors, field, phase, light, at, place) {
   const { grad, colorline, kick } = frame;
   const { start, end } = colors;
+  const { boltSteps, forkSteps, glowLayers } = fieldDetail(frame.quality);
   const count = field === 3 ? 9 : (look.arcs ? 4 : 0) + (kick > 0.01 ? 6 : 0);
   for (let arc = 0; arc < count; arc++) {
     const surgeArc = arc >= 4 && field !== 3;
@@ -354,14 +410,18 @@ function drawArcs(frame, look, colors, field, phase, light, at, place) {
         0.008 * sin(171 * along + phase * 20);
       return [base[0] + jag * sin(4 + arc * 6.5), base[1] + jag * cos(arc * 5)];
     };
-    const bolt = Array.from({ length: 81 }, (_, i) => arcPoint(i / 80, 0));
-    const paint = grad(bolt[0], bolt[80], [
+    const bolt = Array.from({ length: boltSteps + 1 }, (_, i) =>
+      arcPoint(i / boltSteps, 0),
+    );
+    const paint = grad(bolt[0], bolt[boltSteps], [
       `${color}02`,
       color,
       color,
       `${color}14`,
     ]);
-    if (look.glow) {
+    if (look.glow && glowLayers === 1) {
+      colorline(bolt, paint, 0.026, 0.27 * arcLight);
+    } else if (look.glow) {
       colorline(bolt, paint, 0.04, 0.104 * arcLight);
       colorline(bolt, paint, 0.018, 0.23 * arcLight);
     }
@@ -370,8 +430,8 @@ function drawArcs(frame, look, colors, field, phase, light, at, place) {
     for (let fork = 0; fork < 3; fork++) {
       const from = 0.23 + fork * 0.19;
       const branch = [];
-      for (let i = 0; i < 22; i++) {
-        const share = i / 21;
+      for (let i = 0; i <= forkSteps; i++) {
+        const share = i / forkSteps;
         const p = arcPoint(from + 0.19 * share, 0);
         branch.push([
           p[0] + 0.117 * share * sin(arc * 22 + fork * 5),
@@ -380,7 +440,7 @@ function drawArcs(frame, look, colors, field, phase, light, at, place) {
       }
       colorline(
         branch,
-        grad(branch[0], branch[21], [color, `${color}00`]),
+        grad(branch[0], branch[forkSteps], [color, `${color}00`]),
         0.0036,
         arcLight,
       );

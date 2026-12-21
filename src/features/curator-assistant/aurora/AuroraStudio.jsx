@@ -33,9 +33,11 @@ import {
 
 import { setAssistantLook, useAssistantLook } from "../assistantLook";
 import {
+  DRAWINGS,
   changeAssistantOptions,
   useAssistantOptions,
 } from "../assistantOptions";
+import { DRAWING_HINT, drawingNote, useAutoDrawing } from "./auroraDrawing";
 import { MoveSymbol, placeSymbol, useMotionReduced } from "./AuroraFruit";
 import { drawFieldThumbnail } from "./auroraFields";
 import {
@@ -698,6 +700,42 @@ function LayersPage({ look }) {
   );
 }
 
+/**
+ * How hard the floating assistant's drawing works the computer: the same
+ * choice as Settings › Assistant › Drawing. It is this browser's, not a part
+ * of the look, so a look saved on a fast computer doesn't carry it to a slow
+ * one.
+ */
+function DrawingChoice() {
+  const { drawing } = useAssistantOptions();
+  const auto = useAutoDrawing();
+  return (
+    <Group title="Drawing">
+      <div
+        className="aurora-studio-choices"
+        role="group"
+        aria-label="How hard the floating assistant's drawing works the computer"
+      >
+        {DRAWINGS.map(({ value, label }) => (
+          <button
+            key={value}
+            type="button"
+            className="aurora-studio-choice"
+            aria-pressed={drawing === value}
+            onClick={() => changeAssistantOptions({ drawing: value })}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="aurora-studio-hint">
+        {DRAWING_HINT} {drawingNote(drawing, auto)} It changes the floating
+        assistant, not this stage.
+      </p>
+    </Group>
+  );
+}
+
 function MotionPage({ look, shownMotion, onPickMotion }) {
   return (
     <>
@@ -761,6 +799,7 @@ function MotionPage({ look, shownMotion, onPickMotion }) {
             : "Left alone, she keeps to her own move."}
         </p>
       </Group>
+      <DrawingChoice />
       <Group title="Timing">
         <Slider name="rate" look={look} />
         {/* Choosing a spin speed starts the spin, as on the Studio page. */}

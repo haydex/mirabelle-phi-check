@@ -47,7 +47,7 @@ import "./HomeWorkflows.css";
  * cards are the Explorer's own (pictures and Posda's line, as on /explore);
  * Safe Screenshot hides their pictures as it does there.
  *
- * Above them, the Explorer's search and four filters. What is typed and
+ * Above them, the Explorer's search and five filters. What is typed and
  * chosen is held for this visit only, never saved.
  */
 
@@ -307,7 +307,7 @@ function FilterMenu({ name, label, value, onChange }) {
 }
 
 /**
- * The Explorer's search box, the four filters and the cards' size. Enter opens the Explorer
+ * The Explorer's search box, the five filters and the cards' size. Enter opens the Explorer
  * on the same search.
  */
 function FindBar({ query, onQuery, filters, onFilter, onClear, onOpenAll }) {
@@ -349,6 +349,12 @@ function FindBar({ query, onQuery, filters, onFilter, onClear, onOpenAll }) {
         name="when"
         label="When"
         value={filters.when}
+        onChange={onFilter}
+      />
+      <FilterMenu
+        name="favorite"
+        label="Favorites"
+        value={filters.favorite}
         onChange={onFilter}
       />
       {searching && (
@@ -436,9 +442,10 @@ export default function HomeExplorer() {
       recent: (place) => typed(place) && recentTest(place),
       inProgress: (place) => typed(place) && inProgressTest(place),
     };
-    // Answers and names that arrive can make more places match.
+    // Answers and names that arrive can make more places match. So can a
+    // star: "Favorites only" reads the list as it is now.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, filters, account, facts.version, names.version]);
+  }, [query, filters, account, facts.version, names.version, favorites]);
 
   // The Explorer's page, on the same search.
   const carrySearch = () => {

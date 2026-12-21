@@ -2,6 +2,8 @@ import React, { useEffect, useLayoutEffect } from "react";
 
 import { ListedExamPeek } from "@/components/ExamPeek";
 import MaterialIcon from "@/components/MaterialIcon";
+import { walkOfKind } from "@/features/explorer/explorerPlaces";
+import { useFavoriteIds } from "@/features/explorer/favoritePlaces";
 import { FavoriteMark } from "@/features/explorer/FavoriteStar";
 import ExamStepSwitch from "@/features/mask/ExamStepSwitch";
 import useExamFacts, { useExamSizeUpdates } from "@/hooks/useExamFacts";
@@ -141,6 +143,12 @@ function TrailExam({
           <span className="navigation-trail__id">
             {isCurrent ? `${idLabel} ${id}` : id}
           </span>
+          {/* A favorite's star, in the block's ink (FavoriteStar.css). */}
+          <FavoriteMark
+            kind={kind}
+            id={id}
+            className="navigation-trail__star"
+          />
         </span>
         {/* Short, to fit the tile; the button's label has the words. */}
         <span className="navigation-trail__facts" aria-hidden="true">
@@ -161,8 +169,6 @@ function TrailExam({
           <span className="navigation-trail__fact">{size ?? "—"}</span>
         </span>
         {mark && <StatusMark mark={mark} />}
-        {/* A favorite's star, in the block's corner: it takes no room. */}
-        <FavoriteMark kind={kind} id={id} className="navigation-trail__star" />
         <LoadedBar share={loaded} />
       </button>
       {step && (
@@ -230,6 +236,9 @@ export default function ExamTrail({
     places.map((index) => ids[index]),
     current,
   );
+  // Room for a star on every block, once any exam here is a favorite.
+  const favoriteIds = useFavoriteIds(walkOfKind(kind)?.format);
+  const hasFavorite = ids.some((id) => favoriteIds.has(id));
   // Every number gets the room the longest needs, so each one's place in the
   // strip is known without drawing the rest.
   const size = {
@@ -237,6 +246,7 @@ export default function ExamTrail({
     "--digits": Math.max(...ids.map((id) => id.length)),
     "--label": idLabel.length,
     "--mark": stepOf ? 1 : 0,
+    "--star": hasFavorite ? 1 : 0,
     // A list of files has no statuses (lib/iecExplorerData).
     "--status": kind === "nifti" ? 0 : 1,
     "--places": total.toLocaleString().length,

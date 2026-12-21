@@ -226,7 +226,7 @@ export default function FavoritesMenu() {
         aria-label={tip}
         data-tip={open ? undefined : tip}
       >
-        <MaterialIcon icon="hotel_class" />
+        <MaterialIcon icon="folder_special" />
       </button>
       <div
         ref={listRef}

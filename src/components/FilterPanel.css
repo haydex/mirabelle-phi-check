@@ -207,3 +207,43 @@ html[data-focus-mode="icons"] #filter-panel {
     font-size: max(16px, calc(12px * var(--ui-scale, 1)));
   }
 }
+
+/* "Favorites": a switch, not a field. It is the IEC Explorer's Favorites
+   filter (FilterPanel.jsx), in the look of the dropdowns beside it. */
+#filter-panel .filter-field--favorites button {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(4px * var(--ui-scale, 1));
+  min-width: 0;
+  min-height: 0;
+  padding: calc(3px * var(--ui-scale, 1)) calc(9px * var(--ui-scale, 1))
+    calc(3px * var(--ui-scale, 1)) calc(6px * var(--ui-scale, 1));
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+#filter-panel .filter-field--favorites button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#filter-panel .filter-field--favorites .material-symbols-rounded {
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+
+/* On: filled, as the chosen choices are everywhere. */
+#filter-panel .filter-field--favorites button[aria-checked="true"] {
+  background: var(--ui-success);
+  color: var(--ui-on-success, var(--ui-panel));
+}
+
+#filter-panel
+  .filter-field--favorites
+  button[aria-checked="true"]
+  .material-symbols-rounded {
+  font-variation-settings: "FILL" 1;
+}

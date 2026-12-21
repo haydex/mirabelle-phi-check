@@ -241,6 +241,11 @@ In a review, "Walk only this review's favorites" turns the grid's Favorites
 filter on from there, so Next, Previous and the strips keep to that review's
 favorites.
 
+The same filter is a **Favorites** switch in the title bar's exam filters, and
+the home page's Explorer box has a **Favorites** filter beside When that keeps
+only the starred exams. No star is yellow: a favorite's star is filled, in the
+ink of what it is on.
+
 The list is kept in this browser only
 ([favoritePlaces.js](../src/features/explorer/favoritePlaces.js)): exam and
 review numbers from the address, on a key of its own, so it is never part of a

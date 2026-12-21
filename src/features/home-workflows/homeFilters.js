@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { walkOf } from "@/features/explorer/explorerPlaces";
+import { isFavoriteExam } from "@/features/explorer/favoritePlaces";
 import {
   getReviewCounts,
   getReviewCreated,
@@ -12,7 +13,9 @@ import { getRowInfo, peekRowInfo, statusKind } from "@/lib/iecExplorerData";
 import { parsePosdaTime } from "@/lib/whoWhen";
 
 /*
- * The home Explorer box's filters: format, status, who and when.
+ * The home Explorer box's filters: format, status, who, when and favorites.
+ * "Favorites" keeps the starred exams (features/explorer/favoritePlaces):
+ * reviews have no star, so none shows while it is on.
  *
  * Who and when are an exam's last rating (Posda's update_user/update_date)
  * and a review's scheduling (visual_review_scheduler and its time): staff
@@ -41,6 +44,10 @@ export const FILTER_CHOICES = Object.freeze({
     { key: "week", label: "Last 7 days" },
     { key: "older", label: "Older" },
   ],
+  favorite: [
+    { key: "all", label: "All" },
+    { key: "only", label: "Favorites only" },
+  ],
 });
 
 export const NO_FILTERS = Object.freeze({
@@ -48,6 +55,7 @@ export const NO_FILTERS = Object.freeze({
   status: "all",
   who: "all",
   when: "all",
+  favorite: "all",
 });
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -100,6 +108,10 @@ function factsOf(place, countsByKey, inProgress) {
     : statusOfExam(place);
 }
 
+function isFavoritePlace(place) {
+  return place.scope === "exam" && isFavoriteExam(place.format, place.id);
+}
+
 function whenBucket(text, now) {
   const date = parsePosdaTime(text);
   if (!date) return null;
@@ -131,6 +143,7 @@ export function filterTest(filters, { username, countsByKey, inProgress }) {
     if (filters.format !== "all" && place.format !== filters.format) {
       return false;
     }
+    if (filters.favorite === "only" && !isFavoritePlace(place)) return false;
     if (!needsFacts(filters)) return true;
     const facts = factsOf(place, countsByKey, inProgress);
     if (filters.status !== "all" && facts.status !== filters.status) {

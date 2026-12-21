@@ -604,13 +604,20 @@ html[data-docks~="top"] #navigation-bar.in-header .material-button-set {
      place. */
   --mark-room: calc(var(--mark, 0) * 36px * var(--ui-scale, 1));
   --status-room: calc(var(--status, 0) * 20px * var(--ui-scale, 1));
+  /* A favorite has a star after its number (--star, once the review has
+     one): every block keeps its room. */
+  --star-room: calc(var(--star, 0) * 17px * var(--ui-scale, 1));
   --pitch: max(
     calc(
       var(--digits) * 1ch + var(--places, 2) * 0.8ch + 22px *
-        var(--ui-scale, 1) + var(--gap) + var(--mark-room) + var(--status-room)
+        var(--ui-scale, 1) + var(--gap) + var(--mark-room) +
+        var(--status-room) + var(--star-room)
     ),
     calc(
-      (114px + var(--mark, 0) * 22px + var(--status, 0) * 16px) *
+      (
+          114px + var(--mark, 0) * 22px + var(--status, 0) * 16px +
+            var(--star, 0) * 17px
+        ) *
         var(--ui-scale, 1)
     )
   );

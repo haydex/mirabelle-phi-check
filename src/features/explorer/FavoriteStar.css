@@ -1,10 +1,6 @@
 /* FavoriteStar.css: the star that makes an exam a favorite, on its picture
    (a library card, a tile of a review's grid) and in the title bar. */
 
-:root {
-  --favorite-star: #f5b82e;
-}
-
 .favorite-star {
   position: absolute;
   z-index: 2;
@@ -28,9 +24,9 @@
   background: rgb(0 0 0 / 80%);
 }
 
-/* A favorite keeps its star in sight, filled. */
+/* A favorite keeps its star in sight, filled: the fill says it, not a
+   colour, so the star is the ink of what it is on. */
 .favorite-star.is-on {
-  color: var(--favorite-star);
   opacity: 1;
 }
 
@@ -79,21 +75,13 @@
   }
 }
 
-/* The title bar's star: the gear's size, fill and hover (.settings-button). */
-#header .favorite-exam-button.is-on {
-  color: var(--favorite-star);
-}
-
+/* The title bar's star: the gear's size, ink and hover (.settings-button),
+   filled once the exam on screen is a favorite. */
 /* The phone's title bar is a fixed grid with no place for it. */
 @media (max-width: 760px) {
   #header .favorite-exam-button {
     display: none;
   }
-}
-
-/* The "Favorites" filter in a review's grid. */
-.iec-explorer__toggle.is-favorite:not(.is-active) .material-symbols-rounded {
-  color: var(--favorite-star);
 }
 
 /* ————— In the viewer —————
@@ -127,7 +115,6 @@
   display: inline-grid;
   flex: none;
   place-items: center;
-  color: var(--favorite-star);
   vertical-align: middle;
 }
 
@@ -138,21 +125,20 @@
   line-height: 1;
 }
 
-/* On a block of the title bar's strip of numbers: its top right corner, over
-   the block, so no number moves for it. A dark rim keeps it readable on the
-   open exam's bright tile. */
+/* On a block of the title bar's strip of numbers: after the exam's number,
+   in the block's own ink, the number's height. The strip keeps room for it
+   on every block once the review has a favorite (--star-room in
+   NavigationPanel.css), so starring another exam moves nothing. */
 .navigation-trail .navigation-trail__star {
-  position: absolute;
-  top: calc(1px * var(--ui-scale, 1));
-  right: calc(2px * var(--ui-scale, 1));
-  filter: drop-shadow(0 0 1px rgb(0 0 0 / 70%));
-  pointer-events: none;
+  margin-left: calc(4px * var(--ui-scale, 1));
 }
 
 .navigation-trail .navigation-trail__star .material-symbols-rounded {
-  color: var(--favorite-star);
-  font-size: calc(9px * var(--ui-scale, 1));
+  color: inherit;
+  font-size: calc(13px * var(--ui-scale, 1));
   font-variation-settings: "FILL" 1;
+  font-weight: 400;
+  line-height: 1;
 }
 
 /* On a hover card and in the list of exams visited: beside the number. */

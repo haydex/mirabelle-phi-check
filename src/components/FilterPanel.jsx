@@ -10,6 +10,7 @@ import {
 import { createPortal } from "react-dom";
 import { useSelector } from "react-redux";
 import { getValuesForDicomVR } from "@/utilities";
+import { useExplorerShown } from "@/components/explorerShown";
 import MaterialIcon from "@/components/MaterialIcon";
 import {
   getFocusStyle,
@@ -237,13 +238,20 @@ function FilterPanel({
     dicomType,
   };
   const shown = visibleValues(values, visibility);
-  const activeCount = countActive(shown);
+  // "Favorites only" is the IEC Explorer's own filter (explorerShown): it is
+  // here on the pages that have an explorer, and applies at once.
+  const explorer = useExplorerShown();
+  const favoritesOnly = Boolean(explorer?.favoritesOnly);
+  const canFilterFavorites = Boolean(explorer?.setFavoritesOnly);
+  const favoritesHere = explorer?.favoritesHere?.length ?? 0;
+  const activeCount = countActive(shown) + (favoritesOnly ? 1 : 0);
 
   const slot = useHeaderSlot();
   const focusStyle = useSyncExternalStore(subscribeFocusStyle, getFocusStyle);
   const docked = useIsDocked("top");
   const layoutKey = [
     Object.keys(shown).join(),
+    canFilterFavorites,
     dicomTypeOptions.join(),
     focusStyle,
     docked,
@@ -308,6 +316,28 @@ function FilterPanel({
         <MaterialIcon icon={open ? "expand_less" : "expand_more"} />
       </button>
       <div className="filter-fields" id="exam-filter-fields">
+        {canFilterFavorites && (
+          <label className="filter-field--favorites">
+            <span>Favorites</span>
+            <button
+              type="button"
+              role="switch"
+              id="filter-favorites"
+              aria-checked={favoritesOnly}
+              // With none starred there would be nothing to show.
+              disabled={!favoritesOnly && favoritesHere === 0}
+              data-tip={
+                favoritesHere === 0
+                  ? "No exam of this review is a favorite yet"
+                  : "Show only this review's favorites: Next and Previous keep to them"
+              }
+              onClick={() => explorer.setFavoritesOnly(!favoritesOnly)}
+            >
+              <MaterialIcon icon="star" />
+              {favoritesOnly ? "Only" : "All"}
+            </button>
+          </label>
+        )}
         {visibility.type && (
           <label>
             <span>Type</span>

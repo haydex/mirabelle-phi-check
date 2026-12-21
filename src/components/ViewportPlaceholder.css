@@ -27,7 +27,18 @@
   font-weight: 500;
 }
 
+.viewport-placeholder__detail {
+  margin: 0;
+  max-width: 34ch;
+  font-size: 0.875rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
 .viewport-placeholder button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   margin-top: 1rem;
   border-color: var(--ui-accent);
   background: var(--ui-accent);

@@ -31,6 +31,15 @@ export const Enums = {
   }),
 };
 
+/** The views the page offers for its exam: "volume", "stack", "tomo" or null. */
+function examViewsOffered(presentation) {
+  const { visibility } = presentation.toolsConfig.viewToolGroup;
+  if (visibility.tomo) return "tomo";
+  if (visibility.stack) return "stack";
+  if (visibility.volume) return "volume";
+  return null;
+}
+
 const presentationSlice = createSlice({
   name: "presentation",
   initialState: {
@@ -218,6 +227,36 @@ const presentationSlice = createSlice({
         // them now, not as they were when Mirabelle opened.
         panelConfig: { ...initial.panelConfig, open: state.panelConfig.open },
       };
+    },
+
+    /**
+     * Sets up an exam page as it opens: everything emptied as in `reset`,
+     * then the page's own controls (payload: "mask", "maskReview",
+     * "visualReview"). The views of the exam on screen (volume, stack or
+     * tomo) stay, until the page's exam load sets them again, in one step
+     * with the rest. Emptied, the Viewports button and the view tools went
+     * and came back on every move between Mask and Review, and the title bar
+     * and the panels jumped with them.
+     */
+    openExamPage: (state, action) => {
+      const views = examViewsOffered(state);
+      const next = JSON.parse(
+        JSON.stringify(presentationSlice.getInitialState()),
+      );
+      next.panelConfig.open = { ...state.panelConfig.open };
+      const reducers = presentationSlice.caseReducers;
+      const pageConfig = {
+        mask: reducers.setMaskerConfig,
+        maskReview: reducers.setMaskerReviewConfig,
+        visualReview: reducers.setVisualReviewConfig,
+      }[action.payload];
+      pageConfig?.(next, action);
+      if (views === "volume") reducers.setVolumeConfig(next, action);
+      if (views === "stack" || views === "tomo") {
+        reducers.setStackConfig(next, action);
+      }
+      if (views === "tomo") reducers.setTomoConfig(next, action);
+      return next;
     },
 
     // Set the entire toolsConfig
@@ -460,6 +499,7 @@ export const {
   removePreset,
   setToolsConfig,
   reset,
+  openExamPage,
   toggleLeftPanel,
   toggleRightPanel,
   setSidesShown,

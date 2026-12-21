@@ -2,7 +2,8 @@
  * Turns the 3D pane by itself, like a turntable, until the curator stops it.
  *
  * The pane turns about its own up direction, the way a sideways drag of the
- * rotate tool does. Grabbing the volume, resetting its camera, or a PHI
+ * rotate tool does. It keeps turning while the curator moves it, unless
+ * Settings says to stop then. Resetting its camera, or a PHI
  * finding turning the view to itself, holds it still on that exam; the pane's button turns it again. The
  * button's choice carries on to the next exam for the rest of the tab.
  *
@@ -149,13 +150,16 @@ function useTurningLoop({
   }, [turning, heldRef, renderingEngine, viewportId, getViewport]);
 }
 
-// Grabbing the volume holds it still: the curator wants to look at something.
-// The pane's buttons don't count.
+// With Settings > "3D view turning when you move it" on Stops, grabbing the
+// volume holds it still. On Keeps turning (the default) the drag adds to the
+// turn: both read the camera fresh on each change. The pane's buttons don't
+// count.
 function useHoldOnGrab(elementRef, hold) {
   useEffect(() => {
     const element = elementRef.current;
     if (!element) return undefined;
     const onPointerDown = (event) => {
+      if (settingValue("turnWhileMoving3d") !== "stop") return;
       if (!event.target.closest?.("button")) hold();
     };
     element.addEventListener("pointerdown", onPointerDown);

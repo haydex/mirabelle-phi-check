@@ -63,6 +63,11 @@ const SUCCESS = [
 
 const ERRORS = [
   ["Generic", () => notify.error(messages.errors.generic)],
+  [
+    // Nobody catches this, so it arrives the way a background failure does.
+    "Unexpected (background)",
+    () => void Promise.reject(new TypeError("playground")),
+  ],
   ["Load image", () => notify.error(messages.errors.loadImage)],
   ["Save status", () => notify.error(messages.errors.saveStatus)],
   ["Submit mask", () => notify.error(messages.errors.submitMask)],

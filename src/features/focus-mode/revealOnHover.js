@@ -9,6 +9,10 @@
  *   rail open this way on every review page (components/PanelRail), and so do
  *   the bars that Full screen folds into icons.
  *
+ * - Floating bars (holdRailReveal, Settings > Panels > Floating bars): a
+ *   side's edge, its bar or what that bar opened keeps the bar in reach
+ *   (railAutoHide.js shows it).
+ *
  * A part stays while the pointer is on it and hides HIDE_DELAY ms after the
  * pointer has gone. A click on its icon keeps it open until a click elsewhere,
  * which is also how touch screens open one. Keyboard focus that Tab (or Enter
@@ -91,13 +95,14 @@ function partHolding(element) {
 /**
  * The shared timing. `pointerKeys` and `focusKeys` say what the pointer and
  * focus want shown. With `single`, one part at a time: a new one replaces the
- * last at once, and a click on an icon pins its part. Returns the tracker's
- * `stop` and `show`.
+ * last at once, and a click on an icon pins its part. With `rest`, the first
+ * thing shows only once the pointer has rested SHOW_DELAY ms (always so with
+ * `single`). Returns the tracker's `stop` and `show`.
  */
 function track(
   root,
   attribute,
-  { pointerKeys, focusKeys, single, start, onChange = () => {} },
+  { pointerKeys, focusKeys, single, rest = single, start, onChange = () => {} },
 ) {
   let fromPointer = start;
   let fromFocus = [];
@@ -134,7 +139,7 @@ function track(
     if (isPageFrozen()) return;
     const keys = wanted();
     const arriving = keys.some((key) => !shown.includes(key));
-    if (arriving && single && !atOnce && shown.length === 0) {
+    if (arriving && rest && !atOnce && shown.length === 0) {
       // Moving about on the icon doesn't start the wait again.
       showTimer ||= setTimeout(() => {
         showTimer = 0;
@@ -278,6 +283,90 @@ export function revealEdges(root, start = []) {
     single: false,
     start,
   }).stop;
+}
+
+// ————— The floating bars in reach —————
+// One tracker for the page too: the layout holds it while a bar can hide
+// (railAutoHide.js). "Rail" is any of the four: the title bar, the two side
+// rails and the review actions.
+
+// What holds each one: the bar, what it opened inside itself, and its
+// button in the middle of the edge (EdgeHandles).
+const RAIL_PARTS = {
+  top: "#header, [data-edge-handle='top']",
+  left: "#left-panel.is-rail, [data-edge-handle='left']",
+  right: "#right-panel.is-rail, [data-edge-handle='right']",
+  bottom: "#operations-panel, [data-edge-handle='bottom']",
+};
+const RAIL_SIDES = Object.keys(RAIL_PARTS);
+// A menu or card a bar's button opened lies outside the bar, so the bar
+// stays for as long as one of its buttons says it has something open.
+const RAIL_MENUS = {
+  top: "#header [aria-expanded='true']",
+  bottom: "#operations-panel [aria-expanded='true']",
+};
+
+function railsHolding(element) {
+  if (!(element instanceof Element)) return [];
+  return RAIL_SIDES.filter((side) => element.closest(RAIL_PARTS[side]));
+}
+
+const railsWithMenus = () =>
+  Object.keys(RAIL_MENUS).filter((side) =>
+    document.querySelector(RAIL_MENUS[side]),
+  );
+
+const railListeners = new Set();
+let railsInReach = "";
+let railTracker = null;
+let railUsers = 0;
+
+function setRailsInReach(sides) {
+  const next = sides.join(" ");
+  if (next === railsInReach) return;
+  railsInReach = next;
+  railListeners.forEach((listener) => listener());
+}
+
+/** The sides whose bar the pointer or focus is at, as "top left". */
+export function getRailsInReach() {
+  return railsInReach;
+}
+
+export function subscribeRailsInReach(listener) {
+  railListeners.add(listener);
+  return () => railListeners.delete(listener);
+}
+
+/**
+ * Follows the pointer for bars that wait out of sight, for as long as the
+ * layout asks. A rest at the edge, so that leaving the window across it
+ * shows nothing. Returns the function that lets go.
+ */
+export function holdRailReveal() {
+  railUsers += 1;
+  if (railUsers === 1) {
+    railTracker = track(document.documentElement, "railReach", {
+      pointerKeys: (event) =>
+        union(
+          edgesNear(event.clientX, event.clientY),
+          railsHolding(event.target),
+          railsWithMenus(),
+        ),
+      focusKeys: railsHolding,
+      single: false,
+      rest: true,
+      start: [],
+      onChange: setRailsInReach,
+    });
+  }
+  return () => {
+    railUsers -= 1;
+    if (railUsers > 0) return;
+    railTracker.stop();
+    railTracker = null;
+    setRailsInReach([]);
+  };
 }
 
 // ————— The open part —————

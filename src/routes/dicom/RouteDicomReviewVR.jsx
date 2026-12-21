@@ -10,7 +10,7 @@ import {
   getValuesForDicomVR,
 } from "@/utilities";
 import { resetOptions, setLoading, setOption } from "@/features/optionSlice";
-import { setVisualReviewConfig, reset } from "@/features/presentationSlice";
+import { openExamPage } from "@/features/presentationSlice";
 import DicomReviewVR from "@/features/dicom-review/DicomReviewVR";
 import { IecExplorerContext } from "@/components/IecExplorerContext";
 import { lastExamPath, useRememberLastExam } from "@/lib/lastExamInVr";
@@ -75,8 +75,7 @@ export default function RouteDicomReviewVR() {
       // Emptied here too, they came and went on every move to another exam, and
       // the title bar and the panels jumped with them.
       if (examOnScreenRef.current === null) {
-        dispatch(reset());
-        dispatch(setVisualReviewConfig());
+        dispatch(openExamPage("visualReview"));
       }
       examOnScreenRef.current = iec;
       dispatch(resetOptions());

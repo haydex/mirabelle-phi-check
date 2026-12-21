@@ -1,0 +1,69 @@
+/* railTools.css: the mouse tools under the left rail's panel icons
+   (RailTools.jsx). Each is the rail's icon with its name under it; the tool
+   each mouse button has now is filled in the accent. A hairline sets them
+   apart from the panels above, and a small gap sets the right button's
+   tools apart from the left's. */
+
+.rail-tools {
+  display: none;
+}
+
+@media (min-width: 1101px) {
+  .is-rail > .panel-rail > .rail-tools {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(3px * var(--ui-scale, 1));
+    width: 100%;
+  }
+
+  .is-rail > .panel-rail > .rail-tools::before {
+    content: "";
+    flex: none;
+    width: 55%;
+    height: 1px;
+    margin: calc(3px * var(--ui-scale, 1)) 0;
+    background: var(--ui-separator);
+  }
+
+  /* An id, to outrank the rail's sizes in each style (focusDock.css,
+     focusMode.css, glassStyle.css). A panel's icon with its name under it
+     (PanelRail's has-word) is laid out the same. */
+  :root #main .rail-icon:is(.rail-tool, .has-word) {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: calc(3px * var(--ui-scale, 1));
+    height: auto;
+    min-height: calc(50px * var(--ui-scale, 1));
+    padding: calc(5px * var(--ui-scale, 1)) 0 calc(4px * var(--ui-scale, 1));
+  }
+
+  :root #main .rail-icon:is(.rail-tool, .has-word) .material-symbols-rounded {
+    font-size: calc(21px * var(--ui-scale, 1));
+  }
+
+  .rail-tool__word {
+    color: inherit;
+    font-size: calc(10.5px * var(--ui-scale, 1));
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+
+  .rail-tool[data-mouse="left"] + .rail-tool[data-mouse="right"] {
+    margin-top: calc(5px * var(--ui-scale, 1));
+  }
+
+  :root #main .rail-icon.rail-tool[aria-pressed="true"] {
+    border-color: transparent;
+    background: var(--ui-accent-selected);
+    color: var(--ui-accent-ink);
+  }
+
+  :root #main .rail-icon.rail-tool:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+}

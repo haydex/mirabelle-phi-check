@@ -12,11 +12,17 @@ import "./ViewportPlaceholder.css";
  *
  * @param {object} props
  * @param {string} [props.message]
- * @param {{label: string, onClick: function}} [props.action] Optional action
- *   button below the message (e.g. "Reload Image" after a failed load).
+ * @param {string} [props.detail] One quieter line under the message: what
+ *   happens next, or what to do.
+ * @param {string} [props.icon] Material symbol above the message.
+ * @param {{label: string, onClick: function, icon?: string}} [props.action]
+ *   Optional action button below the message (e.g. "Reload Image" after a
+ *   failed load).
  */
 export default function ViewportPlaceholder({
   message = messages.viewport.noImage,
+  detail,
+  icon = "image",
   action,
 }) {
   return (
@@ -25,11 +31,17 @@ export default function ViewportPlaceholder({
         className="viewport-placeholder__icon material-symbols-outlined"
         aria-hidden="true"
       >
-        image
+        {icon}
       </span>
       <p className="viewport-placeholder__message">{message}</p>
+      {detail && <p className="viewport-placeholder__detail">{detail}</p>}
       {action && (
         <button type="button" className="mt-4" onClick={action.onClick}>
+          {action.icon && (
+            <span className="material-symbols-outlined" aria-hidden="true">
+              {action.icon}
+            </span>
+          )}
           {action.label}
         </button>
       )}

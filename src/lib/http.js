@@ -19,6 +19,7 @@ import {
   reportProblemOf,
   watchForSlowRequest,
 } from "./connectionProblems";
+import { countRequest } from "./requestActivity";
 
 export class ApiError extends Error {
   /**
@@ -82,12 +83,14 @@ function isSignInPage(response) {
  * @param {boolean} [config.savesChanges] Whether the request saves anything.
  *   True for anything but a GET unless given; a POST that only reads (a filter
  *   sent as its body) passes false.
+ * @param {boolean} [config.quiet] A background check, such as a status poll:
+ *   left out of the progress line along the top of the window.
  * @returns {Promise<any>} Parsed JSON body.
  */
 export async function requestJSON(
   url,
   options,
-  { errorMessage, savesChanges } = {},
+  { errorMessage, savesChanges, quiet = false } = {},
 ) {
   const request = {
     url,
@@ -95,6 +98,7 @@ export async function requestJSON(
     savesChanges: savesChanges ?? savesChangesByDefault(options),
   };
   const requestEnded = watchForSlowRequest();
+  const progressEnded = quiet ? () => {} : countRequest(url);
   try {
     const body = await fetchJSON(request, options);
     reportConnectionWorks();
@@ -104,6 +108,7 @@ export async function requestJSON(
     throw error;
   } finally {
     requestEnded();
+    progressEnded();
   }
 }
 

@@ -59,14 +59,15 @@ export function watchNiftiFileRead(url, onRead) {
 }
 
 /**
- * Call `onPercent(percent)` as the file at `url` downloads, each time the
+ * Call `onPercent(percent, bytes)` as the file at `url` downloads, each time the
  * whole-number percentage changes. Measured on decoded bytes against the size
  * the NIfTI header declares, since the file server may send no
  * Content-Length; the download byte count is only a fallback until the header
  * is in. Returns a function that stops watching.
  *
  * @param {string} url Absolute NIfTI URL, as passed to the loader.
- * @param {(percent: number) => void} onPercent
+ * @param {(percent: number, bytes: {done: number, total: number}) => void}
+ *   onPercent `bytes` counts the same bytes the percentage measures.
  * @returns {() => void}
  */
 export function watchNiftiDownloadProgress(url, onPercent) {
@@ -78,11 +79,17 @@ export function watchNiftiDownloadProgress(url, onPercent) {
     const percent = downloadPercent(data);
     if (percent === null || percent === lastPercent) return;
     lastPercent = percent;
-    onPercent(percent);
+    onPercent(percent, downloadBytes(data));
   };
   const { NIFTI_VOLUME_PROGRESS } = NiftiEnums.Events;
   eventTarget.addEventListener(NIFTI_VOLUME_PROGRESS, listener);
   return () => eventTarget.removeEventListener(NIFTI_VOLUME_PROGRESS, listener);
+}
+
+// The byte counts downloadPercent measures, for the progress line's card.
+function downloadBytes({ decoded, decodedTotal, loaded, total }) {
+  if (decodedTotal) return { done: decoded, total: decodedTotal };
+  return { done: loaded, total };
 }
 
 // Clamped by toPercent: a file with bytes past its image data runs over 100%.

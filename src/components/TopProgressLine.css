@@ -1,0 +1,336 @@
+/* Loading line along the very top edge of the window, over the title bar
+   (z-index 80) and the connection banner. It takes no room: nothing moves
+   when it comes or goes. Lime into green, the server status rings' own
+   pair (serverStatus.css), which already has light and dark values. */
+.top-progress-line {
+  --progress-from: var(--perf-server-a, #c3f36b);
+  --progress-to: var(--perf-server-b, #2edc8c);
+  --progress-thickness: 4px;
+
+  position: fixed;
+  inset: 0 0 auto 0;
+  /* Taller than the line, so the pointer can find it for the card. */
+  height: 8px;
+  z-index: 90;
+  opacity: 1;
+  transition: opacity calc(300ms * var(--motion-scale, 1)) ease
+    calc(150ms * var(--motion-scale, 1));
+}
+
+.top-progress-line[data-phase="finishing"] {
+  opacity: 0;
+}
+
+.top-progress-line[data-hovered] {
+  --progress-thickness: 6px;
+}
+
+.top-progress-line__track {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: var(--progress-thickness);
+  overflow: hidden;
+  /* What is still to come, faintly. */
+  background: color-mix(in srgb, var(--progress-to) 22%, transparent);
+  transition: height calc(140ms * var(--motion-scale, 1)) ease;
+}
+
+.top-progress-line__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 0 999px 999px 0;
+  background: linear-gradient(90deg, var(--progress-from), var(--progress-to));
+  box-shadow: 0 0 6px color-mix(in srgb, var(--progress-to) 55%, transparent);
+  transition: width calc(240ms * var(--motion-scale, 1)) ease-out;
+}
+
+/* A light passing along the filled part, so a slow load still looks alive. */
+.top-progress-line__fill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(255 255 255 / 0.45) 50%,
+    transparent 100%
+  );
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+  animation: top-progress-shimmer calc(1.8s * var(--motion-scale, 1)) linear
+    infinite;
+}
+
+/* The bright leading edge. */
+.top-progress-line__fill::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  border-radius: inherit;
+  background: var(--progress-to);
+  box-shadow:
+    0 0 12px var(--progress-to),
+    0 0 4px var(--progress-from);
+}
+
+/* No percentage to show: a stretch fading in and out at its ends sweeps. */
+.top-progress-line__sweep {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--progress-from) 30%,
+    var(--progress-to) 70%,
+    transparent
+  );
+  animation: top-progress-sweep calc(1.4s * var(--motion-scale, 1)) ease-in-out
+    infinite;
+}
+
+@keyframes top-progress-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
+
+@keyframes top-progress-shimmer {
+  from {
+    background-position: -40% 0;
+  }
+  to {
+    background-position: 140% 0;
+  }
+}
+
+/* Motion off (same switches as motion.css): a still, dimmer full line and
+   no shimmer. The sweep is timed by --motion-scale, so at 0 it would sit off
+   screen. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .top-progress-line__sweep {
+    animation: none;
+    width: 100%;
+    opacity: 0.6;
+  }
+
+  :root:not([data-motion="full"]) .top-progress-line__fill::before {
+    animation: none;
+    display: none;
+  }
+}
+
+:root[data-motion="reduced"] .top-progress-line__sweep {
+  animation: none;
+  width: 100%;
+  opacity: 0.6;
+}
+
+:root[data-motion="reduced"] .top-progress-line__fill::before {
+  animation: none;
+  display: none;
+}
+
+/* The card in small, hanging from the end of the filled line. It floats
+   over the title bar's top edge and goes while the card is open (kept in
+   place, unseen, so the pointer that opened the card stays on it). */
+.top-progress-readout {
+  position: absolute;
+  top: calc(var(--progress-thickness) + 3px);
+  display: flex;
+  align-items: baseline;
+  gap: calc(5px * var(--ui-scale, 1));
+  padding: 0 calc(6px * var(--ui-scale, 1));
+  border-radius: var(--ui-radius-small);
+  background: var(--ui-panel);
+  color: var(--ui-muted);
+  box-shadow: var(--ui-shadow);
+  font-size: calc(10.5px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  white-space: nowrap;
+  transition:
+    left calc(240ms * var(--motion-scale, 1)) ease-out,
+    transform calc(240ms * var(--motion-scale, 1)) ease-out,
+    opacity calc(120ms * var(--motion-scale, 1)) ease;
+}
+
+.top-progress-readout__percent {
+  font-weight: 600;
+  color: var(--progress-to);
+}
+
+.top-progress-line[data-hovered] .top-progress-readout {
+  opacity: 0;
+}
+
+/* The card under the line: what is loading, how much, how fast, and the
+   Pause button. It takes the pointer, so it stays open while used. */
+.top-progress-card {
+  position: fixed;
+  top: 12px;
+  z-index: 91;
+  box-sizing: border-box;
+  padding: calc(9px * var(--ui-scale, 1)) calc(11px * var(--ui-scale, 1));
+  border-radius: var(--ui-radius-group);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  box-shadow: var(--ui-shadow);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: calc(3px * var(--ui-scale, 1));
+}
+
+.top-progress-card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.top-progress-card__title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.top-progress-card__percent {
+  font-size: calc(15px * var(--ui-scale, 1));
+  font-weight: 600;
+  color: var(--perf-server-b, #2edc8c);
+}
+
+.top-progress-card__meter {
+  height: 4px;
+  margin: 2px 0 3px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(
+    in srgb,
+    var(--perf-server-b, #2edc8c) 18%,
+    transparent
+  );
+}
+
+.top-progress-card__meter > div {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    var(--perf-server-a, #c3f36b),
+    var(--perf-server-b, #2edc8c)
+  );
+  transition: width calc(240ms * var(--motion-scale, 1)) ease-out;
+}
+
+.top-progress-card__muted {
+  color: var(--ui-muted);
+}
+
+.top-progress-card__requests {
+  margin: 4px 0 0;
+  padding: 6px 0 0;
+  list-style: none;
+  border-top: 1px solid var(--ui-border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.top-progress-card__requests li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Paused by the curator: the warning colour, and nothing moving. */
+.top-progress-line[data-paused] {
+  --progress-from: var(--ui-warning, #dfbb75);
+  --progress-to: var(--ui-warning, #dfbb75);
+}
+
+.top-progress-line[data-paused] .top-progress-line__fill::before {
+  display: none;
+}
+
+.top-progress-line[data-paused] .top-progress-line__sweep {
+  animation: none;
+  width: 100%;
+  opacity: 0.6;
+}
+
+.top-progress-card[data-paused] .top-progress-card__percent {
+  color: var(--ui-warning, #dfbb75);
+}
+
+.top-progress-card__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.top-progress-card__actions > .top-progress-card__muted {
+  margin-right: auto;
+  font-size: calc(11px * var(--ui-scale, 1));
+}
+
+.top-progress-card__pause,
+.top-progress-paused-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  padding: calc(3px * var(--ui-scale, 1)) calc(9px * var(--ui-scale, 1))
+    calc(3px * var(--ui-scale, 1)) calc(6px * var(--ui-scale, 1));
+  font: inherit;
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.top-progress-card__pause {
+  background: color-mix(in srgb, var(--ui-text) 10%, transparent);
+  color: var(--ui-text);
+}
+
+.top-progress-card__pause:hover {
+  background: color-mix(in srgb, var(--ui-text) 16%, transparent);
+}
+
+.top-progress-card__pause .material-symbols-rounded,
+.top-progress-paused-chip .material-symbols-rounded {
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+
+/* Under the line while paused, so the curator knows why nothing arrives. */
+.top-progress-paused-chip {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 91;
+  background: var(--ui-panel);
+  color: var(--ui-warning, #dfbb75);
+  box-shadow: var(--ui-shadow);
+}
+
+.top-progress-paused-chip:hover {
+  background: color-mix(
+    in srgb,
+    var(--ui-warning, #dfbb75) 14%,
+    var(--ui-panel)
+  );
+}

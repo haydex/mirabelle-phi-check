@@ -47,7 +47,7 @@ export function describeError(value) {
 // An error's own name first: minifying renames classes, but an ApiError still
 // calls itself that. Else the constructor's name, read from the prototype rather
 // than the value: a server's JSON can have a "constructor" of its own.
-function typeName(value) {
+export function typeName(value) {
   if (value instanceof Error && ERROR_NAME.test(value.name)) return value.name;
   const name = Object.getPrototypeOf(value)?.constructor?.name;
   return typeof name === "string" && name ? name : "Object";

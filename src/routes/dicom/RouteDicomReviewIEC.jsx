@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from "react-redux";
 
 import DicomReviewIEC from "@/features/dicom-review/DicomReviewIEC";
 
-import { setVisualReviewConfig, reset } from "@/features/presentationSlice";
+import { openExamPage } from "@/features/presentationSlice";
 import { resetOptions } from "@/features/optionSlice";
 import { redirectToReview } from "@/lib/examInReview";
 
@@ -23,8 +23,7 @@ export default function RouteDicomReviewIEC() {
   useEffect(() => {
     // Once, as the page opens: after that each exam's own load sets the controls
     // up again in one step, so they don't come and go between exams.
-    dispatch(reset());
-    dispatch(setVisualReviewConfig());
+    dispatch(openExamPage("visualReview"));
   }, [dispatch]);
 
   useEffect(() => {

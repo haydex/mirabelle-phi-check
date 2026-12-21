@@ -95,13 +95,25 @@
   font-weight: 600;
 }
 
+.notifications-panel__actions {
+  display: flex;
+  gap: calc(2px * var(--ui-scale, 1));
+}
+
 .notifications-panel__clear {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(4px * var(--ui-scale, 1));
   padding: calc(3px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
   border: 0;
   background: transparent;
   box-shadow: none;
   color: var(--ui-muted);
   font-size: calc(12px * var(--ui-scale, 1));
+}
+
+.notifications-panel__clear .material-symbols-rounded {
+  font-size: calc(15px * var(--ui-scale, 1));
 }
 
 .notifications-panel__clear:hover {

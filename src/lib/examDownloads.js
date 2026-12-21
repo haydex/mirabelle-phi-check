@@ -52,6 +52,11 @@ let ready = [];
 let held = [];
 let inFlight = 0;
 let requestCount = 0;
+// Exams the curator paused (progress line card), by exam key: none of their
+// files is sent until they resume that exam. What is already on its way
+// finishes, and every other exam and the Explorer's preview carry on.
+const pausedExams = new Set();
+const pauseListeners = new Set();
 
 /**
  * The DICOM loader's `open` option: opens the request as the default does,
@@ -146,6 +151,7 @@ export function focusExamDownloads(imageIds) {
   }
   foregroundExam = key;
   refileRequests();
+  notifyPauseListeners();
 }
 
 /**
@@ -155,6 +161,7 @@ export function focusExamDownloads(imageIds) {
 export function pauseExamDownloads() {
   foregroundExam = null;
   refileRequests();
+  notifyPauseListeners();
 }
 
 /**
@@ -193,14 +200,16 @@ function fileUrlOf(imageId) {
 }
 
 // URLs of exams other than the one on screen (a URL the on-screen exam also
-// uses is not held).
+// uses is not held), and the on-screen exam's own while the curator has it
+// paused.
 function computeHeldUrls() {
-  const foregroundUrls = examUrls.get(foregroundExam) ?? new Set();
+  const isGoingAhead = foregroundExam !== null && !areDownloadsPaused();
+  const goingAheadUrls = isGoingAhead ? examUrls.get(foregroundExam) : null;
   const urls = new Set();
-  examUrls.forEach((examFileUrls, key) => {
-    if (key === foregroundExam) return;
+  examUrls.forEach((examFileUrls) => {
+    if (examFileUrls === goingAheadUrls) return;
     examFileUrls.forEach((url) => {
-      if (!foregroundUrls.has(url) && !previewUrls.has(url)) urls.add(url);
+      if (!goingAheadUrls?.has(url) && !previewUrls.has(url)) urls.add(url);
     });
   });
   return urls;
@@ -212,6 +221,40 @@ function refileRequests() {
   ready = queued.filter((request) => !heldUrls.has(request.url));
   held = queued.filter((request) => heldUrls.has(request.url));
   sendReadyRequests();
+}
+
+/**
+ * Pause or resume the downloads of the exam on screen, and of nothing else,
+ * at the curator's request. Frames waiting on a paused download stay pending,
+ * so a resume carries on where the load stopped. The exam stays paused while
+ * the curator is on other exams, and is still paused when they come back.
+ *
+ * @param {boolean} paused
+ */
+export function setDownloadsPaused(paused) {
+  if (foregroundExam === null || paused === areDownloadsPaused()) return;
+  if (paused) pausedExams.add(foregroundExam);
+  else pausedExams.delete(foregroundExam);
+  refileRequests();
+  notifyPauseListeners();
+}
+
+/** @returns {boolean} Whether the exam on screen is paused by the curator. */
+export function areDownloadsPaused() {
+  return pausedExams.has(foregroundExam);
+}
+
+function notifyPauseListeners() {
+  pauseListeners.forEach((listener) => listener());
+}
+
+/**
+ * @param {() => void} listener
+ * @returns {() => void} Stops listening.
+ */
+export function subscribeDownloadsPaused(listener) {
+  pauseListeners.add(listener);
+  return () => pauseListeners.delete(listener);
 }
 
 function sendReadyRequests() {

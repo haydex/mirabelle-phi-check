@@ -54,7 +54,8 @@ const GLIDE_SAMPLES = 8;
 // Whether the curator has hidden the assistant, kept for this browser.
 const STOWED_STORAGE_KEY = "mirabelle.assistantHidden";
 // Where the curator left the plum ({ x, y } in px) and its size, kept for
-// this browser too. The place is pulled back inside the window when read.
+// this browser too. Only the size is read back on load; the place is still
+// written for saved setups, but each load starts at the bottom right.
 const POSITION_STORAGE_KEY = "mirabelle.assistant.position";
 const SIZE_STORAGE_KEY = "mirabelle.assistant.size";
 // Aurora's greeting: on the side of the fruit's box the look asks for, as
@@ -101,14 +102,9 @@ function readPlace() {
   const size = clampSize(
     readSavedChoice(SIZE_STORAGE_KEY, DEFAULT_SIZE, Number.isFinite),
   );
-  const saved = readSavedChoice(POSITION_STORAGE_KEY, null, isPoint);
-  return {
-    size,
-    position: saved ? contain(saved, size) : initialPosition(size),
-    // Until a place is chosen, the plum keeps to the window's corner, worked
-    // out again on each visit.
-    chosen: Boolean(saved),
-  };
+  // Every load starts in the window's bottom-right corner (user's choice): a
+  // place it was dragged to lasts only until the page is reloaded.
+  return { size, position: initialPosition(size), chosen: false };
 }
 
 /** Where Reset puts it: the default setup's place, else the bottom right. */

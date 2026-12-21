@@ -217,6 +217,9 @@ export default function ExamListTrack({
       pick(0);
     } else if (event.key === "End") {
       pick(total - 1);
+    } else if (event.key === "Escape") {
+      // Hands the keyboard back to the review shortcuts.
+      event.currentTarget.blur();
     } else {
       return;
     }
@@ -236,6 +239,9 @@ export default function ExamListTrack({
       {...(interactive && {
         role: "slider",
         tabIndex: 0,
+        // Clicked, it keeps the focus so the arrow keys step it
+        // (ShortcutLayer's returnKeyboard hands other sliders' focus back).
+        "data-keeps-keyboard": "",
         "aria-label": "Exam in this list",
         "aria-valuemin": 1,
         "aria-valuemax": total,

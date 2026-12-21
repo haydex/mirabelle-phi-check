@@ -1,8 +1,8 @@
 import React from "react";
 import { useDispatch, useSelector } from "react-redux";
 
-import MaterialIcon from "@/components/MaterialIcon";
 import { setOption } from "@/features/optionSlice";
+import Readout, { tipWithReadout } from "@/features/readouts/Readout";
 import { messages } from "@/lib/messages";
 import {
   MASK_MODE,
@@ -33,7 +33,7 @@ const MODES = [
   },
 ];
 
-function ModeButton({ option, chosen, onChoose }) {
+function ModeButton({ option, chosen, onChoose, readout }) {
   return (
     <button
       type="button"
@@ -41,9 +41,10 @@ function ModeButton({ option, chosen, onChoose }) {
       aria-label={`${option.name}${copy.nameRest}`}
       aria-pressed={chosen}
       title={option.title}
+      data-tip={readout ? tipWithReadout(option.title, readout) : undefined}
       onClick={() => onChoose(option.mode)}
     >
-      <MaterialIcon icon={option.icon} />
+      <Readout icon={option.icon} readout={readout} />
       <span className="operation-label">
         {option.name}
         <span className="operation-label-rest">{copy.nameRest}</span>
@@ -59,8 +60,10 @@ function ModeButton({ option, chosen, onChoose }) {
  * its own. Auto PHI masks (AutoMaskToggle) adds a box for each PHI flag, which
  * only Multi can hold: while it is on the page is in Multi, and choosing Single
  * turns it off until Multi is chosen again.
+ *
+ * Multi reads out how many boxes the curator has drawn (`multiReadout`).
  */
-export default function MaskModeSwitch() {
+export default function MaskModeSwitch({ multiReadout = null }) {
   const dispatch = useDispatch();
   const stored = useSelector((state) => state.options.maskMode);
   const autoMask = useSelector((state) => state.options.autoMask);
@@ -99,6 +102,7 @@ export default function MaskModeSwitch() {
           option={option}
           chosen={option.mode === mode}
           onChoose={choose}
+          readout={option.mode === MASK_MODE.MULTI ? multiReadout : null}
         />
       ))}
     </div>

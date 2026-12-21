@@ -19,7 +19,7 @@
  * full screen, so leaving full screen leaves focus mode too. Where full screen
  * isn't allowed, focus mode still fills the window and this button leaves it.
  */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import MaterialIcon from "@/components/MaterialIcon";
 import { shortcutProps } from "@/features/shortcuts/shortcuts";
 import useShortcut from "@/features/shortcuts/useShortcut";
@@ -27,6 +27,12 @@ import FocusEdgeHandles from "./FocusEdgeHandles";
 import FocusIcons from "./FocusIcons";
 import { setFocusStyle } from "./focusStore";
 import { followPaneInsets } from "./paneInsets";
+import {
+  enterFullScreenOnNextClick,
+  reloadKeepingFullScreen,
+  takeFullScreenResume,
+} from "./reloadInFullScreen";
+import useBrowserFullScreen from "./useBrowserFullScreen";
 import { revealEdges } from "./revealOnHover";
 
 import "./focusMode.css";
@@ -129,6 +135,34 @@ export default function FocusModeToggle({ available }) {
   const [focused, setFocused] = useState(false);
   const [style, setStyle] = useState(readStyle);
   const active = focused && available;
+  // Set when this page came from the Reload button in Full screen.
+  const resumeRef = useRef(null);
+  if (resumeRef.current === null) resumeRef.current = takeFullScreenResume();
+  const [awaitingFullScreen, setAwaitingFullScreen] = useState(false);
+  const browserFullScreen = useBrowserFullScreen();
+  // The app's Full screen needs the note to come back after the reload; the
+  // browser's own full screen survives a reload by itself.
+  const reloadPage = () => {
+    if (active) reloadKeepingFullScreen();
+    else window.location.reload();
+  };
+
+  // After a reload from Full screen, come back to it once the exam is on
+  // screen. The browser part waits for the first click.
+  useEffect(() => {
+    if (!available || !resumeRef.current) return;
+    resumeRef.current = false;
+    setFocused(true);
+    setAwaitingFullScreen(true);
+  }, [available]);
+
+  useEffect(() => {
+    if (!active || !awaitingFullScreen) return undefined;
+    return enterFullScreenOnNextClick(() => {
+      setAwaitingFullScreen(false);
+      enterFullScreen();
+    });
+  }, [active, awaitingFullScreen]);
 
   useEffect(() => {
     const onChosen = (event) => setStyle(event.detail);
@@ -235,6 +269,17 @@ export default function FocusModeToggle({ available }) {
             </button>
           ))}
         </div>
+      )}
+      {(active || browserFullScreen) && (
+        <button
+          type="button"
+          className="focus-mode-reload"
+          title="Reload the page and stay in full screen"
+          aria-label="Reload page"
+          onClick={reloadPage}
+        >
+          <MaterialIcon icon="refresh" />
+        </button>
       )}
       <button
         type="button"

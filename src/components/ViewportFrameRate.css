@@ -9,7 +9,11 @@
   z-index: 16;
   display: flex;
   align-items: center;
+  justify-content: center;
   box-sizing: border-box;
+  /* One width from "Still" to "Turning 120 fps", so it doesn't grow and
+     shrink as the motion and the number change. */
+  min-width: calc(104px * var(--ui-scale, 1));
   height: calc(22px * var(--ui-scale, 1));
   padding: 0 8px;
   border-radius: var(--ui-radius-control);

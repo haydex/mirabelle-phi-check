@@ -7,8 +7,10 @@ import { messages } from "@/lib/messages";
 import MaskVR from "@/features/mask/MaskVR";
 import { IecExplorerContext } from "@/components/IecExplorerContext";
 import { lastExamPath, useRememberLastExam } from "@/lib/lastExamInVr";
+import { nextExamAddress, useWalkingStep } from "@/features/mask/oneExamStep";
 import { resetOptions, setLoading, setOption } from "@/features/optionSlice";
-import { setMaskerConfig, reset } from "@/features/presentationSlice";
+import { openExamPage } from "@/features/presentationSlice";
+import { keepExamList, keptExamList } from "@/features/mask/stepExamList";
 import { getFilteredIECsForMaskVR, getValuesForMaskVR } from "@/utilities";
 
 import "./RouteMaskVR.css";
@@ -25,6 +27,7 @@ export default function RouteMaskVR() {
   const maskingStatus = rawMaskingStatus || "All";
   const dicomType = rawDicomType || "All";
   useRememberLastExam("mask", vr, iec && iec !== "*" ? iec : null);
+  useWalkingStep("mask", vr, iec && iec !== "*" ? iec : null);
 
   // The list is refetched on every IEC change (so filtered browsing reflects
   // work just submitted), but it must not be blanked while that is in flight:
@@ -38,7 +41,7 @@ export default function RouteMaskVR() {
   const listRequestRef = useRef(0);
   const examOnScreenRef = useRef(null);
 
-  const [iecList, setIecList] = useState(null);
+  const [iecList, setIecList] = useState(() => keptExamList(listKey));
   const [dicomTypeOptions, setDicomTypeOptions] = useState(["All"]);
 
   // Prefetch image-type options once per VR so the dropdown is populated
@@ -73,8 +76,7 @@ export default function RouteMaskVR() {
       // Emptied here too, they came and went on every move to another exam, and
       // the title bar and the panels jumped with them.
       if (examOnScreenRef.current === null) {
-        dispatch(reset());
-        dispatch(setMaskerConfig());
+        dispatch(openExamPage("mask"));
       }
       examOnScreenRef.current = iec;
       dispatch(resetOptions());
@@ -84,13 +86,14 @@ export default function RouteMaskVR() {
     const requestId = ++listRequestRef.current;
     if (listKeyRef.current !== listKey) {
       listKeyRef.current = listKey;
-      setIecList(null);
+      setIecList(keptExamList(listKey));
     }
 
     getFilteredIECsForMaskVR(vr, maskingStatus, dicomType)
       .then((iecs) => {
         if (requestId !== listRequestRef.current) return; // superseded
         setIecList(iecs);
+        keepExamList(listKey, iecs);
         if (Array.isArray(iecs) && iecs.length === 0) {
           // An exam in the address opens even if the list leaves it out, and
           // its own load takes the spinner down.
@@ -108,7 +111,8 @@ export default function RouteMaskVR() {
           return;
         }
         if ((iec === "*" || !iec) && Array.isArray(iecs) && iecs.length > 0) {
-          navigate(`/mask/vr/${vr}/${iecs[0]}/${maskingStatus}/${dicomType}`, {
+          const first = { step: "mask", vr, toIec: iecs[0] };
+          navigate(nextExamAddress({ ...first, maskingStatus, dicomType }), {
             replace: true,
           });
         }
@@ -143,10 +147,21 @@ export default function RouteMaskVR() {
     dispatch(setOption({ key: "preset", value: null }));
   };
 
+  // Another exam opens on this step, or with the Mask | Review switch set
+  // to Each exam, on the step that exam keeps.
+  const examAddress = (toIec) =>
+    nextExamAddress({
+      step: "mask",
+      vr,
+      toIec,
+      maskingStatus,
+      dicomType,
+    });
+
   const handleNext = () => {
     if (nextIEC) {
       resetExamOptions();
-      navigate(`/mask/vr/${vr}/${nextIEC}/${maskingStatus}/${dicomType}`);
+      navigate(examAddress(nextIEC));
     } else {
       notify.info(messages.navigation.noNext("IEC"));
     }
@@ -155,7 +170,7 @@ export default function RouteMaskVR() {
   const handlePrevious = () => {
     if (previousIEC) {
       resetExamOptions();
-      navigate(`/mask/vr/${vr}/${previousIEC}/${maskingStatus}/${dicomType}`);
+      navigate(examAddress(previousIEC));
     } else {
       notify.info(messages.navigation.noPrevious("IEC"));
     }
@@ -166,7 +181,7 @@ export default function RouteMaskVR() {
   const handleSelectIec = (selectedIec) => {
     if (String(selectedIec) === String(iec)) return;
     resetExamOptions();
-    navigate(`/mask/vr/${vr}/${selectedIec}/${maskingStatus}/${dicomType}`);
+    navigate(examAddress(selectedIec));
   };
 
   const resolvedIec = iec && iec !== "*" ? iec : null;

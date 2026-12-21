@@ -1,6 +1,7 @@
 import React, {
   useContext,
   useLayoutEffect,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -12,11 +13,19 @@ import MaterialButtonSet from "@/components/MaterialButtonSet";
 import MaterialIcon from "@/components/MaterialIcon";
 import { ProductionLinkCard } from "@/components/ShareLink";
 import { IecExplorerContext, examIdOf } from "@/components/IecExplorerContext";
+import { useExplorerShown } from "@/components/explorerShown";
+import { focusIntoPart } from "@/components/PanelRail";
 import {
+  RAIL_STYLES,
   getFocusStyle,
   subscribeFocusStyle,
 } from "@/features/focus-mode/focusStore";
+import {
+  getOpenPart,
+  subscribeOpenPart,
+} from "@/features/focus-mode/revealOnHover";
 import { useIsDocked } from "@/features/focus-mode/sideDocks";
+import useExamStepMarks from "@/features/mask/useExamStepMarks";
 import { setCompactPanel } from "@/features/presentationSlice";
 import { settingValue, useSettings } from "@/features/settings/settingsStore";
 import useMediaQuery from "@/hooks/useMediaQuery";
@@ -27,6 +36,7 @@ import { getPanelLayout, subscribePanelLayout } from "@/lib/panelLayout";
 import {
   EXAM_SLIDER,
   SEARCH_FIRST,
+  TITLE_BAR_SLIDER,
   navigationSlotRef,
   useNavigationLayout,
 } from "./navigationLayout";
@@ -53,6 +63,104 @@ function useDockedWithHeader() {
 }
 
 /**
+ * Whether the Navigation card is folded into a rail icon while its buttons
+ * are in the title bar: three Full screen styles, Glass with its panels in
+ * menus, or its column hidden along with the title bar. Elsewhere the card is
+ * on screen, or lies over the images by itself (Floating, Auto-hide).
+ */
+function useNavigationInRail() {
+  const focusStyle = useSyncExternalStore(subscribeFocusStyle, getFocusStyle);
+  const glassMenus = useGlassPanelMenus();
+  const docked = useDockedWithHeader();
+  return RAIL_STYLES.has(focusStyle) || glassMenus || docked;
+}
+
+// Room between the title bar's Navigation group and the card that drops
+// from its explorer button, and from the window's edges.
+const CARD_GAP = 8;
+
+/**
+ * Drops the Navigation card from the title bar's explorer button rather than
+ * beside the rail, so the pointer goes straight down into it before it
+ * hides: right under the title bar's Navigation group, its right edge on the
+ * group's, inside the window. Placed each time it opens and while the window
+ * resizes; left where it was while it fades out. PanelRail.css uses the
+ * place (data-under-title-bar, --card-left, --card-top).
+ */
+function useCardUnderButton(buttonRef, open) {
+  useLayoutEffect(() => {
+    const frame = document.querySelector(
+      '.is-rail .dock-frame[data-panel="navigation"]',
+    );
+    const group = buttonRef.current?.closest("#navigation-bar");
+    if (!frame || !group) return undefined;
+    const place = () => {
+      const base = frame.offsetParent?.getBoundingClientRect();
+      if (!base) return;
+      const bar = group.getBoundingClientRect();
+      const right = Math.min(bar.right, window.innerWidth - CARD_GAP);
+      const left = Math.max(CARD_GAP, right - frame.offsetWidth);
+      frame.style.setProperty("--card-left", `${left - base.left}px`);
+      frame.style.setProperty(
+        "--card-top",
+        `${bar.bottom + CARD_GAP - base.top}px`,
+      );
+      frame.dataset.underTitleBar = "";
+    };
+    if (open) place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [buttonRef, open]);
+
+  // Back beside the rail once the button is gone.
+  useLayoutEffect(
+    () => () => {
+      const frame = document.querySelector(
+        '.dock-frame[data-panel="navigation"][data-under-title-bar]',
+      );
+      if (!frame) return;
+      delete frame.dataset.underTitleBar;
+      frame.style.removeProperty("--card-left");
+      frame.style.removeProperty("--card-top");
+    },
+    [],
+  );
+}
+
+/**
+ * The explorer's way in from the title bar, after the strip of exams and its
+ * slider, as large as the buttons before them. The whole Navigation card (the
+ * exam's picture, the numbers and the explorer) opens from it as it does from
+ * its icon on the rail, but under this button (useCardUnderButton). The rail
+ * then leaves its own icon out (PanelRail.css). Pointing opens it, a click
+ * keeps it open, Enter takes the focus into it.
+ */
+function ExplorerPartButton() {
+  const openPart = useSyncExternalStore(subscribeOpenPart, getOpenPart);
+  const open = openPart === "navigation";
+  const buttonRef = useRef(null);
+  useCardUnderButton(buttonRef, open);
+  const label =
+    "Explorer: every exam in this review, with its search and filters";
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      className="navigation-explorer-button"
+      data-part-icon="navigation"
+      data-tip={label}
+      aria-label="Explorer"
+      aria-expanded={open}
+      onClick={(event) => {
+        if (event.detail === 0) focusIntoPart("navigation");
+      }}
+    >
+      <MaterialIcon icon="folder_open" />
+    </button>
+  );
+}
+
+/**
  * The title bar's slot while Full screen is on, Glass keeps the side panels in
  * menus, or both it and the panel's column are hidden; null otherwise. All
  * fold the side panels away, and moving between exams is too common to sit
@@ -71,6 +179,16 @@ function useHeaderSlot() {
     setSlot(wanted ? document.getElementById(HEADER_NAVIGATION_SLOT) : null);
   }, [wanted]);
   return wanted ? slot : null;
+}
+
+/**
+ * The exams for the title bar's strip: the ones the IEC Explorer shows, in
+ * its order, or the whole list while it shows none of this kind.
+ */
+function useTrailIds(ends) {
+  const shown = useExplorerShown();
+  if (!ends) return [];
+  return shown?.kind === ends.kind ? shown.ids : ends.ids;
 }
 
 /**
@@ -132,6 +250,27 @@ function ButtonPeek({ peek, ends, buttons }) {
   );
 }
 
+/**
+ * The list the buttons walk: the exams the explorer shows, in its order, so
+ * First, Last, Next and Previous go where the title bar's strip shows them
+ * going. The review's own list while the explorer shows none of this kind, or
+ * has filtered the open exam out (there'd be no place to step from).
+ */
+function walkedList(ends, trailIds) {
+  if (!ends || !trailIds.includes(ends.current)) return ends;
+  return {
+    ...ends,
+    ids: trailIds,
+    first: trailIds[0] ?? null,
+    last: trailIds.at(-1) ?? null,
+  };
+}
+
+/** True when both lists hold the same exams in the same order. */
+function sameOrder(a, b) {
+  return a.length === b.length && a.every((id, index) => id === b[index]);
+}
+
 /** The slideshow's way back from the last exam to the first, if there is one. */
 function restartFor(ends) {
   if (!ends?.first || ends.first === ends.current) return null;
@@ -147,14 +286,29 @@ function NavigationPanel({
   idLabel = "IEC",
 }) {
   const dispatch = useDispatch();
-  const ends = useListEnds();
+  const listEnds = useListEnds();
+  // The title bar's strip shows what the explorer shows: its search, filters
+  // and order. The buttons walk that list too.
+  const trailIds = useTrailIds(listEnds);
+  const ends = walkedList(listEnds, trailIds);
+  // In the review's own order the routes' Next and Previous do the walking.
+  const walksExplorer = ends && !sameOrder(ends.ids, listEnds.ids);
+  const beside = ends ? examBehind(ends) : {};
+  if (walksExplorer) {
+    hasNext = Boolean(beside.Next);
+    hasPrevious = Boolean(beside.Previous);
+    onNext = () => ends.open(beside.Next);
+    onPrevious = () => ends.open(beside.Previous);
+  }
   const headerSlot = useHeaderSlot();
+  const navigationInRail = useNavigationInRail();
   const navigationLayout = useNavigationLayout();
   const searchFirst = navigationLayout === SEARCH_FIRST;
   const hasSlider = navigationLayout === EXAM_SLIDER;
   // The button under the pointer, while there is one: its name and element.
   const [peek, setPeek] = useState(null);
   useSettings();
+  const stepOf = useExamStepMarks();
   const slideshow = useExamSlideshow({
     examId: currentId,
     hasNext,
@@ -213,7 +367,7 @@ function NavigationPanel({
 
   // Each button that moves to an exam shows which one while pointed at. One
   // that leads nowhere keeps its tooltip.
-  const examBehindButton = ends ? examBehind(ends) : {};
+  const examBehindButton = beside;
   const peekButtons = navButtons?.map((button) =>
     examBehindButton[button.name]
       ? {
@@ -235,7 +389,10 @@ function NavigationPanel({
       {idLabel} {currentId}
     </span>
   );
-  const hasTrail = ends?.ids.length > 1 && ends.ids.includes(ends.current);
+  // The open exam may be filtered out; the strip then marks none.
+  const hasTrail =
+    listEnds?.ids.includes(listEnds.current) &&
+    trailIds.some((id) => id !== ends.current);
   const countdown = slideshow.counting && (
     // Keyed by exam, so the line starts again for each one.
     <span
@@ -258,26 +415,42 @@ function NavigationPanel({
         data-curator-target="navigation"
       >
         {navButtons && (
-          <MaterialButtonSet
-            buttonConfig={peekButtons}
-            noRemember={true}
-            bindsKeys={false}
-          />
+          <div className="navigation-buttons">
+            <MaterialButtonSet
+              buttonConfig={peekButtons}
+              noRemember={true}
+              bindsKeys={false}
+            />
+            {countdown}
+          </div>
         )}
         {hasTrail ? (
-          <ExamTrail
+          // The strip of exams, and under it the exam slider: the IEC
+          // Explorer portals its bar into the slot, as in the side panel.
+          <div
+            className={`navigation-trail-box${
+              navigationInRail ? " has-explorer-after" : ""
+            }`}
             key="trail"
-            kind={ends.kind}
-            ids={ends.ids}
-            current={ends.current}
-            idLabel={idLabel}
-            onOpen={(id) => openEnd(id)()}
-          />
+          >
+            <ExamTrail
+              kind={ends.kind}
+              ids={trailIds}
+              current={ends.current}
+              idLabel={idLabel}
+              onOpen={(id) => openEnd(id)()}
+              stepOf={stepOf}
+            />
+            <div
+              ref={navigationSlotRef(TITLE_BAR_SLIDER)}
+              className="navigation-slot navigation-slot--title-bar"
+            />
+          </div>
         ) : (
           examId
         )}
+        {hasTrail && navigationInRail && <ExplorerPartButton />}
         {buttonPeek}
-        {countdown}
       </div>,
       headerSlot,
     );
@@ -308,24 +481,28 @@ function NavigationPanel({
           />
         )}
         {navButtons && (
-          <MaterialButtonSet
-            buttonConfig={peekButtons}
-            noRemember={true}
-            // Over the slider they are icons only, as in a music player. Else
-            // First, Last and the slideshow are (NavigationPanel.css).
-            labels={
-              hasSlider
-                ? undefined
-                : {
-                    First: "",
-                    Previous: "Previous",
-                    "Play slideshow": "",
-                    "Pause slideshow": "",
-                    Next: "Next",
-                    Last: "",
-                  }
-            }
-          />
+          // The countdown runs along the buttons' tray only, not the box.
+          <div className="navigation-buttons">
+            <MaterialButtonSet
+              buttonConfig={peekButtons}
+              noRemember={true}
+              // Over the slider they are icons only, as in a music player. Else
+              // First, Last and the slideshow are (NavigationPanel.css).
+              labels={
+                hasSlider
+                  ? undefined
+                  : {
+                      First: "",
+                      Previous: "Previous",
+                      "Play slideshow": "",
+                      "Pause slideshow": "",
+                      Next: "Next",
+                      Last: "",
+                    }
+              }
+            />
+            {countdown}
+          </div>
         )}
         {hasSlider && (
           <div
@@ -335,7 +512,6 @@ function NavigationPanel({
         )}
         {/* Once, and where it isn't hidden along with this card. */}
         {!headerSlot && buttonPeek}
-        {countdown}
       </div>
     </>
   );

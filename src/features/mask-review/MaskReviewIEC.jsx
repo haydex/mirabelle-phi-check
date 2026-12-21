@@ -2,7 +2,7 @@ import React from "react";
 
 import { useState, useEffect, useRef } from "react";
 import { useSelector, useDispatch, useStore } from "react-redux";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import {
   Enums,
@@ -44,13 +44,20 @@ import { getDicomDetails } from "@/visualreview";
 import { getMaskingDetails, setMaskingStatus } from "@/masking.js";
 import { describeMaskingParameters } from "@/lib/maskingParameters";
 import { usePreviousMaskOverlay } from "@/features/mask/usePreviousMaskOverlay";
+import { maskStepTarget } from "@/features/mask/MaskReviewSwitch";
+import { noteStepSwitch } from "@/features/mask/oneExamStep";
+import { STEP_ICONS } from "@/lib/stepIcons";
 import { examStartValue } from "@/features/settings/settingsStore";
 import { examStartVolumeView } from "@/features/settings/toolDefaults";
 import useReopenOnViewerChange from "@/hooks/useReopenOnViewerChange";
 
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { VolumeView } from "@/features/volume-view";
-import { NativeStackView, NativeVolumeView } from "@/features/native-view";
+import {
+  HeldViewer,
+  NativeStackView,
+  NativeVolumeView,
+} from "@/features/native-view";
 import { StackView } from "@/features/stack-view";
 import { ToolsPanel } from "@/features/tools";
 import useCornerstoneToolGroups from "@/features/tools/useCornerstoneToolGroups";
@@ -66,6 +73,26 @@ import ViewportPlaceholder from "@/components/ViewportPlaceholder";
 import ViewportGridPlaceholder from "@/components/ViewportGridPlaceholder";
 
 import "./MaskReviewIEC.css";
+
+/**
+ * The button on "nothing to review yet": the same move as the header's
+ * Mask | Review switch, to this exam's Mask step, where the mask it is
+ * waiting for is made. Null off the mask routes.
+ *
+ * @param {string} pathname the router's own, without the app's base path
+ */
+function goToMaskAction(pathname, navigate) {
+  const target = maskStepTarget(pathname);
+  if (!target) return null;
+  return {
+    label: messages.viewport.goToMask,
+    icon: STEP_ICONS.mask,
+    onClick: () => {
+      noteStepSwitch(target);
+      navigate(target.paths.mask);
+    },
+  };
+}
 
 function transformDetails(details, maskingDetails) {
   return {
@@ -109,6 +136,7 @@ export default function MaskReviewIEC({
   const dispatch = useDispatch();
   const store = useStore();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
 
   // Hide the filter panel in the mask review VR route UI while keeping the
   // implementation intact. To bring it back, flip this to `true` and restore
@@ -623,18 +651,38 @@ export default function MaskReviewIEC({
     // Load failures are surfaced as a toast; keep the viewport itself clean
     // with a neutral placeholder so navigation still works.
     viewer = (
-      <ViewportPlaceholder
-        action={{ label: "Reload Image", onClick: handleReload }}
-      />
+      <ViewportGridPlaceholder
+        single={!volumetric}
+        paneNote={messages.viewport.paneNote.failed}
+      >
+        <ViewportPlaceholder
+          action={{ label: "Reload Image", onClick: handleReload }}
+        />
+      </ViewportGridPlaceholder>
     );
   } else if (unreadReason) {
     viewer = (
-      <ViewportPlaceholder
-        {...unreadExamNotice(unreadReason, handleOpenWithCornerstone)}
-      />
+      <ViewportGridPlaceholder
+        single={!volumetric}
+        paneNote={messages.viewport.paneNote.unread}
+      >
+        <ViewportPlaceholder
+          {...unreadExamNotice(unreadReason, handleOpenWithCornerstone)}
+        />
+      </ViewportGridPlaceholder>
     );
   } else if (hasNoFrames) {
-    viewer = <ViewportPlaceholder message={messages.viewport.noMaskedImages} />;
+    viewer = (
+      // No pane notes: they would say the message four more times.
+      <ViewportGridPlaceholder single={!volumetric}>
+        <ViewportPlaceholder
+          icon={STEP_ICONS.review}
+          message={messages.viewport.noMaskedImages}
+          detail={messages.viewport.noMaskedImagesDetail}
+          action={goToMaskAction(pathname, navigate)}
+        />
+      </ViewportGridPlaceholder>
+    );
   } else if (isInitialized && volumetric && isNativeExam) {
     viewer = (
       <NativeVolumeView
@@ -672,12 +720,22 @@ export default function MaskReviewIEC({
       );
     }
   } else {
-    // Images still loading: show the empty viewport grid (a single pane for a
-    // stack, 2x2 for a volume) so the layout is there from the first frame.
-    // volumetric defaults to true before details arrive, so a volume shows
-    // four panes immediately.
-    viewer = <ViewportGridPlaceholder single={!volumetric} />;
+    // Images still loading: the viewer held from the last exam, or else the
+    // empty viewport grid (a single pane for a stack, 2x2 for a volume) so
+    // the layout is there from the first frame. volumetric defaults to true
+    // before details arrive, so a volume shows four panes immediately.
+    viewer = null;
   }
+
+  // While the images load, the Native viewer stays on the page, waiting for
+  // them (HeldViewer), instead of going away and being built again.
+  viewer = (
+    <HeldViewer
+      viewer={viewer}
+      volumetric={volumetric}
+      placeholder={<ViewportGridPlaceholder single={!volumetric} />}
+    />
+  );
 
   return (
     <RouteLayout

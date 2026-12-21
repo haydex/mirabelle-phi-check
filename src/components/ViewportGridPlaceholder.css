@@ -90,3 +90,81 @@
     animation: none;
   }
 }
+
+/* After a failure: the panes hold still (nothing is loading) and the message
+   sits over them, in the pane notes' colours (nativeView.css). */
+.viewport-grid-placeholder.has-message {
+  position: relative;
+}
+
+.viewport-grid-placeholder.has-message .viewport-grid-placeholder__pane {
+  animation: none;
+}
+
+.viewport-grid-placeholder__message {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+/* A card of its own: the middle of the grid is often the line between two
+   panes, and bare text there reads as cut in half. On the theme's panel
+   surface, so it takes the theme's text colours whatever the panes' tone. */
+.viewport-grid-placeholder__message > .viewport-placeholder {
+  --viewport-placeholder-fg: var(--ui-muted);
+  width: auto;
+  max-width: min(26rem, calc(100% - 2rem));
+  height: auto;
+  min-height: 0;
+  padding: 1.75rem 2rem;
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-panel);
+  box-shadow: var(--ui-shadow);
+  pointer-events: auto;
+}
+
+.viewport-grid-placeholder__message .viewport-placeholder__message {
+  color: var(--ui-text);
+  text-align: center;
+}
+
+/* An empty pane's name and why it is empty, in the corner where a real
+   pane's label sits (ViewportLabel.css), clear of the message in the
+   middle. */
+.viewport-grid-placeholder__pane {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.viewport-grid-placeholder__caption {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.viewport-grid-placeholder__caption > .viewport-label {
+  position: static;
+}
+
+.viewport-grid-placeholder__note {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ui-text-muted, #b9c0c8);
+  font-size: calc(12px * var(--ui-scale, 1));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-viewport-tone="light"] .viewport-grid-placeholder__note {
+  color: #4a4b4e;
+}

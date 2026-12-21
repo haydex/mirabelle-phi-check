@@ -7,7 +7,7 @@
  * (engine/stack/stackLoader). One it can't read is opened through
  * Cornerstone, and StackView shows it.
  */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useDispatch } from "react-redux";
 
 import { setOption } from "@/features/optionSlice";
@@ -29,31 +29,39 @@ import "@/features/stack-view/StackView.css";
  *   back from the Tomo view.
  * @param {boolean} [props.showAutoMaskToggle] Puts the Auto PHI masks switch
  *   in the slice column (see SliceBrowser).
+ * @param {boolean} [props.waiting] Held while the next exam loads (see
+ *   HeldViewer): the last exam's picture and slices are hidden.
  */
 export default function NativeStackView({
   frames,
   segmentationId,
   initialImageId,
   showAutoMaskToggle = false,
+  waiting = false,
 }) {
   const dispatch = useDispatch();
   // The pane once its first image is up; drives the slice browser.
   const [viewport, setViewport] = useState(null);
-  const [initialImageIdIndex] = useState(() =>
-    Math.max(frames?.indexOf(initialImageId) ?? 0, 0),
+  // Worked out once for each stack, not as the image shown changes: the
+  // viewer is kept from one exam to the next (HeldViewer), and the next
+  // exam's stack opens where it was left.
+  const initialImageIdIndex = useMemo(
+    () => Math.max(frames?.indexOf(initialImageId) ?? 0, 0),
+    [frames],
   );
 
   // As StackView says on mounting: what redraws itself for a new viewer
-  // (the previous mask's box) hears it.
+  // (the previous mask's box) hears it. Again for each exam a held viewer
+  // takes in.
   useEffect(() => {
     announceToApp("VolumeReallyLoaded", {});
-  }, []);
+  }, [frames]);
 
   const handleImageChange = (imageId) =>
     dispatch(setOption({ key: "currentImageId", value: imageId }));
 
   return (
-    <div id="stack-view" className="viewer">
+    <div id="stack-view" className={waiting ? "viewer is-waiting" : "viewer"}>
       <NativeStackViewport
         frames={frames}
         viewportId="myviewport"

@@ -1,0 +1,217 @@
+/* railAutoHide.css: floating bars that wait out of sight (railAutoHide.js),
+   the button each waits behind (EdgeHandles.jsx) and a rail's pin
+   (RailPin.jsx).
+
+   <html data-rail-auto="top left right bottom"> names the bars that can
+   hide, and data-rail-hidden those out of sight now. A hidden bar keeps its
+   box: its surface and everything in it fade away, so nothing on the page
+   moves and the bar comes back where it was. */
+
+.rail-pin,
+.edge-handle {
+  display: none;
+}
+
+@media (min-width: 1101px) {
+  /* ————— A rail's pin ————— */
+  html[data-rail-auto~="left"] .panel-rail--left > .rail-pin,
+  html[data-rail-auto~="right"] .panel-rail--right > .rail-pin {
+    display: grid;
+    place-items: center;
+  }
+
+  /* Shorter than an icon: a cap on the rail, not one more thing to open.
+     (An id, to outrank the rail's sizes in each style.) */
+  :root #main .rail-icon.rail-pin {
+    height: calc(26px * var(--ui-scale, 1));
+    min-height: 0;
+    color: var(--ui-muted);
+  }
+
+  :root #main .rail-icon.rail-pin .material-symbols-rounded {
+    font-size: calc(17px * var(--ui-scale, 1));
+  }
+
+  :root #main .rail-icon.rail-pin:hover {
+    color: var(--ui-text);
+    scale: none;
+  }
+
+  :root #main .rail-icon.rail-pin[aria-pressed="true"] {
+    background: var(--ui-accent-selected);
+    color: var(--ui-accent-ink);
+  }
+
+  :is(.rail-pin, .edge-handle)[aria-pressed="true"]
+    :is(.rail-pin__pin, .edge-handle__pin) {
+    font-variation-settings: "FILL" 1;
+  }
+
+  /* ————— A bar out of sight —————
+     Its surface goes and the images take the pointer where it was. */
+  html[data-rail-hidden~="top"][data-docks] #app > header#header,
+  html[data-rail-hidden~="left"][data-docks] #main .is-rail > .panel-rail--left,
+  html[data-rail-hidden~="right"][data-docks]
+    #main
+    .is-rail
+    > .panel-rail--right,
+  html[data-rail-hidden~="bottom"][data-docks]
+    #main
+    #middle-panel
+    > #operations-panel {
+    border-color: transparent;
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+    pointer-events: none;
+  }
+
+  /* What it holds fades out, and comes back at once. */
+  html[data-rail-hidden~="top"][data-docks] #app > header#header > *,
+  html[data-rail-hidden~="left"][data-docks] #main .panel-rail--left > *,
+  html[data-rail-hidden~="right"][data-docks] #main .panel-rail--right > *,
+  html[data-rail-hidden~="bottom"][data-docks]
+    #main
+    #middle-panel
+    > #operations-panel
+    > * {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      opacity var(--motion-fast) var(--motion-ease-out),
+      visibility 0s linear var(--motion-fast);
+  }
+
+  /* ————— The button a bar waits behind —————
+     One button of a bar's own surface, in the middle of its edge. */
+  html[data-rail-auto~="top"] .edge-handle--top,
+  html[data-rail-auto~="left"] .edge-handle--left,
+  html[data-rail-auto~="right"] .edge-handle--right,
+  html[data-rail-auto~="bottom"] .edge-handle--bottom {
+    display: grid;
+  }
+
+  .edge-handle {
+    /* How far a floating bar is from its edge of the window. */
+    --edge-gap: var(--focus-gap);
+
+    position: fixed;
+    /* Over its bar (the title bar is at 80) until it steps aside, so a
+       click on it never falls through to one of the bar's buttons. */
+    z-index: 90;
+    place-items: center;
+    width: var(--rail-icon);
+    height: var(--dock-bar);
+    padding: 0;
+    border: 1px solid var(--ui-separator);
+    border-radius: var(--dock-radius);
+    background: var(--dock-sheen), var(--dock-surface);
+    -webkit-backdrop-filter: var(--dock-blur);
+    backdrop-filter: var(--dock-blur);
+    box-shadow: var(--dock-rim), var(--dock-shadow);
+    color: var(--ui-text);
+    transition: opacity var(--motion-fast) var(--motion-ease-out);
+  }
+
+  /* In the normal window a hidden side's bar sits a little further in
+     (sideDocks.css), unless all four float. */
+  html[data-docks]:not([data-focus-mode], [data-docks="top left right bottom"])
+    .edge-handle:not(.edge-handle--top) {
+    --edge-gap: calc(var(--focus-gap) + var(--docks-edge, 0px));
+  }
+
+  .edge-handle:hover {
+    background: var(--dock-sheen), var(--dock-wash), var(--dock-surface);
+  }
+
+  .edge-handle--top {
+    top: max(var(--focus-gap), env(safe-area-inset-top, 0px));
+    left: 50%;
+    translate: -50% 0;
+  }
+
+  .edge-handle--bottom {
+    bottom: var(--edge-gap);
+    left: 50%;
+    translate: -50% 0;
+  }
+
+  .edge-handle--left {
+    top: 50%;
+    left: var(--edge-gap);
+    translate: 0 -50%;
+  }
+
+  .edge-handle--right {
+    top: 50%;
+    right: var(--edge-gap);
+    translate: 0 -50%;
+  }
+
+  .edge-handle .readout {
+    --readout-ring: calc(28px * var(--ui-scale, 1));
+
+    gap: calc(2px * var(--ui-scale, 1));
+  }
+
+  .edge-handle__readout > .material-symbols-rounded {
+    font-size: calc(22px * var(--ui-scale, 1));
+  }
+
+  .edge-handle__pin {
+    display: none;
+    font-size: calc(15px * var(--ui-scale, 1));
+  }
+
+  /* While its bar shows it is the pin, where it was. */
+  .edge-handle:not(.is-waiting) .edge-handle__readout {
+    display: none;
+  }
+
+  .edge-handle:not(.is-waiting) .edge-handle__pin {
+    display: block;
+  }
+
+  /* Once the pointer has left it: a rail has its own pin, so its button
+     goes (still on the page, so focus on it holds). */
+  .edge-handle.is-away:is(.edge-handle--left, .edge-handle--right) {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* The title bar and the review actions have no room for a pin, so theirs
+     becomes a small tab against the bar. */
+  .edge-handle.is-away:is(.edge-handle--top, .edge-handle--bottom) {
+    /* Under what the bar opens. */
+    z-index: 59;
+    width: calc(34px * var(--ui-scale, 1));
+    height: calc(20px * var(--ui-scale, 1));
+    color: var(--ui-muted);
+  }
+
+  .edge-handle--top.is-away {
+    top: calc(
+      max(var(--focus-gap), env(safe-area-inset-top, 0px)) + var(--dock-bar) +
+        3px
+    );
+  }
+
+  .edge-handle--bottom.is-away {
+    bottom: calc(var(--edge-gap) + var(--dock-bar) + 3px);
+  }
+
+  .edge-handle:not(.is-waiting) .edge-handle__pin {
+    font-size: calc(20px * var(--ui-scale, 1));
+  }
+
+  .edge-handle.is-away .edge-handle__pin {
+    font-size: calc(15px * var(--ui-scale, 1));
+  }
+
+  .edge-handle[aria-pressed="true"],
+  .edge-handle.is-away[aria-pressed="true"] {
+    color: var(--ui-accent);
+  }
+}

@@ -9,7 +9,7 @@
  * Install once at startup (see index.js).
  */
 
-import { describeError } from "./describeError";
+import { describeError, typeName } from "./describeError";
 import { notify } from "./notify";
 import { messages } from "./messages";
 
@@ -103,14 +103,37 @@ function report(error) {
   }
   recent.set(key, now);
 
-  // notify.error logs the error's type and shows a friendly message, with the
-  // HTTP status if it has one.
-  notify.error(
-    error,
-    isImageDownloadFailure
-      ? messages.errors.framesFailed
-      : messages.errors.generic,
-  );
+  if (isImageDownloadFailure) {
+    notify.error(error, messages.errors.framesFailed);
+    return;
+  }
+  reportUnexpected(error);
+}
+
+// The error's type ("TypeError"), which says nothing about the exam and gives
+// whoever reads a screenshot or the activity log somewhere to start. Not for a
+// string: a thrown string is its own message.
+function typeDetailOf(error) {
+  return typeof error === "object" ? typeName(error) : undefined;
+}
+
+// Nothing the curator did failed, so "try again" would mean nothing to them:
+// say their work is safe and offer the one thing that helps, a reload.
+function reportUnexpected(error) {
+  // An error that brings its own message for the curator (an ApiError that
+  // nobody caught) says what failed: the reload advice isn't about it.
+  if (error?.userMessage) {
+    notify.error(error);
+    return;
+  }
+  notify.error(error, messages.errors.unexpected, {
+    hint: messages.errors.unexpectedHint,
+    detail: typeDetailOf(error),
+    action: {
+      label: messages.toasts.reload,
+      onClick: () => window.location.reload(),
+    },
+  });
 }
 
 export function installGlobalErrorHandlers() {

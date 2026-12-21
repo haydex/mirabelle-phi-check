@@ -51,6 +51,9 @@ function returnKeyboard() {
     // A list is still open after the press that opened it; it lets go once
     // a value is picked.
     if (event.type === "pointerup" && focused.matches("select")) return;
+    // A control made to be stepped with the arrows after a click (the exam
+    // slider) keeps its focus; Escape hands the keyboard back there.
+    if (focused.matches("[data-keeps-keyboard]")) return;
     if (focused.matches(HOLDS_KEYBOARD) || focused.matches(DECIDES)) {
       focused.blur();
     }

@@ -53,32 +53,42 @@
   gap: calc(6px * var(--ui-scale, 1));
 }
 
-/* The ring with its small number under it; the number shows only where the
-   label beside the ring is hidden (narrow headers, below and HeaderFit.css). */
+/* The ring with its number beside it, on the bar's one line of text, so the
+   button is no taller than its ring; the number shows only where the label
+   is hidden (narrow headers, below and HeaderFit.css, and Full screen). */
 .cache-usage-stack {
-  display: grid;
-  justify-items: center;
-  gap: 1px;
+  display: flex;
+  align-items: center;
+  gap: calc(4px * var(--ui-scale, 1));
 }
 
 .cache-usage-short {
   display: none;
   /* Room for three digits and a unit, so a number that gains one doesn't
-     move the bar. */
-  min-width: 3.5em;
-  text-align: center;
+     move the bar; each measure sets its own below. */
+  min-width: 2.9em;
+  text-align: left;
   color: var(--ui-text);
-  font-size: calc(9px * var(--ui-scale, 1));
-  font-weight: 600;
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 700;
   line-height: 1;
   white-space: nowrap;
 }
 
 .cache-usage-short small {
-  margin-left: 1px;
+  margin-left: 1.5px;
   color: var(--ui-muted);
-  font-size: calc(7.5px * var(--ui-scale, 1));
-  font-weight: 500;
+  font-size: calc(9px * var(--ui-scale, 1));
+  font-weight: 600;
+}
+
+/* Memory reads up to "999 MB"; graphics two digits and "ms". */
+#cache-status .cache-usage-measure:nth-child(1) .cache-usage-short {
+  min-width: 3.1em;
+}
+
+#cache-status .cache-usage-measure:nth-child(2) .cache-usage-short {
+  min-width: 2em;
 }
 
 .cache-usage-chevron {

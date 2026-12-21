@@ -29,10 +29,15 @@ function setPlayingReview(review) {
   listeners.forEach((listener) => listener());
 }
 
-/** "/review/dicom/vr/1515/iec/7" is the review "/review/dicom/vr/1515". */
+/**
+ * "/review/dicom/vr/1515/iec/7" is the review "/review/dicom/vr/1515". The
+ * Mask and Review steps of one VR are one review: with "Each exam", Next can
+ * move from "/mask/vr/1515/…" to "/mask/review/vr/1515/…", and the slideshow
+ * must keep playing across it.
+ */
 function reviewOf(pathname) {
   const match = pathname.match(/^(.*?\/vr\/[^/]+)/);
-  return match ? match[1] : null;
+  return match ? match[1].replace("/mask/review/vr/", "/mask/vr/") : null;
 }
 
 function subscribeTabVisibility(listener) {

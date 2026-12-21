@@ -8,10 +8,13 @@ import { getFilesForNiftiVR } from "@/utilities";
 import { resetOptions, setLoading, setOption } from "@/features/optionSlice";
 import { setVisualReviewConfig, reset } from "@/features/presentationSlice";
 import NiftiReviewVR from "@/features/nifti-review/NiftiReviewVR";
+import DetailsPanel from "@/features/details/DetailsPanel";
+import ToolsWithoutExam from "@/features/tools/ToolsWithoutExam";
 import IecExplorer from "@/components/IecExplorer";
 import { IecExplorerContext } from "@/components/IecExplorerContext";
 import NavigationPanel from "@/components/NavigationPanel";
 import RouteLayout from "@/components/RouteLayout";
+import ViewportGridPlaceholder from "@/components/ViewportGridPlaceholder";
 import ViewportPlaceholder from "@/components/ViewportPlaceholder";
 import { rememberReviewOrder } from "@/features/nifti-review/niftiReviewOrder";
 import { lastExamPath, useRememberLastExam } from "@/lib/lastExamInVr";
@@ -139,7 +142,7 @@ export default function RouteNiftiReviewVR() {
         />
       ) : (
         <PageWithoutFile
-          message={noFileMessage(listFailed, fileList?.length === 0)}
+          {...noFileMessage(listFailed, fileList?.length === 0)}
         />
       )}
     </IecExplorerContext.Provider>
@@ -147,17 +150,19 @@ export default function RouteNiftiReviewVR() {
 }
 
 // Where a side panel will be, before there is anything to put in it.
-const EMPTY_CARD = (
-  <div className="side-panel">
-    <div className="wrapper" />
-  </div>
-);
-
-/** Why no file is on screen, or null while the list is on its way. */
+/**
+ * Why no file is on screen, in the middle and in each pane, or nothing while
+ * the list is on its way.
+ */
 function noFileMessage(listFailed, listEmpty) {
-  if (listFailed) return messages.filters.loadFailed;
-  if (listEmpty) return messages.viewport.noFiles;
-  return null;
+  const { paneNote } = messages.viewport;
+  if (listFailed) {
+    return { message: messages.filters.loadFailed, note: paneNote.listFailed };
+  }
+  if (listEmpty) {
+    return { message: messages.viewport.noFiles, note: paneNote.noFiles };
+  }
+  return {};
 }
 
 /**
@@ -166,7 +171,7 @@ function noFileMessage(listFailed, listEmpty) {
  * no exam (their pages' own), so the panels are already where they will be
  * when a file opens, and the page is never blank.
  */
-function PageWithoutFile({ message }) {
+function PageWithoutFile({ message, note }) {
   const showLeftPanel = useSelector(
     (state) => state.presentation.panelConfig.open.left,
   );
@@ -178,10 +183,16 @@ function PageWithoutFile({ message }) {
           <NavigationPanel hasNext={false} hasPrevious={false} idLabel="File" />
         ),
         explorer: <IecExplorer />,
-        tools: EMPTY_CARD,
-        details: EMPTY_CARD,
+        tools: <ToolsWithoutExam />,
+        details: <DetailsPanel details={null} />,
       }}
-      middlePanel={message && <ViewportPlaceholder message={message} />}
+      middlePanel={
+        message && (
+          <ViewportGridPlaceholder paneNote={note}>
+            <ViewportPlaceholder message={message} />
+          </ViewportGridPlaceholder>
+        )
+      }
       showLeftPanel={showLeftPanel}
       showRightPanel={true}
     />

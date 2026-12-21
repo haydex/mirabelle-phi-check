@@ -1232,14 +1232,19 @@ export function startVolumeLoad(
 function watchVolumeLoadProgress(volume, announcer = eventTarget) {
   const totalFrames = volume.imageIds?.length;
   if (!totalFrames) return () => {};
-  const report = startLoadingProgress();
-  report(toPercent(volume.framesProcessed ?? 0, totalFrames));
+  const report = startLoadingProgress({ what: "Exam volume", unit: "slices" });
+  const reportFrames = (frames) =>
+    report(toPercent(frames, totalFrames), {
+      done: frames,
+      total: totalFrames,
+    });
+  reportFrames(volume.framesProcessed ?? 0);
 
   const modifiedEvent = Enums.Events.IMAGE_VOLUME_MODIFIED;
   const onModified = (evt) => {
     const { volumeId, framesProcessed } = evt.detail ?? {};
     if (volumeId !== volume.volumeId || framesProcessed === undefined) return;
-    report(toPercent(framesProcessed, totalFrames));
+    reportFrames(framesProcessed);
   };
   announcer.addEventListener(modifiedEvent, onModified);
   return () => announcer.removeEventListener(modifiedEvent, onModified);
@@ -1265,7 +1270,10 @@ export function showHeldVolumeProgress(volumeId) {
     ? totalFrames
     : volume.framesProcessed;
   if (framesHere === undefined) return;
-  startLoadingProgress()(toPercent(framesHere, totalFrames));
+  startLoadingProgress({ what: "Exam volume", unit: "slices" })(
+    toPercent(framesHere, totalFrames),
+    { done: framesHere, total: totalFrames },
+  );
 }
 
 /**
@@ -1439,10 +1447,16 @@ export async function loadVolumeSegmentation(
  */
 export async function streamStackImages(imageIds) {
   if (!imageIds?.length) return [];
-  const reportProgress = startLoadingProgress();
-  reportProgress(0);
+  const reportProgress = startLoadingProgress({
+    what: "Exam images",
+    unit: "images",
+  });
+  reportProgress(0, { done: 0, total: imageIds.length });
   const arrived = trackFramesArrived(imageIds, (framesArrived) =>
-    reportProgress(toPercent(framesArrived, imageIds.length)),
+    reportProgress(toPercent(framesArrived, imageIds.length), {
+      done: framesArrived,
+      total: imageIds.length,
+    }),
   );
   const loadFrame = (imageId) =>
     loadStreamedStackImage(imageId).finally(() =>
@@ -1483,10 +1497,14 @@ export async function loadStackNatively(imageIds, onLoaded = null) {
   // Not in memory twice: copies Cornerstone loaded earlier go first.
   if (cornerstoneCache()?.getImage(imageIds[0])) removeCachedImages(imageIds);
   makeRoomForStackExam(imageIds);
-  const reportProgress = startLoadingProgress();
-  reportProgress(0);
+  const reportProgress = startLoadingProgress({
+    what: "Exam images",
+    unit: "images",
+  });
+  reportProgress(0, { done: 0, total: imageIds.length });
   await loadNativeStack(imageIds, {
-    onProgress: (settled, total) => reportProgress(toPercent(settled, total)),
+    onProgress: (settled, total) =>
+      reportProgress(toPercent(settled, total), { done: settled, total }),
     onLoaded: () => onLoaded?.(),
     // A video's frames decoded can be far more than the computer holds.
     mostVideoBytes: pixelCeilingBytes(),

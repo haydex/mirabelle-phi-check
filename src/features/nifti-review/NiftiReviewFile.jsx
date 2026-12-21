@@ -53,7 +53,7 @@ import Header from "@/components/Header";
 
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { VolumeView } from "@/features/volume-view";
-import { NativeVolumeView } from "@/features/native-view";
+import { HeldViewer, NativeVolumeView } from "@/features/native-view";
 import { usesNativeEngine } from "@/features/settings/settingsStore";
 import useReopenOnViewerChange from "@/hooks/useReopenOnViewerChange";
 import { ToolsPanel } from "@/features/tools";
@@ -305,11 +305,17 @@ export default function NiftiReviewFile({
         });
         // The indicator shows the download, not frames: for a 4D file every
         // frame is in long before the file has been read to its end.
-        const reportProgress = startLoadingProgress();
-        stopWatchingProgress = watchNiftiDownloadProgress(url, (percent) => {
-          if (isStale()) return;
-          reportProgress(percent);
+        const reportProgress = startLoadingProgress({
+          what: "NIfTI file",
+          unit: "bytes",
         });
+        stopWatchingProgress = watchNiftiDownloadProgress(
+          url,
+          (percent, bytes) => {
+            if (isStale()) return;
+            reportProgress(percent, bytes);
+          },
+        );
         if (isNative) {
           // The same steps as below, by the Native renderer's own loader:
           // it reads the header, and gives the image ids before any slice.
@@ -484,9 +490,11 @@ export default function NiftiReviewFile({
     // Load failures are surfaced as a toast; keep the viewport itself clean
     // with a neutral placeholder so navigation still works.
     viewer = (
-      <ViewportPlaceholder
-        action={{ label: "Reload Image", onClick: handleReload }}
-      />
+      <ViewportGridPlaceholder paneNote={messages.viewport.paneNote.failed}>
+        <ViewportPlaceholder
+          action={{ label: "Reload Image", onClick: handleReload }}
+        />
+      </ViewportGridPlaceholder>
     );
   } else if (isInitialized && isNativeExam) {
     viewer = (
@@ -510,11 +518,17 @@ export default function NiftiReviewFile({
         onToggleRightPanel={handleToggleRight}
       />
     );
-  } else {
-    // Images still loading: show the empty 2x2 viewport grid so the layout
-    // is there from the first frame.
-    viewer = <ViewportGridPlaceholder />;
   }
+  // Images still loading: the Native viewer held from the last file, waiting
+  // for them (HeldViewer), or else the empty 2x2 viewport grid so the layout
+  // is there from the first frame.
+  viewer = (
+    <HeldViewer
+      viewer={viewer}
+      volumetric
+      placeholder={<ViewportGridPlaceholder />}
+    />
+  );
 
   return (
     <RouteLayout

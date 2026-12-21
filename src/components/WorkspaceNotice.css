@@ -1,0 +1,53 @@
+/* A message over the viewer's place: the middle panel's first row. Taken out
+   of the grid's flow, so the viewer keeps its row and the operations bar its
+   own, and only the card itself takes the pointer. */
+#main #middle-panel > .viewer-area-notice {
+  position: absolute;
+  inset: 0;
+  /* Both ends named: an absolutely placed item's missing end line is the
+     panel's own edge. */
+  grid-row: 1 / 2;
+  grid-column: 1 / -1;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: calc(16px * var(--ui-scale, 1));
+  pointer-events: none;
+}
+
+.viewer-area-notice > .error-state {
+  min-height: 0;
+  max-height: 100%;
+  padding: 0;
+  background: transparent;
+  pointer-events: auto;
+}
+
+/* One message at a time: the viewer's own "No image" stays out from under the
+   card. */
+#main #middle-panel[data-notice] .viewport-placeholder {
+  visibility: hidden;
+}
+
+.panel-crash-card .wrapper {
+  align-items: center;
+  gap: calc(8px * var(--ui-scale, 1));
+  padding: calc(8px * var(--ui-scale, 1)) 0;
+  text-align: center;
+}
+
+.panel-crash-card__icon {
+  color: var(--ui-danger-ink);
+  font-size: 22px;
+}
+
+.panel-crash-card__message {
+  margin: 0;
+  color: var(--ui-muted);
+}
+
+.panel-crash-card button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

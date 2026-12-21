@@ -37,7 +37,10 @@ html[data-docks] {
   --dock-clear: calc(var(--dock-bar) + var(--focus-gap));
   /* The same at the top, which the normal window can set (sideDocks.css). */
   --dock-clear-top: var(--dock-clear);
-  --dock-rail: var(--dock-bar);
+  /* The side rails' buttons are wider than the bars' are tall: each carries
+     a value or a word under its icon, at a size that reads. */
+  --rail-icon: calc(46px * var(--ui-scale, 1));
+  --dock-rail: calc(var(--rail-icon) + 2 * var(--dock-pad) + 2px);
   /* Corners that follow the buttons inside them, at the same distance all the
      way round: half circles with Appearance's round corners. */
   --dock-radius: calc(var(--ui-radius-control) + var(--dock-pad) + 1px);
@@ -79,6 +82,7 @@ html[data-docks] {
 @media (pointer: coarse) {
   html[data-docks] {
     --dock-icon: 44px;
+    --rail-icon: 50px;
   }
 }
 
@@ -173,7 +177,12 @@ html[data-docks~="bottom"] #main #middle-panel > #operations-panel {
   }
 
   html[data-docks~="top"] #header .cache-usage-gauge.perf-ring {
-    --perf-size: calc(21px * var(--ui-scale, 1));
+    --perf-size: calc(22px * var(--ui-scale, 1));
+  }
+
+  /* A lighter ring at this size (a 100-wide box). */
+  html[data-docks~="top"] #header .cache-usage-gauge circle {
+    stroke-width: 11px;
   }
 
   html[data-docks~="top"]
@@ -181,11 +190,11 @@ html[data-docks~="bottom"] #main #middle-panel > #operations-panel {
     .cache-usage-gauge
     .perf-ring-centre
     .material-symbols-rounded {
-    font-size: calc(11px * var(--ui-scale, 1));
+    font-size: calc(12px * var(--ui-scale, 1));
   }
 
-  html[data-docks~="top"] #header .cache-usage-short {
-    font-size: calc(8.5px * var(--ui-scale, 1));
+  html[data-docks~="top"] #header .cache-usage-readout {
+    gap: calc(8px * var(--ui-scale, 1));
   }
 
   /* A coloured Navigation is as clear as the bar it sits in, up to a point:
@@ -414,7 +423,7 @@ html[data-docks~="bottom"] #operations-panel button[data-keys]::after {
   }
 
   html[data-docks] #main .rail-icon {
-    width: var(--dock-icon);
+    width: var(--rail-icon);
     height: var(--dock-icon);
     border-color: transparent;
     background: transparent;

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import quinceLogo from "@/assets/quince-small-logo.svg";
 import MaterialIcon from "@/components/MaterialIcon";
 import { getReviewCreated } from "@/features/explorer/reviewDirectory";
@@ -129,19 +129,22 @@ function WhoWhenSection({ reviewedBy, reviewedAt, vr }) {
   );
 }
 
+// The last details a card showed. Kept above the card, because going from
+// Mask to Review (or another exam page) makes a new card.
+let lastShown = null;
+
 /**
  * The exam's details. `details` is null while they are on their way: the card
  * then keeps the last exam's rows, with every value hidden, so moving between
- * exams changes what it says and not its size or place. Nothing of the last
- * exam can be read, searched or clicked meanwhile.
+ * exams or pages changes what it says and not its size or place. Nothing of
+ * the last exam can be read, searched or clicked meanwhile.
  */
 export default function DetailsPanel({ details, onReload, whoWhen }) {
-  const lastShown = useRef(null);
   useEffect(() => {
-    if (details) lastShown.current = { details, whoWhen };
+    if (details) lastShown = { details, whoWhen };
   });
   const isPending = !details;
-  const shown = isPending ? lastShown.current : { details, whoWhen };
+  const shown = isPending ? lastShown : { details, whoWhen };
 
   return (
     <div

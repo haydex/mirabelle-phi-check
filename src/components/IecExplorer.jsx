@@ -22,13 +22,17 @@ import {
   useExamOrder,
 } from "@/components/explorerOrder";
 import ExplorerOrderMenu from "@/components/ExplorerOrderMenu";
+import { setExplorerShown } from "@/components/explorerShown";
 import ExamListTrack from "@/components/ExamListTrack";
 import { ExamPeekCard } from "@/components/ExamPeek";
 import { IecExplorerContext } from "@/components/IecExplorerContext";
 import MaterialIcon from "@/components/MaterialIcon";
 import ModalityChip from "@/components/ModalityChip";
 import { offerExplorerSearch } from "./navigationSearch";
-import { useNavigationSlot } from "@/components/navigationLayout";
+import {
+  TITLE_BAR_SLIDER,
+  useNavigationSlot,
+} from "@/components/navigationLayout";
 import useGridKeys from "@/components/useGridKeys";
 import { useCards3d } from "@/features/explorer/preview/cards3d";
 import CardHover3D, {
@@ -36,6 +40,7 @@ import CardHover3D, {
 } from "@/features/explorer/preview/CardHover3D";
 import { getExamSummary, usePhiSnapshot } from "@/features/phi/phiStore";
 import { setCompactPanel } from "@/features/presentationSlice";
+import { setReviewTally, tallyReview } from "@/features/readouts/reviewTally";
 import { settingValue, useSettings } from "@/features/settings/settingsStore";
 import useExamThumbnail from "@/hooks/useExamThumbnail";
 import { describeError } from "@/lib/describeError";
@@ -551,12 +556,45 @@ function ListCount({ shown, total, filtered, idLabel, short }) {
 }
 
 /**
+ * Under the card of the exam pointed at on the title bar's slider: where the
+ * open exam is, and how many are done, skipped and still pending, each after
+ * a dot in its status colour. The slider itself is only its line, so this is
+ * where those numbers are. Without statuses (a list that has none), the
+ * place alone.
+ */
+function TrackSummary({ at, total, matching, counts }) {
+  const place = positionText({ at, total, matching });
+  const shown = counts
+    ? ["done", "skipped", "pending"].filter(
+        (status) => status === "done" || counts[status] > 0,
+      )
+    : [];
+  return (
+    <span className="exam-peek__summary">
+      <span>{at > 0 ? `Open: ${place}` : place}</span>
+      {shown.length > 0 && (
+        <span className="exam-peek__counts">
+          {shown.map((status) => (
+            <span key={status} className="exam-peek__status">
+              <span className={`iec-explorer__dot is-${status}`} />
+              {`${counts[status].toLocaleString()} ${status}`}
+            </span>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
  * Where the open exam is in the list, and each exam's status, as a bar to
  * scrub through the list with (ExamListTrack), then one line: "6 of 43" and
  * how many have each status. While the pointer is on the bar, a card shows
  * the exam under it; dragging opens the exam the pointer rests on
  * (`onDragOpen`). Under Navigation's box when that's laid out search first,
- * in it with the exam slider layout.
+ * in it with the exam slider layout. `compact`, under the title bar's strip
+ * of exams, it is the bar alone: the line's words go on the card instead
+ * (TrackSummary), shown while the pointer is on the bar.
  */
 function ListPosition({
   kind,
@@ -568,6 +606,8 @@ function ListPosition({
   onPick,
   onDragOpen,
   matching = false,
+  reordered = false,
+  compact = false,
 }) {
   const total = ids.length;
   const at = ids.indexOf(current) + 1;
@@ -577,7 +617,13 @@ function ListPosition({
   useSettings();
   const dragOpenDelayMs = settingValue("examBarDragDelayMs");
   return (
-    <div className="iec-explorer__position">
+    <div
+      className={`iec-explorer__position${compact ? " is-compact" : ""}${
+        compact && matching ? " is-matching" : ""
+      }${compact && reordered ? " is-reordered" : ""}`}
+      // Compact, the marks on the bar are an exam wide (NavigationPanel.css).
+      style={compact ? { "--total": Math.max(total, 1) } : undefined}
+    >
       <ExamListTrack
         ids={ids}
         current={current}
@@ -585,21 +631,33 @@ function ListPosition({
         onPick={onPick}
         onPreview={setPreviewed}
         renderPreview={(id, index) => (
-          <ExamPeekCard
-            kind={kind}
-            id={id}
-            place={index + 1}
-            total={total}
-            status={statusOf(id)}
-          />
+          <>
+            <ExamPeekCard
+              kind={kind}
+              id={id}
+              place={index + 1}
+              total={total}
+              status={statusOf(id)}
+            />
+            {compact && (
+              <TrackSummary
+                at={at}
+                total={total}
+                matching={matching}
+                counts={hasStatuses ? counts : null}
+              />
+            )}
+          </>
         )}
         onDragOpen={onDragOpen}
         dragOpenDelayMs={dragOpenDelayMs}
       />
-      <div className="iec-explorer__position-text">
-        <span>{positionText({ at, total, matching })}</span>
-        {hasStatuses && <StatusCounts counts={counts} />}
-      </div>
+      {!compact && (
+        <div className="iec-explorer__position-text">
+          <span>{positionText({ at, total, matching })}</span>
+          {hasStatuses && <StatusCounts counts={counts} />}
+        </div>
+      )}
     </div>
   );
 }
@@ -868,6 +926,12 @@ export function ExplorerCard({
   );
 
   const counts = useMemo(() => countStatuses(ids, statusOf), [ids, statusOf]);
+  // The exam page's card tells the review actions how many exams have each
+  // decision (features/readouts). The Explorer page's grid isn't an exam's.
+  useEffect(() => {
+    if (isPage) return;
+    setReviewTally(tallyReview(kind, ids, current, infoFor));
+  }, [isPage, kind, ids, current, infoFor]);
   // No statuses (NIfTI): no dots, status filter or progress bar.
   const hasStatuses = counts.known > 0;
   const finished = counts.done + counts.skipped;
@@ -1017,6 +1081,13 @@ export function ExplorerCard({
     () => (filtered ? countStatuses(matchIds, statusOf) : counts),
     [filtered, matchIds, statusOf, counts],
   );
+  // The title bar's strip of exams shows what the grid shows (explorerShown).
+  const reordered = order !== REVIEW_ORDER;
+  useEffect(() => {
+    if (isPage) return undefined;
+    setExplorerShown({ kind, ids: visibleIds, reordered });
+    return () => setExplorerShown(null);
+  }, [isPage, kind, visibleIds, reordered]);
   const clearFilters = () => {
     changeQuery("");
     setStatusFilter("all");
@@ -1188,6 +1259,8 @@ export function ExplorerCard({
   // and the grid.
   const searchSlot = useNavigationSlot("search");
   const positionSlot = useNavigationSlot("position");
+  // Full screen: the slider under the title bar's strip of exams, too.
+  const titleBarSlot = useNavigationSlot(TITLE_BAR_SLIDER);
   const inNavigation = !isPage && Boolean(searchSlot || positionSlot);
   // With the exam slider, the exam number in Navigation is the search
   // (NavigationNumber), unless Settings > Reviews keeps it as text.
@@ -1492,7 +1565,7 @@ export function ExplorerCard({
   const listPosition = inNavigation && !listLoading && (
     <ListPosition
       kind={kind}
-      ids={filtered ? matchIds : ids}
+      ids={visibleIds}
       matching={filtered}
       current={current}
       counts={matchCounts}
@@ -1502,6 +1575,26 @@ export function ExplorerCard({
       onDragOpen={openWhileDragging}
     />
   );
+
+  const titleBarPosition =
+    !isPage &&
+    titleBarSlot &&
+    !listLoading &&
+    createPortal(
+      <ListPosition
+        kind={kind}
+        ids={visibleIds}
+        matching={filtered}
+        current={current}
+        counts={matchCounts}
+        hasStatuses={hasStatuses}
+        statusOf={statusOf}
+        onPick={selectExam}
+        onDragOpen={openWhileDragging}
+        compact
+      />,
+      titleBarSlot,
+    );
 
   const navigationFold = (
     <button
@@ -1564,6 +1657,7 @@ export function ExplorerCard({
       data-curator-target="explorer"
     >
       {navigationParts}
+      {titleBarPosition}
       {!inNavigation && (
         <h2 id="title" className="iec-explorer__title">
           <button

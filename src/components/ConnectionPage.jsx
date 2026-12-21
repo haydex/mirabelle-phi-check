@@ -2,6 +2,7 @@ import React, { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import ErrorState from "@/components/ErrorState";
+import { isWorkspacePath } from "@/components/WorkspaceNotice";
 import {
   leavesPageEmpty,
   ON_DEV_SERVER,
@@ -21,12 +22,15 @@ const RECHECK_MS = 10_000;
 
 /**
  * Asks Posda again, every RECHECK_MS and whenever the window comes back to the
- * front, while the page shows `kind`. The question is the account request the
- * app makes at start (read-only, small). Like any request, its answer clears
- * the problem (lib/http), and then the page itself mounts and loads. A check
+ * front, while nothing has loaded because of `kind` (AppLayout, on every
+ * page). The question is the account request the app makes at start
+ * (read-only, small). Like any request, its answer clears the problem
+ * (lib/http), and then AppLayout mounts the page again so it loads. A check
  * waits for the last to end, since off the VPN one can hang for a minute.
+ *
+ * @param {import("@/lib/connectionProblems").Problem | null} kind
  */
-function useRecheckPosda(kind) {
+export function useRecheckPosda(kind) {
   useEffect(() => {
     if (!RECHECKED.has(kind)) return undefined;
     let timer = 0;
@@ -61,30 +65,26 @@ const LOOK = {
   serverDown: { icon: "cloud_off", tone: "danger" },
 };
 
-// The home page and the dev pages show without Posda, so there a problem
-// reaching it stays a banner.
-function needsPosda(pathname) {
-  return pathname !== "/" && !pathname.startsWith("/dev/");
-}
-
 /**
- * The connection problem that takes the page's place, or null when the page
- * shows as usual (with the banner, if there is a problem).
+ * The connection problem an exam page shows over its viewer's place, or null
+ * when it shows the banner instead (or nothing is wrong). Other pages keep the
+ * banner and say themselves what didn't load (the Explorer's list, say).
  *
  * @returns {import("@/lib/connectionProblems").Problem | null}
  */
 export function useConnectionPageKind() {
   const notice = useConnectionNotice();
   const { pathname } = useLocation();
-  return needsPosda(pathname) && leavesPageEmpty(notice)
+  return isWorkspacePath(pathname) && leavesPageEmpty(notice)
     ? notice.problem
     : null;
 }
 
 /**
- * A problem reaching Posda, shown in the page's place when nothing has loaded:
- * the page would otherwise be empty panels under the banner, which looks
- * broken. Says what's wrong and what to try, like the banner does.
+ * A problem reaching Posda when nothing has loaded, shown over an exam page's
+ * viewer (RouteLayout): every panel stays drawn around it, and its images
+ * would otherwise read "No image" with no reason given. Says what's wrong and
+ * what to try, like the banner does.
  *
  * @param {object} props
  * @param {import("@/lib/connectionProblems").Problem} props.kind
@@ -92,7 +92,6 @@ export function useConnectionPageKind() {
 export default function ConnectionPage({ kind }) {
   const { status } = useConnectionNotice();
   const navigate = useNavigate();
-  useRecheckPosda(kind);
   // Through the router: with Posda out of reach, a fresh page load could fail.
   const home = {
     label: messages.pages.home,

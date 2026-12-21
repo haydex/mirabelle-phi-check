@@ -5,6 +5,14 @@
   display: none;
 }
 
+/* The Navigation card opens from the title bar's exam slider while that is
+   there (NavigationPanel's ExplorerPartButton), so the rail leaves it out. */
+html:has(#navigation-bar [data-part-icon="navigation"])
+  .panel-rail
+  [data-part-icon="navigation"] {
+  display: none;
+}
+
 /* The Filters bar and the slice browser have an icon only in the Full screen
    styles that fold them (focusMode.css). */
 .rail-icon--page {
@@ -97,6 +105,36 @@
     translate: var(--motion-rise) 0;
   }
 
+  /* Navigation opened from the title bar's explorer button drops from that
+     button instead (NavigationPanel's useCardUnderButton places it), and
+     slides down into place rather than sideways. Not centred on the rail as
+     the Dock style does (focusDock.css): it hangs from its top. */
+  #main
+    :is(#left-panel, #right-panel).is-rail
+    .dock-frame[data-panel="navigation"][data-under-title-bar] {
+    top: var(--card-top, 0);
+    right: auto;
+    bottom: auto;
+    left: var(--card-left, 0);
+    max-height: calc(100% - var(--card-top, 0px) - var(--dock-clear, 0px));
+    margin-block: 0;
+  }
+
+  /* The explorer's grid still takes all the height there is. */
+  #main
+    :is(#left-panel, #right-panel).is-rail
+    .dock-frame[data-panel="navigation"][data-under-title-bar]:has(
+      > .iec-explorer:not(.is-folded)
+    ) {
+    bottom: var(--dock-clear, 0px);
+  }
+
+  #main
+    :is(#left-panel, #right-panel).is-rail
+    .dock-frame[data-panel="navigation"][data-under-title-bar]:not(.is-open) {
+    translate: 0 calc(var(--motion-rise) * -1);
+  }
+
   /* Two ids, to outrank the slide offsets above. */
   #main :is(#left-panel, #right-panel).is-rail .dock-frame.is-open {
     visibility: visible;
@@ -131,5 +169,79 @@
   .rail-icon {
     width: 44px;
     height: 44px;
+  }
+}
+
+/* ————— Round buttons, in the middle —————
+   Every button on a side rail is a circle as wide as the rail's icon, and
+   the column of them stands in the middle of the rail's height ("safe": a
+   column taller than the rail starts at the top, so none is cut off).
+   What a button holds (a ring and its value, or an icon and its word) is
+   drawn smaller to fit the circle; a longer value spills past it, as it did
+   past the square. `.panel-rail` in each selector outranks the sizes that
+   readouts.css, railTools.css and railAutoHide.css give. */
+@media (min-width: 1101px) {
+  .is-rail > .panel-rail {
+    --rail-circle: var(--rail-icon, calc(40px * var(--ui-scale, 1)));
+
+    justify-content: safe center;
+  }
+
+  :root #main .panel-rail .rail-icon:not(.rail-pin) {
+    width: var(--rail-circle);
+    height: var(--rail-circle);
+    min-height: 0;
+    padding: 0;
+    border-radius: 50%;
+  }
+
+  :root #main .panel-rail .rail-icon.rail-pin {
+    width: calc(26px * var(--ui-scale, 1));
+    border-radius: 50%;
+  }
+
+  :root #main .panel-rail .rail-icon:is(.rail-tool, .has-word) {
+    gap: calc(1px * var(--ui-scale, 1));
+  }
+
+  :root
+    #main
+    .panel-rail
+    .rail-icon:is(.rail-tool, .has-word)
+    .material-symbols-rounded {
+    font-size: calc(var(--rail-circle) * 0.42);
+  }
+
+  .panel-rail .rail-tool__word {
+    font-size: calc(9px * var(--ui-scale, 1));
+  }
+
+  :root #main .panel-rail .rail-icon .readout {
+    --readout-ring: calc(var(--rail-circle) * 0.5);
+
+    gap: calc(1px * var(--ui-scale, 1));
+  }
+
+  /* Two lines under the ring (window width and level) leave it less room. */
+  :root
+    #main
+    .panel-rail
+    .rail-icon
+    .readout:has(.readout-value + .readout-value) {
+    --readout-ring: calc(var(--rail-circle) * 0.36);
+  }
+
+  :root
+    #main
+    .panel-rail
+    .rail-icon
+    .readout-ring
+    .perf-ring-centre
+    .material-symbols-rounded {
+    font-size: calc(var(--readout-ring) * 0.58);
+  }
+
+  .panel-rail .readout-value {
+    font-size: calc(9.5px * var(--ui-scale, 1));
   }
 }

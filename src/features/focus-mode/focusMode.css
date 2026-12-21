@@ -195,11 +195,15 @@ html[data-focus-overlay] #main > #middle-panel {
 
 /* The viewer, a placeholder or an error message fills the page. */
 html[data-focus-overlay] #main > *,
-html[data-focus-overlay] #middle-panel > * {
+html[data-focus-overlay]
+  :is(#middle-panel, #middle-panel > .viewer-slot > .viewer-host)
+  > * {
   grid-area: 1 / 1 / -1 / -1;
 }
 
-html[data-focus-overlay] #middle-panel > .viewer {
+html[data-focus-overlay]
+  :is(#middle-panel, #middle-panel > .viewer-slot > .viewer-host)
+  > .viewer {
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -210,20 +214,23 @@ html[data-focus-overlay] #middle-panel > .viewer {
 
 /* One pane at full size fills the screen edge to edge: square corners and
    nothing behind it, so no grey shows past its corners. */
-html[data-focus-overlay] #middle-panel > .viewer.expanded,
-html[data-focus-overlay] #middle-panel > .viewer[data-pane-count="1"] {
+html[data-focus-overlay]
+  :is(#middle-panel, #middle-panel > .viewer-slot > .viewer-host)
+  > .viewer.expanded,
+html[data-focus-overlay]
+  :is(#middle-panel, #middle-panel > .viewer-slot > .viewer-host)
+  > .viewer[data-pane-count="1"] {
   background: transparent;
 }
-html[data-focus-overlay] #middle-panel > .viewer.expanded > .viewport.expanded,
 html[data-focus-overlay]
-  #middle-panel
+  :is(#middle-panel, #middle-panel > .viewer-slot > .viewer-host)
+  > .viewer.expanded
+  > .viewport.expanded,
+html[data-focus-overlay]
+  :is(#middle-panel, #middle-panel > .viewer-slot > .viewer-host)
   > .viewer[data-pane-count="1"]
   > .viewport {
   border-radius: 0;
-}
-
-html[data-focus-overlay] #middle-panel > .viewer-loading-indicator {
-  grid-area: images;
 }
 
 /* What floats over the images is frosted, so they still show faintly behind. */
@@ -254,7 +261,9 @@ html[data-focus-overlay] #main > .workspace-mobile-toolbar {
 /* The stack's slice browser sits in the clear middle area, so the header and
    panels never cover its cine controls or thumbnails. Its right margin leaves
    room for the panel toggle beside it. */
-html[data-focus-overlay] #middle-panel > #stack-view {
+html[data-focus-overlay]
+  :is(#middle-panel, #middle-panel > .viewer-slot > .viewer-host)
+  > #stack-view {
   display: grid;
   grid-template-columns: subgrid;
   grid-template-rows: subgrid;
@@ -352,11 +361,19 @@ html:is([data-focus-overlay], [data-docks]) .phi-pane-notes {
     z-index: 60;
   }
 
-  /* A column folded into a rail is only its icons: glass buttons at the top
-     of its side. The images take the pointer everywhere around them. */
+  /* A column folded into a rail is only its icons: glass buttons in the
+     middle of its side, as the Dock style and hidden sides have them, clear
+     of the panes' corner buttons. The images take the pointer everywhere
+     around them. */
   html[data-focus-overlay] #main > :is(#left-panel, #right-panel).is-rail {
+    justify-content: center;
     width: var(--focus-icon);
     pointer-events: none;
+  }
+
+  /* Clear keeps its full-height strip; the icons sit in its middle too. */
+  html[data-focus-mode="clear"] .is-rail > .panel-rail {
+    justify-content: center;
   }
 
   html[data-focus-overlay] .is-rail > .panel-rail {

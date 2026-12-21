@@ -140,7 +140,7 @@ html[data-docks="top left right bottom"]:not([data-focus-mode]) #app > #main {
 }
 
 html[data-docks="top left right bottom"]:not([data-focus-mode])
-  #middle-panel
+  :is(#middle-panel, #middle-panel > .viewer-slot > .viewer-host)
   > .viewer {
   padding: 0;
   border: 0;
@@ -150,11 +150,11 @@ html[data-docks="top left right bottom"]:not([data-focus-mode])
 /* One pane on its own (full size, or the only one on) runs edge to edge
    here too: square, like the frame, so nothing shows past its corners. */
 html[data-docks="top left right bottom"]:not([data-focus-mode])
-  #middle-panel
+  :is(#middle-panel, #middle-panel > .viewer-slot > .viewer-host)
   > .viewer.expanded
   > .viewport.expanded,
 html[data-docks="top left right bottom"]:not([data-focus-mode])
-  #middle-panel
+  :is(#middle-panel, #middle-panel > .viewer-slot > .viewer-host)
   > .viewer[data-pane-count="1"]
   > .viewport {
   border-radius: 0;

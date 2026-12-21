@@ -5,7 +5,7 @@
  */
 import React, { useLayoutEffect, useRef } from "react";
 import { useSelector } from "react-redux";
-import { useParams } from "react-router-dom";
+import { useMatches } from "react-router-dom";
 
 import { examStartArrangement } from "@/features/settings/settingsStore";
 
@@ -47,7 +47,9 @@ export function usePaneGrid() {
   const [arrangement, setArrangement] = usePaneArrangement();
   const placement = usePanePlacement();
   const gridRef = useRef(null);
-  const examKey = examKeyFrom(useParams());
+  // The page's own route, read from the whole match: the viewer is drawn from
+  // above the pages (ViewerHost), where useParams has none of the exam's.
+  const examKey = examKeyFrom(useMatches().at(-1)?.params ?? {});
 
   // Each exam opens with the arrangement it was left with, and one not opened
   // yet with the Settings default. A layout effect, so the switch lands before
@@ -76,9 +78,16 @@ export function usePaneGrid() {
  * @param {object} props
  * @param {object} props.grid From usePaneGrid.
  * @param {React.ReactNode} props.children The four panes.
+ * @param {boolean} [props.waiting] The next exam is loading: what the panes
+ *   show of the last one is hidden (see HeldViewer).
  */
-export default function PaneGrid({ grid, children }) {
+export default function PaneGrid({ grid, children, waiting = false }) {
   const { shownPanes, placement, gridRef } = grid;
+  // Set by hand, like the full-size classes the panes put on the grid
+  // (toggleViewportExpanded): a class list React rewrote would drop those.
+  useLayoutEffect(() => {
+    gridRef.current?.classList.toggle("is-waiting", waiting);
+  }, [waiting]);
   return (
     <div
       id="volume-view"

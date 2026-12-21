@@ -147,6 +147,14 @@ const SECTIONS = Object.freeze([
     words: "sides show hide hidden header top bottom left right floating",
   },
   {
+    id: "bars",
+    label: "Title bar and rail",
+    icon: "toolbar",
+    note: "Which buttons sit in the title bar and which in its View and More menus, and the mouse tools on the left rail. A hidden button's key still works.",
+    words:
+      "header top bar buttons menu menus view more toolbar rail tools window level zoom pan crosshair selection",
+  },
+  {
     id: "3d",
     label: "3D",
     icon: "view_in_ar",

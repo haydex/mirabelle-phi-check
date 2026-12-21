@@ -8,7 +8,7 @@ import MaskIEC from "@/features/mask/MaskIEC";
 
 // import { getDetails } from '@/masking.js';
 
-import { setMaskerConfig, reset } from "@/features/presentationSlice";
+import { openExamPage } from "@/features/presentationSlice";
 
 import "./RouteMaskIEC.css";
 
@@ -28,8 +28,7 @@ export default function RouteMaskIEC() {
   useEffect(() => {
     // Once, as the page opens: after that each exam's own load sets the controls
     // up again in one step, so they don't come and go between exams.
-    dispatch(reset());
-    dispatch(setMaskerConfig());
+    dispatch(openExamPage("mask"));
   }, [dispatch]);
 
   useEffect(() => {

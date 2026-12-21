@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef } from "react";
 
 import MaterialIcon from "@/components/MaterialIcon";
 import { shortcutKeys } from "@/features/shortcuts/shortcuts";
+import useExamFacts from "@/hooks/useExamFacts";
 import useExamThumbnail from "@/hooks/useExamThumbnail";
 import { peekRowInfo, statusKind } from "@/lib/iecExplorerData";
 import { anchorOf, placePopover } from "@/lib/placePopover";
@@ -56,6 +57,17 @@ export function ExamPicture({ kind, id, delayMs, atOnce }) {
  * @param {string} [props.title] the button it is for: "Next"
  * @param {string} [props.shortcut] that button's key (shortcuts.js)
  */
+/**
+ * The exam's modality, type, images and size in words: what the title bar's
+ * strip shows only for the open exam. Nothing until one of them is known.
+ */
+function ExamPeekFacts({ kind, id }) {
+  const { type, modality, images, size } = useExamFacts(kind, id);
+  const facts = [modality, type?.label, images, size].filter(Boolean);
+  if (facts.length === 0) return null;
+  return <span className="exam-peek__facts">{facts.join(" · ")}</span>;
+}
+
 export function ExamPeekCard({
   kind,
   id,
@@ -89,6 +101,7 @@ export function ExamPeekCard({
         </span>
       )}
       <span className="exam-peek__id iec-tile__id">{id}</span>
+      <ExamPeekFacts kind={kind} id={id} />
     </>
   );
 }

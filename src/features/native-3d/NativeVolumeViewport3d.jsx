@@ -88,6 +88,11 @@ function NativeVolumeViewport3d({
   // Counts the times the browser took the graphics context and gave it back:
   // the volume and its look have to be sent again each time.
   const [contextCount, setContextCount] = useState(0);
+  // The exam's volume, followed as an object and not only by its id: the
+  // viewer is kept while an exam reloads (HeldViewer), and its Reload puts a
+  // new volume under the same id. Followed by id, the pane kept the one let
+  // go.
+  const volume = cache.getVolume(volumeId);
   const [readyVolumeId, setReadyVolumeId] = useState(null);
   const [expanded, setExpanded] = useState(false);
   // Setup runs once per volume, and has to see a choice made since it started.
@@ -176,8 +181,13 @@ function NativeVolumeViewport3d({
   // The exam's volume, its opening preset and the view it was left with.
   useEffect(() => {
     const pane = paneRef.current;
-    if (!pane) return undefined;
-    setIsColourExam(Boolean(cache.getVolume(volumeId)?.isColour));
+    // No volume: one let go for a reload, while the viewer is held for it.
+    if (!pane || !volume) return undefined;
+    // Left full size by the last exam, when the viewer was held for this one
+    // (HeldViewer): back in the grid. The view memory below makes it full
+    // size again if this exam was left that way.
+    if (expandedRef.current) handleToggleExpand();
+    setIsColourExam(Boolean(volume.isColour));
     let stopFeeding = () => {};
     try {
       stopFeeding = feedVolume(volumeId, pane);
@@ -227,7 +237,7 @@ function NativeVolumeViewport3d({
       detachSegmentSurfaces();
       detachSlicePlanes();
     };
-  }, [volumeId, contextCount]);
+  }, [volume, volumeId, contextCount]);
 
   // The exam's preset: the one already picked, else the curator's choice for
   // its modality. With no modality to go on (a NIfTI file) the values have to

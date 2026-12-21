@@ -53,3 +53,27 @@
   color: var(--ui-muted);
   text-overflow: ellipsis;
 }
+
+.exam-peek__facts {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Under the card from the title bar's slider (IecExplorer's TrackSummary):
+   where the open exam is and the review's counts, quieter than the exam
+   above them and set off by a little room, not a line. */
+.exam-peek__summary {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2px * var(--ui-scale, 1));
+  margin-top: calc(3px * var(--ui-scale, 1));
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+}
+
+.exam-peek__counts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 calc(8px * var(--ui-scale, 1));
+}

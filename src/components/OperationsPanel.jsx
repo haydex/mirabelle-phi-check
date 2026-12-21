@@ -4,6 +4,10 @@ import MaterialIcon from "@/components/MaterialIcon";
 import AutoMaskToggle from "@/features/auto-mask/AutoMaskToggle";
 import MaskModeSwitch from "@/features/auto-mask/MaskModeSwitch";
 import { useIsDocked } from "@/features/focus-mode/sideDocks";
+import Readout, { tipWithReadout } from "@/features/readouts/Readout";
+import { formatCount } from "@/features/readouts/readoutShape";
+import useDecisionReadouts from "@/features/readouts/useDecisionReadouts";
+import useMaskReadouts from "@/features/readouts/useMaskReadouts";
 import { shortcutProps } from "@/features/shortcuts/shortcuts";
 import useFitLevel, { childrenStickOut } from "@/hooks/useFitLevel";
 import { STEP_ICONS } from "@/lib/stepIcons";
@@ -79,7 +83,31 @@ function ActionLabel({ label }) {
   );
 }
 
-function OperationsPanel({ onAction, canUndo = false, canRedo = false }) {
+// Undo and Redo read out how many steps each can take.
+function stepsReadout(steps, way) {
+  return {
+    value: formatCount(steps),
+    share: null,
+    tone: steps > 0 ? "memory" : "none",
+    tip: `${formatCount(steps)} ${steps === 1 ? "step" : "steps"} to ${way}`,
+  };
+}
+
+/**
+ * The review actions. Each button reads out what it stands for
+ * (features/readouts): a decision, how many exams of the review have it;
+ * Undo and Redo, their steps; the mask mode and Auto PHI masks, their boxes.
+ */
+function OperationsPanel({ onAction, undoSteps = 0, redoSteps = 0 }) {
+  const canUndo = undoSteps > 0;
+  const canRedo = redoSteps > 0;
+  const decisionReadouts = useDecisionReadouts();
+  const maskReadouts = useMaskReadouts();
+  const readouts = {
+    ...decisionReadouts,
+    "undo-selection": stepsReadout(undoSteps, "undo"),
+    "redo-selection": stepsReadout(redoSteps, "redo"),
+  };
   const panelRef = useRef(null);
   const docked = useIsDocked("bottom");
   useFitLevel(
@@ -156,8 +184,8 @@ function OperationsPanel({ onAction, canUndo = false, canRedo = false }) {
         />
         <span>{masker.accept ? "Mask selection" : "Review image"}</span>
       </div>
-      {masker.accept && <MaskModeSwitch />}
-      {masker.accept && <AutoMaskToggle />}
+      {masker.accept && <MaskModeSwitch multiReadout={maskReadouts.multi} />}
+      {masker.accept && <AutoMaskToggle readout={maskReadouts.auto} />}
       {actions
         .filter(([visible]) => visible)
         .map(([, id, label, action, icon, tone, disabled]) => (
@@ -174,11 +202,14 @@ function OperationsPanel({ onAction, canUndo = false, canRedo = false }) {
             // The name stays with the button when the bar shows only its icon.
             aria-label={label}
             disabled={disabled}
-            data-tip={ACTION_HINTS[id]?.[1]}
+            data-tip={tipWithReadout(
+              ACTION_HINTS[id]?.[1] ?? label,
+              readouts[id],
+            )}
             {...shortcutProps(ACTION_HINTS[id]?.[0])}
             onClick={() => onAction(action)}
           >
-            <MaterialIcon icon={icon} />
+            <Readout icon={icon} readout={readouts[id] ?? null} />
             <ActionLabel label={label} />
           </button>
         ))}

@@ -187,7 +187,8 @@ export function useAutoMaskBoxes({
  * @param {number[]} [exam.sourceIndices]
  * @param {string} [exam.segmentationId]
  * @param {boolean} exam.isInitialized
- * @returns {{on: boolean, canUndo: boolean, canRedo: boolean}}
+ * @returns {{on: boolean, canUndo: boolean, canRedo: boolean,
+ *   undoSteps: number, redoSteps: number}}
  */
 export function useAutoMask({
   iec,

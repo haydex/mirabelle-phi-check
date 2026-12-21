@@ -56,14 +56,21 @@ let future = [];
 // The exam the undo steps belong to. They outlast a switch to Single and back,
 // as the boxes themselves do, and go when another exam opens.
 let historyIec = null;
-let history = { canUndo: false, canRedo: false };
+let history = { canUndo: false, canRedo: false, undoSteps: 0, redoSteps: 0 };
 let nextAddedId = 1;
 
 function publishHistory() {
-  const canUndo = past.length > 0;
-  const canRedo = future.length > 0;
-  if (canUndo === history.canUndo && canRedo === history.canRedo) return;
-  history = { canUndo, canRedo };
+  const undoSteps = past.length;
+  const redoSteps = future.length;
+  if (undoSteps === history.undoSteps && redoSteps === history.redoSteps) {
+    return;
+  }
+  history = {
+    canUndo: undoSteps > 0,
+    canRedo: redoSteps > 0,
+    undoSteps,
+    redoSteps,
+  };
   historyListeners.forEach((listener) => listener());
 }
 
@@ -526,7 +533,10 @@ function subscribeHistory(listener) {
   return () => historyListeners.delete(listener);
 }
 
-/** @returns {{canUndo: boolean, canRedo: boolean}} */
+/**
+ * @returns {{canUndo: boolean, canRedo: boolean, undoSteps: number,
+ *   redoSteps: number}}
+ */
 export function useAutoMaskHistory() {
   return useSyncExternalStore(subscribeHistory, () => history);
 }

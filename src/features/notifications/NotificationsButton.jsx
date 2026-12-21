@@ -18,6 +18,7 @@ import {
   useNotifications,
 } from "@/lib/notificationLog";
 
+import { downloadLogReport } from "./logReport";
 import "./notifications.css";
 
 const copy = messages.notifications;
@@ -82,13 +83,24 @@ function NotificationsPanel({ id, panelRef, placement, list }) {
       <div className="notifications-panel__head">
         <h2 className="notifications-panel__title">{copy.title}</h2>
         {list.length > 0 && (
-          <button
-            type="button"
-            className="notifications-panel__clear"
-            onClick={clearNotifications}
-          >
-            {copy.clearAll}
-          </button>
+          <div className="notifications-panel__actions">
+            <button
+              type="button"
+              className="notifications-panel__clear"
+              data-tip={copy.exportTip}
+              onClick={() => downloadLogReport(list)}
+            >
+              <MaterialIcon icon="download" />
+              {copy.exportReport}
+            </button>
+            <button
+              type="button"
+              className="notifications-panel__clear"
+              onClick={clearNotifications}
+            >
+              {copy.clearAll}
+            </button>
+          </div>
         )}
       </div>
       {list.length === 0 ? (

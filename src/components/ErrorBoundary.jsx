@@ -6,6 +6,9 @@
  * Wrap your application or specific components with <ErrorBoundary>. Give it
  * a `resetKey` (such as the route's path) and a change of key gives the
  * children another try.
+ *
+ * `fallback` is what shows in their place: an element, or a function given
+ * a `retry` callback. Without one, the full-size CrashState.
  */
 
 import React from "react";
@@ -35,11 +38,15 @@ export default class ErrorBoundary extends React.Component {
     }
   }
 
+  retry = () => this.setState({ hasError: false, error: null });
+
   render() {
     if (this.state.hasError) {
       // No detail: an error's message can quote PHI, such as a header value or
       // a file's path, and this page ends up in screenshots and tickets.
-      return <CrashState />;
+      const { fallback } = this.props;
+      if (typeof fallback === "function") return fallback(this.retry);
+      return fallback ?? <CrashState />;
     }
     return this.props.children;
   }

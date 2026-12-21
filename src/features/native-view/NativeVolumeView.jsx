@@ -26,12 +26,15 @@ import NativeVolumeViewport from "./NativeVolumeViewport";
  * @param {string} [props.modality] The exam's modality, for the 3D preset.
  * @param {string} [props.segmentationId] The Mask page's selection: with
  *   one, the Select tool draws mask rectangles on the three planes.
+ * @param {boolean} [props.waiting] Held while the next exam loads (see
+ *   HeldViewer): the last exam's picture is hidden.
  */
 export default function NativeVolumeView({
   volumeId,
   preset3d,
   modality,
   segmentationId,
+  waiting = false,
 }) {
   const grid = usePaneGrid();
   // Keeps the three planes in step: one window, and the crosshairs.
@@ -62,7 +65,7 @@ export default function NativeVolumeView({
   );
 
   return (
-    <PaneGrid grid={grid}>
+    <PaneGrid grid={grid} waiting={waiting}>
       {plane("axial2d", "AXIAL")}
       <NativeVolumeViewport3d
         key="coronal3d"

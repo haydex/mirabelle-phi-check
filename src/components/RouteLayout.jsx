@@ -1,8 +1,15 @@
-import React, { useEffect, useRef, useSyncExternalStore } from "react";
+import React, {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 import { useDispatch, useSelector } from "react-redux";
+import { useLocation } from "react-router-dom";
+import ConnectionPage, { useConnectionPageKind } from "./ConnectionPage";
 import ErrorBoundary from "./ErrorBoundary";
-import { ViewerLoadingIndicator } from "./LoadingOverlay";
+import { CrashState } from "./ErrorState";
 import {
   ColumnResizer,
   DockFrame,
@@ -13,6 +20,8 @@ import {
   usePanelNodes,
 } from "./PanelDock";
 import PanelRail from "./PanelRail";
+import ViewportGridPlaceholder from "./ViewportGridPlaceholder";
+import { PanelCrashCard, ViewerAreaNotice } from "./WorkspaceNotice";
 import AppVersion from "@/components/AppVersion";
 import MaterialIcon from "@/components/MaterialIcon";
 import {
@@ -20,6 +29,8 @@ import {
   getFocusStyle,
   subscribeFocusStyle,
 } from "@/features/focus-mode/focusStore";
+import EdgeHandles from "@/features/focus-mode/EdgeHandles";
+import { useRailAutoHide } from "@/features/focus-mode/railAutoHide";
 import useOpenPart from "@/features/focus-mode/useOpenPart";
 import MaskBoxPanel, {
   useMaskBoxPanelShown,
@@ -28,6 +39,8 @@ import { PhiPanel } from "@/features/phi";
 import { setCompactPanel } from "@/features/presentationSlice";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import { useGlassPanelMenus } from "@/lib/glassStyle";
+import { messages } from "@/lib/messages";
+import { holdEntrancesIfSwapped, notePageLeft } from "@/lib/pageSwapMotion";
 import { ExamSearchSource } from "@/features/search";
 import {
   DEFAULT_COLUMNS,
@@ -45,12 +58,38 @@ import "./SidePanelFit.css";
 // pointer move) doesn't re-render the panel.
 const PHI_PANEL = <PhiPanel />;
 const MASK_BOX_PANEL = <MaskBoxPanel />;
+// The middle panel threw: the viewport grid stays, empty, with the crash over
+// it, and the side panels carry on.
+const MIDDLE_PANEL_CRASH = (
+  <div id="middle-panel" data-notice="">
+    <ViewportGridPlaceholder paneNote={messages.viewport.paneNote.crash} />
+    <ViewerAreaNotice>
+      <CrashState />
+    </ViewerAreaNotice>
+  </div>
+);
 // The Mirabelle Info card: on every page, in the right column until moved.
 const INFO_PANEL = (
   <div className="side-panel app-version-panel">
     <AppVersion />
   </div>
 );
+
+// The sides whose floating bar opened `part`, which stay while it is open.
+// The slices open from the right rail, and Navigation from the title bar
+// while its explorer button is there.
+function sidesHolding(part, placed) {
+  if (!part) return [];
+  if (part === "slices") return ["right"];
+  if (part === "actions") return ["bottom"];
+  if (
+    part === "navigation" &&
+    document.querySelector('#navigation-bar [data-part-icon="navigation"]')
+  ) {
+    return ["top"];
+  }
+  return SIDES.filter((side) => placed[side].includes(part));
+}
 
 /**
  * The page around the viewer. `panels` maps the side panels this page has to
@@ -59,15 +98,26 @@ const INFO_PANEL = (
  * check, the Masks panel while there are mask boxes to list, and the Mirabelle
  * Info card. Where each one sits is the curator's
  * layout; a falsy entry is a panel this page doesn't show yet.
+ *
+ * Errors stay inside the page, so the curator never sees it empty: `notice`
+ * (or a problem reaching Posda before anything loaded) shows over the
+ * viewer's place, a middle panel that throws leaves the empty viewport grid
+ * with the crash over it, and a side card that throws leaves a small card of
+ * its own in its place.
  */
 export default function RouteLayout({
   panels,
   middlePanel,
+  notice,
   showLeftPanel,
   showRightPanel,
   routeName,
 }) {
   const dispatch = useDispatch();
+  const { pathname } = useLocation();
+  const connectionKind = useConnectionPageKind();
+  const shownNotice =
+    notice ?? (connectionKind && <ConnectionPage kind={connectionKind} />);
   const { visibility, compactPanel } = useSelector(
     (s) => s.presentation.panelConfig,
   );
@@ -120,6 +170,8 @@ export default function RouteLayout({
       visibility[side] ? columns[side].filter((id) => panelElements[id]) : [],
     ]),
   );
+  // A floating bar that can hide stays while something it opened is open.
+  const hiddenBars = useRailAutoHide(sidesHolding(openPart, placed));
   const heights = {
     ...columnHeights(placed.left, layout.heights),
     ...columnHeights(placed.right, layout.heights),
@@ -132,6 +184,13 @@ export default function RouteLayout({
       `min(calc(${layout.widths[side]}px * var(--ui-scale, 1)), 30vw)`,
     ]),
   );
+
+  // Taking another exam page's place, this one shows as that one was, not
+  // with every entrance playing again.
+  useLayoutEffect(() => {
+    holdEntrancesIfSwapped();
+    return notePageLeft;
+  }, []);
 
   // Rotation must not leave a drawer queued to reopen on the next resize.
   useEffect(() => {
@@ -272,11 +331,15 @@ export default function RouteLayout({
           <ColumnResizer side="left" dock={dock} />
         </div>
       )}
-      <ErrorBoundary>
-        <div id="middle-panel" inert={!!activePanel}>
+      <ErrorBoundary resetKey={pathname} fallback={MIDDLE_PANEL_CRASH}>
+        <div
+          id="middle-panel"
+          inert={!!activePanel}
+          data-notice={shownNotice ? "" : undefined}
+        >
           <ExamSearchSource />
           {middlePanel}
-          <ViewerLoadingIndicator />
+          {shownNotice && <ViewerAreaNotice>{shownNotice}</ViewerAreaNotice>}
         </div>
       </ErrorBoundary>
       {visibility.right && (
@@ -301,12 +364,18 @@ export default function RouteLayout({
             flownOut={openPart === id}
             dock={dock}
           >
-            {panelElements[id]}
+            <ErrorBoundary
+              resetKey={pathname}
+              fallback={(retry) => <PanelCrashCard onRetry={retry} />}
+            >
+              {panelElements[id]}
+            </ErrorBoundary>
           </DockFrame>,
           nodeFor(id),
           id,
         ),
       )}
+      {!compact && <EdgeHandles hidden={hiddenBars} />}
       <DropIndicator indicator={dock.drag?.indicator} />
       <DockKeysHelp />
       <p className="sr-only" aria-live="polite">

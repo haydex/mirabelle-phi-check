@@ -46,13 +46,13 @@ function afterRedo(history) {
 
 export default function useMaskSelectionHistory() {
   const historyRef = useRef(NO_HISTORY);
-  const [canUndo, setCanUndo] = useState(false);
-  const [canRedo, setCanRedo] = useState(false);
+  const [undoSteps, setUndoSteps] = useState(0);
+  const [redoSteps, setRedoSteps] = useState(0);
 
   const commit = useCallback((history) => {
     historyRef.current = history;
-    setCanUndo(history.past.length > 0);
-    setCanRedo(history.future.length > 0);
+    setUndoSteps(history.past.length);
+    setRedoSteps(history.future.length);
   }, []);
 
   /** Forget every step: `bounds` is what the exam opened with. */
@@ -89,7 +89,16 @@ export default function useMaskSelectionHistory() {
   const redo = useCallback((apply) => move(afterRedo, apply), [move]);
 
   return useMemo(
-    () => ({ canUndo, canRedo, startFrom, record, undo, redo }),
-    [canUndo, canRedo, startFrom, record, undo, redo],
+    () => ({
+      canUndo: undoSteps > 0,
+      canRedo: redoSteps > 0,
+      undoSteps,
+      redoSteps,
+      startFrom,
+      record,
+      undo,
+      redo,
+    }),
+    [undoSteps, redoSteps, startFrom, record, undo, redo],
   );
 }

@@ -6,22 +6,13 @@ import MirabelleLogo from "@/components/MirabelleLogo";
 import { getPageHeader } from "@/lib/pageHeader";
 import MaterialIcon from "@/components/MaterialIcon";
 import CacheStatus from "./CacheStatus";
-import AccountMenu from "./AccountMenu";
 import ExamHistory from "./ExamHistory";
 import HeaderCrumbs from "./HeaderCrumbs";
-import ProductionLink from "./ProductionLink";
-import ShareLink from "./ShareLink";
-import SidePanelToggles from "./SidePanelToggles";
-import AppearanceControl from "@/components/AppearanceControl";
-import { SafeScreenshot } from "@/features/safe-screenshot";
 import { ExplorerCloseButton } from "@/features/explorer";
-import { FocusModeToggle } from "@/features/focus-mode";
 import { useIsDocked, useSideDocks } from "@/features/focus-mode/sideDocks";
-import { ShortcutsButton } from "@/features/shortcuts";
-import { SettingsButton } from "@/features/settings";
 import { NotificationsButton } from "@/features/notifications";
 import { ServerStatusButton } from "@/features/server-status";
-import ViewportPanesControl from "@/features/volume-view/ViewportPanesControl";
+import { TitleBarAccount, TitleBarButtons } from "@/features/title-bar";
 import MaskReviewSwitch from "@/features/mask/MaskReviewSwitch";
 import { HEADER_FILTERS_SLOT } from "@/components/FilterPanel";
 import { HEADER_NAVIGATION_SLOT } from "@/components/NavigationPanel";
@@ -130,19 +121,14 @@ function Header() {
           (components/NavigationPanel). */}
       <div id={HEADER_NAVIGATION_SLOT} className="header-navigation" />
       <HeaderSearch />
-      <SidePanelToggles available={page.showsImages} />
-      <ViewportPanesControl available={page.showsImages} />
-      <FocusModeToggle available={page.showsImages} />
-      <SafeScreenshot />
-      <ShareLink />
-      <ProductionLink />
-      <ShortcutsButton />
-      <SettingsButton />
-      <AppearanceControl />
+      {/* Panels, Viewports, Full screen, Safe Screenshot, Share, Production,
+          Shortcuts, Settings and Appearance: each in the bar, in the View or
+          More menu, or hidden, as Settings > Title bar and rail says. */}
+      <TitleBarButtons available={page.showsImages} />
       <CacheStatus />
       <ServerStatusButton />
       <NotificationsButton />
-      <AccountMenu />
+      <TitleBarAccount />
       <ExplorerCloseButton />
     </header>
   );

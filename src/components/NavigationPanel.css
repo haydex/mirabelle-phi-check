@@ -143,8 +143,10 @@
 }
 
 /* The slideshow, between Previous and Next. While it plays, its button takes
-   the accent and a line along the panel's foot fills as the exam's seconds
-   go by. */
+   the accent and a line along the foot of the buttons' tray fills as the
+   exam's seconds go by: under the buttons only, never the whole box or the
+   title bar's strip of exams (user, 2026-12-17). It keeps clear of the
+   tray's rounded ends. */
 :is(#navigation-panel, #navigation-bar).slideshow-playing
   .material-button-set
   li:nth-child(3)
@@ -156,12 +158,18 @@
   position: relative;
 }
 
+:is(#navigation-panel, #navigation-bar) .navigation-buttons {
+  position: relative;
+  flex: none;
+}
+
 :is(#navigation-panel, #navigation-bar) .slideshow-countdown {
   position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 100%;
+  right: calc(14px * var(--ui-scale, 1));
+  bottom: calc(2px * var(--ui-scale, 1));
+  left: calc(14px * var(--ui-scale, 1));
   height: 2px;
+  border-radius: 1px;
   background: var(--ui-accent-ink);
   transform-origin: left;
   animation: slideshow-countdown linear both;
@@ -202,10 +210,13 @@
    Full screen folds the side panels away, so the buttons move to the title
    bar's slot (NavigationPanel.jsx): icons only, with the exam's id after
    them. The slot takes no room, and no gap, while it is empty. */
+/* The slot and the bar may shrink: the exam strip inside gives up exams in
+   view (down to two) before the title bar folds anything else. */
 #header .header-navigation {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
   align-items: center;
+  min-width: 0;
 }
 
 #header .header-navigation:empty {
@@ -214,8 +225,10 @@
 
 #navigation-bar.in-header {
   display: flex;
+  flex: 0 1 auto;
   align-items: center;
   gap: calc(8px * var(--ui-scale, 1));
+  min-width: 0;
 }
 
 #navigation-bar.in-header .material-button-set {
@@ -255,8 +268,11 @@ html[data-docks~="top"]
   margin-left: 0;
 }
 
-/* The id goes when the bar is short of room (HeaderFit.css, level 5). */
-#header[data-fit~="5"] :is(#navigation-panel, #navigation-bar) .navigation-id {
+/* The id goes when the bar is short of room (HeaderFit.css, level 5); the
+   exam strip stays, narrowed instead (below). */
+#header[data-fit~="5"]
+  :is(#navigation-panel, #navigation-bar)
+  .navigation-id:not(.navigation-trail) {
   display: none;
 }
 
@@ -336,10 +352,12 @@ html[data-docks~="top"]
   margin-right: calc(9px * var(--ui-scale, 1));
 }
 
-/* Numbers in pills of their own are as far from its end as from its top. */
+/* Numbers in pills of their own are as far from its end as from its top.
+   On the box, so the slider under them ends where they do. With the
+   explorer's button after them, that button ends the pill instead. */
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
   #navigation-bar.in-header
-  .navigation-trail {
+  .navigation-trail-box:not(.has-explorer-after) {
   margin-right: calc(6px * var(--ui-scale, 1));
 }
 
@@ -401,16 +419,171 @@ html[data-docks~="top"] #navigation-bar.in-header .material-button-set {
 }
 
 /* ————— Exam strip in the title bar —————
-   Full screen, on a VR: every exam in the list, seven in view, scrolling
-   sideways (ExamTrail.jsx). Each is a quiet text button, placed by its number
-   in the list, so only those in view need to be there. The one on screen is
-   bold on a pill of its own ink, with "IEC" before its number, so it and
-   those after it take --label-room more. Hover and press match the buttons
-   beside it. */
+   Full screen, on a VR: every exam in the list, five in view, scrolling
+   sideways (ExamTrail.jsx), and the exam slider under them. Each exam is a
+   quiet two-line block, placed by its number in the list, so only those in
+   view need to be there: its place, step mark and number, and under them its
+   type icon, modality, images and size. The one on screen is bold on a tile
+   of its own ink, with "IEC" before its number, so it and those after it
+   take --label-room more. Hover and press match the buttons beside it. */
+/* On a short title bar (a laptop) the strip narrows, to two exams in view at
+   least, rather than leave the bar. */
+#navigation-bar.in-header .navigation-trail-box {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  min-width: calc(240px * var(--ui-scale, 1));
+}
+
+/* The slider: the side panel's bar (IecExplorer's ListPosition, compact),
+   kept to one smooth line under the strip. Done exams fill it in green and
+   skipped ones in a grey of the ink, as runs, with no marks between exams;
+   the rest is the buttons' tray shade, so the line fills in as the review is
+   done. The open exam is a dot in the ink, ringed in the bar's colour so it
+   reads over any run. Nothing beside the line: where the open exam is and
+   the counts are on the card that pointing at the line shows (IecExplorer's
+   TrackSummary). */
+#navigation-bar.in-header .navigation-slot--title-bar:empty {
+  display: none;
+}
+
+/* The explorer (NavigationPanel's ExplorerPartButton): after the strip and
+   its slider, a folder as large as the buttons before them and inked like
+   them, the hover's wash under the pointer and while its card is open. */
+#navigation-bar.in-header .navigation-explorer-button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: calc(32px * var(--ui-scale, 1));
+  height: calc(32px * var(--ui-scale, 1));
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--nav-tray-ink);
+  box-shadow: none;
+}
+
+#navigation-bar.in-header .navigation-explorer-button:hover,
+#navigation-bar.in-header .navigation-explorer-button[aria-expanded="true"] {
+  background: var(--navigation-hover-fill, var(--nav-tray));
+}
+
+#navigation-bar.in-header
+  .navigation-explorer-button
+  .material-symbols-rounded {
+  font-size: calc(20px * var(--ui-scale, 1));
+}
+
+@media (any-pointer: coarse) {
+  #navigation-bar.in-header .navigation-explorer-button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+#navigation-bar.in-header .iec-explorer__position.is-compact {
+  /* The status colours, softened into the tray. Pending is the tray itself. */
+  --nav-done: color-mix(in oklab, var(--nav-tray-ink) 62%, var(--nav-tray));
+  --nav-skipped: color-mix(in oklab, var(--nav-tray-ink) 26%, var(--nav-tray));
+  --nav-pending: transparent;
+
+  flex-direction: row;
+  align-items: center;
+  padding: 0 calc(6px * var(--ui-scale, 1));
+}
+
+/* With the strip above it, the line's row is as tall as a title bar button
+   (26 + 6 = 32px), so the bar is no taller than its buttons. The row is thin;
+   the pointer has more to land on (::after). */
+#navigation-bar.in-header .is-compact .exam-track {
+  flex: 1 1 auto;
+  height: calc(6px * var(--ui-scale, 1));
+}
+
+#navigation-bar.in-header .is-compact .exam-track::after {
+  content: "";
+  position: absolute;
+  inset: calc(-4px * var(--ui-scale, 1)) 0 calc(-2px * var(--ui-scale, 1));
+}
+
+/* Positioned, so it paints over the lit stretch drawn before it. */
+#navigation-bar.in-header .is-compact .exam-track__bar {
+  position: relative;
+  height: calc(3px * var(--ui-scale, 1));
+  border-radius: 999px;
+  background-color: var(--nav-tray);
+  opacity: 1;
+  transition: height 120ms ease;
+}
+
+#navigation-bar.in-header
+  .is-compact
+  .exam-track.is-interactive:hover
+  .exam-track__bar,
+#navigation-bar.in-header .is-compact .exam-track.is-dragging .exam-track__bar {
+  height: calc(5px * var(--ui-scale, 1));
+}
+
+/* The stretch of the list the strip above shows, a soft band behind the
+   line, as a scrollbar's thumb: it moves as the strip scrolls (ExamTrail
+   writes --view-from and --view-to on the box). The strip follows the
+   explorer's search, filters and order (explorerShown.js); the bar its
+   search and filters only. Not while an order is chosen, where the strip's
+   places aren't the bar's. */
+#navigation-bar.in-header .is-compact .exam-track::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc(var(--view-from, 0) * 100%);
+  width: calc((var(--view-to, 0) - var(--view-from, 0)) * 100%);
+  height: calc(6px * var(--ui-scale, 1));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--nav-tray-ink) 12%, transparent);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+#navigation-bar.in-header .is-compact.is-reordered .exam-track::before {
+  display: none;
+}
+
+/* The open exam (or where a drag is): a short capsule in the ink. */
+#navigation-bar.in-header .is-compact .exam-track__thumb {
+  width: calc(12px * var(--ui-scale, 1));
+  height: calc(6px * var(--ui-scale, 1));
+  border: 0;
+  border-radius: 999px;
+  background: var(--nav-tray-ink);
+  box-shadow: 0 0 0 calc(1.5px * var(--ui-scale, 1))
+    var(--navigation-fill, var(--ui-header-bg));
+  transform: translate(-50%, -50%);
+}
+
+/* The exam under the pointer: a smaller dot, half lit. */
+#navigation-bar.in-header .is-compact .exam-track__hover {
+  width: calc(6px * var(--ui-scale, 1));
+  height: calc(6px * var(--ui-scale, 1));
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--nav-tray-ink) 60%, transparent);
+}
+
 :is(#navigation-panel, #navigation-bar) .navigation-trail {
-  --gap: calc(2px * var(--ui-scale, 1));
-  --pitch: calc(var(--digits) * 1ch + 16px * var(--ui-scale, 1) + var(--gap));
-  --label-room: calc(var(--label) * 1ch);
+  --gap: calc(4px * var(--ui-scale, 1));
+  /* On the mask pages each number has its step's mark before it. */
+  --mark-room: calc(var(--mark, 0) * 15px * var(--ui-scale, 1));
+  --pitch: max(
+    calc(
+      var(--digits) * 1ch + 16px * var(--ui-scale, 1) + var(--gap) +
+        var(--mark-room)
+    ),
+    calc(114px * var(--ui-scale, 1))
+  );
+  /* The open exam's tile is wider by its label ("IEC ") and by its facts,
+     which only it shows, after its number. */
+  --label-room: calc(var(--label) * 1ch + 134px * var(--ui-scale, 1));
 
   overflow: auto hidden;
   overscroll-behavior-x: contain;
@@ -423,14 +596,14 @@ html[data-docks~="top"] #navigation-bar.in-header .material-button-set {
    hidden strip doesn't show how long its numbers are. */
 #navigation-bar.in-header .navigation-trail {
   max-width: calc(
-    min(var(--total), 7) * var(--pitch) + var(--label-room) - var(--gap)
+    min(var(--total), 5) * var(--pitch) + var(--label-room) - var(--gap)
   );
 }
 
 .navigation-trail__all {
   position: relative;
   width: calc(var(--total) * var(--pitch) + var(--label-room) - var(--gap));
-  height: calc(22px * var(--ui-scale, 1));
+  height: calc(26px * var(--ui-scale, 1));
 }
 
 /* A number cut by the strip's end could be read as another, shorter one: it
@@ -493,20 +666,28 @@ html[data-docks~="top"] #navigation-bar.in-header .material-button-set {
   top: 0;
   left: calc(var(--index) * var(--pitch));
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
   justify-content: center;
+  gap: 0;
   width: calc(var(--pitch) - var(--gap));
   min-width: 0;
   height: 100%;
   min-height: 0;
-  padding: 0;
+  padding: 0 calc(7px * var(--ui-scale, 1));
   border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: inherit;
+  /* Two lines sit better on a tile than on a pill's round ends. */
+  border-radius: var(--ui-radius-control, 9px);
+  /* A faint chip of the ink: each exam reads as one block. */
+  background: color-mix(
+    in srgb,
+    var(--nav-tray-ink, currentColor) 9%,
+    transparent
+  );
+  /* Solid ink, not a see-through button: the parts below are shades of it. */
+  color: var(--nav-tray-ink, currentColor);
   font: inherit;
   font-variant-numeric: inherit;
-  opacity: 0.7;
   cursor: pointer;
 }
 
@@ -515,21 +696,156 @@ html[data-docks~="top"] #navigation-bar.in-header .material-button-set {
 }
 
 :is(#navigation-panel, #navigation-bar) .navigation-trail button:hover {
-  background: var(--navigation-hover-fill);
-  opacity: 1;
+  background: color-mix(
+    in srgb,
+    var(--nav-tray-ink, currentColor) 18%,
+    transparent
+  );
+}
+
+/* The open exam stands out: a solid tile in the ink, its words in the bar's
+   own colour, so it is found at a glance among the quiet ones. */
+:is(#navigation-panel, #navigation-bar) .navigation-trail {
+  --trail-open-ink: var(--ui-panel);
+}
+
+:root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
+  :is(#navigation-panel, #navigation-bar)
+  .navigation-trail {
+  --trail-open-ink: var(--navigation-fill);
 }
 
 :is(#navigation-panel, #navigation-bar) .navigation-trail button[aria-current] {
   width: calc(var(--pitch) - var(--gap) + var(--label-room));
-  background: color-mix(in srgb, currentColor 22%, transparent);
-  opacity: 1;
+  background: var(--nav-tray-ink, var(--ui-text));
+  color: var(--trail-open-ink);
   cursor: default;
+}
+
+.navigation-trail__id {
+  font-size: calc(13px * var(--ui-scale, 1));
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.navigation-trail__name {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  line-height: calc(13px * var(--ui-scale, 1));
+}
+
+/* The exam's place in the list, small and quiet before its number. */
+.navigation-trail__order {
+  margin-right: calc(5px * var(--ui-scale, 1));
+  color: color-mix(in srgb, currentColor 60%, transparent);
+  font-size: calc(9.5px * var(--ui-scale, 1));
+  font-weight: 700;
 }
 
 /* On the words, not the button: a bold button's own ch is wider, which would
    move it along the strip. */
-.navigation-trail button[aria-current] span {
+.navigation-trail button[aria-current] .navigation-trail__id {
+  font-weight: 800;
+}
+
+/* Type icon and modality, images, size: under the number, a step smaller and
+   quieter, each fact with its icon. */
+.navigation-trail__facts {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  max-width: 100%;
+  overflow: hidden;
+  color: color-mix(in srgb, currentColor 70%, transparent);
+  font-size: calc(9px * var(--ui-scale, 1));
+  font-weight: 600;
+  line-height: calc(11px * var(--ui-scale, 1));
+  white-space: nowrap;
+}
+
+/* One quiet dot between facts, in place of an icon before each. */
+.navigation-trail__fact + .navigation-trail__fact::before {
+  content: "·";
+  margin: 0 calc(4px * var(--ui-scale, 1));
+  opacity: 0.6;
+}
+
+.navigation-trail__fact {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(2px * var(--ui-scale, 1));
+}
+
+/* A long modality (RTSTRUCT) gives way first. */
+.navigation-trail__fact:first-child {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.navigation-trail__modality {
+  overflow: hidden;
   font-weight: 700;
+  text-overflow: ellipsis;
+}
+
+.navigation-trail .navigation-trail__icon {
+  flex: none;
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-weight: 400;
+}
+
+.navigation-trail button[aria-current] .navigation-trail__facts {
+  color: color-mix(in srgb, currentColor 85%, transparent);
+}
+
+/* The step each exam opens on, Mask or Review, in the colours of the title
+   bar's Mask | Review switch (MaskReviewSwitch.css). Above the bold rule for
+   the open exam's words, which would thicken the icon too. */
+.navigation-trail button[data-step] .navigation-trail__step {
+  flex: none;
+  margin-right: calc(2px * var(--ui-scale, 1));
+  font-size: calc(13px * var(--ui-scale, 1));
+  font-variation-settings: "FILL" 1;
+  font-weight: 400;
+}
+
+.navigation-trail button[data-step="mask"] .navigation-trail__step {
+  color: #f472b6;
+}
+
+.navigation-trail button[data-step="review"] .navigation-trail__step {
+  color: #4f9dff;
+}
+
+/* One line: the other exams are their place, step and number alone (their
+   facts are on the card that pointing at one shows), and the open exam has
+   its facts after its number. */
+.navigation-trail button:not([aria-current]) .navigation-trail__facts {
+  display: none;
+}
+
+:is(#navigation-panel, #navigation-bar) .navigation-trail button[aria-current] {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: calc(8px * var(--ui-scale, 1));
+}
+
+.navigation-trail button[aria-current] .navigation-trail__name {
+  flex: none;
+}
+
+.navigation-trail button[aria-current] .navigation-trail__facts {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: calc(10px * var(--ui-scale, 1));
+}
+
+/* On the open exam's bright tile the step colours don't read: its own ink. */
+.navigation-trail button[aria-current][data-step] .navigation-trail__step {
+  color: inherit;
 }
 
 :is(#navigation-panel, #navigation-bar)

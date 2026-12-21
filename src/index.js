@@ -19,7 +19,6 @@ import installPanelScrollArrows from "@/lib/panelScrollArrows";
 import { initializeAppearance } from "@/lib/appearance";
 
 import EnableCornerstone from "@/components/EnableCornerstone";
-import LoadingOverlay from "@/components/LoadingOverlay";
 
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 
@@ -278,9 +277,7 @@ if (
 root.render(
   <Provider store={store}>
     <EnableCornerstone>
-      <LoadingOverlay>
-        <RouterProvider router={router} />
-      </LoadingOverlay>
+      <RouterProvider router={router} />
     </EnableCornerstone>
   </Provider>,
 );

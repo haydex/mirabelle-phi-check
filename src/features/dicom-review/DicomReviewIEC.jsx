@@ -71,7 +71,11 @@ import Header from "@/components/Header";
 
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { VolumeView } from "@/features/volume-view";
-import { NativeStackView, NativeVolumeView } from "@/features/native-view";
+import {
+  HeldViewer,
+  NativeStackView,
+  NativeVolumeView,
+} from "@/features/native-view";
 import { usesNativeEngine } from "@/features/settings/settingsStore";
 import useReopenOnViewerChange from "@/hooks/useReopenOnViewerChange";
 import { StackView } from "@/features/stack-view";
@@ -871,15 +875,25 @@ export default function DicomReviewIEC({
     // Load failures are surfaced as a toast; keep the viewport itself clean
     // with a neutral placeholder, and the page around it so navigation works.
     viewer = (
-      <ViewportPlaceholder
-        action={{ label: "Reload Image", onClick: handleReload }}
-      />
+      <ViewportGridPlaceholder
+        single={!volumetric}
+        paneNote={messages.viewport.paneNote.failed}
+      >
+        <ViewportPlaceholder
+          action={{ label: "Reload Image", onClick: handleReload }}
+        />
+      </ViewportGridPlaceholder>
     );
   } else if (unreadReason) {
     viewer = (
-      <ViewportPlaceholder
-        {...unreadExamNotice(unreadReason, handleOpenWithCornerstone)}
-      />
+      <ViewportGridPlaceholder
+        single={!volumetric}
+        paneNote={messages.viewport.paneNote.unread}
+      >
+        <ViewportPlaceholder
+          {...unreadExamNotice(unreadReason, handleOpenWithCornerstone)}
+        />
+      </ViewportGridPlaceholder>
     );
   } else if (isInitialized && volumetric && isNativeExam) {
     viewer = (
@@ -937,12 +951,22 @@ export default function DicomReviewIEC({
       );
     }
   } else {
-    // Images still loading: show the empty viewport grid (a single pane for a
-    // stack, 2x2 for a volume) so the layout is there from the first frame.
-    // volumetric defaults to true before details arrive, so a volume shows
-    // four panes immediately.
-    viewer = <ViewportGridPlaceholder single={!volumetric} />;
+    // Images still loading: the viewer held from the last exam, or else the
+    // empty viewport grid (a single pane for a stack, 2x2 for a volume) so
+    // the layout is there from the first frame. volumetric defaults to true
+    // before details arrive, so a volume shows four panes immediately.
+    viewer = null;
   }
+
+  // While the images load, the Native viewer stays on the page, waiting for
+  // them (HeldViewer), instead of going away and being built again.
+  viewer = (
+    <HeldViewer
+      viewer={viewer}
+      volumetric={volumetric}
+      placeholder={<ViewportGridPlaceholder single={!volumetric} />}
+    />
+  );
 
   return (
     <RouteLayout

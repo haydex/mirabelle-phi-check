@@ -1,8 +1,8 @@
 import React from "react";
 import { useDispatch, useSelector } from "react-redux";
 
-import MaterialIcon from "@/components/MaterialIcon";
 import { setOption } from "@/features/optionSlice";
+import Readout, { tipWithReadout } from "@/features/readouts/Readout";
 import { messages } from "@/lib/messages";
 import {
   MASK_MODE,
@@ -24,8 +24,10 @@ function toggleTitle(on, preview) {
  * beside the Single | Multi switch (MaskModeSwitch). Its boxes need the Multi
  * mode, so turning it on there chooses Multi. A `preview` one is in the review
  * page's slice column, where the boxes are only shown.
+ *
+ * On the Mask page's bar it reads out the boxes the check found (`readout`).
  */
-export default function AutoMaskToggle({ preview = false }) {
+export default function AutoMaskToggle({ preview = false, readout = null }) {
   const dispatch = useDispatch();
   const on = useSelector((state) => state.options.autoMask);
   const flip = () => {
@@ -46,9 +48,12 @@ export default function AutoMaskToggle({ preview = false }) {
       aria-label={messages.autoMask.toggle}
       aria-pressed={on}
       title={toggleTitle(on, preview)}
+      data-tip={
+        readout ? tipWithReadout(toggleTitle(on, preview), readout) : undefined
+      }
       onClick={flip}
     >
-      <MaterialIcon icon="auto_fix_high" />
+      <Readout icon="auto_fix_high" readout={readout} />
       <span className="operation-label">{messages.autoMask.toggle}</span>
     </button>
   );

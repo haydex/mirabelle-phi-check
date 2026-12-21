@@ -26,8 +26,8 @@ const LOOK = {
  * The banner under the header for a problem reaching Posda: not signed in,
  * Posda out of reach, Posda not answering, offline, or a request that's taking
  * long (lib/connectionProblems). It says what to do, and goes away by itself
- * once requests get through again. It is for a problem that comes up over an
- * exam on screen: with nothing loaded yet, ConnectionPage shows instead.
+ * once requests get through again. On an exam page with nothing loaded yet,
+ * ConnectionPage shows over the viewer instead.
  *
  * Not being signed in also brings up the sign-in screen (SignInDialog), which
  * the banner's Sign in button reopens after a "Not now".

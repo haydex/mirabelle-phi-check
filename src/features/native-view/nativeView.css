@@ -29,3 +29,36 @@
 :root[data-viewport-tone="light"] .native-pane-note {
   color: #4a4b4e;
 }
+
+/* Held while the next exam loads (HeldViewer): the panes, their names, corner
+   buttons, slice bar, turning speed and frame rate stay where they are; the
+   last exam's picture, marks and slice thumbnails are hidden, and nothing can
+   be drawn on it. */
+.viewer.is-waiting {
+  pointer-events: none;
+}
+
+.viewer.is-waiting
+  .viewport
+  > :not(
+    .pane-handle,
+    .viewport-expand-button,
+    .viewport-fit-button,
+    .viewport-reset-button,
+    .viewport-turn-button,
+    .viewport-slice-scrollbar,
+    .viewport-turn-speed,
+    .viewport-frame-rate
+  ),
+.viewer.is-waiting .slice-browser > * {
+  visibility: hidden;
+}
+
+/* The place an exam page lends the Native viewer, and the element the viewer
+   is drawn into from above the pages (HeldViewer, viewerHostStore.js). Neither
+   has a box: the viewer lays out in the middle panel as if it were the
+   panel's own child. */
+.viewer-slot,
+.viewer-host {
+  display: contents;
+}

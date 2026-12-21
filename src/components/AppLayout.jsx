@@ -1,10 +1,12 @@
-import React, { useEffect } from "react";
+import React, { Fragment, useEffect, useRef, useState } from "react";
 import { useDispatch } from "react-redux";
 import { Outlet, useLocation } from "react-router-dom";
-import { Toaster } from "react-hot-toast";
+import AppToaster from "./AppToaster";
 import Header from "./Header";
+import TopProgressLine from "./TopProgressLine";
 import ConnectionNotice from "./ConnectionNotice";
-import ConnectionPage, { useConnectionPageKind } from "./ConnectionPage";
+import { useConnectionPageKind, useRecheckPosda } from "./ConnectionPage";
+import PageCrashState from "./PageCrashState";
 
 import "./AppLayout.css";
 import "./notifications.css";
@@ -14,18 +16,35 @@ import useDecimateInUrl from "@/hooks/useDecimateInUrl";
 import useErrorsPerImage from "@/hooks/useErrorsPerImage";
 import CuratorAssistant from "@/features/curator-assistant/CuratorAssistant";
 import { useRecordVisitedPlaces } from "@/features/explorer";
+import { ViewerHost } from "@/features/native-view";
 import { ShortcutLayer } from "@/features/shortcuts";
 import { setLoading } from "@/features/optionSlice";
+import { leavesPageEmpty, useConnectionNotice } from "@/lib/connectionProblems";
 
-// The page that was loading is gone once the connection page takes its place,
-// and nothing else would lower its "loading" flag: the app-wide spinner
-// (LoadingOverlay) stayed on top of the error. The page raises it again
-// itself when it mounts once Posda answers.
+// The exam page's requests failed, and nothing else would lower its "loading"
+// flag: the top progress line kept running over the connection card. The
+// page raises it again itself when it mounts once Posda answers.
 function useNoSpinnerOverConnectionPage(connectionPageKind) {
   const dispatch = useDispatch();
   useEffect(() => {
     if (connectionPageKind) dispatch(setLoading(false));
   }, [connectionPageKind, dispatch]);
+}
+
+/**
+ * A key for the page that changes once Posda answers after nothing could
+ * load: the page, its requests all failed, mounts again and loads.
+ *
+ * @param {boolean} pageEmpty
+ */
+function usePageKeyAcrossReconnect(pageEmpty) {
+  const [reconnects, setReconnects] = useState(0);
+  const wasEmpty = useRef(pageEmpty);
+  useEffect(() => {
+    if (wasEmpty.current && !pageEmpty) setReconnects((count) => count + 1);
+    wasEmpty.current = pageEmpty;
+  }, [pageEmpty]);
+  return reconnects;
 }
 
 export default function AppLayout() {
@@ -35,53 +54,30 @@ export default function AppLayout() {
   useRecordVisitedPlaces();
   const connectionPageKind = useConnectionPageKind();
   useNoSpinnerOverConnectionPage(connectionPageKind);
+  const notice = useConnectionNotice();
+  const pageEmpty = leavesPageEmpty(notice);
+  useRecheckPosda(pageEmpty ? notice.problem : null);
+  const pageKey = usePageKeyAcrossReconnect(pageEmpty);
 
   return (
     <div id="app">
-      <Toaster
-        position="top-center"
-        containerClassName="app-toaster"
-        toastOptions={{
-          // Base look. Colors come from CSS variables that flip with the OS
-          // color scheme (see notifications.css). Per-type accents are added
-          // via class names in notify.js.
-          style: {
-            background: "var(--toast-bg)",
-            color: "var(--toast-fg)",
-            boxShadow: "var(--toast-shadow)",
-            borderRadius: "var(--ui-radius-control)",
-            padding: "11px 14px",
-            maxWidth: "440px",
-            fontSize: "1rem",
-            lineHeight: "1.4",
-          },
-          success: {
-            iconTheme: {
-              primary: "var(--toast-success)",
-              secondary: "var(--toast-bg)",
-            },
-          },
-          error: {
-            iconTheme: {
-              primary: "var(--toast-error)",
-              secondary: "var(--toast-bg)",
-            },
-            ariaProps: { role: "alert", "aria-live": "assertive" },
-          },
-        }}
-      />
+      <AppToaster />
+      <TopProgressLine />
       <Header />
       <ConnectionNotice />
       {/* A page that crashes shows its error under the header, so the curator
-          can still go elsewhere, and leaving the page clears it. */}
-      <ErrorBoundary resetKey={pathname}>
-        {/* Nothing could load: say so in the page's place, not over its empty
-            panels. The page mounts again, and loads, once requests work. */}
-        {connectionPageKind ? (
-          <ConnectionPage kind={connectionPageKind} />
-        ) : (
+          can still go elsewhere, and leaving the page clears it. An exam page
+          keeps its panels and viewport grid around it (PageCrashState). */}
+      <ErrorBoundary resetKey={pathname} fallback={<PageCrashState />}>
+        {/* Nothing could load: the page stays, every panel drawn, and says
+            why (an exam page over its viewer, others with the banner). It
+            mounts again, and loads, once requests work. */}
+        <Fragment key={pageKey}>
           <Outlet />
-        )}
+        </Fragment>
+        {/* The Native viewer, drawn into the place an exam page lends it, so
+            it stays on screen from one page and exam to the next. */}
+        <ViewerHost />
       </ErrorBoundary>
       <CuratorAssistant />
       {/* Tooltips, key hints and the shortcut sheet, for every page. */}

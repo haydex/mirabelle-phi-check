@@ -21,6 +21,16 @@ import {
 } from "@/lib/maskViewPrefs";
 import { readLastShownSides } from "@/lib/shownSides";
 import {
+  MENUS,
+  PLACES,
+  RAIL_ACTIONS,
+  RAIL_TOOLS,
+  TITLE_BAR_ITEMS,
+  placeSettingId,
+  railPinSettingId,
+  railToolSettingId,
+} from "@/features/title-bar/barItems";
+import {
   THRESHOLD_MAX,
   THRESHOLD_OFF,
   THRESHOLD_STEP,
@@ -117,6 +127,79 @@ const sideSetting = (side, label, hint) =>
     lastUsed: () => readLastShownSides()[side],
   });
 
+const PLACE_CHOICES = Object.freeze([
+  Object.freeze({ value: PLACES.BAR, label: "In bar", icon: "toolbar" }),
+  Object.freeze({ value: PLACES.MENU, label: "In menu", icon: "menu_open" }),
+  Object.freeze({
+    value: PLACES.HIDDEN,
+    label: "Hidden",
+    icon: "visibility_off",
+  }),
+]);
+
+/** Where one title-bar button sits (features/title-bar). It applies at once. */
+const titleBarSetting = ({ id, menu, label, hint, canHide = true }) =>
+  Object.freeze({
+    id: placeSettingId(id),
+    section: "bars",
+    label,
+    hint: `${hint} Its menu: ${MENUS[menu].label}.`,
+    type: "choice",
+    live: true,
+    options: canHide
+      ? PLACE_CHOICES
+      : PLACE_CHOICES.filter(({ value }) => value !== PLACES.HIDDEN),
+    builtIn: PLACES.MENU,
+  });
+
+/** Whether one mouse tool has a button on the left rail. It applies at once. */
+const railToolSetting = ({ id, name, button }) =>
+  Object.freeze({
+    id: railToolSettingId(id),
+    section: "bars",
+    label: `Rail: ${name}`,
+    hint: `A button on the left rail that puts ${name} on the ${
+      button === "leftClick" ? "left" : "right"
+    } mouse button, where the page offers it.`,
+    type: "choice",
+    live: true,
+    options: SHOWN_HIDDEN,
+    builtIn: true,
+  });
+
+/** Whether one view button is on the left rail. It applies at once. */
+const railActionSetting = ({ id, name, hint }) =>
+  Object.freeze({
+    id: railToolSettingId(id),
+    section: "bars",
+    label: `Rail: ${name}`,
+    hint: `A button on the left rail, where the page offers it. ${hint}`,
+    type: "choice",
+    live: true,
+    options: SHOWN_HIDDEN,
+    builtIn: true,
+  });
+
+const BAR_NAMES = Object.freeze({
+  top: "title bar",
+  left: "left rail",
+  right: "right rail",
+  bottom: "review actions",
+});
+
+/** Whether one floating bar stays shown: its pin. It applies at once. */
+const railPinSetting = (side) =>
+  Object.freeze({
+    id: railPinSettingId(side),
+    section: "panels",
+    label: `Keep the ${BAR_NAMES[side]} shown`,
+    hint: `The pin of the ${BAR_NAMES[side]} while it floats. On: it stays, whatever "Floating bars" says.`,
+    type: "choice",
+    live: true,
+    options: OFF_ON,
+    builtIn: false,
+  });
+
 /** @type {ReadonlyArray<object>} */
 export const SETTINGS = Object.freeze([
   // ————— Masking —————
@@ -131,7 +214,7 @@ export const SETTINGS = Object.freeze([
       { value: "single", label: "Single", icon: "crop_square" },
       { value: "multi", label: "Multi", icon: "library_add" },
     ],
-    builtIn: LAST_USED,
+    builtIn: "multi",
     lastUsed: readMaskModePreference,
     scope: SCOPES.REVIEW,
     option: "maskMode",
@@ -146,7 +229,7 @@ export const SETTINGS = Object.freeze([
       lastUsed(() => (readAutoMaskPreference() ? "On" : "Off")),
       ...OFF_ON,
     ],
-    builtIn: LAST_USED,
+    builtIn: true,
     lastUsed: readAutoMaskPreference,
     scope: SCOPES.REVIEW,
     option: "autoMask",
@@ -270,6 +353,27 @@ export const SETTINGS = Object.freeze([
     format: percent,
     builtIn: 0.2,
     scope: SCOPES.EXAM,
+  },
+  {
+    id: "maskStepSwitch",
+    section: "masking",
+    label: "Mask | Review switch",
+    hint: "Each exam: every exam keeps the step you last switched it to, and opens there again. An exam you never switched opens on the step you are walking the review on. Whole review: after the switch, the next exams open on that step too.",
+    type: "choice",
+    options: [
+      {
+        value: SCOPES.EXAM,
+        label: "Each exam",
+        title: "Every exam keeps its own step: Mask or Review",
+      },
+      {
+        value: SCOPES.REVIEW,
+        label: "Whole review",
+        title: "The next exams open on the step you switched to",
+      },
+    ],
+    // The user's choice (2026-12-17): each exam keeps its own step.
+    builtIn: SCOPES.EXAM,
   },
 
   // ————— Mouse and touch —————
@@ -421,6 +525,23 @@ export const SETTINGS = Object.freeze([
     "Review actions",
     "Hidden: the decisions float at the bottom of the images.",
   ),
+  {
+    id: "railAutoHide",
+    section: "panels",
+    label: "Floating bars",
+    hint: "The title bar, the side rails and the review actions, where they float over the images. Hide until pointed at: each waits behind one button in the middle of its edge, which reads out the main thing behind it, and shows while the pointer is on that button, on that edge of the screen, or on the bar and what it opened. A click on the button pins its bar.",
+    type: "choice",
+    live: true,
+    options: [
+      { value: true, label: "Hide until pointed at", icon: "keep_off" },
+      { value: false, label: "Always shown", icon: "keep" },
+    ],
+    builtIn: true,
+  },
+  railPinSetting("top"),
+  railPinSetting("left"),
+  railPinSetting("right"),
+  railPinSetting("bottom"),
 
   // ————— 3D —————
   {
@@ -466,6 +587,19 @@ export const SETTINGS = Object.freeze([
       { value: "still", label: "Still", icon: "pause" },
     ],
     builtIn: "motion",
+  },
+  {
+    id: "turnWhileMoving3d",
+    section: "3d",
+    label: "3D view turning when you move it",
+    hint: "Whether the 3D pane keeps turning while you rotate, pan or zoom it, or stops on that exam.",
+    type: "choice",
+    options: [
+      { value: "keep", label: "Keeps turning", icon: "autorenew" },
+      { value: "stop", label: "Stops", icon: "pause" },
+    ],
+    // User asked for keep turning as the default (2026-12-20).
+    builtIn: "keep",
   },
   {
     id: "turnSpeed3d",
@@ -589,6 +723,11 @@ export const SETTINGS = Object.freeze([
     ],
     builtIn: true,
   },
+
+  // ————— Title bar and rail —————
+  ...TITLE_BAR_ITEMS.map(titleBarSetting),
+  ...RAIL_TOOLS.map(railToolSetting),
+  ...RAIL_ACTIONS.map(railActionSetting),
 ]);
 
 export const SETTINGS_BY_ID = Object.freeze(

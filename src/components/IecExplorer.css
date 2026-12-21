@@ -989,6 +989,7 @@
    opens it. On a page with no explorer the slot
    stays empty. */
 #navigation-panel.has-explorer-slot,
+#navigation-bar.in-header,
 .side-panel.iec-explorer.is-in-navigation {
   --nav-tray: var(--ui-panel-raised);
   --nav-search: var(--nav-tray);
@@ -1008,7 +1009,7 @@
    fill (NavigationPanel.css), the search a shade deeper still, and its words
    take the ink. */
 :root:is([data-navigation-color="accent"], [data-navigation-color="custom"])
-  #navigation-panel.has-explorer-slot {
+  :is(#navigation-panel.has-explorer-slot, #navigation-bar.in-header) {
   --nav-tray: color-mix(in srgb, var(--navigation-fill) 82%, #000);
   --nav-search: color-mix(in srgb, var(--navigation-fill) 64%, #000);
   --nav-tray-ink: var(--navigation-ink);
@@ -1027,7 +1028,8 @@
 }
 
 /* Appearance > Navigation panel text: its own colour wins over the ink. */
-:root[data-navigation-text="custom"] #navigation-panel.has-explorer-slot {
+:root[data-navigation-text="custom"]
+  :is(#navigation-panel.has-explorer-slot, #navigation-bar.in-header) {
   --nav-tray-ink: var(--ui-navigation-text);
   --nav-tray-muted: color-mix(
     in srgb,
@@ -1041,11 +1043,18 @@
 }
 
 /* "Exam slider": the buttons and the bar under them read as one control, as
-   in a music player, so the buttons have no tray of their own. */
+   in a music player, so the buttons have no tray of their own. The margins
+   are on the buttons' box, which holds the slideshow's countdown line too. */
+:root[data-navigation-color]
+  #navigation-panel.side-panel.has-slider
+  .navigation-buttons {
+  margin: calc(6px * var(--ui-scale, 1)) 0 calc(-6px * var(--ui-scale, 1));
+}
+
 :root[data-navigation-color]
   #navigation-panel.side-panel.has-slider
   .material-button-set {
-  margin: calc(6px * var(--ui-scale, 1)) 0 calc(-6px * var(--ui-scale, 1));
+  margin: 0;
   padding: 0;
   border: 0;
   background: transparent;

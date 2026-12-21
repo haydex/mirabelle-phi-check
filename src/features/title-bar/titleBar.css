@@ -1,0 +1,208 @@
+/* titleBar.css: the title bar's View and More menus (TitleBarButtons.jsx).
+
+   Each menu's button reads like the measures beside it (Memory, Server): a
+   ring with the menu's icon, and under it what is set now. The menu under it
+   is a list: each button's name, what it has set under the name, and the
+   button itself at the row's end, as it is in the bar. Drawn like the
+   Viewports menu: one quiet surface, rows with a wash under the pointer. */
+
+.title-menu {
+  position: relative;
+  flex: none;
+}
+
+/* No menu for a page where none of its buttons have anything to do. */
+.title-menu:not(:has(.title-menu__controls:not(:empty))) {
+  display: none;
+}
+
+/* ————— The menu's button ————— */
+
+/* As wide as its words, and without a plate, like the Server button. */
+.notifications-button.title-menu__trigger {
+  width: auto;
+  height: auto;
+  padding: calc(6px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
+  border-color: transparent;
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.notifications-button.title-menu__trigger:not(:hover, [aria-expanded="true"]) {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Its ring in the accent: these are the curator's own choices, not a
+   measure of the machine. */
+.title-menu__trigger [data-tone="view"] {
+  --perf-a: var(--ui-accent);
+  --perf-b: var(--ui-accent);
+}
+
+/* A word beside the ring needs no room for three digits, and the number
+   alone says it ("4"); its tooltip and menu have the word. */
+.title-menu__trigger .cache-usage-short {
+  min-width: 0;
+}
+
+.title-menu__trigger .cache-usage-short small {
+  display: none;
+}
+
+/* Full screen and a hidden title bar: the ring and what is set under it, as
+   the Memory button has. */
+html:is([data-focus-mode], [data-docks~="top"]) .title-menu__trigger {
+  padding-block: 0;
+}
+
+html:is([data-focus-mode], [data-docks~="top"])
+  #header
+  .title-menu__trigger
+  .cache-usage-label {
+  display: none;
+}
+
+html:is([data-focus-mode], [data-docks~="top"])
+  #header
+  .title-menu__trigger
+  .cache-usage-short {
+  display: block;
+}
+
+/* Keep the open menu above the viewer and the floating assistant. */
+#header:has(.title-menu__panel:not([hidden])) {
+  z-index: 300;
+}
+
+/* ————— The menu ————— */
+
+.title-menu__panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: calc(300px * var(--ui-scale, 1));
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border: 1px solid var(--ui-separator);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  box-shadow: var(--ui-shadow);
+  text-align: left;
+}
+
+.title-menu__panel[hidden],
+.title-bar-hidden[hidden] {
+  display: none;
+}
+
+/* The buttons in a menu are a size smaller than the bar's, in every style
+   (Dock sizes its bar's buttons by this, focusDock.css). */
+.title-menu__panel {
+  --dock-icon: calc(30px * var(--ui-scale, 1));
+}
+
+/* A row with several buttons (Full screen's styles, Reload and its own
+   button; the sides) puts them on a line under its name. */
+.title-menu__row:has(
+  > .title-menu__controls :is(button, a[href]) ~ :is(button, a[href])
+) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(4px * var(--ui-scale, 1));
+  padding-block: calc(6px * var(--ui-scale, 1));
+}
+
+.title-menu__row:has(
+    > .title-menu__controls :is(button, a[href]) ~ :is(button, a[href])
+  )
+  .title-menu__controls {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+
+.title-menu__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: calc(10px * var(--ui-scale, 1));
+  min-height: calc(42px * var(--ui-scale, 1));
+  padding: calc(4px * var(--ui-scale, 1)) calc(6px * var(--ui-scale, 1))
+    calc(4px * var(--ui-scale, 1)) calc(10px * var(--ui-scale, 1));
+  border-radius: var(--ui-radius-control);
+}
+
+.title-menu__row:hover {
+  background: var(--ui-selected);
+}
+
+/* A button with nothing to do on this page leaves no row. */
+.title-menu__row:has(> .title-menu__controls:empty) {
+  display: none;
+}
+
+.title-menu__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.title-menu__row[data-presses] .title-menu__text {
+  cursor: pointer;
+}
+
+.title-menu__name {
+  font-size: calc(13px * var(--ui-scale, 1));
+  font-weight: 600;
+}
+
+.title-menu__status {
+  overflow: hidden;
+  color: var(--ui-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title-menu__controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: calc(2px * var(--ui-scale, 1));
+}
+
+/* What the title bar folds away when it is short of room (HeaderFit.css,
+   simpleLayout.css) has the room here: the account's name, the Viewports
+   choice's name, the shortcuts button. Appearance's word is the row's name. */
+#header .title-menu__panel.title-menu__panel #username,
+#header .title-menu__panel.title-menu__panel .shortcuts-button {
+  display: inline-flex;
+}
+
+#header
+  .title-menu__panel.title-menu__panel
+  #username
+  span:not(.material-symbols-rounded),
+#header .title-menu__panel.title-menu__panel .viewport-layout-label {
+  display: inline;
+}
+
+#header .title-menu__panel.title-menu__panel .appearance-trigger-label {
+  display: none;
+}
+
+/* The menus some of these open (Viewports, the sides) open beside this one,
+   to its left, rather than over the rows under them. */
+.title-menu__panel :is(.viewport-layout, .sides-menu-holder) {
+  position: static;
+}
+
+.title-menu__panel .viewport-layout-menu {
+  top: -1px;
+  right: calc(100% + 8px);
+}

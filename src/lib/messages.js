@@ -524,15 +524,30 @@ export const messages = {
   viewport: {
     noFiles: "There are no files in this review.",
     noImage: "No image to display",
-    noMaskedImages: "No masked images to review for this exam yet.",
+    noMaskedImages: "No masked images to review yet",
+    noMaskedImagesDetail:
+      "They appear here once this exam's mask has been processed.",
+    goToMask: "Go to Mask",
     submittedMaskLabel: "Previously submitted mask",
     selectionLabel: "Mask",
     removeSelection: "Remove the mask",
+    // Short, under a pane's name, while the pane has nothing to show
+    // (ViewportGridPlaceholder). A problem reaching Posda names itself
+    // instead (connection.cause).
+    paneNote: {
+      failed: "Images didn't load",
+      unread: "Can't be shown in this viewer",
+      listFailed: "The review's list didn't load",
+      noFiles: "No files in this review",
+      crash: "Not shown after an error",
+    },
   },
 
   // Actions on the toasts themselves.
   toasts: {
     clearAllErrors: (n) => `Clear all ${count(n)} errors`,
+    dismiss: "Dismiss",
+    reload: "Reload page",
   },
 
   // The title bar's activity log button and its list (features/notifications).
@@ -541,6 +556,17 @@ export const messages = {
     buttonLabel: (unread) =>
       unread > 0 ? `Activity log, ${unread} new` : "Activity log",
     clearAll: "Clear log",
+    exportReport: "Export",
+    exportTip: "Save the log as a text file",
+    report: {
+      heading: "Mirabelle activity log",
+      exported: "Exported",
+      version: "Mirabelle",
+      page: "Page",
+      browser: "Browser",
+      entries: "Entries",
+      empty: "(nothing logged)",
+    },
     remove: "Delete entry",
     empty: "Nothing logged yet. Saves, errors and other messages collect here.",
     kind: { success: "Done", info: "Info", error: "Error" },
@@ -804,6 +830,11 @@ export const messages = {
       message:
         "Mirabelle ran into an unexpected problem. Reloading usually fixes it. Anything you saved before this is safe in Posda.",
     },
+    // One side card failed; the rest of the page still works.
+    panelCrash: {
+      message: "This card couldn't be shown.",
+      retry: "Try again",
+    },
     viewerFailed: {
       title: "The image viewer couldn't start",
       message: "Mirabelle couldn't set up its image viewer in this browser.",
@@ -818,6 +849,11 @@ export const messages = {
   // Errors. `generic` is the safe fallback when nothing more specific applies.
   errors: {
     generic: "Something went wrong. Please try again.",
+    // Something failed in the background, not an action the curator took, so
+    // there is nothing for them to "try again".
+    unexpected: "Mirabelle ran into an unexpected problem.",
+    unexpectedHint:
+      "Anything you saved before this is safe. If something looks wrong, reload the page.",
     loadImage: "Couldn't load this image.",
     loadDump:
       "Couldn't load this file's dump, so it hasn't been checked for PHI.",

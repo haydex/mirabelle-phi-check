@@ -70,7 +70,7 @@ async function checkPosda() {
     status: httpStatus,
   });
   try {
-    await requestJSON(ACCOUNT_URL);
+    await requestJSON(ACCOUNT_URL, undefined, { quiet: true });
     return answer(true);
   } catch (error) {
     console.warn("[Server status] Posda:", describeError(error));

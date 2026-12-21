@@ -177,8 +177,8 @@
     "mirabelle.assistantHidden": null,
     "mirabelle.settings": {
       "values": {
-        "maskMode": "single",
-        "autoMask": false,
+        "maskMode": "multi",
+        "autoMask": true,
         "function": "mask",
         "slideshowSeconds": 6,
         "slideshowWhileLoading": true

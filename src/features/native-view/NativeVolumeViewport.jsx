@@ -116,7 +116,12 @@ function NativeVolumeViewport({
   const paneRef = useRef(null);
   const [failed, setFailed] = useState(false);
   useNotifyWhenShown(failed ? messages.engine.paneFailed : null);
-  const [readyVolumeId, setReadyVolumeId] = useState(null);
+  // The exam's volume, followed as an object and not only by its id: the
+  // viewer is kept while an exam reloads (HeldViewer), and its Reload puts a
+  // new volume under the same id. Followed by id, the panes kept the one let
+  // go and drew black.
+  const volume = cache.getVolume(volumeId);
+  const [readyVolume, setReadyVolume] = useState(null);
   const [expanded, setExpanded] = useState(false);
 
   const viewMode = useSelector((state) => state.options.view);
@@ -197,11 +202,14 @@ function NativeVolumeViewport({
   useEffect(() => {
     const pane = paneRef.current;
     const element = elementRef.current;
-    const volume = cache.getVolume(volumeId);
     const paneOrientation = acquisitionPaneOrientation(volume, orientation);
     if (!pane || !volume || !paneOrientation) return undefined;
 
-    // A pane coming back from full size starts in the grid again.
+    // A pane coming back from full size starts in the grid again. So does
+    // one the last exam left full size, when the viewer was held for this
+    // one (HeldViewer); the view memory below makes it full size again if
+    // this exam was left that way.
+    if (expandedRef.current) handleToggleExpand();
     setExpanded(false);
     pane.setVolume(volume, paneOrientation);
     // Leave a margin around the image so its edges (and the data-boundary
@@ -230,7 +238,7 @@ function NativeVolumeViewport({
     // After the scrollbar: its ticks go on the scrollbar's track.
     const detachPhiMarks = attachPhiMarks(pane, element);
     const detachSlicePlane = attachSlicePlane(pane, element);
-    setReadyVolumeId(volumeId);
+    setReadyVolume(volume);
     // What follows the panes (the version line) hears that this one has an
     // exam now.
     announceNativeVolume();
@@ -242,18 +250,18 @@ function NativeVolumeViewport({
       detachPhiMarks?.();
       detachSlicePlane();
     };
-  }, [volumeId, orientation]);
+  }, [volume, orientation]);
 
   // Volume, MIP or MinIP: only how the pane combines what it looks through.
+  // Again for a reloaded volume: taking it in set the pane back to one slice.
   useEffect(() => {
     const pane = paneRef.current;
-    const volume = cache.getVolume(volumeId);
-    if (readyVolumeId !== volumeId || !pane || !volume) return;
+    if (readyVolume !== volume || !pane || !volume) return;
     pane.setBlendMode(BLEND_OF_VIEW[viewMode] ?? ONE_SLICE);
     // A NIfTI file has no window of its own; see niftiViewWindow.
     const niftiWindow = niftiViewWindow(volume, viewMode);
     if (niftiWindow) pane.setProperties({ voiRange: niftiWindow }, volumeId);
-  }, [viewMode, readyVolumeId, volumeId]);
+  }, [viewMode, readyVolume, volume, volumeId]);
 
   // Around the image the pane shows the background its element has in CSS,
   // which follows the theme and the "Viewport background" option.

@@ -17,6 +17,12 @@ import { getAppearance, subscribeAppearance } from "@/lib/appearance";
 export const SEARCH_FIRST = "search-first";
 export const EXAM_SLIDER = "exam-slider";
 
+/**
+ * The slot under the title bar's strip of exams (Full screen, or both bars
+ * hidden), where the explorer puts the exam slider too, whatever the layout.
+ */
+export const TITLE_BAR_SLIDER = "title-bar-slider";
+
 const getNavigationLayout = () => getAppearance().navigationLayout;
 
 export function useNavigationLayout() {

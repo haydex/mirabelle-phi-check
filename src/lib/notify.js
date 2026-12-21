@@ -90,6 +90,17 @@ const INFO_ICON = React.createElement(
   "info",
 );
 
+// An error's icon: the same quiet symbol style as the info one, in the danger
+// colour. It is the only part of an error toast that carries colour.
+const ERROR_ICON = React.createElement(
+  "span",
+  {
+    className: "material-symbols-outlined app-toast__error-icon",
+    "aria-hidden": "true",
+  },
+  "error",
+);
+
 /**
  * Resolve any thrown value to a friendly, user-safe string: a string written
  * for the curator, then an ApiError's `userMessage`, then the fallback. A
@@ -147,6 +158,7 @@ function subscribeToErrorsOnScreen(listener) {
 function showErrorToast(entry) {
   entry.toastId = toast.error(errorToastContent(entry), {
     duration: DURATION.error,
+    icon: ERROR_ICON,
     className: "app-toast app-toast--error",
   });
   setErrorsOnScreen([entry, ...errorsOnScreen]);
@@ -184,14 +196,32 @@ function ClearAllErrors({ entry }) {
     "button",
     {
       type: "button",
-      className: "app-toast__clear-all",
+      className: "app-toast__action",
       onClick: () => onScreen.forEach(clearError),
     },
     messages.toasts.clearAllErrors(onScreen.length),
   );
 }
 
-// The message (plus optional muted detail), Clear all, and a close button.
+// A line under the message: `hint` says what to do next, `detail` is the
+// technical cause in small print.
+function toastLine(className, text) {
+  if (!text) return null;
+  return React.createElement("div", { className }, text);
+}
+
+// What the curator can do about the error (reload, say), as a quiet button.
+function ErrorAction({ action }) {
+  if (!action) return null;
+  return React.createElement(
+    "button",
+    { type: "button", className: "app-toast__action", onClick: action.onClick },
+    action.label,
+  );
+}
+
+// The message, what to do about it, its cause in small print, the buttons
+// (the error's own action, Clear all) and a close button.
 function errorToastContent(entry) {
   return React.createElement(
     "div",
@@ -199,25 +229,34 @@ function errorToastContent(entry) {
     React.createElement(
       "div",
       { className: "app-toast__text" },
-      React.createElement("div", null, entry.message),
-      entry.detail
-        ? React.createElement(
-            "div",
-            { className: "app-toast__detail" },
-            entry.detail,
-          )
-        : null,
-      React.createElement(ClearAllErrors, { entry }),
+      React.createElement(
+        "div",
+        { className: "app-toast__message" },
+        entry.message,
+      ),
+      toastLine("app-toast__hint", entry.hint),
+      toastLine("app-toast__detail", entry.detail),
+      React.createElement(
+        "div",
+        { className: "app-toast__actions" },
+        React.createElement(ErrorAction, { action: entry.action }),
+        React.createElement(ClearAllErrors, { entry }),
+      ),
     ),
     React.createElement(
       "button",
       {
         type: "button",
         className: "app-toast__close",
-        "aria-label": "Dismiss",
+        "aria-label": messages.toasts.dismiss,
+        title: messages.toasts.dismiss,
         onClick: () => clearError(entry),
       },
-      "×",
+      React.createElement(
+        "span",
+        { className: "material-symbols-outlined", "aria-hidden": "true" },
+        "close",
+      ),
     ),
   );
 }
@@ -243,7 +282,7 @@ function saveError(entry) {
  * console gets its type and where it was thrown (describeError), never its
  * contents; the user only sees a friendly message.
  */
-function raiseError(error, fallback, lasting) {
+function raiseError(error, fallback, lasting, options = {}) {
   if (error && (typeof error !== "string" || fallback)) {
     console.error("[notify]", describeError(error));
   }
@@ -256,12 +295,14 @@ function raiseError(error, fallback, lasting) {
   const problem = reportProblemOf(error);
   if (problem && error.savesChanges !== true) return null;
   const message = toUserMessage(error, fallback);
-  const detail = toErrorDetail(error);
+  const detail = toErrorDetail(error) ?? options.detail ?? null;
   const entry = {
     image: currentImage,
     key: `${currentImage}\n${message}\n${detail}`,
     message,
+    hint: options.hint ?? null,
     detail,
+    action: options.action ?? null,
     lasting,
     toastId: null,
   };
@@ -336,9 +377,15 @@ export const notify = {
    *
    * @param {unknown} error
    * @param {string} [fallback] Friendly message when `error` has none.
+   * @param {object} [options]
+   * @param {string} [options.hint] What to do next, on a line under the message.
+   * @param {string} [options.detail] Small print for an error with no connection
+   *   problem or HTTP status of its own. Never text taken from the error: it
+   *   could quote PHI (see toErrorDetail).
+   * @param {{ label: string, onClick: () => void }} [options.action] A button.
    */
-  error(error, fallback) {
-    return raiseError(error, fallback, false);
+  error(error, fallback, options) {
+    return raiseError(error, fallback, false, options);
   },
 
   /**

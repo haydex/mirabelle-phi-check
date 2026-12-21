@@ -12,7 +12,6 @@ import { afterEach, expect, it, vi } from "vitest";
 import RouteLayout from "./RouteLayout";
 
 vi.mock("@/features/phi", () => ({ PhiPanel: () => null }));
-vi.mock("./LoadingOverlay", () => ({ ViewerLoadingIndicator: () => null }));
 // Only the action is replaced: the layout's own imports (shortcuts, search)
 // read the slice's other exports.
 vi.mock("@/features/presentationSlice", async (importOriginal) => ({

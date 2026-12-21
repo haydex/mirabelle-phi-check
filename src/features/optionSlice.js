@@ -76,10 +76,10 @@ const initialState = {
   prevMaskAvailable: false,
   // The Mask page's mode: "single" is one selection drawn by hand, "multi"
   // makes every rectangle a box of its own (see lib/maskViewPrefs).
-  maskMode: "single",
+  maskMode: "multi",
   // Auto PHI masks: the PHI check's flags become mask boxes for the curator
   // to check. It adds boxes, so it works in the Multi mode.
-  autoMask: false,
+  autoMask: true,
   // The active pane: the one last clicked. Until then it is the Settings
   // default (Viewing > Active viewport, the 3D pane unless changed), so an
   // exam opens with it already picked.

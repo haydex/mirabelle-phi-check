@@ -19,6 +19,7 @@ import MaterialIcon from "@/components/MaterialIcon";
 import { describeError } from "@/lib/describeError";
 import { STEP_ICONS } from "@/lib/stepIcons";
 import { getMaskingDetails } from "@/masking";
+import { noteStepSwitch } from "./oneExamStep";
 
 import "./MaskReviewSwitch.css";
 
@@ -44,6 +45,7 @@ export function maskStepTarget(pathname) {
   const tail = rest.join("/");
   return {
     step,
+    vr: rest[0] === "vr" ? rest[1] : null,
     iec: iec && iec !== "*" ? iec : null,
     paths: { mask: `/mask/${tail}`, review: `/mask/review/${tail}` },
   };
@@ -114,6 +116,7 @@ export default function MaskReviewSwitch() {
   return (
     <Link
       to={onReview ? target.paths.mask : target.paths.review}
+      onClick={() => noteStepSwitch(target)}
       className="mask-review-switch"
       data-step={target.step}
       aria-label={`${onReview ? "Review" : "Mask"} step. ${tip}`}

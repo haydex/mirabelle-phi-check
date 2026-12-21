@@ -9,7 +9,7 @@ import { getFiles, getIECInfo } from "@/utilities";
 import { TASK_CONFIGS } from "@/config/config";
 
 import { useDispatch, useSelector } from "react-redux";
-import { setMaskerReviewConfig, reset } from "@/features/presentationSlice";
+import { openExamPage } from "@/features/presentationSlice";
 import MaskReviewIEC from "@/features/mask-review/MaskReviewIEC";
 
 import "./RouteMaskReviewIEC.css";
@@ -25,8 +25,7 @@ export default function RouteMaskReviewIEC() {
   useEffect(() => {
     // Once, as the page opens: after that each exam's own load sets the controls
     // up again in one step, so they don't come and go between exams.
-    dispatch(reset());
-    dispatch(setMaskerReviewConfig());
+    dispatch(openExamPage("maskReview"));
   }, [dispatch]);
 
   useEffect(() => {

@@ -11,6 +11,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { ExamPicture } from "@/components/ExamPeek";
 import MaterialIcon from "@/components/MaterialIcon";
 import { IecExplorerContext, examIdOf } from "@/components/IecExplorerContext";
+import { useExplorerShown } from "@/components/explorerShown";
 import NavigationNumber from "@/components/NavigationNumber";
 import ReviewStrip from "@/components/ReviewStrip";
 import {
@@ -114,6 +115,17 @@ function useReviewExamIds(place) {
   return explorer.items.map(examIdOf).filter(Boolean);
 }
 
+/**
+ * The exams as Next walks them: the explorer's search, filters and order
+ * (NavigationPanel's walkedList has the same rule), or the review's own list
+ * while the explorer shows none of this kind or has filtered the open exam out.
+ */
+function useWalkedExamIds(kind, reviewExamIds, id) {
+  const shown = useExplorerShown();
+  const follows = shown?.kind === kind && shown.ids.includes(id);
+  return follows ? shown.ids : reviewExamIds;
+}
+
 /** Where a picture goes, while there is none to show. */
 function NoPicture() {
   return <MaterialIcon icon="image" />;
@@ -200,6 +212,7 @@ export default function NavigationExam({ examId, idLabel }) {
   const reviewOfLoneExam = useExamReview(loneExam);
   const reviewId = place?.scope === "vr" ? place.id : reviewOfLoneExam;
   const reviewExamIds = useReviewExamIds(place);
+  const walkedExamIds = useWalkedExamIds(kind, reviewExamIds, id);
   const examName = idLabel === "File" ? "file" : "exam";
   const recent = useRecentPlaces();
   const look = useSyncExternalStore(subscribeAppearance, getPictureLook);
@@ -223,7 +236,7 @@ export default function NavigationExam({ examId, idLabel }) {
             )}
           </div>
         )}
-        {hasPicture && <ExamOrder ids={reviewExamIds} id={id} />}
+        {hasPicture && <ExamOrder ids={walkedExamIds} id={id} />}
         {hasPicture && <Mark3d info={info} />}
         <dl ref={factsRef} className="navigation-exam__facts">
           <div>
@@ -290,7 +303,7 @@ export default function NavigationExam({ examId, idLabel }) {
             <ReviewStrip
               key={`${kind}:${reviewId}`}
               kind={kind}
-              ids={reviewExamIds}
+              ids={walkedExamIds}
               current={id}
               onOpen={openListed}
             />

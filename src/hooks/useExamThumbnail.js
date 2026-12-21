@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import useFourViews from "@/hooks/useFourViews";
 import {
   getCachedThumbnail,
   getThumbnailFailure,
@@ -16,6 +17,9 @@ const THUMBNAIL_DELAY_MS = 150;
  * component (the list bar's picture), so an answer counts only for the exam
  * it was asked for. `atOnce` is for the exam on screen: no delay, and no
  * waiting for the pictures asked for before it.
+ *
+ * A volume's thumbnail is its middle image first, then its four views in
+ * one square once those are drawn (hooks/useFourViews).
  */
 export default function useExamThumbnail(
   kind,
@@ -47,5 +51,6 @@ export default function useExamThumbnail(
     };
   }, [kind, id, retryKey, delayMs, atOnce]);
 
-  return { src, failure };
+  const fourViews = useFourViews(kind, id, Boolean(src));
+  return { src: fourViews ?? src, failure };
 }

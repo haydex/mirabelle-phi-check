@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import MaterialIcon from "@/components/MaterialIcon";
 import ModalityChip from "@/components/ModalityChip";
+import useFourViews from "@/hooks/useFourViews";
 import {
   getCachedThumbnail,
   getRowInfo,
@@ -52,9 +53,14 @@ function coverExamIds(place, seen, examIds) {
   return examIds && spreadOver(examIds, COVER_EXAMS);
 }
 
-/** One exam's thumbnail, drawn by the IEC Explorer's own queue. */
-export function CoverPicture({ kind, id }) {
+/**
+ * One exam's thumbnail, drawn by the IEC Explorer's own queue. A volume's
+ * becomes its four views once they are drawn, unless it is `oneOfSeveral`:
+ * a review's cover is already four exams' pictures in one square.
+ */
+export function CoverPicture({ kind, id, oneOfSeveral = false }) {
   const [src, setSrc] = useState(() => getCachedThumbnail(kind, id));
+  const fourViews = useFourViews(kind, id, Boolean(src) && !oneOfSeveral);
   const [failed, setFailed] = useState(() =>
     Boolean(getThumbnailFailure(kind, id)),
   );
@@ -67,7 +73,7 @@ export function CoverPicture({ kind, id }) {
     });
   }, [kind, id, src]);
 
-  if (src) return <img src={src} alt="" draggable={false} />;
+  if (src) return <img src={fourViews ?? src} alt="" draggable={false} />;
   return (
     <span className={`place-card__blank${failed ? "" : " is-loading"}`}>
       <MaterialIcon icon={failed ? "broken_image" : "image"} />
@@ -104,7 +110,12 @@ function Cover({ place, examIds, share, previews, hover3d, warm3d }) {
         </span>
       )}
       {examIds?.map((id) => (
-        <CoverPicture key={id} kind={kind} id={id} />
+        <CoverPicture
+          key={id}
+          kind={kind}
+          id={id}
+          oneOfSeveral={examIds.length > 1}
+        />
       ))}
       {hover3d && <CardHover3D kind={kind} id={place.id} warm={warm3d} />}
       {share === 1 && (

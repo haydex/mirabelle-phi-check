@@ -74,10 +74,12 @@ export function setExplorerExamLoading(loading) {
   startDetailsJobs();
 }
 
-// Resolves once the exam on screen has finished downloading, or once it has
-// been loading for `maxWaitMs` in any case, so a load that never reports back
-// can't hold everything behind it.
-function whenExamIdle(maxWaitMs) {
+/**
+ * Resolves once the exam on screen has finished downloading, or once it has
+ * been loading for `maxWaitMs` in any case, so a load that never reports back
+ * can't hold everything behind it.
+ */
+export function whenExamIdle(maxWaitMs) {
   const remainingMs = examLoadingSince + maxWaitMs - Date.now();
   if (!examLoading || remainingMs <= 0) return Promise.resolve();
   return new Promise((resolve) => {

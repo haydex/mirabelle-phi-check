@@ -358,7 +358,7 @@ export const SETTINGS = Object.freeze([
     id: "maskStepSwitch",
     section: "masking",
     label: "Mask | Review switch",
-    hint: "Each exam: every exam keeps the step you last switched it to, and opens there again. An exam you never switched opens on the step you are walking the review on. Whole review: after the switch, the next exams open on that step too.",
+    hint: "Each exam: every exam keeps the step its own small switch (on the title bar's strip of exams) last put it on, and opens there again. An exam never switched opens on the step you are walking the review on. The title bar's large switch moves every exam of the review at once. Whole review: there is one step for the whole review; the small switches only show it.",
     type: "choice",
     options: [
       {
@@ -502,6 +502,18 @@ export const SETTINGS = Object.freeze([
       },
     ],
     builtIn: "page",
+  },
+  {
+    id: "examPictures",
+    section: "viewing",
+    label: "Exam pictures",
+    hint: "What an exam's picture shows wherever one is: cards, the Explorer, Navigation, the exam strips and their hover cards. Four views is a volume's Axial, 3D, Coronal and Sagittal in one square, as the viewer lays them out; it replaces the middle image once a small copy of the exam has been read in the background (48 of its images, where the middle image needs one). Stacks and single images always show one image. Changes at once.",
+    type: "choice",
+    options: [
+      { value: "four", label: "Four views", icon: "grid_view" },
+      { value: "one", label: "Middle image", icon: "crop_square" },
+    ],
+    builtIn: "four",
   },
 
   // ————— Panels —————

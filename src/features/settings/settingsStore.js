@@ -368,6 +368,17 @@ export function usePreviewFloats() {
   );
 }
 
+/**
+ * Whether a volume's picture shows its four views (Settings > Viewing > Exam
+ * pictures) rather than its middle image alone. Kept up to date.
+ */
+export function useFourViewPictures() {
+  return useSyncExternalStore(
+    subscribeSettings,
+    () => settingValue("examPictures") === "four",
+  );
+}
+
 /** Whether the 3D pane turns on an exam opening, or null for the Motion setting. */
 export function defaultTurning() {
   const choice = settingValue("autoTurn3d");

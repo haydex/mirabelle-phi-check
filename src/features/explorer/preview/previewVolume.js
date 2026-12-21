@@ -630,7 +630,7 @@ function resumableCopy(key, keptIds) {
 async function loadDicomPreview(
   kind,
   id,
-  { signal, onProgress, detail, background = false },
+  { signal, onProgress, detail, background = false, downloadsFor },
 ) {
   const { files, totalFrames } = await getFrameList(kind, id);
   // Stopped while the list came: a later look may already be carrying on
@@ -645,7 +645,10 @@ async function loadDicomPreview(
   const keptIds = kept.map((frame) => imageIds[frame]);
   // A copy made ahead of time takes its turn like any other download.
   if (!background) {
-    allowDownloadsFor(detail === CARD ? "card" : "panel", keptIds);
+    allowDownloadsFor(
+      downloadsFor ?? (detail === CARD ? "card" : "panel"),
+      keptIds,
+    );
   }
 
   // A copy left half made carries on: only its missing slices are read.
@@ -848,11 +851,14 @@ async function loadNiftiPreview(id, { signal, onProgress }) {
  * @param {(volume: object) => void} options.onProgress
  * @param {object} [options.detail] QUICK or SHARP. A NIfTI file is read
  *   whole either way, so it always makes the QUICK copy.
+ * @param {string} [options.downloadsFor] who the copy is for, when it isn't
+ *   the preview or a turning card: its files go ahead under that name until
+ *   releaseDownloadsFor(name)
  */
 export function loadPreviewVolume(
   kind,
   id,
-  { signal, onProgress, detail = QUICK, background = false },
+  { signal, onProgress, detail = QUICK, background = false, downloadsFor },
 ) {
   const kept = peekPreviewVolume(kind, id, detail);
   if (kept) {
@@ -861,7 +867,25 @@ export function loadPreviewVolume(
   }
   return kind === "nifti"
     ? loadNiftiPreview(id, { signal, onProgress })
-    : loadDicomPreview(kind, id, { signal, onProgress, detail, background });
+    : loadDicomPreview(kind, id, {
+        signal,
+        onProgress,
+        detail,
+        background,
+        downloadsFor,
+      });
+}
+
+/**
+ * Let go of an exam's kept copy: whoever made it has what they wanted from
+ * it. A copy still on show stays with whoever shows it.
+ *
+ * @param {string} kind
+ * @param {string} id
+ * @param {object} [detail] QUICK, SHARP or CARD
+ */
+export function forgetPreviewCopy(kind, id, detail = QUICK) {
+  keptCopies.delete(keyOf(kind, id, kind === "nifti" ? QUICK : detail));
 }
 
 // ————— Card copies made ahead —————
@@ -984,4 +1008,14 @@ export function releasePreviewDownloads() {
 /** A card has stopped turning: its downloads no longer go ahead either. */
 export function releaseCardDownloads() {
   allowDownloadsFor("card", []);
+}
+
+/**
+ * A copy made under a name of its own (loadPreviewVolume's `downloadsFor`)
+ * is done with or given up: its downloads go ahead no more.
+ *
+ * @param {string} name
+ */
+export function releaseDownloadsFor(name) {
+  allowDownloadsFor(name, []);
 }

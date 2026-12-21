@@ -141,6 +141,84 @@
   line-height: 1;
 }
 
+/* That star is pressed to add the exam to the favorites or take it off
+   (TrailFavoriteStar). Hollow means it isn't one, filled that it is. A
+   favorite's star stays in sight; the others show with the pointer on their
+   block. */
+.navigation-trail .favorite-toggle {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity var(--motion-fast, 0.15s) ease,
+    background-color var(--motion-fast, 0.15s) ease;
+}
+
+.navigation-trail .favorite-toggle:not(.is-on) .material-symbols-rounded {
+  font-variation-settings: "FILL" 0;
+}
+
+.navigation-trail .favorite-toggle.is-on,
+.navigation-trail button:hover .favorite-toggle {
+  opacity: 1;
+}
+
+.navigation-trail .favorite-toggle:hover {
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+
+/* On the open exam it is always there, larger, on a round chip: a hollow
+   star on a faint chip until the exam is a favorite, then the chip turns
+   solid with the star cut out of it in the tile's colour. */
+.navigation-trail button[aria-current] .favorite-toggle {
+  width: calc(21px * var(--ui-scale, 1));
+  height: calc(21px * var(--ui-scale, 1));
+  margin-left: calc(6px * var(--ui-scale, 1));
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  opacity: 1;
+}
+
+.navigation-trail
+  button[aria-current]
+  .favorite-toggle
+  .material-symbols-rounded {
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+
+.navigation-trail button[aria-current] .favorite-toggle:hover {
+  background: color-mix(in srgb, currentColor 34%, transparent);
+}
+
+.navigation-trail button[aria-current] .favorite-toggle.is-on {
+  background: currentColor;
+}
+
+.navigation-trail
+  button[aria-current]
+  .favorite-toggle.is-on
+  .material-symbols-rounded {
+  color: var(--nav-tray-ink, var(--ui-text));
+}
+
+.navigation-trail button[aria-current] .favorite-toggle.is-on:hover {
+  background: color-mix(in srgb, currentColor 82%, transparent);
+}
+
+@media (hover: none) {
+  .navigation-trail .favorite-toggle {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .navigation-trail .favorite-toggle {
+    transition: none;
+  }
+}
+
 /* On a hover card and in the list of exams visited: beside the number. */
 .exam-peek__named,
 .exam-history__named {

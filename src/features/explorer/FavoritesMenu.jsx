@@ -227,6 +227,12 @@ export default function FavoritesMenu() {
         data-tip={open ? undefined : tip}
       >
         <MaterialIcon icon="folder_special" />
+        {/* How many favorites there are, on the button's corner. */}
+        {favorites.length > 0 && (
+          <span className="favorites-menu__count" aria-hidden="true">
+            {favorites.length > 99 ? "99+" : favorites.length}
+          </span>
+        )}
       </button>
       <div
         ref={listRef}

@@ -604,8 +604,8 @@ html[data-docks~="top"] #navigation-bar.in-header .material-button-set {
      place. */
   --mark-room: calc(var(--mark, 0) * 36px * var(--ui-scale, 1));
   --status-room: calc(var(--status, 0) * 20px * var(--ui-scale, 1));
-  /* A favorite has a star after its number (--star, once the review has
-     one): every block keeps its room. */
+  /* Each exam's favorite star comes after its number (--star, where exams
+     can be starred): every block keeps its room. */
   --star-room: calc(var(--star, 0) * 17px * var(--ui-scale, 1));
   --pitch: max(
     calc(
@@ -623,7 +623,7 @@ html[data-docks~="top"] #navigation-bar.in-header .material-button-set {
   );
   /* The open exam's tile is wider by its label ("IEC ") and by its facts,
      which only it shows, after its number. */
-  --label-room: calc(var(--label) * 1ch + 134px * var(--ui-scale, 1));
+  --label-room: calc(var(--label) * 1ch + 144px * var(--ui-scale, 1));
 
   overflow: auto hidden;
   overscroll-behavior-x: contain;

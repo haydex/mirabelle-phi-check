@@ -76,9 +76,45 @@ export function ListedFavoriteStar({ kind, id, className }) {
 }
 
 /**
- * A filled star where a favorite is only named, not starred from: the title
- * bar's strip of numbers, the hover cards, the list of exams visited. Nothing
- * for an exam that isn't one.
+ * The star on an exam's block in the title bar's strip of numbers: press it
+ * to make the exam a favorite, or to take it off the list. Hollow until it
+ * is one, filled after. On the open exam it is always in sight; on the
+ * others a favorite's shows, and the rest show under the pointer
+ * (FavoriteStar.css).
+ *
+ * The block is a button already, so this is a span with the button role, as
+ * the star on a picture is. Nothing for a kind the Explorer doesn't walk.
+ */
+export function TrailFavoriteStar({ kind, id, className }) {
+  const { pathname } = useLocation();
+  const exam = examOfKind(kind, id, reviewOfPath(pathname));
+  const favorite = useIsFavorite(exam?.format, id);
+  if (!exam) return null;
+  const words = wordsFor(favorite);
+  return (
+    <span
+      role="button"
+      className={`favorite-toggle${favorite ? " is-on" : ""}${
+        className ? ` ${className}` : ""
+      }`}
+      title={words}
+      aria-label={`${words}: ${id}`}
+      aria-pressed={favorite}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        toggleFavoriteExam(exam);
+      }}
+    >
+      <MaterialIcon icon="star" />
+    </span>
+  );
+}
+
+/**
+ * A filled star where a favorite is only named, not starred from: the hover
+ * cards and the list of exams visited. Nothing for an exam that isn't one.
  */
 export function FavoriteMark({ kind, id, className }) {
   const favorite = useIsFavorite(walkOfKind(kind)?.format, id);

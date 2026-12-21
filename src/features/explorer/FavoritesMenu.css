@@ -7,6 +7,30 @@
   font-variation-settings: "FILL" 1;
 }
 
+/* How many favorites there are, after the icon inside the button, as the
+   Filters button beside it shows its count (.filter-count): the button
+   widens for it rather than the number floating over its corner. */
+#header .favorites-menu__button:has(.favorites-menu__count) {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(4px * var(--ui-scale, 1));
+  width: auto;
+  padding: 0 calc(6px * var(--ui-scale, 1)) 0 calc(6px * var(--ui-scale, 1));
+}
+
+.favorites-menu__count {
+  min-width: calc(16px * var(--ui-scale, 1));
+  padding: 0 calc(4px * var(--ui-scale, 1));
+  border-radius: 999px;
+  background: var(--ui-accent);
+  color: var(--ui-on-accent);
+  font-size: calc(10px * var(--ui-scale, 1));
+  font-weight: 700;
+  line-height: calc(16px * var(--ui-scale, 1));
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
 /* The phone's title bar is a fixed grid with no place for it. */
 @media (max-width: 760px) {
   #header .favorites-menu__button {

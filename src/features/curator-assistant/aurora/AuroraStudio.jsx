@@ -5,8 +5,8 @@
  *
  * Left, the fruit on its dark stage with the move bar under it: drag to turn
  * it, pinch or scroll to zoom, tap for the energy pulse, double-click to put
- * the view back. Right, the Field, Color, Layers, Motion and Message pages,
- * the last with a preview of the message on the stage. Along the
+ * the view back. Right, the Field, Color, Layers, Glasses, Motion and Message
+ * pages, the last with a preview of the message on the stage. Along the
  * bottom, Shuffle, Reset all, and one look kept to come back to.
  *
  * Loaded only when it is first opened (AuroraStudioHost).
@@ -32,14 +32,30 @@ import {
 } from "@/lib/dialogMemory";
 
 import { setAssistantLook, useAssistantLook } from "../assistantLook";
+import {
+  changeAssistantOptions,
+  useAssistantOptions,
+} from "../assistantOptions";
 import { MoveSymbol, placeSymbol, useMotionReduced } from "./AuroraFruit";
 import { drawFieldThumbnail } from "./auroraFields";
+import {
+  SKETCH_BOX,
+  frameTones,
+  glassesSketch,
+  lensTint,
+} from "./auroraGlasses";
 import {
   BACKDROP_COLORS,
   BACKDROP_RIMS,
   BACKDROP_SHAPES,
   BACKDROP_SHOW,
   FIELDS,
+  GLASSES_FACINGS,
+  GLASSES_FITS,
+  GLASSES_FRAMES,
+  GLASSES_LENSES,
+  GLASSES_SHAPES,
+  GLASSES_STYLES,
   LENS_SHAPES,
   FONT_NAME_LIMIT,
   LOOP_CHOICES,
@@ -96,6 +112,7 @@ import {
   useLookFolderName,
 } from "./auroraLookFolder";
 import AuroraMessage from "./AuroraMessage";
+import { tellFloatingFruit } from "./stageActions";
 import { createAuroraLoop } from "./auroraLoop";
 import { createAuroraScene, stageUnit } from "./auroraScene";
 import {
@@ -121,6 +138,7 @@ const PAGES = Object.freeze([
   { id: "field", label: "Field", icon: "waves" },
   { id: "color", label: "Color", icon: "palette" },
   { id: "layers", label: "Layers", icon: "layers" },
+  { id: "glasses", label: "Glasses", icon: "eyeglasses" },
   { id: "motion", label: "Motion", icon: "animation" },
   { id: "message", label: "Message", icon: "chat_bubble" },
   { id: "backdrop", label: "Backdrop", icon: "contrast" },
@@ -128,6 +146,10 @@ const PAGES = Object.freeze([
 ]);
 
 const isStudioPage = (id) => PAGES.some((page) => page.id === id);
+
+// How the floating assistant moved before the Studio's Pause stopped it, to go
+// back to on Play (assistantOptions' MOVEMENTS).
+let movementBeforePause = "float";
 
 const LOOP_NOTES = Object.freeze({
   once: "The floating assistant plays its move once, then rests until you point at it.",
@@ -169,6 +191,8 @@ function useStagePointer(sceneRef, loopRef, onTap) {
     // Held, the fruit stops gliding and spinning, and cycles nothing.
     scene.stop();
     scene.hold(true);
+    // The floating assistant is held, turned and let go with it.
+    tellFloatingFruit({ kind: "press" });
     loopRef.current?.invalidate();
   }
 
@@ -185,8 +209,14 @@ function useStagePointer(sceneRef, loopRef, onTap) {
     }
     const pinchBefore = pointers.current.size === 2 ? spread() : 0;
     pointers.current.set(event.pointerId, [event.clientX, event.clientY]);
-    if (pinchBefore) scene.zoomBy(spread() / pinchBefore);
-    else scene.dragBy(event.clientX - last[0], event.clientY - last[1]);
+    if (pinchBefore) {
+      scene.zoomBy(spread() / pinchBefore);
+    } else {
+      const dx = event.clientX - last[0];
+      const dy = event.clientY - last[1];
+      scene.dragBy(dx, dy);
+      tellFloatingFruit({ kind: "drag", dx, dy });
+    }
     loopRef.current?.invalidate();
   }
 
@@ -198,7 +228,10 @@ function useStagePointer(sceneRef, loopRef, onTap) {
       from &&
       Math.hypot(event.clientX - from[0], event.clientY - from[1]) < TAP_SLOP;
     tapFrom.current = null;
-    if (pointers.current.size === 0) sceneRef.current?.hold(false);
+    if (pointers.current.size === 0) {
+      sceneRef.current?.hold(false);
+      tellFloatingFruit({ kind: "release" });
+    }
     if (tapped) onTap();
     loopRef.current?.invalidate();
   }
@@ -704,6 +737,16 @@ function MotionPage({ look, shownMotion, onPickMotion }) {
             ? "A new move or field blends in, without a jump."
             : "A new move or field starts at once, as on the Studio page."}
         </p>
+        <Switch
+          label="Show moves on hover"
+          checked={look.hoverMoves}
+          onChange={(on) => changeAuroraLook({ hoverMoves: on })}
+        />
+        <p className="aurora-studio-hint">
+          {look.hoverMoves
+            ? "Point at the floating assistant and she goes through her moves, then back to her own."
+            : "Pointed at, she keeps to her own move."}
+        </p>
       </Group>
       <Group title="Timing">
         <Slider name="rate" look={look} />
@@ -809,6 +852,156 @@ function backdropSwatch(look, value) {
     return `radial-gradient(closest-side, ${backdropColor(shown)}, #02030a)`;
   }
   return backdropColor(shown);
+}
+
+/** A frame's dot: its metal, from highlight to shadow. */
+function frameSwatch(look, value) {
+  const { light, base, dark } = frameTones(look, value);
+  return `linear-gradient(135deg, ${light}, ${base} 45%, ${dark})`;
+}
+
+/** A lens's dot: its tint from top to bottom. */
+function lensSwatch(look, value) {
+  const tint = lensTint(look, value);
+  return tint ? `linear-gradient(160deg, ${tint.stops.join(", ")})` : undefined;
+}
+
+const FACING_NOTES = Object.freeze({
+  free: "She spins and turns as she does without glasses, so they are out of sight at times.",
+  idle: "Left alone she faces you: no spin, and her moves only sway. Point at her and she turns freely; afterwards she comes back.",
+  always:
+    "She always faces you and can't be turned; her moves keep their bounce and lean.",
+});
+
+const GLASSES_NOTES = Object.freeze({
+  wear: "Worn round the fruit: they turn with it, and go out of sight when it turns its back.",
+  face: "Flat on the picture: they always face you, whichever way the fruit turns.",
+});
+
+function GlassesTile({ shape, label, pressed }) {
+  const { frame, brow } = glassesSketch(shape);
+  return (
+    <button
+      type="button"
+      className="aurora-studio-tile aurora-studio-frame"
+      aria-pressed={pressed}
+      onClick={() => changeAuroraLook({ glassesShape: shape, glasses: true })}
+    >
+      <svg
+        viewBox={`0 0 ${SKETCH_BOX.width} ${SKETCH_BOX.height}`}
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path d={frame} />
+        {brow && <path className="is-brow" d={brow} />}
+      </svg>
+      {label}
+    </button>
+  );
+}
+
+/** The fruit's glasses: the frame, how it is drawn and worn, its colours. */
+function GlassesPage({ look }) {
+  return (
+    <>
+      <Group title="Glasses">
+        <Switch
+          label="Wear glasses"
+          checked={look.glasses}
+          onChange={(on) => changeAuroraLook({ glasses: on })}
+        />
+        <div className="aurora-studio-tiles aurora-studio-frames">
+          {GLASSES_SHAPES.map(({ value, label }) => (
+            <GlassesTile
+              key={value}
+              shape={value}
+              label={label}
+              pressed={look.glasses && look.glassesShape === value}
+            />
+          ))}
+        </div>
+      </Group>
+      {look.glasses && (
+        <>
+          <Group title="Style">
+            <Choices
+              name="glassesStyle"
+              label="How the glasses are drawn"
+              options={GLASSES_STYLES}
+              look={look}
+            />
+            <SubLabel>On the fruit</SubLabel>
+            <Choices
+              name="glassesFit"
+              label="How the glasses sit"
+              options={GLASSES_FITS}
+              look={look}
+            />
+            <p className="aurora-studio-hint">
+              {GLASSES_NOTES[look.glassesFit]}
+            </p>
+            {look.glassesFit === "wear" && (
+              <Switch
+                label="Arms"
+                checked={look.glassesArms}
+                onChange={(on) => changeAuroraLook({ glassesArms: on })}
+              />
+            )}
+            <Switch
+              label="Bridge between the lenses"
+              checked={look.glassesBridge}
+              onChange={(on) => changeAuroraLook({ glassesBridge: on })}
+            />
+          </Group>
+          <Group title="Facing">
+            <Choices
+              name="glassesFacing"
+              label="Which way she faces in glasses"
+              options={GLASSES_FACINGS}
+              look={look}
+            />
+            <p className="aurora-studio-hint">
+              {FACING_NOTES[look.glassesFacing]}
+            </p>
+            {look.glassesFacing === "idle" && (
+              <>
+                <Slider name="glassesSway" look={look} />
+                <Slider name="glassesReturn" look={look} />
+              </>
+            )}
+          </Group>
+          <Group title="Frame">
+            <ColorPicks
+              name="glassesFrame"
+              colorName="glassesFrameOwn"
+              label="Frame colour"
+              options={GLASSES_FRAMES}
+              look={look}
+              colorOf={frameSwatch}
+            />
+            <Slider name="glassesThickness" look={look} />
+          </Group>
+          <Group title="Lenses">
+            <ColorPicks
+              name="glassesLens"
+              colorName="glassesLensOwn"
+              label="Lens colour"
+              options={GLASSES_LENSES}
+              look={look}
+              colorOf={lensSwatch}
+            />
+            {look.glassesLens !== "none" && (
+              <Slider name="glassesTint" look={look} />
+            )}
+          </Group>
+          <Group title="Fit">
+            <Slider name="glassesSize" look={look} />
+            <Slider name="glassesHeight" look={look} />
+          </Group>
+        </>
+      )}
+    </>
+  );
 }
 
 /**
@@ -1627,7 +1820,25 @@ export default function AuroraStudio({ onClose }) {
   // And how far down that page was left.
   const pageRef = useRef(null);
   useDialogScroll(pageRef, "auroraStudio", page);
-  const [paused, setPaused] = useState(false);
+  // Pause and Play are the floating assistant's too, while Aurora is the
+  // assistant: its Movement option (Settings > Assistant), so it stops and
+  // starts with the stage. Otherwise they are the stage's alone.
+  const { movement } = useAssistantOptions();
+  const [stagePaused, setStagePaused] = useState(false);
+  const paused = inUse ? movement === "paused" : stagePaused;
+
+  /** Pauses or plays: `change` is the new state, or works it out from the old. */
+  function setPaused(change) {
+    const next = typeof change === "function" ? change(paused) : change;
+    if (next === paused) return;
+    if (!inUse) {
+      setStagePaused(next);
+      return;
+    }
+    if (next) movementBeforePause = movement;
+    changeAssistantOptions({ movement: next ? "paused" : movementBeforePause });
+  }
+
   // The move and field on screen, which "Cycle" switches move on by themselves.
   const [shown, setShown] = useState({ motion: look.motion, field: look.mode });
   const [toast, showToast] = useToast();
@@ -1656,11 +1867,13 @@ export default function AuroraStudio({ onClose }) {
 
   function surge() {
     stage.current?.pulse();
+    tellFloatingFruit({ kind: "pulse" });
     setPaused(false);
   }
 
   function resetView() {
     stage.current?.resetView();
+    tellFloatingFruit({ kind: "reset" });
     showToast("View reset");
   }
 
@@ -1853,6 +2066,7 @@ export default function AuroraStudio({ onClose }) {
             {page === "field" && <FieldPage look={look} />}
             {page === "color" && <ColorPage look={look} />}
             {page === "layers" && <LayersPage look={look} />}
+            {page === "glasses" && <GlassesPage look={look} />}
             {page === "motion" && (
               <MotionPage
                 look={look}

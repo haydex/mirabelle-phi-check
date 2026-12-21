@@ -136,6 +136,9 @@ export const ORIGINAL_LOOK = Object.freeze({
   // changes, cycled fields fade into each other, and the pulse loop's ring
   // waits for its turn. Off, it changes at once, as on the Studio page.
   smooth: true,
+  // Pointed at, the floating fruit shows its moves one after another, then
+  // goes back to its own (the curator asked on 2026-12-21).
+  hoverMoves: true,
   // Light around the fruit (SWITCH_GROUPS.effects), and how bright it is.
   halo: false,
   rays: false,
@@ -210,6 +213,31 @@ export const ORIGINAL_LOOK = Object.freeze({
   lens: "convex",
   fringe: 0,
   frost: 0,
+  // Glasses on the fruit (auroraGlasses.js): the frame (GLASSES_SHAPES), how
+  // it is drawn and worn (GLASSES_STYLES, GLASSES_FITS), the frame's and the
+  // lenses' colours (GLASSES_FRAMES, GLASSES_LENSES) with a colour of the
+  // curator's own for "custom", and its size, height and thickness.
+  glasses: false,
+  glassesShape: "round",
+  glassesStyle: "shiny",
+  glassesFit: "wear",
+  glassesArms: true,
+  // The bar between the lenses; off, each lens hangs by its arm alone.
+  glassesBridge: true,
+  // Which way the fruit faces while it wears them (GLASSES_FACINGS), how far
+  // its moves may still turn it (glassesSway), and how many seconds after it
+  // is turned by hand it comes back to the front (glassesReturn).
+  glassesFacing: "idle",
+  glassesSway: 50,
+  glassesReturn: 2,
+  glassesFrame: "gold",
+  glassesFrameOwn: "#e9b949",
+  glassesLens: "smoke",
+  glassesLensOwn: "#3a7bff",
+  glassesTint: 60,
+  glassesSize: 100,
+  glassesHeight: 0,
+  glassesThickness: 100,
 });
 
 /**
@@ -277,6 +305,25 @@ export const SLIDERS = Object.freeze({
   refraction: { label: "Refraction", min: 0, max: 100, step: 5, unit: "%" },
   fringe: { label: "Colour fringe", min: 0, max: 100, step: 5, unit: "%" },
   frost: { label: "Frost", min: 0, max: 20, step: 1, unit: " px" },
+  glassesTint: { label: "Tint", min: 0, max: 100, step: 5, unit: "%" },
+  glassesSize: { label: "Size", min: 60, max: 150, step: 5, unit: "%" },
+  // Hundredths of the fruit's half-height, up from where glasses usually sit.
+  glassesHeight: { label: "Height", min: -30, max: 30, step: 2, unit: "" },
+  glassesThickness: {
+    label: "Frame thickness",
+    min: 10,
+    max: 600,
+    step: 10,
+    unit: "%",
+  },
+  glassesSway: { label: "Sway in moves", min: 0, max: 100, step: 5, unit: "%" },
+  glassesReturn: {
+    label: "Back to front after",
+    min: 0,
+    max: 15,
+    step: 1,
+    unit: " s",
+  },
 });
 
 /** The Studio's switches, by the group they are listed in. */
@@ -485,6 +532,78 @@ export const LENS_SHAPES = choices([
   ["concave", "Shrink"],
   ["edge", "Liquid edge"],
   ["ripple", "Ripple"],
+]);
+
+/** The frames the fruit can wear, each drawn by auroraGlasses.js' SHAPES. */
+export const GLASSES_SHAPES = choices([
+  ["round", "Round"],
+  ["oval", "Oval"],
+  ["square", "Square"],
+  ["rectangle", "Rectangle"],
+  ["classic", "Classic"],
+  ["aviator", "Aviator"],
+  ["cateye", "Cat-eye"],
+  ["flattop", "Flat top"],
+  ["browline", "Browline"],
+  ["hexagon", "Hexagon"],
+  ["heart", "Heart"],
+  ["star", "Star"],
+  ["visor", "Visor"],
+]);
+
+/** Metal lit from above with glare on the lenses, flat colour, or light. */
+export const GLASSES_STYLES = choices([
+  ["shiny", "Shiny"],
+  ["flat", "Flat"],
+  ["neon", "Neon"],
+]);
+
+/** Worn round the fruit and turning with it, or flat and facing the curator. */
+export const GLASSES_FITS = choices([
+  ["wear", "Turns with it"],
+  ["face", "Faces you"],
+]);
+
+/**
+ * Which way the fruit faces while it wears glasses: as without them (spin
+ * and every move's turn); to the front whenever it is left alone; or to the
+ * front always, where it can't be turned at all.
+ */
+export const GLASSES_FACINGS = choices([
+  ["free", "Any way"],
+  ["idle", "Front when idle"],
+  ["always", "Always front"],
+]);
+
+/** How the look keeps a fruit in glasses facing front, or null: it doesn't. */
+export const frontFacing = (look) =>
+  look.glasses && look.glassesFacing !== "free" ? look.glassesFacing : null;
+
+export const GLASSES_FRAMES = choices([
+  ["gold", "Gold"],
+  ["silver", "Silver"],
+  ["rose", "Rose gold"],
+  ["copper", "Copper"],
+  ["gunmetal", "Gunmetal"],
+  ["black", "Black"],
+  ["white", "White"],
+  ["glass", "Clear glass"],
+  ["palette", "Palette"],
+  ["custom", "My colour"],
+]);
+
+export const GLASSES_LENSES = choices([
+  ["none", "No lenses"],
+  ["clear", "Clear"],
+  ["smoke", "Smoke"],
+  ["amber", "Amber"],
+  ["blue", "Blue"],
+  ["green", "Green"],
+  ["rose", "Rose"],
+  ["mirror", "Silver mirror"],
+  ["goldmirror", "Gold mirror"],
+  ["palette", "Palette"],
+  ["custom", "My colour"],
 ]);
 
 const FIXED_BACKDROP_COLORS = Object.freeze({
@@ -697,6 +816,12 @@ const CHOICES = Object.freeze({
   backdropColor: BACKDROP_COLORS,
   backdropRim: BACKDROP_RIMS,
   lens: LENS_SHAPES,
+  glassesShape: GLASSES_SHAPES,
+  glassesStyle: GLASSES_STYLES,
+  glassesFit: GLASSES_FITS,
+  glassesFacing: GLASSES_FACINGS,
+  glassesFrame: GLASSES_FRAMES,
+  glassesLens: GLASSES_LENSES,
 });
 
 // Keys that hold the curator's own words: the longest each may be, and

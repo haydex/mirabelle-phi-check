@@ -13,10 +13,12 @@ import { Object3D } from "three";
 import { paintEffects } from "./auroraEffects";
 import { drawField, fieldHeight, fieldSpeed } from "./auroraFields";
 import { createGlassPainter, GLASS_SPAN, meshNormals } from "./auroraGlass";
+import { paintGlasses } from "./auroraGlasses";
 import {
   FIELDS,
   MIRABELLE_LOOK,
   MOTIONS,
+  frontFacing,
   lookColors,
   mixColor,
 } from "./auroraLook";
@@ -60,6 +62,12 @@ const START_CLOCK = 1.26;
 // blend from one move's pose into the next, in a smooth look.
 const FIELD_FADE_SECONDS = 0.9;
 const MOVE_BLEND_SECONDS = 0.8;
+// How fast a fruit in glasses comes back round to the front, per second.
+const FRONT_RETURN_RATE = 4;
+// How long each move lasts when "Cycle motions" plays them, and when the
+// fruit shows them off under the pointer: one beat of a move.
+const CYCLE_SECONDS = 5.8;
+const SHOW_SECONDS = 3.8;
 // CSS pixels to the fruit's unit on the curator's full-window Studio page.
 const FULL_SIZE_UNIT = 258;
 const PITCH_LIMIT = 1.46;
@@ -229,7 +237,58 @@ export function createAuroraScene({
     // The move before this one, and how far into it it was (setMotion).
     leavingMotion: -1,
     leavingAge: 0,
+    // Seconds since the fruit was last turned by hand (settleToFront).
+    idleFor: 0,
+    // Pointed at (setAwake): it shows its moves, and turns as it likes.
+    awake: false,
   };
+
+  /** Showing its moves off under the pointer, one after another. */
+  const showingMoves = () => state.awake && state.look.hoverMoves;
+
+  /**
+   * How the fruit is kept to the front for its glasses right now, or null.
+   * "Front when idle" lets go while it is pointed at.
+   */
+  function facingNow() {
+    const facing = frontFacing(state.look);
+    return facing === "idle" && state.awake ? null : facing;
+  }
+
+  /** Whether the look holds the fruit to the front, never to be turned. */
+  const lockedToFront = () => frontFacing(state.look) === "always";
+
+  /**
+   * A fruit in glasses that faces front: once it has been left alone for the
+   * look's seconds (at once, when it always faces front), its view eases back
+   * round to the front, the short way.
+   */
+  function settleToFront(seconds) {
+    const facing = facingNow();
+    if (!facing) {
+      state.idleFor = 0;
+      return;
+    }
+    const turning =
+      state.holding || state.turnLeft !== 0 || abs(state.yawSpeed) > 1e-3;
+    state.idleFor = turning ? 0 : state.idleFor + seconds;
+    if (facing === "idle" && state.idleFor < state.look.glassesReturn) return;
+    const share = 1 - exp(-seconds * FRONT_RETURN_RATE);
+    state.yaw -= share * atan2(sin(state.yaw), cos(state.yaw));
+    state.pitch -= share * state.pitch;
+  }
+
+  /**
+   * A move's turn as a fruit that faces front makes it: none when it always
+   * does, else a sway to each side, as wide as the look's sway, so a move
+   * that spins right round only looks left and right.
+   */
+  function frontTurn(turn) {
+    const facing = facingNow();
+    if (!facing) return turn;
+    if (facing === "always") return 0;
+    return (state.look.glassesSway / 100) * sin(turn);
+  }
 
   /** The running phases and height as the clock has them now. */
   function catchUpField() {
@@ -280,7 +339,11 @@ export function createAuroraScene({
     state.clock += step;
     state.age += step;
     if (!state.holding) {
-      if (look.cycle && (state.motionTimer += step) >= 5.8) {
+      const moveSeconds = showingMoves() ? SHOW_SECONDS : CYCLE_SECONDS;
+      if (
+        (look.cycle || showingMoves()) &&
+        (state.motionTimer += step) >= moveSeconds
+      ) {
         setMotion((state.motion + 1) % MOTIONS.length);
       }
       if (look.cycleField && (state.fieldTimer += step) >= 7.5) {
@@ -290,7 +353,10 @@ export function createAuroraScene({
         state.fieldTimer = 0;
         updateDrawnLook();
       }
-      if (look.spin) state.yaw += (step * 0.53 * look.rotation) / 100;
+      // A fruit kept to the front for its glasses doesn't spin away.
+      if (look.spin && !facingNow()) {
+        state.yaw += (step * 0.53 * look.rotation) / 100;
+      }
       state.yaw += state.yawSpeed * step * 30;
       state.yawSpeed *= exp(-step * 9);
     }
@@ -305,6 +371,7 @@ export function createAuroraScene({
     state.yaw += turned;
     state.turnLeft -= turned;
     if (abs(state.turnLeft) < 1e-4) state.turnLeft = 0;
+    settleToFront(seconds);
     return step;
   }
 
@@ -486,8 +553,8 @@ export function createAuroraScene({
     };
     const { clock } = state;
     const lean = moveTurn.rotation;
-    lean.y +=
-      share * atan2(sin(target.turn - lean.y), cos(target.turn - lean.y));
+    const turn = frontTurn(target.turn);
+    lean.y += share * atan2(sin(turn - lean.y), cos(turn - lean.y));
     follow(lean, "x", target.tilt);
     follow(lean, "z", target.roll + 0.026 * sin(clock * 2.28));
     follow(viewTurn.position, "x", target.right);
@@ -528,12 +595,26 @@ export function createAuroraScene({
     setMotion,
     advance,
     pose,
+    /**
+     * Pointed at, or left again. Pointed at, a look with "Show moves on
+     * hover" starts on its next move at once; left, it goes back to its own.
+     */
+    setAwake(isAwake) {
+      if (isAwake === state.awake) return;
+      state.awake = isAwake;
+      if (!state.look.hoverMoves) return;
+      setMotion(
+        isAwake ? (state.motion + 1) % MOTIONS.length : state.look.motion,
+      );
+    },
     /** Pressed or touched: no cycling or gliding while held. */
     hold(isHeld) {
       state.holding = isHeld;
     },
     /** Turns by `yaw` and tilts by `pitch` radians, as a drag does. */
     rotateBy(yaw, pitch) {
+      if (lockedToFront()) return;
+      state.idleFor = 0;
       state.yaw += yaw;
       state.pitch = clamp(state.pitch + pitch, -PITCH_LIMIT, PITCH_LIMIT);
     },
@@ -542,16 +623,20 @@ export function createAuroraScene({
      * pointer's speed, which carries on as a glide once let go, and tilts.
      */
     dragBy(dx, dy) {
+      if (lockedToFront()) return;
+      state.idleFor = 0;
       state.yawSpeed = clamp(dx * 0.009, -0.14, 0.14);
       state.yaw += state.yawSpeed;
       state.pitch = clamp(state.pitch + dy * 0.008, -PITCH_LIMIT, PITCH_LIMIT);
     },
     /** Lets go of a turn at `yawSpeed` radians per millisecond. */
     glide(yawSpeed) {
+      if (lockedToFront()) return;
       state.yawSpeed = clamp((yawSpeed * 1000) / 30, -0.14, 0.14);
     },
     /** Turns by `yaw` radians, easing in. */
     spin(yaw) {
+      if (lockedToFront()) return;
       state.turnLeft += yaw;
     },
     stop() {
@@ -1207,12 +1292,17 @@ function paintScene(
     glowBlur: 18 * ratio * min(1, scale / ratio / FULL_SIZE_UNIT),
     paintGlass,
     stemBase: toCanvas(stem),
+    // A point in the body's units on the canvas, for the glasses.
+    project: (x, y, z) => toCanvas(body, x, y, z),
   };
   const since = clock - surgeAt;
   const place = { look, colors, cx, cy, time, strength, since };
   paintEffects(g, helpers, place, "behind");
   g.globalAlpha = strength;
   if (look.veil) paintRibbon(g, helpers, scene, true);
+  // The far half of worn glasses, which the body then hides.
+  paintGlasses(g, helpers, scene, "behind");
+  g.globalAlpha = strength;
   if (look.shell) paintShell(g, helpers, scene);
   const frame = {
     g,
@@ -1291,6 +1381,7 @@ function paintScene(
     stemBase[2] > -0.27 ||
     Math.hypot(stemBase[0] - cx, stemBase[1] - cy) > 0.56;
   if (look.leaf && stemShows) paintStemAndLeaf(g, helpers, scene);
+  paintGlasses(g, helpers, scene, "front");
   paintEffects(g, helpers, place, "front");
   g.globalAlpha = 1;
 }

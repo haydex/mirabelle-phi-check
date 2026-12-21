@@ -16,6 +16,7 @@ import { MOTIONS, SUCCESS_SPARKLE, symbolStyle } from "./auroraLook";
 import { createAuroraLoop, motionIsReduced } from "./auroraLoop";
 import { useAuroraLook } from "./auroraStore";
 import FruitBackdrop, { placeBackdrop } from "./FruitBackdrop";
+import { onStageAction } from "./stageActions";
 
 import "./AuroraFruit.css";
 
@@ -89,6 +90,37 @@ export function MoveSymbol({ motion, width, ref }) {
       {motion === 1 && <path d={SUCCESS_SPARKLE} fill="white" />}
     </svg>
   );
+}
+
+/**
+ * Does to `scene` what the curator did to the fruit on the Studio's stage
+ * (stageActions). `moving` is false for a fruit that is a still picture: it
+ * turns with the drag, but neither glides on afterwards nor pulses.
+ */
+function applyStageAction(scene, action, moving) {
+  switch (action.kind) {
+    case "press":
+      scene.stop();
+      scene.hold(true);
+      break;
+    case "drag":
+      scene.dragBy(action.dx, action.dy);
+      // A still fruit never spends the drag's speed, so it would glide on
+      // from it the moment it played again.
+      if (!moving) scene.stop();
+      break;
+    case "release":
+      scene.hold(false);
+      break;
+    case "reset":
+      scene.resetView();
+      break;
+    case "pulse":
+      if (moving) scene.pulse();
+      break;
+    default:
+      break;
+  }
 }
 
 /**
@@ -225,12 +257,33 @@ export default function AuroraFruit({
     draw();
   }, [look, draw]);
 
+  // Pointed at, it shows its moves and turns freely (the scene's setAwake).
+  useEffect(() => {
+    if (!ready) return;
+    sceneRef.current?.setAwake(awake && !still);
+    loopRef.current?.invalidate();
+  }, [awake, still, ready]);
+
   // Rests a while after the pointer leaves, not at once.
   const wasAwake = useRef(awake);
   useEffect(() => {
     if (wasAwake.current && !awake) wake();
     wasAwake.current = awake;
   }, [awake, wake]);
+
+  // Turned, let go, reset and pulsed with the fruit on the Studio's stage.
+  useEffect(
+    () =>
+      onStageAction((action) => {
+        const scene = sceneRef.current;
+        if (!scene) return;
+        const moving = !still && !motionIsReduced();
+        applyStageAction(scene, action, moving);
+        loopRef.current?.invalidate();
+        if (moving) wake();
+      }),
+    [still, wake],
+  );
 
   // "Forever" never rests; "A while" rests under the Memory panel's switch.
   const rests =

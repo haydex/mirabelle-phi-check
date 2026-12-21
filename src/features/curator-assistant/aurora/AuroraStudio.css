@@ -244,11 +244,12 @@
   min-height: 0;
 }
 
-/* The five pages, as a segmented switch: the chosen one filled. */
+/* The eight pages, as a segmented switch in two rows of four: the chosen
+   one filled. */
 .aurora-studio-pages {
   display: grid;
   flex: none;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: calc(3px * var(--ui-scale, 1));
   padding: calc(3px * var(--ui-scale, 1));
   border: 1px solid var(--ui-separator);
@@ -281,12 +282,13 @@
   font-size: calc(16px * var(--ui-scale, 1));
 }
 
-/* Six pages: under this width the labels keep the room and the icons go. */
+/* Four to a row: under this width the labels keep the room and the icons
+   go. */
 .aurora-studio-pages {
   container-type: inline-size;
 }
 
-@container (max-width: 560px) {
+@container (max-width: 380px) {
   .aurora-studio-page-button .material-symbols-rounded {
     display: none;
   }
@@ -343,6 +345,25 @@
   aspect-ratio: 240 / 124;
   border-radius: var(--ui-radius-small);
   background: #060918;
+}
+
+/* The frames, drawn in the text's colour. */
+.aurora-studio-switch + .aurora-studio-frames {
+  margin-top: calc(8px * var(--ui-scale, 1));
+}
+
+.aurora-studio-frame svg {
+  display: block;
+  width: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.aurora-studio-frame svg .is-brow {
+  stroke-width: 6;
 }
 
 .aurora-studio-pick {

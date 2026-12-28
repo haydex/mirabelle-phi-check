@@ -116,6 +116,7 @@ import {
 import AuroraMessage from "./AuroraMessage";
 import { tellFloatingFruit } from "./stageActions";
 import { createAuroraLoop } from "./auroraLoop";
+import StageFrameRate, { createFrameCounter } from "./StageFrameRate";
 import { createAuroraScene, stageUnit } from "./auroraScene";
 import {
   changeAuroraLook,
@@ -271,6 +272,7 @@ function AuroraStage({
   shownRef.current = onShown;
   const reduced = useMotionReduced();
   const pointer = useStagePointer(sceneRef, loopRef, onTap);
+  const [frameCounter] = useState(createFrameCounter);
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -302,7 +304,11 @@ function AuroraStage({
     const scene = createAuroraScene({ look: lookRef.current, detail: "full" });
     scene.restart();
     sceneRef.current = scene;
-    const loop = createAuroraLoop({ scene, draw });
+    const loop = createAuroraLoop({
+      scene,
+      draw,
+      onFrame: frameCounter.note,
+    });
     loopRef.current = loop;
     // A resized canvas is empty until drawn, so it is drawn at once.
     const observer = new ResizeObserver(([entry]) => {
@@ -316,7 +322,7 @@ function AuroraStage({
       sceneRef.current = null;
       loopRef.current = null;
     };
-  }, [draw]);
+  }, [draw, frameCounter]);
 
   useEffect(() => {
     lookRef.current = look;
@@ -386,6 +392,7 @@ function AuroraStage({
         aria-hidden="true"
       />
       <MoveSymbol ref={symbolRef} motion={shownMotion} />
+      <StageFrameRate counter={frameCounter} still={paused || reduced} />
     </div>
   );
 }

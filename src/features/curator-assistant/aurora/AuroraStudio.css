@@ -156,6 +156,23 @@
   pointer-events: none;
 }
 
+/* The stage's speed, in the corner across from the names. */
+.aurora-studio-frame-rate {
+  position: absolute;
+  top: calc(10px * var(--ui-scale, 1));
+  right: calc(12px * var(--ui-scale, 1));
+  margin: 0;
+  color: rgb(255 255 255 / 66%);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+}
+
+.aurora-studio-frame-rate.is-resting {
+  color: rgb(255 255 255 / 40%);
+}
+
 .aurora-studio-toast {
   position: absolute;
   top: calc(10px * var(--ui-scale, 1));

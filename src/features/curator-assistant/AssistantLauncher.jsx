@@ -18,6 +18,8 @@ import AuroraMessage from "./aurora/AuroraMessage";
 import { MIRABELLE_LOOK, randomSaying, randomTip } from "./aurora/auroraLook";
 import { useAuroraLook } from "./aurora/auroraStore";
 import { openAuroraStudio } from "./aurora/openAuroraStudio";
+import { openSettings } from "@/features/settings/openSettings";
+
 import { useAssistantLook } from "./assistantLook";
 import { useAssistantOptions } from "./assistantOptions";
 import {
@@ -312,9 +314,7 @@ export default function AssistantLauncher({
       : position.y + size + BUTTON_ROW_ROOM <= window.innerHeight
         ? "below"
         : "above";
-  const rowShift = buttonRow
-    ? buttonRowShift(position, size, aurora ? 5 : 4)
-    : 0;
+  const rowShift = buttonRow ? buttonRowShift(position, size, 5) : 0;
   const caption = useRef(null);
   // The side of the fruit the greeting went on, so its tail points back.
   const [captionSide, setCaptionSide] = useState("below");
@@ -841,24 +841,25 @@ export default function AssistantLauncher({
           rowShift ? { "--curator-row-shift": `${rowShift}px` } : undefined
         }
       >
-        {aurora && (
-          <button
-            type="button"
-            className="curator-handle curator-studio-handle"
-            aria-label="Open Aurora studio"
-            title="Aurora studio"
-            onPointerDown={stopPointer}
-            onKeyDown={stopKey}
-            onKeyUp={stopKey}
-            onKeyPress={stopKey}
-            onClick={(event) => {
-              event.stopPropagation();
-              openAuroraStudio();
-            }}
-          >
-            <LauncherGlyph name="studio" />
-          </button>
-        )}
+        {/* Both looks keep a way to their settings: Aurora's studio, and for
+            the plum Settings › Assistant, where the look is switched back. */}
+        <button
+          type="button"
+          className="curator-handle curator-studio-handle"
+          aria-label={aurora ? "Open Aurora studio" : "Assistant settings"}
+          title={aurora ? "Aurora studio" : "Assistant settings"}
+          onPointerDown={stopPointer}
+          onKeyDown={stopKey}
+          onKeyUp={stopKey}
+          onKeyPress={stopKey}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (aurora) openAuroraStudio();
+            else openSettings("assistant");
+          }}
+        >
+          <LauncherGlyph name="studio" />
+        </button>
         <button
           type="button"
           className="curator-handle curator-reset-view"

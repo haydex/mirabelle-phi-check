@@ -1,7 +1,8 @@
 /**
  * Which assistant floats on the page: the curator's 3D plum (MirabellePlum)
  * or the Aurora fruit of light (aurora/AuroraFruit). Kept for this browser in
- * localStorage["mirabelle.assistant.look"]; the plum until another is chosen.
+ * localStorage["mirabelle.assistant.look"]; Aurora until another is chosen
+ * (the curator's choice of 2026-12-21).
  */
 
 import { useSyncExternalStore } from "react";
@@ -22,17 +23,23 @@ export const ASSISTANT_LOOKS = Object.freeze([
 
 const isAssistantLook = isOneOf(ASSISTANT_LOOKS.map(({ value }) => value));
 
+const DEFAULT_LOOK = "aurora";
+
 const listeners = new Set();
 let current = null;
 
 export function getAssistantLook() {
-  current ??= readSavedChoice(ASSISTANT_LOOK_KEY, "plum", isAssistantLook);
+  current ??= readSavedChoice(
+    ASSISTANT_LOOK_KEY,
+    DEFAULT_LOOK,
+    isAssistantLook,
+  );
   return current;
 }
 
-/** Mirabelle's default look: the default setup's, else the plum. */
+/** Mirabelle's default look: the default setup's, else Aurora. */
 export function defaultAssistantLook() {
-  return defaultChoice(ASSISTANT_LOOK_KEY, "plum", isAssistantLook);
+  return defaultChoice(ASSISTANT_LOOK_KEY, DEFAULT_LOOK, isAssistantLook);
 }
 
 /** @param {"plum" | "aurora"} look */

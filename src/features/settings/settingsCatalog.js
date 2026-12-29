@@ -641,6 +641,20 @@ export const SETTINGS = Object.freeze([
     builtIn: true,
   },
   {
+    id: "movingSize3d",
+    section: "3d",
+    label: "3D view while it moves",
+    hint: "For a computer that can't draw the 3D view as fast as the screen shows it. Smooth draws it with fewer pixels while it turns or is moved, never under half its size, and in full again the moment it stops. Full detail draws every frame in full, however slowly the view then moves. A computer that keeps up draws in full either way. For the Native renderer's 3D pane.",
+    type: "choice",
+    live: true,
+    options: [
+      { value: "smooth", label: "Smooth", icon: "speed" },
+      { value: "full", label: "Full detail", icon: "high_quality" },
+    ],
+    // User chose fewer pixels while moving, on by default (2026-12-28).
+    builtIn: "smooth",
+  },
+  {
     id: "presetCT",
     section: "3d",
     label: "3D preset for CT",

@@ -9,6 +9,10 @@
  * for as long as the frame takes, so a slow graphics card is timed less
  * often.
  *
+ * Only frames drawn in full are timed. A view that moves may be drawn with
+ * fewer pixels (movingSize.js), and such a frame's time says nothing of what
+ * the graphics card takes over a frame of the pane.
+ *
  * The times are kept here and not by the pane, which lasts only as long as
  * its exam is on screen. They are read out through paneSpeed.js.
  */

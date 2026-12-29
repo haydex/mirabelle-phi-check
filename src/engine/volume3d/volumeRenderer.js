@@ -4,10 +4,12 @@
  * (rayMarchShader.js). It knows nothing of cameras or presets. It is handed
  * numbers and draws them.
  *
- * It draws straight into the canvas the curator sees, every pixel of it,
- * whether the view moves or not. A view left still can be refined: many
- * frames, each with its rays started a little differently, are averaged into
- * a picture with neither the grain nor the jagged edges of a single one.
+ * It draws straight into the canvas the curator sees, every pixel of it. A
+ * view left still can be refined: many frames, each with its rays started a
+ * little differently, are averaged into a picture with neither the grain nor
+ * the jagged edges of a single one. A view that moves can be drawn with
+ * fewer pixels and stretched over the canvas, where the pane asks for that
+ * (draw's `sideShare`): a slow graphics card then keeps up with the view.
  *
  * It outlives its pane (paneRenderers.js), and it keeps the volume of every
  * exam it is asked to keep, each as a texture of its own, for as long as the
@@ -131,6 +133,9 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
   // be read back. Each is { texture, framebuffer, width, height } once used.
   let refined = null;
   let offscreen = null;
+  // A frame drawn with fewer pixels than the canvas has, before it is
+  // stretched over it (drawPlain). The same four parts, once used.
+  let smaller = null;
   let canRefine = false;
   // The browser's clock for the graphics card's work, where it has one.
   let clock = null;
@@ -318,10 +323,17 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     gl.clear(gl.COLOR_BUFFER_BIT);
   }
 
-  // A picture of the canvas's size to draw into instead of the canvas, made
-  // or resized as needed. `fractions` makes it hold more than whole levels.
-  function pictureTarget(existing, fractions) {
-    const { width, height } = canvas;
+  // The canvas's size with `sideShare` of its pixels along each side.
+  const sizeAt = (sideShare) => ({
+    width: Math.max(1, Math.round(canvas.width * sideShare)),
+    height: Math.max(1, Math.round(canvas.height * sideShare)),
+  });
+
+  // A picture to draw into instead of the canvas, of the canvas's size unless
+  // another is given, made or resized as needed. `fractions` makes it hold
+  // more than whole levels.
+  function pictureTarget(existing, fractions, size = canvas) {
+    const { width, height } = size;
     gl.activeTexture(gl.TEXTURE0 + UNITS.scratch);
     const target = existing ?? {
       texture: newTexture(gl, gl.TEXTURE_2D, gl.NEAREST),
@@ -355,7 +367,9 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     return target;
   }
 
-  function showOnCanvas({ framebuffer, width, height }) {
+  // Puts a picture on the canvas. One smaller than the canvas is stretched
+  // over it, which takes a `filter` that blends between its pixels.
+  function showOnCanvas({ framebuffer, width, height }, filter = gl.NEAREST) {
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, framebuffer);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
     gl.blitFramebuffer(
@@ -365,10 +379,10 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
       height,
       0,
       0,
-      width,
-      height,
+      canvas.width,
+      canvas.height,
       gl.COLOR_BUFFER_BIT,
-      gl.NEAREST,
+      filter,
     );
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
   }
@@ -386,12 +400,13 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     };
   }
 
-  // One frame at full size, into the canvas (null) or a picture. With a
-  // `share`, the frame is mixed into what the picture holds, counting for
-  // that much of it. The shapes' own picture is never mixed: it is drawn
-  // whole first, or the shapes would dim as a still view is refined.
-  function drawInto(framebuffer, frame, sample, share = 1) {
-    const { width, height } = canvas;
+  // One frame, into the canvas (null) or a picture, at the canvas's size
+  // unless the picture's own is given. With a `share`, the frame is mixed
+  // into what the picture holds, counting for that much of it. The shapes'
+  // own picture is never mixed: it is drawn whole first, or the shapes would
+  // dim as a still view is refined.
+  function drawInto(framebuffer, frame, sample, share = 1, size = canvas) {
+    const { width, height } = size;
     gl.activeTexture(gl.TEXTURE0 + UNITS.scratch);
     const shapePicture = shapes.hasVisible()
       ? shapes.draw(width, height, frame.shapeView, sample.shift)
@@ -411,6 +426,19 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disable(gl.BLEND);
+  }
+
+  // A plain frame on the canvas. With a `sideShare` under 1 it is drawn with
+  // that share of the canvas's pixels along each side and stretched over the
+  // canvas: at a half, a quarter of the rays, and a softer picture.
+  function drawPlain(frame, sideShare) {
+    if (sideShare >= 1) {
+      drawInto(null, frame, PLAIN_SAMPLE);
+      return;
+    }
+    smaller = pictureTarget(smaller, false, sizeAt(sideShare));
+    drawInto(smaller.framebuffer, frame, PLAIN_SAMPLE, 1, smaller);
+    showOnCanvas(smaller, gl.LINEAR);
   }
 
   // `boxes` are the ones on show, in the order their glass is laid.
@@ -530,6 +558,7 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     lost = false;
     refined = null;
     offscreen = null;
+    smaller = null;
     build();
     afterRestore?.();
   }
@@ -719,14 +748,17 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     },
 
     /**
-     * Draw one frame into the canvas, at full size and full sampling.
+     * Draw one frame into the canvas, at full sampling.
      *
      * @param {object} frame The ray, box, tables' ranges, light, shapes' view
      *   and mask boxes (see frameOf in volumePane.js).
+     * @param {number} [sideShare] Under 1, the frame is drawn with that share
+     *   of the canvas's pixels along each side and stretched over the canvas
+     *   (see movingSize.js). Without it, every pixel of the canvas.
      */
-    draw(frame) {
+    draw(frame, sideShare = 1) {
       if (lost || !volume) return;
-      drawInto(null, frame, PLAIN_SAMPLE);
+      drawPlain(frame, sideShare);
     },
 
     /**
@@ -871,8 +903,10 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
       shapes.clear();
       releasePicture(refined);
       releasePicture(offscreen);
+      releasePicture(smaller);
       refined = null;
       offscreen = null;
+      smaller = null;
       // The next pane's exam mustn't open on this one's last picture.
       fillCanvas(BLACK);
     },

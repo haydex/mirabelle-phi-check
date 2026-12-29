@@ -268,6 +268,7 @@ engine/
     ├── builtInPresets.js            # The 3D presets Cornerstone ships, as data
     ├── frameTimes.js                # The frames the 3D pane times as it draws, one now and then
     ├── halfFloats.js                # A slice's whole numbers as the half floats the volume texture holds
+    ├── movingSize.js                # How many pixels a moving 3D view is drawn with, by how the screen's frames come
     ├── paneControls.js              # The 3D pane's drags: turn, pan, zoom
     ├── paneRenderers.js             # The renderer handed from each 3D pane to the next, with the textures kept for exams in memory
     ├── paneSpeed.js                 # A frame's time, how long the last 3D pictures took, the graphics card (Memory panel's Graphics tab)

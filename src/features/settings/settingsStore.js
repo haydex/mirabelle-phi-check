@@ -390,6 +390,18 @@ export function useFrameRateShown() {
   );
 }
 
+/**
+ * Whether the 3D pane may draw a view that moves with fewer pixels, on a
+ * graphics card that doesn't keep up with it in full (Settings > 3D > 3D view
+ * while it moves). Kept up to date.
+ */
+export function useMovingSmaller() {
+  return useSyncExternalStore(
+    subscribeSettings,
+    () => settingValue("movingSize3d") === "smooth",
+  );
+}
+
 /** Whether the 3D pane turns on an exam opening, or null for the Motion setting. */
 export function defaultTurning() {
   const choice = settingValue("autoTurn3d");

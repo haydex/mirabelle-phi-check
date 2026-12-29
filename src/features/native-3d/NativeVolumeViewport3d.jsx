@@ -27,7 +27,10 @@ import ViewportTurnSpeed from "@/components/ViewportTurnSpeed";
 import { setOption } from "@/features/optionSlice";
 import { PhiPaneNote, attachPhi3dMarks } from "@/features/phi";
 import { attachSegmentSurfaces, useBodyOpacity } from "@/features/seg";
-import { presetForModality } from "@/features/settings/settingsStore";
+import {
+  presetForModality,
+  useMovingSmaller,
+} from "@/features/settings/settingsStore";
 import PaneHandle from "@/features/volume-view/PaneHandle";
 import { useAutoTurn3d } from "@/features/volume-view/useAutoTurn3d";
 import { attachSlicePlanes3d } from "@/features/volume-view/slicePlanes3d";
@@ -177,6 +180,14 @@ function NativeVolumeViewport3d({
       paneRef.current = null;
     };
   }, [viewportId]);
+
+  // Whether a view that moves may be drawn with fewer pixels on a slow
+  // graphics card (Settings > 3D > 3D view while it moves). After the effect
+  // above, so that a new pane hears of it too.
+  const movesSmaller = useMovingSmaller();
+  useEffect(() => {
+    paneRef.current?.setMovingSmaller(movesSmaller);
+  }, [movesSmaller, viewportId]);
 
   // The exam's volume, its opening preset and the view it was left with.
   useEffect(() => {

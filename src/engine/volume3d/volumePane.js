@@ -10,7 +10,10 @@
  *
  * Every frame is drawn in full, whether the view moves or not: the same
  * size and the same sampling. A view left still is then refined over the
- * next frames into a picture without a single frame's grain.
+ * next frames into a picture without a single frame's grain. The one
+ * exception is asked for (setMovingSmaller): a view that moves on a graphics
+ * card too slow for it is drawn with fewer pixels until it stops
+ * (movingSize.js).
  */
 import {
   cameraAxes,
@@ -47,6 +50,7 @@ import {
 } from "../volume/volumeGrid";
 import { canReadCopies, pixelsOfCopy } from "./pictureReader";
 import { noteFrameTime, takeTurnToTime } from "./frameTimes";
+import { movingSize, noteMovingFrame } from "./movingSize";
 import { HALF_FLOAT_LIMIT, wholeNumbersToHalfFloats } from "./halfFloats";
 import { leaveRenderer, takeRenderer } from "./paneRenderers";
 import { NOT_LOADED, NativeRendererError } from "./volumeRenderer";
@@ -240,6 +244,13 @@ export function createVolumePane({
   let size = { width: 0, height: 0 };
 
   let frame = 0;
+  // Whether the camera has changed since the last frame was drawn: the one
+  // about to be drawn is of a view that moves.
+  let cameraMoved = false;
+  // Whether such a frame may be drawn with fewer pixels (setMovingSmaller),
+  // and whether the picture on the canvas now was.
+  let mayDrawSmaller = false;
+  let isShownSmaller = false;
   // A still view being refined: the wait before it starts, the frame the
   // next step is due on, and how many frames its picture holds so far.
   let refineTimer = null;
@@ -808,15 +819,25 @@ export function createVolumePane({
     if (disposed || !isShown()) return;
     // Nothing new to take in for this frame: no slice, no change of look.
     const isSettled = !occupancyStale;
+    const isMoving = cameraMoved;
+    cameraMoved = false;
     // A volume kept off the screen is the pane's background for now.
     const now = pictureHold ? null : currentFrame();
+    isShownSmaller = false;
     if (now) {
       const isCopied = Boolean(giveCopy);
       if (isCopied) copyCheckedFrame();
-      // With the same frame copied, this one is on the canvas already.
+      // With the same frame copied, this one is on the canvas already, in
+      // full.
       if (!isCopied || !isCheckedFrame(now)) {
-        if (isSettled) drawTimedNowAndThen(now);
-        else renderer.draw(now);
+        const mayBeSmaller = isMoving && mayDrawSmaller;
+        const sideShare = mayBeSmaller ? movingSize.share() : 1;
+        if (isSettled && sideShare === 1) drawTimedNowAndThen(now);
+        else renderer.draw(now, sideShare);
+        isShownSmaller = sideShare < 1;
+        // How the screen's frames come from here says whether that size is
+        // one the graphics card keeps up with.
+        if (mayBeSmaller) noteMovingFrame(isSettled);
       }
       tellWhenDrawn();
     } else {
@@ -828,9 +849,10 @@ export function createVolumePane({
     emit(EVENTS.rendered);
   }
 
-  // Draws the frame, and now and then times it for the speed readout
-  // (frameTimes.js). Never one that takes in something new: an exam's first
-  // picture, and the frames its slices arrive in, aren't what a frame takes.
+  // Draws the frame in full, and now and then times it for the speed
+  // readout (frameTimes.js). Never one that takes in something new: an
+  // exam's first picture, and the frames its slices arrive in, aren't what
+  // a frame takes. Nor one drawn with fewer pixels.
   function drawTimedNowAndThen(now) {
     if (takeTurnToTime()) renderer.drawTimed(now, noteFrameTime);
     else renderer.draw(now);
@@ -853,24 +875,37 @@ export function createVolumePane({
     refinedFrames = 0;
   }
 
+  // A still view where there is nothing to refine it with. One that stopped
+  // on a frame drawn with fewer pixels is drawn once more, in full.
+  function drawStillInFull(now) {
+    if (isShownSmaller) renderer.draw(now);
+    isShownSmaller = false;
+  }
+
   // One more frame into the still view's refined picture, and the next one
   // on the next screen frame, until it holds them all. The view is the same
   // throughout, so nothing is told of it: the picture only gets cleaner.
   function refineStep() {
     refineTimer = null;
     refineFrame = 0;
-    if (disposed || pictureHold || !isShown() || !renderer.canRefine()) return;
+    if (disposed || pictureHold || !isShown()) return;
     const now = currentFrame();
     if (!now) return;
+    if (!renderer.canRefine()) {
+      drawStillInFull(now);
+      return;
+    }
+    // Its first frame is a plain one in full, whatever the last one was.
     renderer.refine(now, refinedFrames);
+    isShownSmaller = false;
     refinedFrames += 1;
     if (refinedFrames < REFINING_FRAMES) {
       refineFrame = requestAnimationFrame(refineStep);
     }
   }
 
-  // Something changed: draw it on the next frame, in full. A picture being
-  // refined is of the view as it was, so that stops at once.
+  // Something changed: draw it on the next frame. A picture being refined is
+  // of the view as it was, so that stops at once.
   function requestDraw() {
     if (disposed) return;
     stopRefining();
@@ -921,6 +956,7 @@ export function createVolumePane({
   function replaceCamera(next) {
     const previousCamera = getCamera();
     camera = next;
+    cameraMoved = true;
     emit(EVENTS.cameraModified, { previousCamera, camera: getCamera() });
     requestDraw();
   }
@@ -1080,6 +1116,21 @@ export function createVolumePane({
     worldToCanvas: (world) => worldToCanvas(camera, size, world),
     canvasToWorld: (point) => canvasToWorld(camera, size, point),
 
+    /**
+     * Whether a view that moves (its camera changed for the frame) may be
+     * drawn with fewer pixels, where the graphics card doesn't keep up with
+     * it in full (movingSize.js). It is never under half its size along a
+     * side, and in full again once it stops. Not unless asked for: the
+     * viewer's 3D pane asks, by Settings > 3D > 3D view while it moves.
+     *
+     * @param {boolean} isAllowed
+     */
+    setMovingSmaller(isAllowed) {
+      mayDrawSmaller = Boolean(isAllowed);
+    },
+    /** Whether the picture on the canvas was drawn with fewer pixels. */
+    isShownSmaller: () => isShownSmaller,
+
     /** Draw on the next frame. Many calls in one frame draw once. */
     render: requestDraw,
     /**
@@ -1144,12 +1195,17 @@ export function createVolumePane({
      */
     refineNow() {
       stopRefining();
-      const now = renderer.canRefine() && isShown() ? currentFrame() : null;
+      const now = isShown() ? currentFrame() : null;
       if (!now) return;
+      if (!renderer.canRefine()) {
+        drawStillInFull(now);
+        return;
+      }
       while (refinedFrames < REFINING_FRAMES) {
         renderer.refine(now, refinedFrames);
         refinedFrames += 1;
       }
+      isShownSmaller = false;
       renderer.finish();
     },
     /**

@@ -33,7 +33,7 @@ Saved in `localStorage["mirabelle.settings"]`, holding only what was changed.
 | Mouse and touch | Left button on the Mask page, left button on review pages, right button |
 | Viewing | Viewports, view on volume exams (Volume / MIP / MinIP), Stack or Tomo for tomosynthesis, Explorer preview (In the page / Floating window, at once), Full screen style |
 | Panels | Title bar, Left panels, Right panels, Review actions: each Last used / Shown / Hidden, and one row for all four (at once). Floating bars: look (Solid / Standard / Frosted / Liquid glass), color, opacity, blur, reflection, refraction (at once; kept with Appearance, see [panel-toggle-placement.md](panel-toggle-placement.md)) |
-| 3D | Volume opacity, Threshold, 3D view turning, 3D view turning when you move it (default Keeps turning), 3D view turning speed (0.25× to 3×, at once), Frame rate on 3D pictures (default Shown, at once), 3D preset per modality (CT, MR, PET, other) |
+| 3D | Volume opacity, Threshold, 3D view turning, 3D view turning when you move it (default Keeps turning), 3D view turning speed (0.25× to 3×, at once), Frame rate on 3D pictures (default Shown, at once), 3D view while it moves (default Smooth, at once), 3D preset per modality (CT, MR, PET, other) |
 | PHI Check | Marks on the images, everyday text labels |
 | Reviews | Resume a review at its last exam, or start at the first; how long the pointer stays on an exam while dragging the exam bar before it opens (0 = no delay, the default); searching from the visual review and exam numbers in the Navigation panel (on by default, at once; off brings back the IEC Explorer's search box); its button that opens the exam on screen in production Mirabelle, with that address and Copy link (shown by default, at once) |
 | Assistant | Look (3D plum / Aurora); Movement: Float (the gentle bob), Levitate (rises a fifth of its size and sinks back over a shrinking shadow, holds under the pointer), Paused (no float, no turn on arriving, no glide; Aurora becomes a still picture); X-ray for the 3D plum: Off / See-through (gold skin thins to show a stone) / X-ray (dark film, bright rim, white stone; the stone is drawn in plumScene.js, the model has none); buttons Under / Around; size, show, turn, reset; closing on a click outside or Escape; Aurora studio. Kept in `mirabelle.assistant.options` (assistantOptions.js) |
@@ -67,6 +67,7 @@ masks off, as on the Mask page.
 | 3D view turning when you move it | `useAutoTurn3d` → `useHoldOnGrab`, read at each press |
 | 3D view turning speed | `useAutoTurn3d`, read on every frame; the slider on the 3D pane (`ViewportTurnSpeed`) sets it too; the Explorer preview keeps its own pace |
 | Frame rate on 3D pictures | `useFrameRateShown`: the label on every 3D picture (`FrameRateTag`, the 3D pane's `ViewportFrameRate`, the Aurora Studio's `StageFrameRate`) |
+| 3D view while it moves | `useMovingSmaller` → `NativeVolumeViewport3d` → the pane's `setMovingSmaller`; the size itself is `engine/volume3d/movingSize.js` (never under half a side, full when still, full for the PHI check's picture). The Native renderer's 3D pane only: not Cornerstone's, not the Explorer preview |
 | Resume a review | `lastExamPath` in `lib/lastExamInVr.js` |
 
 Tools > Reset everything goes back to these defaults.

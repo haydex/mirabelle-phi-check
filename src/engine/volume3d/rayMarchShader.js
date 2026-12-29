@@ -210,12 +210,6 @@ bool isInGlass(vec4 glass, float along) {
     || (along >= glass.z && along <= glass.w);
 }
 
-// Where the ray next comes into glass it isn't in yet.
-float nextGlass(vec4 glass, float along) {
-  if (along < glass.x) return glass.x;
-  return along < glass.z ? glass.z : BEYOND;
-}
-
 // A sample with a mask box's glass laid over it (lib/maskBox.js has why the
 // glass is part of the march). The glass is the part of the box within a
 // shell's thickness of a face. Faces are shaded by which way they face, so
@@ -277,6 +271,12 @@ vec4 march(vec3 start, vec2 span, bool hasGlass) {
       glass[box] = glassAlong(start, uMaskBoxes[box]);
     }
   }
+  // Whether the sample is in some box's glass. The boxes are only asked where
+  // that can change: in glass, past the far end of the glass it is in
+  // (glassTurn), and out of it, at the next glass the ray comes to. Asking
+  // every box at every step made three boxes cost three times the frame.
+  bool inGlass = false;
+  float glassTurn = -BEYOND;
 
   for (int count = 0; count < MAX_STEPS; count += 1) {
     float along = first + index * pace;
@@ -291,26 +291,32 @@ vec4 march(vec3 start, vec2 span, bool hasGlass) {
       brickShows = texelFetch(uOccupied, ivec3(brick), 0).r > 0.0;
     }
 
-    bool inGlass = false;
-    if (hasGlass) {
+    if (hasGlass && (inGlass ? along > glassTurn : along >= glassTurn)) {
+      inGlass = false;
+      float leaves = -BEYOND;
+      float enters = BEYOND;
       for (int box = 0; box < MASK_BOXES; box += 1) {
         if (box >= uMaskBoxCount) break;
-        if (isInGlass(glass[box], along)) {
+        vec4 lies = glass[box];
+        if (along >= lies.x && along <= lies.y) {
           inGlass = true;
-          break;
+          leaves = max(leaves, lies.y);
+        } else if (along < lies.x) {
+          enters = min(enters, lies.x);
+        }
+        if (along >= lies.z && along <= lies.w) {
+          inGlass = true;
+          leaves = max(leaves, lies.w);
+        } else if (along < lies.z) {
+          enters = min(enters, lies.z);
         }
       }
+      glassTurn = inGlass ? leaves : enters;
     }
     if (!brickShows && !inGlass) {
       // Jump past the brick, or to the glass inside it, landing on one of
       // this ray's own samples.
-      float next = brickEnd;
-      if (hasGlass) {
-        for (int box = 0; box < MASK_BOXES; box += 1) {
-          if (box >= uMaskBoxCount) break;
-          next = min(next, nextGlass(glass[box], along));
-        }
-      }
+      float next = hasGlass ? min(brickEnd, glassTurn) : brickEnd;
       index += max(1.0, ceil((next - along) / pace));
       brickEnd = first + index * pace;
       continue;

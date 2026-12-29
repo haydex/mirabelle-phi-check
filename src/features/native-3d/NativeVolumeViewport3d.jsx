@@ -29,7 +29,8 @@ import { PhiPaneNote, attachPhi3dMarks } from "@/features/phi";
 import { attachSegmentSurfaces, useBodyOpacity } from "@/features/seg";
 import {
   presetForModality,
-  useMovingSmaller,
+  useLeastMovingShare,
+  useMovingLight,
 } from "@/features/settings/settingsStore";
 import PaneHandle from "@/features/volume-view/PaneHandle";
 import { useAutoTurn3d } from "@/features/volume-view/useAutoTurn3d";
@@ -59,6 +60,10 @@ import { createVolumePane } from "@/engine/volume3d/volumePane";
 // The box and corner buttons every pane has.
 import "@/components/VolumeViewport.css";
 import "./NativeVolumeViewport3d.css";
+
+// Every exam's 3D pane moves at the size the last one's view ended on
+// (the engine's movingSize.js).
+const MOVING_SIZE_KIND = "viewer";
 
 const FAILED_NOTE =
   "The Native renderer couldn't start here. Settings > Viewing > Viewer switches back to Cornerstone.";
@@ -181,13 +186,17 @@ function NativeVolumeViewport3d({
     };
   }, [viewportId]);
 
-  // Whether a view that moves may be drawn with fewer pixels on a slow
-  // graphics card (Settings > 3D > 3D view while it moves). After the effect
-  // above, so that a new pane hears of it too.
-  const movesSmaller = useMovingSmaller();
+  // How small a view that moves may be drawn, and whether it is to be light
+  // on the graphics card (Settings > 3D > Fastest possible renderer, and 3D
+  // view while it moves with that off). After the effect above, so that a
+  // new pane hears of it too.
+  const leastMovingShare = useLeastMovingShare();
+  const movingLight = useMovingLight();
   useEffect(() => {
-    paneRef.current?.setMovingSmaller(movesSmaller);
-  }, [movesSmaller, viewportId]);
+    paneRef.current?.setLeastMovingShare(leastMovingShare, MOVING_SIZE_KIND, {
+      light: movingLight,
+    });
+  }, [leastMovingShare, movingLight, viewportId]);
 
   // The exam's volume, its opening preset and the view it was left with.
   useEffect(() => {

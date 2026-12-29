@@ -391,15 +391,40 @@ export function useFrameRateShown() {
 }
 
 /**
- * Whether the 3D pane may draw a view that moves with fewer pixels, on a
- * graphics card that doesn't keep up with it in full (Settings > 3D > 3D view
- * while it moves). Kept up to date.
+ * Whether a moving 3D view is drawn by the fastest possible renderer
+ * (Settings > 3D): light on the graphics card, with half the samples and at
+ * a size that leaves the card room. For the pane's setLeastMovingShare, with
+ * leastMovingShare.
  */
-export function useMovingSmaller() {
-  return useSyncExternalStore(
-    subscribeSettings,
-    () => settingValue("movingSize3d") === "smooth",
-  );
+export const isMovingLight = () => settingValue("fastestRenderer3d") === true;
+
+/** isMovingLight, kept up to date. */
+export function useMovingLight() {
+  return useSyncExternalStore(subscribeSettings, isMovingLight);
+}
+
+// The least share of each side a moving 3D view is drawn at. A third with
+// the fastest possible renderer. Without it, what is chosen in Settings > 3D
+// > 3D view while it moves: 1 is never smaller.
+const LIGHT_LEAST_MOVING_SHARE = 1 / 3;
+const LEAST_MOVING_SHARES = Object.freeze({
+  fastest: 1 / 3,
+  smooth: 0.5,
+  full: 1,
+});
+
+/**
+ * How small a 3D picture may draw a view that moves: the least share of
+ * each side, for the pane's setLeastMovingShare.
+ */
+export const leastMovingShare = () =>
+  isMovingLight()
+    ? LIGHT_LEAST_MOVING_SHARE
+    : (LEAST_MOVING_SHARES[settingValue("movingSize3d")] ?? 1);
+
+/** leastMovingShare, kept up to date. */
+export function useLeastMovingShare() {
+  return useSyncExternalStore(subscribeSettings, leastMovingShare);
 }
 
 /** Whether the 3D pane turns on an exam opening, or null for the Motion setting. */

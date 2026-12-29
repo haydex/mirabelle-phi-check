@@ -480,7 +480,75 @@ or Turning). A frame counts only when the camera moved for it, so Cornerstone's
 redraws for rounding noise don't. A stop of more than 100 ms, during which the
 screen showed a frame without a new one, ends the count. At rest the number for
 the last hand movement stays, dimmed. The screen's refresh rate is the most it
-can show.
+can show. Where the Native pane draws its moving view with fewer pixels
+(Settings > 3D > Fastest possible renderer, or 3D view while it moves with that
+off), the label adds the size, as in `Turning 58 fps · 33% size`: a third of
+the pane along each side.
+
+**Fastest possible renderer** (Settings > 3D, a switch, on by default since
+2026-12-29, the user's name for it) is about what a moving view costs and not
+only how fast it is. With it off, 3D view while it moves decides, and its
+Fastest and Smooth settle on the largest size the graphics card can just keep
+up with, which is a card working flat out for as long as the view moves, and
+with the view turning by itself that is all the time: a hot laptop, a loud fan,
+and nothing left for the rest of the page. With it on, the pane's view is a
+*light* one in the engine's words (`setLeastMovingShare(share, kind, { light:
+true })`), which does two things to a moving frame of the Native pane
+([volumePane.js](../src/engine/volume3d/volumePane.js),
+[movingSize.js](../src/engine/volume3d/movingSize.js)):
+
+- **Half the samples** (`lighterFrame`). Each sample along a ray stands for two,
+  with its opacity and the mask boxes' glass corrected for that, so the picture
+  keeps its brightness and gains a little grain. On the invented test body a
+  frame takes 14 to 42% less of the card at the same size, and 8 × 8 pixel
+  blocks are within half a grey level of the full frame's on average (a full
+  frame at half size is 0.7 away). The grainiest look measured is the CT-MIP
+  preset: 1.5% of its pixels are over 40 levels off while it moves, with blocks
+  still within 0.6. A true maximum-intensity projection (`blend: "maximum"`,
+  the Explorer preview's MIP) keeps every sample: nothing corrects a projection
+  for a sample it skipped. Cheaper lighting was tried instead and dropped: it
+  saved 8 to 21% and changed the picture by 2 to 12 levels.
+- **A size that leaves the card half free.** Up to four times a second the pane
+  draws one moving frame and waits for the card to finish it (`drawWaited` in
+  [volumeRenderer.js](../src/engine/volume3d/volumeRenderer.js)), after timing
+  what the waiting itself takes and taking that off. A frame is to take no more
+  than half the time between two of the screen's frames: a view that takes more
+  gets smaller, as far as a third of its size, without having to be late first,
+  and a larger size is not tried while it would take more. The card's own clock
+  (`drawTimed`) is not used for this: it reads several times too long now and
+  then, may read next to nothing in a virtual computer, and some browsers have
+  none. Waiting holds the page, so it is rationed: never a thirtieth of the
+  page's time, at least one frame a second, and only a frame that comes within
+  40 ms of the one before (a card that is behind would be waited on for every
+  frame it has yet to draw; 40 ms still times a browser that shows 30 frames a
+  second to save a laptop's battery). Where the times say too little, a size
+  that proved too much by its late frames is still remembered for 30 s, and
+  the view rests two sizes under it.
+
+These times only ever make a view smaller or keep it from growing. Late frames
+are acted on as before, whatever a frame is timed at.
+
+Turning the invented body in headless Chrome on an M2 Max, with a virtual
+computer holding the graphics chip at about 75% the whole time:
+
+| View (6.8 megapixels unless said) | Off (Fastest) | On |
+| --- | --- | --- |
+| Fits the pane, all layers | 61 fps, 3.6 ms a frame | 61 fps, 3.0 ms |
+| Zoomed 4×, all layers | 61 fps, 8.4 ms (card about half busy) | 61 fps, 5.4 ms (a third) |
+| Bone | 61 fps, 11.2 ms (68% busy) | 61 fps, 7.7 ms (47%) |
+| Zoomed 4×, muscle and skeleton, 35 ms in full | 37 to 61 fps, size wandering 50 to 85%, 91% busy | 60 to 61 fps from the third second, 60% size, 48% busy |
+| The same at 14.2 megapixels, 66 ms in full | 30 to 61 fps, 72% busy | 60 to 61 fps from the third second, 40% size, 45% busy |
+
+A view at rest is drawn in full, with every sample, from 150 ms after it stops,
+as before, and the PHI check's picture is always a full frame: 24 invented
+views drew the same to the byte as the build before, for the still picture and
+the check's picture with the renderer on, and for every picture with it off.
+What a light view costs to find its size: on a view too heavy for the card, two or three
+stops of about a tenth of a second in its first two seconds of moving, while
+frames are waited for. The size is then kept for that kind of picture. A light
+view's moving frames are not full frames, so they are not timed for the Speed
+readout either ([frameTimes.js](../src/engine/volume3d/frameTimes.js)): while
+the view turns, the readout keeps its last time, and Measure still works.
 
 Moving the Native 3D view no longer stumbles every two seconds. Two things used
 to hold the page then: the frame timing above, and the PHI check's read of the
@@ -493,6 +561,27 @@ it does everywhere else
 ([rayMarchShader.js](../src/engine/volume3d/rayMarchShader.js)). The picture is
 the same to the byte, except where a box face lies exactly on a brick boundary.
 There the old march skipped one sample of the glass, and the new one draws it.
+
+An exam that is still loading no longer slows the view either. Two things did:
+
+- **The pane.** Each arriving slice had every brick of the volume marked again
+  and the whole skip map sent to the graphics card: about 12 ms for a 975-slice
+  CT. Now only the slice's own layers are marked and sent, about 0.2 ms
+  ([volumeBricks.js](../src/engine/volume3d/volumeBricks.js), `markNewLayers`).
+  The picture is the same to the byte.
+- **The page.** With every slice the PHI check scanned, the explorer said its
+  list of exams again as a new object. The exam page's route reads that list,
+  so the whole page was drawn again, about 1,400 components a second, for a
+  list that hadn't changed. The list's store now tells its readers only of a
+  list that differs ([explorerShown.js](../src/components/explorerShown.js)),
+  and the rails' PHI and mask readouts change when their number does
+  (`usePhiReading` in the PHI store): about 165 components a second.
+
+A slow computer shows the difference. With the page's thread six times slower
+than this Mac's, an invented 975-slice exam arriving at 3 slices a second and
+the 3D pane at full size and turning, the view drew 33–46 frames a second
+before and 56–61 after (17–21 and 50–60 while the scan of the first half was
+still catching up). With nothing arriving it drew 58–61 both times.
 
 ### 4.1 The Network tab
 

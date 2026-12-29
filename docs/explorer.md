@@ -390,6 +390,13 @@ and made again when that setting changes:
   (`engine/volume3d`), the one the viewer's 3D pane is with Native chosen.
   MIP is the engine's maximum blend (`blend: "maximum"` in
   `setAppearance`), added for the preview. No Cornerstone is loaded.
+  While the preview turns or is moved it is drawn with fewer pixels where
+  the graphics card can't keep up with it in full, or with half the samples
+  and room left on the card, by the same settings as the viewer's 3D pane
+  (Settings > 3D > Fastest possible renderer, and 3D view while it moves
+  with that off) and with a size of its own
+  (`engine/volume3d/movingSize.js`). The turning cards are always drawn in
+  full.
 - **Cornerstone**: [cornerstonePreview.js](../src/features/explorer/preview/cornerstonePreview.js)
   makes the copy a volume in memory (`createLocalVolume`; nothing more is
   downloaded) and shows it in a 3D viewport of its own on the viewer's
@@ -533,6 +540,8 @@ already make on opening a review. A NIfTI preview downloads the whole file.
 - **What the browser keeps** is numbers, addresses and settings only:
   `mirabelle.explorer.recent` (kind, number, time),
   `mirabelle.explorer.reviewActivities` (review number → activity number),
+  `mirabelle.explorer.largestExams` (review number → its biggest exam's
+  number, image count and size),
   `mirabelle.explorerPreviewWide` and `mirabelle.explorerPreview` (the
   preview's size and choices) and, for the tab, `mirabelle.explorer.return` (two
   addresses). Activity names and series lines are never stored by the
@@ -540,8 +549,6 @@ already make on opening a review. A NIfTI preview downloads the whole file.
   grid's own remembered details are the IEC Explorer's; they now also hold
   each row's modality and series apart.
 - **The preview can show a face**, as the viewer's 3D pane can, and has no
-  `mirabelle.explorer.largestExams` (review number → its biggest exam's
-  number, image count and size),
   layer of PHI marks to black anything out. So its canvas is hidden in every
   Safe Screenshot setting, "Everything" included (a rule in `Explorer.css`
   that outranks the one that would only blur it). Its slices are `<img>`
@@ -602,13 +609,6 @@ codes, row counts and field names: the open reviews (1,224), the activities
 (895, all named) and five reviews' details. The Explorer itself, the 3D
 preview included, has not been opened on real exams.
 
-To check by hand:
-
-1. Home → **Explore images**. The library lists Posda's open reviews; cards
-   in view fill in their pictures, names and counts.
-2. Type part of a collection's name, then an IEC number.
-3. Open a review. Click a CT or MR volume: it appears in the Preview panel.
-   Drag it, scroll to zoom, try Skin and Bone, Projection, the colours, the
 The Largest list was checked the same way (2026-12-29), on a private build
 with six invented reviews and every request answered locally: the search
 asked for 6 exam lists, 13 exams' details and 2 frame counts, as designed
@@ -618,6 +618,13 @@ stayed to be asked again; a reload kept the list and asked nothing; Stop
 ended the asking. The search has not been run against Posda, so how long it
 takes there is not known.
 
+To check by hand:
+
+1. Home → **Explore images**. The library lists Posda's open reviews; cards
+   in view fill in their pictures, names and counts.
+2. Type part of a collection's name, then an IEC number.
+3. Open a review. Click a CT or MR volume: it appears in the Preview panel.
+   Drag it, scroll to zoom, try Skin and Bone, Projection, the colours, the
    larger preview. Check the letters at its edges against the anatomy.
 4. Click a radiograph: the preview offers slices only.
 5. Move with the arrow keys; press Enter. The viewer opens with **Close** at

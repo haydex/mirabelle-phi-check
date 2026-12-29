@@ -244,6 +244,27 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     }
   }
 
+  // Sends the bytes of some layers of bricks, out of every brick's.
+  function sendOccupiedLayers(bytes, first, last) {
+    const [across, down] = occupied.counts;
+    gl.activeTexture(gl.TEXTURE0 + UNITS.occupied);
+    gl.bindTexture(gl.TEXTURE_3D, occupied.texture);
+    gl.texSubImage3D(
+      gl.TEXTURE_3D,
+      0,
+      0,
+      0,
+      first,
+      across,
+      down,
+      last - first + 1,
+      gl.RED,
+      gl.UNSIGNED_BYTE,
+      bytes,
+      first * across * down,
+    );
+  }
+
   // Lets go of the volume being drawn. Its texture stays when it is kept for
   // its exam.
   function letVolumeGo() {
@@ -514,6 +535,24 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, onePixel);
   }
 
+  // Draws a plain frame and waits for it: how long the graphics card took
+  // over it, in milliseconds. What the card was still busy with is waited for
+  // first, so that it isn't counted. Then what the waiting itself takes with
+  // nothing left to wait for is timed, and taken off: several milliseconds
+  // while another program holds the card, whatever the frame's size (7 of
+  // them beside a virtual computer, for a frame of 1.5). The page is held for
+  // as long as all three take.
+  function drawWaiting(frame, sideShare) {
+    finish();
+    const start = performance.now();
+    finish();
+    const asked = performance.now();
+    drawPlain(frame, sideShare);
+    finish();
+    const waitedMs = asked - start;
+    return Math.max(0, performance.now() - asked - waitedMs);
+  }
+
   // Looks every so often whether `isReady`, and answers true once it is. The
   // page stays free meanwhile. False if the browser takes the context first:
   // nothing asked of a context outlives it.
@@ -680,22 +719,17 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     /** A byte per brick: 0 where a ray can jump over it. */
     setOccupied(bytes) {
       if (lost || !occupied) return;
-      const [across, down, deep] = occupied.counts;
-      gl.activeTexture(gl.TEXTURE0 + UNITS.occupied);
-      gl.bindTexture(gl.TEXTURE_3D, occupied.texture);
-      gl.texSubImage3D(
-        gl.TEXTURE_3D,
-        0,
-        0,
-        0,
-        0,
-        across,
-        down,
-        deep,
-        gl.RED,
-        gl.UNSIGNED_BYTE,
-        bytes,
-      );
+      sendOccupiedLayers(bytes, 0, occupied.counts[2] - 1);
+    },
+
+    /**
+     * The same for some layers of bricks only, front to back from `first` up
+     * to and with `last`: the others stay as they were sent. `bytes` is still
+     * every brick's.
+     */
+    setOccupiedLayers(bytes, first, last) {
+      if (lost || !occupied) return;
+      sendOccupiedLayers(bytes, first, last);
     },
 
     setColours(bytes) {
@@ -759,6 +793,21 @@ export function createVolumeRenderer(canvas, { onRestored } = {}) {
     draw(frame, sideShare = 1) {
       if (lost || !volume) return;
       drawPlain(frame, sideShare);
+    },
+
+    /**
+     * As draw, waiting here until the graphics card has finished the frame.
+     * Every browser can tell how long a frame takes that way, but the page is
+     * held for a little longer than that: it is for a frame now and then.
+     *
+     * @param {object} frame As for draw.
+     * @param {number} [sideShare] As for draw.
+     * @returns {number|null} How long the graphics card took, in
+     *   milliseconds. Null when nothing was drawn.
+     */
+    drawWaited(frame, sideShare = 1) {
+      if (lost || !volume) return null;
+      return drawWaiting(frame, sideShare);
     },
 
     /**

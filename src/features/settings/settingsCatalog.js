@@ -641,18 +641,34 @@ export const SETTINGS = Object.freeze([
     builtIn: true,
   },
   {
+    id: "fastestRenderer3d",
+    section: "3d",
+    label: "Fastest possible renderer",
+    hint: "Draws a 3D view as lightly as it can while it turns or is moved: with half the samples, and with fewer pixels when a frame would still take the graphics card more than half of the screen's time, down to a third of its size. The card stays about half free, so the view keeps the screen's pace on a slower computer and a laptop stays cool and quiet. The view is drawn in full again the moment it stops. Off, a moving view is drawn as 3D view while it moves says. For the Native renderer's 3D pane and the Explorer's 3D preview.",
+    type: "choice",
+    live: true,
+    options: OFF_ON,
+    // User asked for the 3D drawing to be light on curators' laptops, with
+    // the fan of their own computer running, and then for it to be a switch
+    // of this name, on by default (2026-12-29).
+    builtIn: true,
+  },
+  {
     id: "movingSize3d",
     section: "3d",
     label: "3D view while it moves",
-    hint: "For a computer that can't draw the 3D view as fast as the screen shows it. Smooth draws it with fewer pixels while it turns or is moved, never under half its size, and in full again the moment it stops. Full detail draws every frame in full, however slowly the view then moves. A computer that keeps up draws in full either way. For the Native renderer's 3D pane.",
+    hint: "Used while Fastest possible renderer is off, for a computer that can't draw the 3D view as fast as the screen shows it. Fastest and Smooth draw it with fewer pixels while it turns or is moved, as large as that computer can just manage, and in full again the moment it stops: Fastest down to a third of its size, Smooth never under half. Full detail draws every frame in full, however slowly the view then moves. A computer that keeps up draws in full whichever is chosen. For the Native renderer's 3D pane and the Explorer's 3D preview.",
     type: "choice",
     live: true,
     options: [
+      { value: "fastest", label: "Fastest", icon: "bolt" },
       { value: "smooth", label: "Smooth", icon: "speed" },
       { value: "full", label: "Full detail", icon: "high_quality" },
     ],
-    // User chose fewer pixels while moving, on by default (2026-12-28).
-    builtIn: "smooth",
+    // User chose fewer pixels while moving, on by default, never under half.
+    // Later that day, with a zoomed view still slow at half: down to a third
+    // as Fastest, on by default, and Smooth keeps half (2026-12-28).
+    builtIn: "fastest",
   },
   {
     id: "presetCT",

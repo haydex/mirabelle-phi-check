@@ -13,6 +13,11 @@ import {
   attachPaneControls,
 } from "@/engine/volume3d/paneControls";
 import { createVolumePane } from "@/engine/volume3d/volumePane";
+import {
+  isMovingLight,
+  leastMovingShare,
+  subscribeSettings,
+} from "@/features/settings/settingsStore";
 
 import {
   START_VIEW,
@@ -42,11 +47,28 @@ const SURFACE_SHADING = Object.freeze({
   specular: 0.15,
   specularPower: 18,
 });
+// The previews share the size their moving views are drawn at, apart from
+// the viewer's 3D pane, which is another size (the engine's movingSize.js).
+const MOVING_SIZE_KIND = "explorer-preview";
 
 let panesMade = 0;
 
 const needsWideValues = ({ range: [low, high] }) =>
   Math.max(Math.abs(low), Math.abs(high)) > HALF_FLOAT_REACH;
+
+// While the preview's view turns or is moved, it is drawn light, or with
+// fewer pixels where the graphics card can't keep up with it in full, as the
+// viewer's 3D pane is and by the same settings (Settings > 3D > Fastest
+// possible renderer, and 3D view while it moves with that off). Not a
+// card's: it is small, and softness shows most on a small picture.
+function followMovingSize(pane) {
+  const apply = () =>
+    pane.setLeastMovingShare(leastMovingShare(), MOVING_SIZE_KIND, {
+      light: isMovingLight(),
+    });
+  apply();
+  return subscribeSettings(apply);
+}
 
 /**
  * Start drawing in `element`, which must already have its size.
@@ -72,6 +94,7 @@ export function createNativePreview(
     pane.worldToCanvas(world),
   );
   const stopKeepingToTurning = zoom ? () => {} : keepToTurning(element);
+  const stopFollowingMovingSize = zoom ? followMovingSize(pane) : () => {};
   const stopControls = attachPaneControls(pane, {
     getSecondaryDrag: () => SECONDARY_DRAGS.pan,
   });
@@ -246,6 +269,7 @@ export function createNativePreview(
       stopOrientation();
       stopControls();
       stopKeepingToTurning();
+      stopFollowingMovingSize();
       guides.dispose();
       // Its canvas goes with its renderer to the next pane, which may be the
       // viewer's: the shapes and the volume are let go of on the way.

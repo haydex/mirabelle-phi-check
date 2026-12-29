@@ -11,9 +11,10 @@
  * Every frame is drawn in full, whether the view moves or not: the same
  * size and the same sampling. A view left still is then refined over the
  * next frames into a picture without a single frame's grain. The one
- * exception is asked for (setMovingSmaller): a view that moves on a graphics
- * card too slow for it is drawn with fewer pixels until it stops
- * (movingSize.js).
+ * exception is asked for (setLeastMovingShare), and it is only ever for a
+ * view that moves, until it stops: on a graphics card too slow for it, it is
+ * drawn with fewer pixels (movingSize.js), and where a light view is asked
+ * for it also takes half the samples, at a size that leaves the card room.
  */
 import {
   cameraAxes,
@@ -37,6 +38,7 @@ import {
   addSliceToBricks,
   boxGrownToHold,
   createBricks,
+  markNewLayers,
   markOccupiedBricks,
 } from "./volumeBricks";
 import {
@@ -50,7 +52,7 @@ import {
 } from "../volume/volumeGrid";
 import { canReadCopies, pixelsOfCopy } from "./pictureReader";
 import { noteFrameTime, takeTurnToTime } from "./frameTimes";
-import { movingSize, noteMovingFrame } from "./movingSize";
+import { movingSizeOf, noteMovingFrame } from "./movingSize";
 import { HALF_FLOAT_LIMIT, wholeNumbersToHalfFloats } from "./halfFloats";
 import { leaveRenderer, takeRenderer } from "./paneRenderers";
 import { NOT_LOADED, NativeRendererError } from "./volumeRenderer";
@@ -100,6 +102,27 @@ const MAX_RAY_STEPS = 4000;
 // several, and the most it may stand for (see stretchFor).
 const FAINT_SAMPLE_OPACITY = 0.02;
 const MAX_STRETCH = 8;
+// A light view takes this many of its usual steps at once while it moves:
+// half the samples (see lighterFrame).
+const LIGHT_STEPS = 2;
+// What its size goes by (movingSize.js) is how long the graphics card takes
+// over one of its moving frames, found out by waiting for one. That holds
+// the page meanwhile, so one is waited for no sooner than this after the
+// last, and no sooner than this many times as long as the last one held the
+// page: four a second, and a thirtieth of the page's time. But one a second
+// at the least, however long they hold it: a view too heavy for the card is
+// the one whose size most needs to know, and it needs three of them.
+const LIGHT_TIMED_EVERY_MS = 250;
+const LIGHT_TIMED_EVERY_FRAMES = 30;
+const LIGHT_TIMED_AT_LEAST_EVERY_MS = 1000;
+// Only a frame that comes this soon after the one before is waited for:
+// one on time where the screen shows 30 frames a second or more (a browser
+// saving a laptop's battery shows 30), and no more than one late at 60. A
+// later one is the card being behind by frames it has yet to draw, which
+// the wait would be for too (a quarter of a second measured, for a frame of
+// 40 ms): frames that slow are seen without timing any, and the size
+// answers to them first.
+const LIGHT_TIMED_WITHIN_MS = 40;
 // A ray direction of exactly zero along an axis would divide by zero.
 const SMALLEST_RAY_SHARE = 1e-9;
 // The largest value a full float texture holds.
@@ -186,6 +209,34 @@ const isSmallInteger = (values) =>
   values instanceof Uint8Array ||
   values instanceof Uint8ClampedArray;
 
+// What something that covers `alpha` covers when laid `times` over.
+const coveringOf = (alpha, times) => 1 - (1 - alpha) ** times;
+
+// A frame as a light view draws it while it moves: with half the samples.
+// Each sample stands for two and covers what the two would have together
+// (the shader's uStretch), and so does a mask box's glass where it is laid
+// over one. The picture comes out the same on average, with more grain: on
+// invented volumes its 8 x 8 blocks are half a grey level of 255 from the
+// full frame's, where those of a full frame at half the size are 0.7 away,
+// and a frame takes the graphics card 15 to 40% less, most where it took
+// most. Not a projection: its brightest value may be any sample, and half
+// of them would dim whatever is thinner than a voxel, a vessel for one.
+function lighterFrame(full) {
+  if (full.maximum) return full;
+  const stretch = Math.min(MAX_STRETCH, full.stretch * LIGHT_STEPS);
+  const times = stretch / full.stretch;
+  if (!(times > 1)) return full;
+  return {
+    ...full,
+    stretch,
+    maskBoxes: full.maskBoxes.map((box) => ({
+      ...box,
+      alpha: coveringOf(box.alpha, times),
+      coreAlpha: coveringOf(box.coreAlpha, times),
+    })),
+  };
+}
+
 // The middle one of a few times, which a single slow frame doesn't move.
 function middleOf(times) {
   const sorted = [...times].sort((a, b) => a - b);
@@ -231,7 +282,11 @@ export function createVolumePane({
   let opacities = null;
   let uploadedOpacities = null;
   let occupiedBox = null;
+  // Which bricks show something has to be worked out again: for every brick
+  // (a new volume, a new look), or for the layers of bricks that got a slice
+  // since (volumeBricks.js keeps which).
   let occupancyStale = true;
+  let hasNewSlices = false;
   let background = BLACK;
   const maskBoxes = { previous: null, selection: null };
   // The numbered boxes of the Multi mode, each {key, fill, edges, edgeColour}.
@@ -247,9 +302,17 @@ export function createVolumePane({
   // Whether the camera has changed since the last frame was drawn: the one
   // about to be drawn is of a view that moves.
   let cameraMoved = false;
-  // Whether such a frame may be drawn with fewer pixels (setMovingSmaller),
-  // and whether the picture on the canvas now was.
-  let mayDrawSmaller = false;
+  // The size such a frame is drawn at, where it may be drawn with fewer
+  // pixels (setLeastMovingShare): null for always in full. Whether it is
+  // also drawn with half the samples, as a light view is, when the last such
+  // frame was drawn and at what size, and when the next is to be timed. And
+  // whether the picture on the canvas now was drawn with less than a frame
+  // in full has.
+  let movingSize = null;
+  let movingLight = false;
+  let lightDrawnAt = 0;
+  let lightShare = 1;
+  let lightTimedNext = 0;
   let isShownSmaller = false;
   // A still view being refined: the wait before it starts, the frame the
   // next step is due on, and how many frames its picture holds so far.
@@ -452,7 +515,7 @@ export function createVolumePane({
       : sliceAsFloats(values, slope, intercept);
     renderer.uploadSlice(place, halfFloats ?? numbers);
     addSliceToBricks(volume.bricks, volume.grid.dimensions, place, numbers);
-    occupancyStale = true;
+    hasNewSlices = true;
     requestDraw();
   }
 
@@ -636,12 +699,31 @@ export function createVolumePane({
       : stretchFor(appearance.curve, volume.stepMm);
   }
 
-  function refreshOccupancy() {
+  // Every brick, and the whole of what the graphics card holds of them.
+  function refreshAllBricks(showsBetween) {
     const { bricks } = volume;
-    const showsBetween = shownRangeTest(currentOpacities());
     occupiedBox = markOccupiedBricks(bricks, showsBetween);
     renderer.setOccupied(bricks.occupied);
+  }
+
+  // Only the layers of bricks that got a slice, which is all an arriving
+  // slice changes: a big exam has half a million bricks, and a thousand
+  // slices to arrive.
+  function refreshNewLayers(showsBetween) {
+    const { bricks } = volume;
+    const marked = markNewLayers(bricks, showsBetween, occupiedBox);
+    occupiedBox = marked.box;
+    marked.runs.forEach(([first, last]) =>
+      renderer.setOccupiedLayers(bricks.occupied, first, last),
+    );
+  }
+
+  function refreshOccupancy() {
+    const showsBetween = shownRangeTest(currentOpacities());
+    if (occupancyStale) refreshAllBricks(showsBetween);
+    else refreshNewLayers(showsBetween);
     occupancyStale = false;
+    hasNewSlices = false;
   }
 
   // The bricks worth marching through: those that show something of the
@@ -761,7 +843,7 @@ export function createVolumePane({
   // once the pane is done: its renderer is another pane's by then.
   function currentFrame() {
     if (disposed || !volume || !appearance) return null;
-    if (occupancyStale) refreshOccupancy();
+    if (occupancyStale || hasNewSlices) refreshOccupancy();
     const table = currentOpacities();
     if (uploadedOpacities !== table) {
       renderer.setOpacities(table.values);
@@ -818,26 +900,32 @@ export function createVolumePane({
     frame = 0;
     if (disposed || !isShown()) return;
     // Nothing new to take in for this frame: no slice, no change of look.
-    const isSettled = !occupancyStale;
+    const isSettled = !occupancyStale && !hasNewSlices;
     const isMoving = cameraMoved;
     cameraMoved = false;
     // A volume kept off the screen is the pane's background for now.
     const now = pictureHold ? null : currentFrame();
     isShownSmaller = false;
+    // The share of the canvas's sides this frame is drawn with.
+    let drawnShare = 1;
     if (now) {
       const isCopied = Boolean(giveCopy);
       if (isCopied) copyCheckedFrame();
       // With the same frame copied, this one is on the canvas already, in
       // full.
       if (!isCopied || !isCheckedFrame(now)) {
-        const mayBeSmaller = isMoving && mayDrawSmaller;
-        const sideShare = mayBeSmaller ? movingSize.share() : 1;
-        if (isSettled && sideShare === 1) drawTimedNowAndThen(now);
+        const sizeNow = isMoving ? movingSize : null;
+        const sideShare = sizeNow ? sizeNow.share() : 1;
+        const isLight = Boolean(sizeNow) && movingLight;
+        const drawn = isLight ? lighterFrame(now) : now;
+        if (isLight) drawLight(drawn, sizeNow, sideShare, isSettled);
+        else if (isSettled && sideShare === 1) drawTimedNowAndThen(now);
         else renderer.draw(now, sideShare);
-        isShownSmaller = sideShare < 1;
+        isShownSmaller = sideShare < 1 || drawn !== now;
+        drawnShare = sideShare;
         // How the screen's frames come from here says whether that size is
         // one the graphics card keeps up with.
-        if (mayBeSmaller) noteMovingFrame(isSettled);
+        if (sizeNow) noteMovingFrame(sizeNow, isSettled);
       }
       tellWhenDrawn();
     } else {
@@ -846,7 +934,8 @@ export function createVolumePane({
     // If nothing changes from here, this view is refined.
     stopRefining();
     refineTimer = setTimeout(refineStep, STILL_BEFORE_REFINING_MS);
-    emit(EVENTS.rendered);
+    // The size is for the frame rate label, which says when it is under 1.
+    emit(EVENTS.rendered, { sideShare: drawnShare });
   }
 
   // Draws the frame in full, and now and then times it for the speed
@@ -856,6 +945,37 @@ export function createVolumePane({
   function drawTimedNowAndThen(now) {
     if (takeTurnToTime()) renderer.drawTimed(now, noteFrameTime);
     else renderer.draw(now);
+  }
+
+  // A light view's moving frame. A few a second are timed, and the size told
+  // what they took: that is how a card that keeps up is relieved too
+  // (movingSize.js). Timed by waiting for the frame and not by the graphics
+  // card's clock (drawTimed), which reads several times too long now and
+  // then, may read next to nothing in a virtual computer, and is missing in
+  // some browsers. Never a frame that takes in something new, which isn't
+  // what a frame takes.
+  function drawLight(light, sizeNow, sideShare, isSettled) {
+    const at = performance.now();
+    const cameSoon = at - lightDrawnAt < LIGHT_TIMED_WITHIN_MS;
+    lightDrawnAt = at;
+    // A new size is given a moment to show whether its frames come slowly.
+    if (sideShare !== lightShare) {
+      lightShare = sideShare;
+      lightTimedNext = Math.max(lightTimedNext, at + LIGHT_TIMED_EVERY_MS);
+    }
+    if (!isSettled || !cameSoon || at < lightTimedNext) {
+      renderer.draw(light, sideShare);
+      return;
+    }
+    const costMs = renderer.drawWaited(light, sideShare);
+    if (costMs === null) return;
+    const heldMs = performance.now() - at;
+    const wait = Math.max(
+      LIGHT_TIMED_EVERY_MS,
+      heldMs * LIGHT_TIMED_EVERY_FRAMES,
+    );
+    lightTimedNext = at + Math.min(wait, LIGHT_TIMED_AT_LEAST_EVERY_MS);
+    sizeNow.noteFrameCost(costMs, sideShare, performance.now());
   }
 
   // The frame just sent is the picture some were waiting for: they hear of
@@ -876,7 +996,8 @@ export function createVolumePane({
   }
 
   // A still view where there is nothing to refine it with. One that stopped
-  // on a frame drawn with fewer pixels is drawn once more, in full.
+  // on a frame drawn with fewer pixels or samples is drawn once more, in
+  // full.
   function drawStillInFull(now) {
     if (isShownSmaller) renderer.draw(now);
     isShownSmaller = false;
@@ -1117,18 +1238,34 @@ export function createVolumePane({
     canvasToWorld: (point) => canvasToWorld(camera, size, point),
 
     /**
-     * Whether a view that moves (its camera changed for the frame) may be
-     * drawn with fewer pixels, where the graphics card doesn't keep up with
-     * it in full (movingSize.js). It is never under half its size along a
-     * side, and in full again once it stops. Not unless asked for: the
-     * viewer's 3D pane asks, by Settings > 3D > 3D view while it moves.
+     * How small a view that moves (its camera changed for the frame) may be
+     * drawn, where the graphics card doesn't keep up with it in full
+     * (movingSize.js): the least share of the canvas along each side, a
+     * half or a third. It is in full again once it stops. With 1, which a
+     * pane starts with, it is never drawn smaller. The viewer's 3D pane and
+     * the Explorer's preview ask, by Settings > 3D > Fastest possible
+     * renderer, and 3D view while it moves with that off.
      *
-     * @param {boolean} isAllowed
+     * @param {number} leastShare
+     * @param {string} kind What the pane is for. Panes of one kind share the
+     *   size they have found: the next one starts at it.
+     * @param {object} [options]
+     * @param {boolean} [options.light] A light view: while it moves it also
+     *   takes half the samples (lighterFrame), and its size leaves the
+     *   graphics card room instead of being the largest the card can just
+     *   keep up with, on a card that keeps up too. Settings > 3D > Fastest
+     *   possible renderer.
      */
-    setMovingSmaller(isAllowed) {
-      mayDrawSmaller = Boolean(isAllowed);
+    setLeastMovingShare(leastShare, kind, { light = false } = {}) {
+      movingSize = leastShare < 1 ? movingSizeOf(kind) : null;
+      movingSize?.setLeast(leastShare);
+      movingSize?.setLight(light);
+      movingLight = Boolean(movingSize) && light;
     },
-    /** Whether the picture on the canvas was drawn with fewer pixels. */
+    /**
+     * Whether the picture on the canvas was drawn with less than a frame in
+     * full has: fewer pixels, or a light view's fewer samples.
+     */
     isShownSmaller: () => isShownSmaller,
 
     /** Draw on the next frame. Many calls in one frame draw once. */

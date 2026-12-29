@@ -156,20 +156,25 @@
   pointer-events: none;
 }
 
-/* The stage's speed, in the corner across from the names. */
+/* The stage's speed, and under it the floating assistant's, in the corner
+   across from the names. */
 .aurora-studio-frame-rate {
   position: absolute;
   top: calc(10px * var(--ui-scale, 1));
   right: calc(12px * var(--ui-scale, 1));
-  margin: 0;
   color: rgb(255 255 255 / 66%);
   font-size: calc(12px * var(--ui-scale, 1));
   font-weight: 500;
   font-variant-numeric: tabular-nums;
+  text-align: right;
   cursor: default;
 }
 
-.aurora-studio-frame-rate.is-resting {
+.aurora-studio-frame-rate p {
+  margin: 0;
+}
+
+.aurora-studio-frame-rate .is-resting {
   color: rgb(255 255 255 / 40%);
 }
 

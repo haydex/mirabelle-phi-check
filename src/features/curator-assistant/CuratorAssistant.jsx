@@ -758,7 +758,7 @@ export default function CuratorAssistant() {
             >
               {assistantLook === "aurora" ? (
                 <div className="curator-agent-icon is-aurora">
-                  <AuroraFruit size={42} still />
+                  <AuroraFruit size={42} still card={false} />
                 </div>
               ) : (
                 <div className="curator-agent-icon">

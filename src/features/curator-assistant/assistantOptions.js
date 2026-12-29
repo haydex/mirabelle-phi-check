@@ -1,8 +1,8 @@
 /**
  * How the floating assistant behaves, whichever look it has: where its small
  * buttons sit, what closes its conversation box, how it moves by itself, the
- * 3D plum's X-ray, and how hard Aurora's drawing works the computer. Kept for
- * this browser in
+ * 3D plum's X-ray, how hard Aurora's drawing works the computer, and what
+ * paints her. Kept for this browser in
  * localStorage["mirabelle.assistant.options"] (Settings › Assistant).
  */
 
@@ -40,15 +40,32 @@ export const XRAY_VIEWS = Object.freeze([
 ]);
 
 /**
- * How hard Aurora's drawing may work the computer. Full is her own drawing,
- * moving for as long as her loop says. Light is for a slow computer: fewer
- * layers and frames, and she rests between her moves (aurora/auroraDrawing).
- * Auto is Full until this computer shows itself slow, then Light.
+ * How hard Aurora's drawing may work the computer. Full is her own drawing
+ * at the screen's own frames (up to 60 a second), moving for as long as her
+ * loop says. Light is for a slow computer: fewer layers and frames, and she
+ * rests between her moves (aurora/auroraDrawing). Auto is Full until this
+ * computer shows itself slow, then every other frame, then Light.
  */
 export const DRAWINGS = Object.freeze([
   Object.freeze({ value: "auto", label: "Auto", icon: "auto_mode" }),
   Object.freeze({ value: "full", label: "Full", icon: "high_quality" }),
   Object.freeze({ value: "light", label: "Light", icon: "eco" }),
+]);
+
+/**
+ * What paints Aurora. The graphics card takes her whole picture in a few
+ * dozen draws. The 2D canvas is how she was painted until 2026-12-28: stroke
+ * by stroke, some 2,000 a frame, which a computer with a slow canvas shows at
+ * 20 frames a second. The graphics card stands back for the 2D canvas by
+ * itself where there is none to use (aurora/auroraPainter).
+ */
+export const PAINTERS = Object.freeze([
+  Object.freeze({
+    value: "card",
+    label: "Graphics card",
+    icon: "developer_board",
+  }),
+  Object.freeze({ value: "canvas", label: "2D canvas", icon: "brush" }),
 ]);
 
 const isOneOfValues = (choices) => (value) =>
@@ -59,6 +76,8 @@ const isOneOfValues = (choices) => (value) =>
 // Escape anywhere on the page. Float and no X-ray are how it always was.
 // Auto drawing: they asked on 2026-12-21 that Aurora be very light on the
 // curators' low-spec computers, and Auto leaves a fast one as it was.
+// The graphics card paints her: they asked on 2026-12-28 for 60 frames a
+// second where the 2D canvas gave 22.
 const DEFAULT_OPTIONS = Object.freeze({
   buttons: "under",
   closeOnOutsideClick: true,
@@ -66,6 +85,7 @@ const DEFAULT_OPTIONS = Object.freeze({
   movement: "float",
   xray: "off",
   drawing: "auto",
+  painter: "card",
 });
 
 const CHECKS = Object.freeze({
@@ -75,6 +95,7 @@ const CHECKS = Object.freeze({
   movement: isOneOfValues(MOVEMENTS),
   xray: isOneOfValues(XRAY_VIEWS),
   drawing: isOneOfValues(DRAWINGS),
+  painter: isOneOfValues(PAINTERS),
 });
 
 const isOptionsObject = (value) =>

@@ -28,8 +28,10 @@ const isChoice = isOneOf(GRAPHICS_CHOICES.map(({ value }) => value));
  * volumeDetail: ray-march steps per voxel side (the shader's 1.6 at Sharp).
  * volumeVoxels: the longest side the steps are counted for.
  * glow, samples: the home figure's bloom and multisampling.
- * fps: most frames a second for anything that moves by itself (the Aurora
- *   assistant never goes past its own 30).
+ * fps: most frames a second for a picture that turns by itself (the home
+ *   figure, the Explorer's preview). The Aurora assistant sets her own
+ *   (aurora/auroraDrawing): she takes her pixels from here, and the light
+ *   drawing when Light is chosen.
  */
 const PROFILES = Object.freeze({
   light: Object.freeze({

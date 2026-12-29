@@ -11,7 +11,12 @@
 import { Object3D } from "three";
 
 import { paintEffects } from "./auroraEffects";
-import { drawField, fieldHeight, fieldSpeed } from "./auroraFields";
+import {
+  drawField,
+  fieldDetailFor,
+  fieldHeight,
+  fieldSpeed,
+} from "./auroraFields";
 import { createGlassPainter, GLASS_SPAN, meshNormals } from "./auroraGlass";
 import { paintGlasses } from "./auroraGlasses";
 import {
@@ -132,8 +137,25 @@ export function plumShape(down, around) {
 const MESH_SIZES = Object.freeze({
   full: { rows: 96, columns: 160 },
   small: { rows: 48, columns: 80 },
+  // For the outline of a small picture only (outlineGrid).
+  little: { rows: 36, columns: 60 },
+  tiny: { rows: 24, columns: 40 },
 });
 const OUTLINE_STEPS = 320;
+
+/**
+ * Which grid gives the outline of a picture `scale` device pixels to the
+ * fruit's unit. The outline is worked out afresh on every frame from every
+ * point of its grid, and is smoothed over OUTLINE_STEPS, so a coarse grid
+ * gives nearly the same one. Measured on 2026-12-28 against the full grid's,
+ * over sixty turns of the fruit: "small" strays 0.04 of a pixel as a rule and
+ * 0.4 at worst on the Studio's stage, and each coarser grid no more than that
+ * on a picture up to the size given here.
+ */
+function outlineGrid(scale) {
+  if (scale <= 36) return "tiny";
+  return scale <= 73 ? "little" : "small";
+}
 
 /**
  * How finely a frame is drawn. The full drawing is the Studio page's own. The
@@ -142,6 +164,9 @@ const OUTLINE_STEPS = 320;
  * of those are finer than a pixel, so it looks much the same for a fraction
  * of the work (the `light` of paint, for a slow computer).
  *
+ * Both are for a picture as large as the Studio's stage. A smaller one gets
+ * fewer strips, points and dots (drawingFor), down to `least`.
+ *
  * glowLayers: wider, fainter copies under each line of light.
  * bodyShadow: the blurred shadow that glows round the body.
  * sheetStrips, sheetSteps: strips across a sheet of light, points along it.
@@ -149,9 +174,13 @@ const OUTLINE_STEPS = 320;
  * shimmerDots: specks of light on the glass.
  * seamSteps, stemSteps, leafSteps, veinSteps: points along each line.
  * veinGlow, twigs: the leaf's veins with their own glow, and their twigs.
+ * sheetLines: the hairline along each strip of a sheet.
+ * outlineEvery: the body's outline keeps one in this many of its points.
  * glassEvery: the glass is shaded afresh on every this many frames, and its
  *   last picture laid again between: its reflections drift slowly.
- * fieldQuality: drawField's quality (auroraFields).
+ * field: which of auroraFields' details draws the field.
+ * along, across: the shares of these counts a picture gets for its size
+ *   (drawingFor).
  */
 const DRAWINGS = Object.freeze({
   full: Object.freeze({
@@ -170,7 +199,11 @@ const DRAWINGS = Object.freeze({
     veinGlow: true,
     twigs: true,
     glassEvery: 1,
-    fieldQuality: 1,
+    sheetLines: true,
+    outlineEvery: 1,
+    field: "usual",
+    along: 1,
+    across: 1,
   }),
   light: Object.freeze({
     glowLayers: 1,
@@ -188,9 +221,121 @@ const DRAWINGS = Object.freeze({
     veinGlow: false,
     twigs: false,
     glassEvery: 2,
-    fieldQuality: 0.5,
+    sheetLines: true,
+    outlineEvery: 1,
+    field: "light",
+    along: 1,
+    across: 1,
+  }),
+  // The fewest of each that still give a part its shape, however small:
+  // points along a line, then lines and dots across a part.
+  least: Object.freeze({
+    along: Object.freeze({
+      sheetSteps: 14,
+      ribbonSteps: 36,
+      seamSteps: 28,
+      stemSteps: 18,
+      leafSteps: 26,
+      veinSteps: 6,
+    }),
+    across: Object.freeze({
+      sheetStrips: 3,
+      ribbonLayers: 5,
+      ribbonSparks: 30,
+      shimmerDots: 200,
+    }),
   }),
 });
+
+// The Studio's stage draws the fruit about this many pixels to her unit, and
+// DRAWINGS' counts are right for a picture that large. A smaller picture gets
+// fewer and looks the same. (The floating fruit is a quarter to a half as
+// large: until 2026-12-28 she was drawn with the stage's 22,000 points a
+// frame, more than half of them under a pixel apart.)
+const FULL_DETAIL_UNIT = 160;
+// Sizes are told apart in this many steps up to the stage's.
+const DETAIL_STEPS = 32;
+// A twig is a quarter of a pixel wide on the stage, and a sheet's hairlines
+// are fainter still. Under this share of the stage's size, in device pixels,
+// they are too thin to show.
+const THIN_LINES_FROM = 0.6;
+// The outline's 320 points are a pixel apart on a picture a third the size of
+// the stage's: it keeps every second one under the first of these shares of
+// its points along a line, and every fourth under the second.
+const OUTLINE_HALVED_UNDER = 0.7;
+const OUTLINE_QUARTERED_UNDER = 0.35;
+
+/**
+ * The shares of a drawing's counts that a picture `unit` CSS pixels to the
+ * fruit's unit needs, at `ratio` device pixels to the CSS pixel, each from
+ * 1 / DETAIL_STEPS to 1 in steps of that.
+ *
+ * along: of the points along a line. Straight pieces stray from a curve by
+ *   the square of their length, so the square root of the size keeps a
+ *   smaller picture's lines as true, in pixels, as the stage's.
+ * across: of the lines side by side in a sheet, and of the dots. These are
+ *   as far apart in device pixels as on the stage: closer than that the
+ *   screen can't tell them apart.
+ */
+export function detailFor(unit, ratio) {
+  const share = (size) =>
+    clamp(
+      Math.ceil((size / FULL_DETAIL_UNIT) * DETAIL_STEPS),
+      1,
+      DETAIL_STEPS,
+    ) / DETAIL_STEPS;
+  return {
+    along: share(sqrt(unit * FULL_DETAIL_UNIT)),
+    across: share(unit * ratio),
+  };
+}
+
+const sizedDrawings = new Map();
+
+/** `most` (one of DRAWINGS) with the counts those shares of the full ones. */
+function sizedDrawing(most, along, across) {
+  const thinLines = across >= THIN_LINES_FROM;
+  const drawing = {
+    ...most,
+    twigs: most.twigs && thinLines,
+    sheetLines: most.sheetLines && thinLines,
+    outlineEvery:
+      along < OUTLINE_QUARTERED_UNDER
+        ? 4
+        : along < OUTLINE_HALVED_UNDER
+          ? 2
+          : 1,
+    along,
+    across,
+  };
+  const size = (leasts, share) => {
+    for (const [count, least] of Object.entries(leasts)) {
+      drawing[count] = min(
+        most[count],
+        max(least, Math.round(DRAWINGS.full[count] * share)),
+      );
+    }
+  };
+  size(DRAWINGS.least.along, along);
+  size(DRAWINGS.least.across, across);
+  return Object.freeze(drawing);
+}
+
+/**
+ * The drawing for a picture `unit` CSS pixels to the fruit's unit at `ratio`
+ * device pixels to the CSS pixel: the full one or the light one, with the
+ * counts its size needs. Each is made once.
+ */
+function drawingFor(light, unit, ratio) {
+  const most = light ? DRAWINGS.light : DRAWINGS.full;
+  const { along, across } = detailFor(unit, ratio);
+  if (along === 1 && across === 1) return most;
+  const key = `${light} ${along} ${across}`;
+  if (!sizedDrawings.has(key)) {
+    sizedDrawings.set(key, sizedDrawing(most, along, across));
+  }
+  return sizedDrawings.get(key);
+}
 
 const sharedMeshes = {};
 
@@ -953,17 +1098,19 @@ export function createAuroraScene({
      * glass picture: smaller is faster, and softer. `lift` raises the whole
      * picture by that many of the fruit's units. Without `backdrop` the
      * starfield is left out, for a fruit floating on the page. `light` draws
-     * the light drawing (DRAWINGS), for a slow computer.
+     * the light drawing (DRAWINGS), for a slow computer. Either is drawn as
+     * finely as a picture of this size needs (drawingFor).
      */
     paint(
       g,
       { unit, ratio, glassPixels, lift = 0, backdrop = true, light = false },
     ) {
       root.updateMatrixWorld();
-      const drawing = light ? DRAWINGS.light : DRAWINGS.full;
+      const drawing = drawingFor(light, unit * state.zoom, ratio);
       const paintGlass = glassPainter(glassPixels);
+      const scale = unit * state.zoom * ratio;
       paintScene(g, {
-        scale: unit * state.zoom * ratio,
+        scale,
         lift,
         backdrop,
         drawing,
@@ -973,7 +1120,7 @@ export function createAuroraScene({
         body,
         stem,
         leaf,
-        mesh,
+        mesh: plumMesh(outlineGrid(scale)),
         paintGlass,
       });
     },
@@ -988,13 +1135,22 @@ export function createAuroraScene({
 // ————— The painter —————
 
 function canvasHelpers(g) {
-  const trace = (points, close = false) => {
-    g.beginPath();
-    g.moveTo(points[0][0], points[0][1]);
-    for (let i = 1; i < points.length; i++)
-      g.lineTo(points[i][0], points[i][1]);
-    if (close) g.closePath();
-  };
+  // The graphics-card painter (auroraGl) takes a whole line, sheet, dot or
+  // strand in one call, where a 2D canvas is told it point by point.
+  const onCard = Boolean(g.isAuroraGl);
+  const trace = onCard
+    ? (points, close = false) => g.path(points, close)
+    : (points, close = false) => {
+        g.beginPath();
+        g.moveTo(points[0][0], points[0][1]);
+        for (let i = 1; i < points.length; i++)
+          g.lineTo(points[i][0], points[i][1]);
+        if (close) g.closePath();
+      };
+  /** The sheet between two edges that run the same way, as the path. */
+  const strip = onCard
+    ? (edge, other) => g.strip(edge, other)
+    : (edge, other) => trace(edge.concat(other.slice().reverse()), true);
   const fill = (style) => {
     g.fillStyle = style;
     g.fill();
@@ -1004,11 +1160,13 @@ function canvasHelpers(g) {
     g.lineWidth = width;
     g.stroke();
   };
-  const dot = (x, y, radius, style) => {
-    g.beginPath();
-    g.arc(x, y, radius, 0, TAU);
-    fill(style);
-  };
+  const dot = onCard
+    ? (x, y, radius, style) => g.dot(x, y, radius, style)
+    : (x, y, radius, style) => {
+        g.beginPath();
+        g.arc(x, y, radius, 0, TAU);
+        fill(style);
+      };
   const grad = (from, to, stops) => {
     const gradient = g.createLinearGradient(from[0], from[1], to[0], to[1]);
     stops.forEach((color, i) =>
@@ -1034,6 +1192,13 @@ function canvasHelpers(g) {
    */
   const strandOf = (look, drawing) => (points, stops, width, alpha, boost) => {
     const paint = grad(points[0], points[points.length - 1], stops);
+    if (onCard && g.globalCompositeOperation === "lighter") {
+      const glow = look.glow ? (drawing.glowLayers === 1 ? 1 : 2) : 0;
+      g.strand(points, paint, width, alpha, boost, glow);
+      // As the last of the lines below leaves it.
+      g.globalAlpha = clamp(alpha, 0, 1);
+      return;
+    }
     if (look.glow && drawing.glowLayers === 1) {
       colorline(points, paint, width * 7.5, alpha * 0.2 * boost);
     } else if (look.glow) {
@@ -1050,7 +1215,7 @@ function canvasHelpers(g) {
     colorline(points, paint, width * 2.5, alpha * 0.21 * boost);
     colorline(points, paint, width, alpha);
   };
-  return { trace, fill, stroke, dot, grad, ray, colorline, strandOf };
+  return { trace, strip, fill, stroke, dot, grad, ray, colorline, strandOf };
 }
 
 /** A point in `object`'s units, on the canvas (y down) with its depth. */
@@ -1063,8 +1228,11 @@ function toCanvas(object, x = 0, y = 0, z = 0) {
   ];
 }
 
-/** The fruit's outline as seen: the farthest its surface reaches each way. */
-function outlineOf(mesh, m, cx, cy) {
+/**
+ * The fruit's outline as seen: the farthest its surface reaches each way, as
+ * one point in `every` of OUTLINE_STEPS round it.
+ */
+function outlineOf(mesh, m, cx, cy, every) {
   const { positions, count, columns, angles, reaches } = mesh;
   const outline = new Float32Array(OUTLINE_STEPS);
   const perRadian = OUTLINE_STEPS / TAU;
@@ -1095,10 +1263,11 @@ function outlineOf(mesh, m, cx, cy) {
     if (i > columns) spread(i - columns - 1, i);
   }
   const at = (k) => outline[(k + OUTLINE_STEPS) % OUTLINE_STEPS];
-  return Array.from(outline, (value, k) => {
+  return Array.from({ length: OUTLINE_STEPS / every }, (_, point) => {
+    const k = point * every;
     const angle = k / perRadian;
     const radius = sqrt(
-      (at(k - 2) + 4 * at(k - 1) + 6 * value + 4 * at(k + 1) + at(k + 2)) / 16,
+      (at(k - 2) + 4 * at(k - 1) + 6 * at(k) + 4 * at(k + 1) + at(k + 2)) / 16,
     );
     return [cx + radius * cos(angle), cy + radius * sin(angle)];
   });
@@ -1144,28 +1313,32 @@ function flamePainter(g, helpers, colors) {
 
 /** A translucent sheet between two edges of `curveAt`, edged with a strand. */
 function sheetPainter(g, helpers, strand, drawing) {
-  const { trace, fill, grad, colorline } = helpers;
-  const { sheetStrips: strips, sheetSteps: steps } = drawing;
+  const { strip, fill, grad, colorline } = helpers;
+  const { sheetStrips: strips, sheetSteps: steps, sheetLines } = drawing;
   return (curveAt, stops, alpha, widthScale = 1) => {
     const edge = (across) =>
       Array.from({ length: steps + 1 }, (_, k) => curveAt(k / steps, across));
-    let previous = edge(0);
+    const first = edge(0);
+    let previous = first;
     const last = edge(1);
-    const paint = grad(previous[0], previous[steps], stops);
+    const paint = grad(first[0], first[steps], stops);
     for (let k = 1; k <= strips; k++) {
       const share = k / strips;
       const current = k === strips ? last : edge(share);
-      trace(previous.concat(current.slice().reverse()), true);
+      strip(previous, current);
       // Lit as the page's twelve strips are at this strip's middle, so
       // fewer, wider strips shine as brightly (with twelve, lit is the share).
       const lit = share - 0.5 / strips + 0.5 / 12;
       g.globalAlpha =
         alpha * (0.116 + 0.4 * (1 - lit) ** 2 + 0.065 * cos(lit * PI * 1.5));
       fill(paint);
-      colorline(current, paint, 0.0035, alpha * (k === strips ? 0.32 : 0.081));
+      // The sheet's far edge always, the hairlines between its strips only
+      // where they are wide enough to show.
+      if (k === strips) colorline(current, paint, 0.0035, alpha * 0.32);
+      else if (sheetLines) colorline(current, paint, 0.0035, alpha * 0.081);
       previous = current;
     }
-    strand(edge(0), stops, 0.009 * widthScale, alpha, 1);
+    strand(first, stops, 0.009 * widthScale, alpha, 1);
   };
 }
 
@@ -1278,7 +1451,9 @@ function paintShell(g, helpers, scene) {
   g.shadowBlur = 0;
   g.shadowColor = "transparent";
   g.clip();
-  if (scene.reuseGlass) scene.paintGlass.again(g, cx, cy);
+  // The graphics card lights the glass afresh for nothing, so only a 2D
+  // canvas lays its last picture again.
+  if (scene.reuseGlass && !g.isAuroraGl) scene.paintGlass.again(g, cx, cy);
   else scene.paintGlass(g, matrix, cx, cy, time, colors.glass, shine);
   if (clear > 0) {
     g.globalAlpha = alpha * clear * 0.22;
@@ -1360,10 +1535,12 @@ function paintShell(g, helpers, scene) {
   g.save();
   g.globalCompositeOperation = "lighter";
   const rimColors = [primary, accent, mid, primary, primary];
+  const quarterLength = outline.length / 4;
   for (let k = 0; k < 4; k++) {
-    const quarter = outline.slice(
-      (k * OUTLINE_STEPS) / 4,
-      ((k + 1) * OUTLINE_STEPS) / 4 + 1,
+    // Each runs on to the next one's first point, the last to the first's.
+    const quarter = Array.from(
+      { length: quarterLength + 1 },
+      (_, step) => outline[(k * quarterLength + step) % outline.length],
     );
     strand(
       quarter,
@@ -1383,7 +1560,7 @@ function paintShell(g, helpers, scene) {
 /** The stem, and the leaf with its veins. */
 function paintStemAndLeaf(g, helpers, scene) {
   const { look, colors, stem, leaf, time, strength, stemBase, drawing } = scene;
-  const { fill, stroke, trace, grad, colorline, strand, sheet, flame } =
+  const { fill, stroke, trace, strip, grad, colorline, strand, sheet, flame } =
     helpers;
   const { stemSteps, leafSteps, veinSteps } = drawing;
   const { primary, mid, petal } = colors;
@@ -1432,7 +1609,7 @@ function paintStemAndLeaf(g, helpers, scene) {
   const edgeA = leafEdge(0);
   const edgeB = leafEdge(1);
   const midrib = leafEdge(0.5);
-  trace(edgeA.concat(edgeB.slice().reverse()), true);
+  strip(edgeA, edgeB);
   fill(
     grad(
       edgeA[0],
@@ -1546,7 +1723,7 @@ function paintScene(
   if (look.glow) base.ray([cx, cy], 1.62, `${colors.mid}3d`);
   g.globalAlpha = min(1, state.dim);
   const matrix = body.matrixWorld.elements;
-  const outline = outlineOf(mesh, matrix, cx, cy);
+  const outline = outlineOf(mesh, matrix, cx, cy, drawing.outlineEvery);
   const strength = min(1, state.dim);
   const scene = {
     look,
@@ -1588,8 +1765,9 @@ function paintScene(
     body,
     time,
     motion,
-    quality: drawing.fieldQuality,
+    detail: fieldDetailFor(drawing.field, drawing.along, drawing.across),
     trace: base.trace,
+    strip: base.strip,
     ray: base.ray,
     grad: base.grad,
     colorline: base.colorline,
@@ -1659,4 +1837,6 @@ function paintScene(
   paintGlasses(g, helpers, scene, "front");
   paintEffects(g, helpers, place, "front");
   g.globalAlpha = 1;
+  // The graphics-card painter draws the frame now; a 2D canvas already has.
+  g.flush?.();
 }

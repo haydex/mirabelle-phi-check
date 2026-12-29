@@ -76,6 +76,7 @@ import {
   BUTTON_PLACES,
   DRAWINGS,
   MOVEMENTS,
+  PAINTERS,
   XRAY_VIEWS,
   changeAssistantOptions,
   defaultAssistantOptions,
@@ -83,8 +84,11 @@ import {
 } from "@/features/curator-assistant/assistantOptions";
 import {
   DRAWING_HINT,
+  PAINTER_HINT,
   drawingNote,
+  painterNote,
   useAutoDrawing,
+  useCardPainter,
 } from "@/features/curator-assistant/aurora/auroraDrawing";
 import { openAuroraStudio } from "@/features/curator-assistant/aurora/openAuroraStudio";
 import {
@@ -202,6 +206,11 @@ const SECTIONS = Object.freeze([
         label: "Drawing",
         words:
           "light full auto slow old low spec computer performance speed fast lightweight power battery cpu processor aurora mira rest",
+      },
+      {
+        label: "Painter",
+        words:
+          "graphics card gpu webgl 2d canvas fps frames second speed slow fast render draw aurora mira",
       },
       { label: "Assistant size", words: "bigger smaller resize px" },
       { label: "Show the assistant", words: "hide stow show" },
@@ -1298,6 +1307,7 @@ function AssistantSection({ onClose }) {
   const look = useAssistantLook();
   const options = useAssistantOptions();
   const autoDrawing = useAutoDrawing();
+  const onCard = useCardPainter();
   const studioLabelId = useId();
   return (
     <div className="settings-rows">
@@ -1328,6 +1338,13 @@ function AssistantSection({ onClose }) {
         options={DRAWINGS}
         value={options.drawing}
         onChange={(drawing) => changeAssistantOptions({ drawing })}
+      />
+      <LiveRow
+        label="Painter"
+        hint={`${PAINTER_HINT} ${painterNote(options.painter, onCard)} Aurora only.`}
+        options={PAINTERS}
+        value={options.painter}
+        onChange={(painter) => changeAssistantOptions({ painter })}
       />
       <LiveRow
         label="Assistant buttons"

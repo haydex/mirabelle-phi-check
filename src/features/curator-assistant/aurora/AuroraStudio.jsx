@@ -30,14 +30,23 @@ import {
   useDialogScroll,
   useDialogTab,
 } from "@/lib/dialogMemory";
+import { createFrameCounter } from "@/lib/frameCounter";
 
 import { setAssistantLook, useAssistantLook } from "../assistantLook";
 import {
   DRAWINGS,
+  PAINTERS,
   changeAssistantOptions,
   useAssistantOptions,
 } from "../assistantOptions";
-import { DRAWING_HINT, drawingNote, useAutoDrawing } from "./auroraDrawing";
+import {
+  DRAWING_HINT,
+  drawingNote,
+  PAINTER_HINT,
+  painterNote,
+  useAutoDrawing,
+  useCardPainter,
+} from "./auroraDrawing";
 import { MoveSymbol, placeSymbol, useMotionReduced } from "./AuroraFruit";
 import { drawFieldThumbnail } from "./auroraFields";
 import {
@@ -116,7 +125,8 @@ import {
 import AuroraMessage from "./AuroraMessage";
 import { tellFloatingFruit } from "./stageActions";
 import { createAuroraLoop } from "./auroraLoop";
-import StageFrameRate, { createFrameCounter } from "./StageFrameRate";
+import { auroraContext, releaseAuroraContext } from "./auroraPainter";
+import StageFrameRate from "./StageFrameRate";
 import { createAuroraScene, stageUnit } from "./auroraScene";
 import {
   changeAuroraLook,
@@ -273,12 +283,19 @@ function AuroraStage({
   const reduced = useMotionReduced();
   const pointer = useStagePointer(sceneRef, loopRef, onTap);
   const [frameCounter] = useState(createFrameCounter);
+  // The graphics card's time over a frame lately, for the readout.
+  const cardTimeRef = useRef(null);
+  const onCard = useCardPainter();
+  const onCardRef = useRef(onCard);
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
     const scene = sceneRef.current;
     const size = sizeRef.current;
     if (!canvas || !scene || !size?.width || !size.height) return;
+    // None from a canvas that is about to be replaced (auroraPainter).
+    const context = auroraContext(canvas, onCardRef.current);
+    if (!context) return;
     const ratio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
     const width = Math.round(size.width * ratio);
     const height = Math.round(size.height * ratio);
@@ -287,17 +304,27 @@ function AuroraStage({
       canvas.height = height;
     }
     const unit = stageUnit(size.width, size.height);
-    scene.paint(canvas.getContext("2d"), {
+    scene.paint(context, {
       unit,
       ratio,
       glassPixels: scene.glassPixelsFor(unit, ratio),
     });
+    cardTimeRef.current = context.cardTime ?? null;
     const symbol = symbolRef.current;
     if (symbol)
       symbol.style.width = `${Math.max(18, Math.min(56, unit * 0.2))}px`;
     placeSymbol(symbol, scene.symbolPlacement(size.width, size.height, unit));
     shownRef.current(scene.motion, scene.field);
   }, []);
+
+  // Another painter paints on a new canvas (its key below): a canvas keeps
+  // the kind of context it first gave. Drawn before the browser paints.
+  useLayoutEffect(() => {
+    onCardRef.current = onCard;
+    const canvas = canvasRef.current;
+    draw();
+    return () => releaseAuroraContext(canvas);
+  }, [onCard, draw]);
 
   // Before the first paint, so the stage never shows empty.
   useLayoutEffect(() => {
@@ -307,7 +334,8 @@ function AuroraStage({
     const loop = createAuroraLoop({
       scene,
       draw,
-      onFrame: frameCounter.note,
+      onFrame: (time, work) =>
+        frameCounter.note(time, work, cardTimeRef.current),
     });
     loopRef.current = loop;
     // A resized canvas is empty until drawn, so it is drawn at once.
@@ -387,12 +415,17 @@ function AuroraStage({
       {...pointer}
     >
       <canvas
+        key={onCard ? "card" : "canvas"}
         ref={canvasRef}
         className="aurora-studio-canvas"
         aria-hidden="true"
       />
       <MoveSymbol ref={symbolRef} motion={shownMotion} />
-      <StageFrameRate counter={frameCounter} still={paused || reduced} />
+      <StageFrameRate
+        counter={frameCounter}
+        still={paused || reduced}
+        onCard={onCard}
+      />
     </div>
   );
 }
@@ -743,6 +776,40 @@ function DrawingChoice() {
   );
 }
 
+/**
+ * What paints her, here and floating on the page: the same choice as
+ * Settings › Assistant › Painter, and this browser's for the same reason.
+ */
+function PainterChoice() {
+  const { painter } = useAssistantOptions();
+  const onCard = useCardPainter();
+  return (
+    <Group title="Painter">
+      <div
+        className="aurora-studio-choices"
+        role="group"
+        aria-label="What paints the assistant"
+      >
+        {PAINTERS.map(({ value, label }) => (
+          <button
+            key={value}
+            type="button"
+            className="aurora-studio-choice"
+            aria-pressed={painter === value}
+            onClick={() => changeAssistantOptions({ painter: value })}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="aurora-studio-hint">
+        {PAINTER_HINT} {painterNote(painter, onCard)} The stage&rsquo;s frames a
+        second show the difference.
+      </p>
+    </Group>
+  );
+}
+
 function MotionPage({ look, shownMotion, onPickMotion }) {
   return (
     <>
@@ -807,6 +874,7 @@ function MotionPage({ look, shownMotion, onPickMotion }) {
         </p>
       </Group>
       <DrawingChoice />
+      <PainterChoice />
       <Group title="Timing">
         <Slider name="rate" look={look} />
         {/* Choosing a spin speed starts the spin, as on the Studio page. */}

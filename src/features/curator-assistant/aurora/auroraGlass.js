@@ -123,13 +123,25 @@ export function createGlassPainter(mesh, resolution) {
   const vertexCount = rowLength * (rows + 1);
   // Per vertex: x and y in pixels, depth, then red, green and blue.
   const projected = new Float32Array(vertexCount * 6);
-  const canvas = document.createElement("canvas");
-  canvas.width = resolution;
-  canvas.height = resolution;
-  const context = canvas.getContext("2d");
-  const image = context.createImageData(resolution, resolution);
-  const pixels = image.data;
-  const depth = new Float32Array(resolution * resolution);
+  // The picture the glass is shaded on, opened by the first frame that asks
+  // for it. The graphics card's painter never does: it lights the surface
+  // itself, and in its worker (aurora.worker) there is no page to make a
+  // canvas on.
+  let canvas = null;
+  let context = null;
+  let image = null;
+  let pixels = null;
+  let depth = null;
+
+  function openPicture() {
+    canvas = document.createElement("canvas");
+    canvas.width = resolution;
+    canvas.height = resolution;
+    context = canvas.getContext("2d");
+    image = context.createImageData(resolution, resolution);
+    pixels = image.data;
+    depth = new Float32Array(resolution * resolution);
+  }
   const pixelsPerUnit = resolution / GLASS_SPAN;
   const normal = [0, 0, 0];
   const place = [0, 0, 0];
@@ -208,8 +220,20 @@ export function createGlassPainter(mesh, resolution) {
     }
   }
 
+  // What the glass was last lit with, for the graphics-card painter
+  // (auroraGl), which lights the surface itself instead of this picture.
+  let lit = null;
+
   /** Lays the last glass picture again, centred on (x, y). */
   function layGlass(g, x, y) {
+    if (g.drawMesh) {
+      if (lit) {
+        g.drawMesh(mesh, lit.matrix, x, y, lit.time, lit.glass, lit.shine);
+      }
+      return;
+    }
+    // No picture yet: the graphics card painted every frame so far.
+    if (!canvas) return;
     g.drawImage(
       canvas,
       x - GLASS_SPAN / 2,
@@ -220,6 +244,12 @@ export function createGlassPainter(mesh, resolution) {
   }
 
   function paintGlass(g, matrix, x, y, time, glass, shine = 1) {
+    if (g.drawMesh) {
+      lit = { matrix: Array.from(matrix), time, glass, shine };
+      layGlass(g, x, y);
+      return;
+    }
+    if (!canvas) openPicture();
     projectAndShade(matrix, time, glass, shine);
     pixels.fill(0);
     depth.fill(-10);

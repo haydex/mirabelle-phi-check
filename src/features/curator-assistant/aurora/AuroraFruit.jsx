@@ -9,12 +9,26 @@ import React, {
 } from "react";
 
 import { describeError } from "@/lib/describeError";
-import { cappedPixelRatio, getGraphicsProfile } from "@/lib/graphicsQuality";
+import {
+  cappedPixelRatio,
+  getGraphicsProfile,
+  subscribeGraphics,
+} from "@/lib/graphicsQuality";
 import { getSavingOptions, subscribeSavingOptions } from "@/lib/savingOptions";
 
-import { LIGHT_FPS, noteFullFrame, useLightDrawing } from "./auroraDrawing";
+import {
+  floatingMaxFps,
+  noteCardGone,
+  noteFullFrame,
+  noteWorkerGone,
+  useCardPainter,
+  useFloatingDrawing,
+  useWorkerAllowed,
+} from "./auroraDrawing";
+import { floatingFrames } from "./auroraFrames";
 import { MOTIONS, SUCCESS_SPARKLE, symbolStyle } from "./auroraLook";
 import { createAuroraLoop, motionIsReduced } from "./auroraLoop";
+import { canDrawRemotely, createRemoteFruit } from "./auroraRemote";
 import { useAuroraLook } from "./auroraStore";
 import FruitBackdrop, { placeBackdrop } from "./FruitBackdrop";
 import { onStageAction } from "./stageActions";
@@ -28,8 +42,6 @@ import "./AuroraFruit.css";
 const CANVAS_SCALE = 1.6;
 const UNITS_ACROSS = 2.25;
 const LIFT = 0.3;
-// Smooth enough for a slow glow, at half the work of a 60 Hz screen.
-const MAX_FPS = 30;
 // How long it moves after it appears or is let go of, then rests until the
 // pointer comes back: the look's loop "A while" (under the Memory panel's
 // "Rest the assistant button"), or "Once", one beat of its move at its speed.
@@ -61,6 +73,20 @@ export function useMotionReduced() {
   return reduced;
 }
 
+/**
+ * Whether the page is on show, not in a hidden tab, kept up to date. A hidden
+ * page gets no frames of its own, but her worker might: she is stopped.
+ */
+function usePageShown() {
+  const [shown, setShown] = useState(() => !document.hidden);
+  useEffect(() => {
+    const update = () => setShown(!document.hidden);
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
+  return shown;
+}
+
 function useRestAnimations() {
   return useSyncExternalStore(subscribeSavingOptions, getSavingOptions)
     .restAnimations;
@@ -75,6 +101,25 @@ function moveTime(look, light) {
   const beat = (BEAT_MS * 100) / look.rate;
   if (light) return beat + (SETTLE_MS * 100) / look.rate;
   return look.loop === "once" ? beat : REST_AFTER_MS;
+}
+
+/**
+ * What a frame of a fruit `size` CSS pixels across is drawn to: the canvas's
+ * side in CSS pixels and in its own, and the fruit's unit.
+ */
+function viewOf(size, light) {
+  const ratio = cappedPixelRatio(
+    Math.min(MAX_PIXEL_RATIO, getGraphicsProfile().pixelRatio),
+  );
+  const side = size * CANVAS_SCALE;
+  return {
+    side,
+    unit: size / UNITS_ACROSS,
+    ratio,
+    pixels: Math.round(side * ratio),
+    lift: LIFT,
+    light,
+  };
 }
 
 /** Puts the move's symbol where the scene placed it, or hides it (null). */
@@ -149,6 +194,9 @@ function applyStageAction(scene, action, moving) {
  * @param {boolean} [props.awake] - Pointer or keyboard on it: keep moving.
  * @param {boolean} [props.paused] - Out of sight: draw nothing new.
  * @param {boolean} [props.still] - A picture only, never moving.
+ * @param {boolean} [props.card] - False keeps it on the 2D canvas whatever
+ *   the painter: for a small picture that never moves, which isn't worth one
+ *   of the few contexts a graphics card gives a page.
  */
 export default function AuroraFruit({
   size,
@@ -156,6 +204,7 @@ export default function AuroraFruit({
   awake = false,
   paused = false,
   still = false,
+  card = true,
 }) {
   const canvasRef = useRef(null);
   const symbolRef = useRef(null);
@@ -167,10 +216,31 @@ export default function AuroraFruit({
   const restTimer = useRef(0);
   const look = useAuroraLook();
   const lookRef = useRef(look);
-  const light = useLightDrawing();
+  const drawing = useFloatingDrawing();
+  const light = drawing === "light";
   const lightRef = useRef(light);
+  const onCard = useCardPainter() && card;
+  const workerAllowed = useWorkerAllowed();
+  // Where she is drawn. The graphics card's painter works in a worker of its
+  // own wherever the browser can ("worker"), so that she takes none of the
+  // page's time; else on the page ("card"), as the 2D canvas's painter always
+  // does ("canvas"). A canvas keeps to the kind it first served, so each has
+  // its own (the key below).
+  const drawnBy = !onCard
+    ? "canvas"
+    : workerAllowed && canDrawRemotely()
+      ? "worker"
+      : "card";
+  const drawnByRef = useRef(drawnBy);
+  // auroraPainter, loaded with the scene when the page draws her.
+  const painterRef = useRef(null);
+  // What the last frame showed, for a backdrop that has just appeared.
+  const drawnRef = useRef(null);
+  // The graphics card's time over a frame lately, when the page draws her.
+  const cardTimeRef = useRef(null);
   const runningRef = useRef(false);
   const reduced = useMotionReduced();
+  const pageShown = usePageShown();
   const restAnimations = useRestAnimations();
   const [ready, setReady] = useState(false);
   const [lively, setLively] = useState(true);
@@ -188,51 +258,106 @@ export default function AuroraFruit({
     restTimer.current = setTimeout(() => setLively(false), restAfter.current);
   }, []);
 
+  /** Puts her symbol and her backdrop where a frame showed her. */
+  const showDrawn = useCallback((drawn) => {
+    drawnRef.current = drawn;
+    placeSymbol(symbolRef.current, drawn.symbol);
+    if (plateRef.current || lensRef.current) {
+      placeBackdrop([plateRef.current, lensRef.current], drawn.body);
+    }
+    setShownMotion(drawn.motion);
+  }, []);
+
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
     const scene = sceneRef.current;
     if (!canvas || !scene) return;
-    const ratio = cappedPixelRatio(
-      Math.min(MAX_PIXEL_RATIO, getGraphicsProfile().pixelRatio),
+    // Her worker draws her, and tells what each frame showed (startRemote).
+    if (scene.remote) {
+      loopRef.current.invalidate();
+      if (drawnRef.current) showDrawn(drawnRef.current);
+      return;
+    }
+    // None from a canvas that is about to be replaced (auroraPainter).
+    const context = painterRef.current.auroraContext(
+      canvas,
+      drawnByRef.current === "card",
     );
-    const side = sizeRef.current * CANVAS_SCALE;
-    const unit = sizeRef.current / UNITS_ACROSS;
-    const pixels = Math.round(side * ratio);
+    if (!context) return;
+    const {
+      side,
+      unit,
+      ratio,
+      pixels,
+      lift,
+      light: isLight,
+    } = viewOf(sizeRef.current, lightRef.current);
     if (canvas.width !== pixels) {
       canvas.width = pixels;
       canvas.height = pixels;
     }
     const started = performance.now();
-    scene.paint(canvas.getContext("2d"), {
+    scene.paint(context, {
       unit,
       ratio,
       glassPixels: scene.glassPixelsFor(unit, ratio),
-      lift: LIFT,
+      lift,
       backdrop: false,
-      light: lightRef.current,
+      light: isLight,
     });
     // For Auto: how long this computer takes over a moving full frame.
-    if (runningRef.current && !lightRef.current) {
+    if (runningRef.current && !isLight) {
       noteFullFrame(performance.now() - started);
     }
-    placeSymbol(
-      symbolRef.current,
-      scene.symbolPlacement(side, side, unit, LIFT),
-    );
-    if (plateRef.current || lensRef.current) {
-      placeBackdrop(
-        [plateRef.current, lensRef.current],
-        scene.bodyPlacement(side, side, unit, LIFT),
-      );
-    }
-    setShownMotion(scene.motion);
-  }, []);
+    cardTimeRef.current = context.cardTime ?? null;
+    showDrawn({
+      motion: scene.motion,
+      symbol: scene.symbolPlacement(side, side, unit, lift),
+      body: scene.bodyPlacement(side, side, unit, lift),
+    });
+  }, [showDrawn]);
 
-  useEffect(() => {
+  /**
+   * Has a worker draw her on `canvas`, off the page's thread. The page keeps
+   * stand-ins for her scene and her loop, which pass on what it asks.
+   */
+  const startRemote = useCallback(
+    (canvas) => {
+      const fruit = createRemoteFruit(canvas, {
+        look: lookRef.current,
+        detail: "small",
+        idles: true,
+        view: () => viewOf(sizeRef.current, lightRef.current),
+        onReady: () => setReady(true),
+        onFrame(frame) {
+          showDrawn(frame);
+          // Drawn at rest: no speed to tell of.
+          if (frame.time === undefined) return;
+          floatingFrames.note(frame.time, frame.work, frame.card);
+          if (!lightRef.current) noteFullFrame(frame.paint);
+        },
+        onIdled: wake,
+        onGone: (why) => (why === "card" ? noteCardGone() : noteWorkerGone()),
+      });
+      if (!fruit) {
+        noteWorkerGone();
+        return;
+      }
+      sceneRef.current = fruit.scene;
+      loopRef.current = fruit.loop;
+      // Its first picture, also for a fruit that never moves.
+      fruit.loop.invalidate();
+    },
+    [showDrawn, wake],
+  );
+
+  /** Draws her on the page's own thread. Returns what calls it off. */
+  const startLocal = useCallback(() => {
     let cancelled = false;
-    import("./auroraScene")
-      .then(({ createAuroraScene }) => {
+    Promise.all([import("./auroraScene"), import("./auroraPainter")])
+      .then(([{ createAuroraScene }, painter]) => {
         if (cancelled) return;
+        painterRef.current = painter;
         const scene = createAuroraScene({
           look: lookRef.current,
           detail: "small",
@@ -243,13 +368,14 @@ export default function AuroraFruit({
         loopRef.current = createAuroraLoop({
           scene,
           draw,
-          // Graphics quality can ask for fewer (Settings > Graphics), and
-          // so does the light drawing.
+          // The screen's own frames up to 60 a second, as on the Studio's
+          // stage; fewer for the light drawing, the 2D canvas, and from Auto
+          // on a computer that takes long over each one (auroraDrawing).
           maxFps: () =>
-            Math.min(
-              lightRef.current ? LIGHT_FPS : MAX_FPS,
-              getGraphicsProfile().fps,
-            ),
+            floatingMaxFps(lightRef.current, drawnByRef.current === "card"),
+          // For the Studio's readout, where she is compared with its stage.
+          onFrame: (time, work) =>
+            floatingFrames.note(time, work, cardTimeRef.current),
         });
         // Its first picture, also for a fruit that never moves (still, or
         // reduced motion).
@@ -264,11 +390,42 @@ export default function AuroraFruit({
       });
     return () => {
       cancelled = true;
+    };
+  }, [draw]);
+
+  // Her scene and her loop for the canvas in use. Another way of drawing her
+  // has a new canvas (its key below) and starts afresh. Before the browser
+  // paints, and ahead of the other effects that draw, so none paints the new
+  // canvas the old way.
+  useLayoutEffect(() => {
+    drawnByRef.current = drawnBy;
+    const canvas = canvasRef.current;
+    const callOff = drawnBy === "worker" ? startRemote(canvas) : startLocal();
+    return () => {
+      callOff?.();
       loopRef.current?.stop();
       loopRef.current = null;
       sceneRef.current = null;
+      painterRef.current?.releaseAuroraContext(canvas);
+      setReady(false);
     };
-  }, [draw]);
+  }, [drawnBy, startRemote, startLocal]);
+
+  // Her worker is told how many frames she may have, and draws to what it was
+  // last told: the page tells it again when the screen's pixels or Graphics
+  // quality change. (On the page, her loop asks both at every frame.)
+  useEffect(() => {
+    loopRef.current?.setPace?.(floatingMaxFps(light, true));
+  }, [light, drawing, ready]);
+  useEffect(() => {
+    const redraw = () => loopRef.current?.invalidate();
+    window.addEventListener("resize", redraw);
+    const unsubscribe = subscribeGraphics(redraw);
+    return () => {
+      window.removeEventListener("resize", redraw);
+      unsubscribe();
+    };
+  }, []);
 
   // Moves for a while on arriving, as the plum floats a few times, and again
   // when its loop or its drawing is changed, to show it.
@@ -324,7 +481,7 @@ export default function AuroraFruit({
   // The light drawing always rests between her moves.
   const rests =
     light || look.loop === "once" || (look.loop === "while" && restAnimations);
-  const mayMove = ready && !paused && !still && !reduced;
+  const mayMove = ready && !paused && !still && !reduced && pageShown;
   const running = mayMove && (!rests || awake || lively);
   useEffect(() => {
     runningRef.current = running;
@@ -399,6 +556,7 @@ export default function AuroraFruit({
         lensRef={lensRef}
       />
       <canvas
+        key={drawnBy}
         ref={canvasRef}
         className="aurora-fruit-canvas"
         aria-hidden="true"

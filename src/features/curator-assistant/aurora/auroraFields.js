@@ -31,9 +31,9 @@ export const fieldHeight = (motion) => MOTION_FIELD_HEIGHT[motion];
 const STRAND_LIGHT = [1, 0.88, 0.74, 0.69, 0.8, 0.64];
 
 /**
- * How finely a field is drawn for a frame's `quality`: 1 as the floating
- * fruit and the Studio draw it, above 1 for a large picture, below 1 for the
- * light drawing on a slow computer.
+ * How finely a field is drawn: `usual` in the full drawing and `light` in the
+ * light one, both for a picture as large as the Studio's stage. A smaller
+ * picture gets fewer of each (fieldDetailFor), down to `least`.
  *
  * density: lines across all its strands, at 100% of the look's density.
  * steps, spiralSteps: points along a line (the Spiral field winds more).
@@ -60,21 +60,48 @@ const FIELD_DETAILS = Object.freeze({
     boltSteps: 80,
     forkSteps: 21,
   }),
-  large: Object.freeze({
-    density: 196,
-    steps: 216,
-    spiralSteps: 216,
-    glowLayers: 3,
-    sparks: 1,
-    boltSteps: 80,
-    forkSteps: 21,
+  // The fewest of each that still give a field its shape, however small:
+  // points along a line, then lines and sparks across the field.
+  least: Object.freeze({
+    along: Object.freeze({
+      steps: 16,
+      spiralSteps: 24,
+      boltSteps: 20,
+      forkSteps: 6,
+    }),
+    across: Object.freeze({ density: 24, sparks: 0.25 }),
   }),
 });
 
-function fieldDetail(quality) {
-  if (quality > 1) return FIELD_DETAILS.large;
-  if (quality < 1) return FIELD_DETAILS.light;
-  return FIELD_DETAILS.usual;
+const sizedDetails = new Map();
+
+/**
+ * The detail a field is drawn with: FIELD_DETAILS' `name` ("usual" or
+ * "light") with the shares `along` and `across` of the usual counts that the
+ * picture's size needs (auroraScene's detailFor; 1 and 1 on the Studio's
+ * stage). Each is made once.
+ */
+export function fieldDetailFor(name, along, across) {
+  const most = FIELD_DETAILS[name];
+  if (along === 1 && across === 1) return most;
+  const key = `${name} ${along} ${across}`;
+  if (!sizedDetails.has(key)) {
+    const detail = { ...most };
+    const size = (leasts, share) => {
+      for (const [count, least] of Object.entries(leasts)) {
+        const sized = max(least, FIELD_DETAILS.usual[count] * share);
+        // Every count is a whole number but the share of sparks.
+        detail[count] = min(
+          most[count],
+          count === "sparks" ? sized : Math.round(sized),
+        );
+      }
+    };
+    size(FIELD_DETAILS.least.along, along);
+    size(FIELD_DETAILS.least.across, across);
+    sizedDetails.set(key, Object.freeze(detail));
+  }
+  return sizedDetails.get(key);
 }
 
 const THINK = 10;
@@ -252,8 +279,8 @@ function drawStrands(frame, look, colors, field, phase, light, at, glowAt) {
     g,
     x: cx,
     y: cy,
-    quality,
-    trace,
+    detail,
+    strip,
     grad,
     colorline,
     dot,
@@ -262,7 +289,6 @@ function drawStrands(frame, look, colors, field, phase, light, at, glowAt) {
   } = frame;
   const { start, center, end } = colors;
   const strands = FIELD_STRANDS[field];
-  const detail = fieldDetail(quality);
   const density = (detail.density * look.complexity) / 100;
   const lines = max(4, Math.round(density / (strands * 4)) * 4);
   const steps = field === 2 ? detail.spiralSteps : detail.steps;
@@ -306,7 +332,7 @@ function drawStrands(frame, look, colors, field, phase, light, at, glowAt) {
                 `${strandColor}50`,
               ]);
       if (previous) {
-        trace(curve.concat(previous.slice().reverse()), true);
+        strip(curve, previous);
         g.globalAlpha = min(
           0.66,
           light *
@@ -379,7 +405,7 @@ function drawStrands(frame, look, colors, field, phase, light, at, glowAt) {
 function drawArcs(frame, look, colors, field, phase, light, at, place) {
   const { grad, colorline, kick } = frame;
   const { start, end } = colors;
-  const { boltSteps, forkSteps, glowLayers } = fieldDetail(frame.quality);
+  const { boltSteps, forkSteps, glowLayers } = frame.detail;
   const count = field === 3 ? 9 : (look.arcs ? 4 : 0) + (kick > 0.01 ? 6 : 0);
   for (let arc = 0; arc < count; arc++) {
     const surgeArc = arc >= 4 && field !== 3;

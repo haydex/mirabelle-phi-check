@@ -14,8 +14,13 @@
  *
  * The floating fruit's line ends with what holds her frames back, if anything
  * does (auroraDrawing): the light drawing, or Auto's every other frame.
+ *
+ * Settings > 3D > Frame rate on 3D pictures hides both lines, with the label
+ * on every other 3D picture (components/FrameRateTag).
  */
 import React, { useEffect, useState } from "react";
+
+import { useFrameRateShown } from "@/features/settings/settingsStore";
 
 import { useAssistantLook } from "../assistantLook";
 
@@ -60,15 +65,7 @@ const floatingText = (speed) =>
 const cardText = ({ card }) =>
   card === null ? "GPU" : `GPU ${wholeOrTenth(card)} ms`;
 
-/**
- * @param {object} props
- * @param {ReturnType<import("@/lib/frameCounter").createFrameCounter>} props.counter -
- *   The stage's frames.
- * @param {boolean} props.still - The stage is paused, or motion is reduced.
- * @param {boolean} props.onCard - The graphics card paints her, not the 2D
- *   canvas.
- */
-export default function StageFrameRate({ counter, still, onCard }) {
+function Readout({ counter, still, onCard }) {
   const floats = useAssistantLook() === "aurora";
   const drawing = useFloatingDrawing();
   const [speeds, setSpeeds] = useState(NO_SPEEDS);
@@ -108,4 +105,18 @@ export default function StageFrameRate({ counter, still, onCard }) {
       )}
     </div>
   );
+}
+
+/**
+ * @param {object} props
+ * @param {ReturnType<import("@/lib/frameCounter").createFrameCounter>} props.counter -
+ *   The stage's frames.
+ * @param {boolean} props.still - The stage is paused, or motion is reduced.
+ * @param {boolean} props.onCard - The graphics card paints her, not the 2D
+ *   canvas.
+ */
+export default function StageFrameRate({ counter, still, onCard }) {
+  const isShown = useFrameRateShown();
+  if (!isShown) return null;
+  return <Readout counter={counter} still={still} onCard={onCard} />;
 }

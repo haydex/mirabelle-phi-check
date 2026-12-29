@@ -1,0 +1,34 @@
+/* FrameRateTag.css */
+
+/* A 3D picture's frames a second, in the colours of the 3D pane's own label
+   (ViewportFrameRate.css). Each picture places it with a class of its own. */
+.frame-rate-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  /* One width from "Still" to "120 fps", so it doesn't grow and shrink as
+     the number changes. */
+  min-width: calc(50px * var(--ui-scale, 1));
+  height: calc(18px * var(--ui-scale, 1));
+  padding: 0 6px;
+  border-radius: var(--ui-radius-small);
+  background: rgb(15 23 42 / 55%);
+  color: rgb(226 232 240 / 90%);
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+  line-height: 1;
+  text-transform: none;
+  white-space: nowrap;
+  /* A drag or a click on the picture goes through it. */
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* The picture isn't moving. */
+.frame-rate-tag.is-resting {
+  color: rgb(226 232 240 / 50%);
+}

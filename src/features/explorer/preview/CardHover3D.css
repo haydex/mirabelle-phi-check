@@ -53,6 +53,15 @@
   text-overflow: ellipsis;
 }
 
+/* How fast it is drawn (FrameRateTag), over the foot of the picture, between
+   the signs in its corners. */
+.frame-rate-tag.card-3d__frame-rate {
+  position: absolute;
+  bottom: calc(7px * var(--ui-scale, 1));
+  left: 50%;
+  transform: translateX(-50%);
+}
+
 /* Safe screenshots: a turning copy can show a face and has no layer of PHI
    marks, so it is off in every setting, "Everything" included (which
    otherwise blurs a canvas: safeScreenshotMasks.css). */

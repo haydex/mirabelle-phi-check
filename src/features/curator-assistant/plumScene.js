@@ -471,11 +471,14 @@ function pixelRatioFor(cssSize) {
  * Frames are drawn only when something changes: a turn, a glide or a resize.
  *
  * @param {HTMLElement} container
- * @param {{ signal?: AbortSignal, onUnavailable?: (error: Error) => void }} [options]
+ * @param {object} [options]
+ * @param {AbortSignal} [options.signal]
+ * @param {(error: Error) => void} [options.onUnavailable]
+ * @param {() => void} [options.onDrawn] - Told of each frame drawn.
  */
 export async function createPlumScene(
   container,
-  { signal, onUnavailable } = {},
+  { signal, onUnavailable, onDrawn } = {},
 ) {
   const model = await loadPlumModel(signal);
   const scene = new Scene();
@@ -526,6 +529,7 @@ export async function createPlumScene(
     if (disposed) return;
     try {
       renderer.render(scene, camera);
+      onDrawn?.();
     } catch (error) {
       fail(error);
     }

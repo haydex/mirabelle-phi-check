@@ -6,6 +6,8 @@ import React, {
   useRef,
   useState,
 } from "react";
+import FrameRateTag from "@/components/FrameRateTag";
+import { useFrameRateShown } from "@/features/settings/settingsStore";
 import {
   defaultChoice,
   forgetChoice,
@@ -14,6 +16,7 @@ import {
 } from "@/lib/savedChoice";
 
 import AuroraFruit from "./aurora/AuroraFruit";
+import { floatingFrames } from "./aurora/auroraFrames";
 import AuroraMessage from "./aurora/AuroraMessage";
 import { MIRABELLE_LOOK, randomSaying, randomTip } from "./aurora/auroraLook";
 import { useAuroraLook } from "./aurora/auroraStore";
@@ -27,7 +30,7 @@ import {
   setAssistantCommandHandler,
 } from "./assistantRemote";
 import LauncherGlyph from "./LauncherGlyph";
-import MirabellePlum from "./MirabellePlum";
+import MirabellePlum, { plumFrames } from "./MirabellePlum";
 
 import "./AssistantLauncher.css";
 
@@ -75,6 +78,16 @@ const TAIL_INSET = 14;
 // box's edge to the row's far side, plus a little air, in px. Without that
 // room below the box, as at the bottom of the window, the row goes above it.
 const BUTTON_ROW_ROOM = 38;
+// The frame-rate label (FrameRateTag) stands over the assistant, or under it
+// when the window has no room above: clear of its picture, which reaches
+// past the box by this share of it (the canvas is 1.6 boxes wide for Aurora,
+// CANVAS_SCALE in AuroraFruit.jsx, and 1.4 for the plum, PLUM_CANVAS_SCALE
+// in plumScene.js), and of the buttons round the corners (the lowest reach
+// 14 px out) or in their row. It takes this much room, with a little air.
+const AURORA_REACH = 0.3;
+const PLUM_REACH = 0.2;
+const TAG_GAP_PAST_CORNERS = 18;
+const TAG_ROOM = 22;
 // How long the greeting keeps playing after the pointer leaves: as long as
 // it takes to fade (AssistantLauncher.css), so crossing to a button doesn't
 // start its writing over or jump its shimmer back.
@@ -209,19 +222,38 @@ function captionCorner(side, box, width, height, gap) {
 }
 
 /**
+ * Where the frame-rate label stands: its side of the box, and how far from
+ * the box. `reach` is how far the assistant's picture goes past the box, and
+ * `buttonRow` the side the row of buttons is on, or null when they sit round
+ * the corners.
+ */
+function tagPlace(position, reach, buttonRow) {
+  const gapOn = (side) => {
+    if (buttonRow === null) return Math.max(reach, TAG_GAP_PAST_CORNERS);
+    return Math.max(reach, side === buttonRow ? BUTTON_ROW_ROOM : 0);
+  };
+  const fitsAbove = position.y >= gapOn("above") + TAG_ROOM;
+  const side = fitsAbove ? "above" : "below";
+  return { side, gap: gapOn(side) };
+}
+
+/**
  * Puts the greeting on the look's side of the fruit (the other side when the
  * window has no room), slid along to stay inside the window, with its tail
  * aimed at the fruit's middle. On the side the row of buttons is on
- * (`buttonRow`, or null), it keeps clear of the row. Returns the side it
+ * (`buttonRow`, or null) it keeps clear of the row, and on the frame-rate
+ * label's side (`tag`, or null) clear of the label. Returns the side it
  * went on.
  */
-function placeCaption(caption, position, size, look, buttonRow) {
+function placeCaption(caption, position, size, look, buttonRow, tag) {
   const width = caption.offsetWidth;
   const height = caption.offsetHeight;
   const gapFor = (side) =>
-    side === buttonRow
-      ? Math.max(look.messageGap, BUTTON_ROW_ROOM)
-      : look.messageGap;
+    Math.max(
+      look.messageGap,
+      side === buttonRow ? BUTTON_ROW_ROOM : 0,
+      side === tag?.side ? tag.gap + TAG_ROOM : 0,
+    );
   const box = { ...position, size };
   const side = chooseCaptionSide(look.messagePlace, box, width, height, gapFor);
   const corner = captionCorner(side, box, width, height, gapFor(side));
@@ -315,6 +347,11 @@ export default function AssistantLauncher({
         ? "below"
         : "above";
   const rowShift = buttonRow ? buttonRowShift(position, size, 5) : 0;
+  // How fast it is drawn, on a label by it (Settings > 3D); none when hidden.
+  const frameRateShown = useFrameRateShown();
+  const reach = size * (aurora ? AURORA_REACH : PLUM_REACH);
+  const tag =
+    frameRateShown && !stowed ? tagPlace(position, reach, buttonRow) : null;
   const caption = useRef(null);
   // The side of the fruit the greeting went on, so its tail points back.
   const [captionSide, setCaptionSide] = useState("below");
@@ -355,7 +392,14 @@ export default function AssistantLauncher({
   useLayoutEffect(() => {
     if (caption.current) {
       setCaptionSide(
-        placeCaption(caption.current, position, size, auroraLook, buttonRow),
+        placeCaption(
+          caption.current,
+          position,
+          size,
+          auroraLook,
+          buttonRow,
+          tag,
+        ),
       );
     }
   });
@@ -813,6 +857,14 @@ export default function AssistantLauncher({
             />
           ))}
       </button>
+      {tag && (
+        <span
+          className={`curator-frame-rate is-${tag.side}`}
+          style={{ "--curator-tag-gap": `${tag.gap}px` }}
+        >
+          <FrameRateTag counter={aurora ? floatingFrames : plumFrames} />
+        </span>
+      )}
       {/* Aurora's message: on hover, always, or never (Aurora studio). */}
       {aurora &&
         !stowed &&

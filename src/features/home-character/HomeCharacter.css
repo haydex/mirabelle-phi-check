@@ -87,6 +87,27 @@
   box-shadow: 0 0 10px #6beaf177;
 }
 
+/* How fast the figure is drawn (FrameRateTag): across from the badge, level
+   with it and in its colours, as plain text. */
+.frame-rate-tag.home-character-frame-rate {
+  position: absolute;
+  z-index: 3;
+  top: 25px;
+  right: 26px;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  color: #a1c4cc;
+}
+
+.frame-rate-tag.home-character-frame-rate.is-resting {
+  opacity: 0.6;
+}
+
+:root[data-theme="light"] .frame-rate-tag.home-character-frame-rate {
+  color: var(--ui-muted);
+}
+
 .home-character-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -155,6 +176,10 @@
   .home-character-badge {
     top: 12px;
     left: 16px;
+  }
+  .frame-rate-tag.home-character-frame-rate {
+    top: 9px;
+    right: 16px;
   }
 }
 

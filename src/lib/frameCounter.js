@@ -1,8 +1,10 @@
 /**
- * Counts how fast a picture is drawn, for the Aurora Studio's readout
+ * Counts how fast a picture is drawn, for the frame-rate labels on the app's
+ * 3D pictures (components/FrameRateTag) and the Aurora Studio's readout
  * (StageFrameRate): frames a second, the time its script takes over one, and
  * the time the graphics card takes over it where that is known.
  */
+import { EVENTS } from "@/engine/events";
 
 // The speed is that of the last second of frames.
 const COUNTED_MS = 1000;
@@ -43,4 +45,40 @@ export function createFrameCounter() {
       };
     },
   };
+}
+
+/**
+ * A counter for a picture that only says when it has drawn. `drawn` counts
+ * the screen frame it is called in, once however often the picture drew in
+ * it: a drag can draw at every move of the pointer, several to a frame.
+ */
+export function createDrawnCounter() {
+  const counter = createFrameCounter();
+  let last = null;
+  return {
+    drawn() {
+      // The screen frame it is, by when it started.
+      const frame = document.timeline.currentTime;
+      if (frame === null || frame === last) return;
+      last = frame;
+      counter.note(frame, 0);
+    },
+    read: counter.read,
+  };
+}
+
+/**
+ * Counts on `counter` the frames a renderer draws in `element`. The Native
+ * renderer's pane tells of each one on the element, and Cornerstone on an
+ * element of its own inside it, in an event that doesn't rise: heard on its
+ * way down, both are.
+ *
+ * @param {HTMLElement} element
+ * @param {ReturnType<typeof createDrawnCounter>} counter
+ * @returns {() => void} stops counting
+ */
+export function countDrawnIn(element, counter) {
+  element.addEventListener(EVENTS.IMAGE_RENDERED, counter.drawn, true);
+  return () =>
+    element.removeEventListener(EVENTS.IMAGE_RENDERED, counter.drawn, true);
 }

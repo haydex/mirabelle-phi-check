@@ -379,6 +379,17 @@ export function useFourViewPictures() {
   );
 }
 
+/**
+ * Whether the 3D pictures show how fast they are drawn (Settings > 3D > Frame
+ * rate on 3D pictures). Kept up to date.
+ */
+export function useFrameRateShown() {
+  return useSyncExternalStore(
+    subscribeSettings,
+    () => settingValue("frameRate3d") === true,
+  );
+}
+
 /** Whether the 3D pane turns on an exam opening, or null for the Motion setting. */
 export function defaultTurning() {
   const choice = settingValue("autoTurn3d");

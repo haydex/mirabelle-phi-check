@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
+import { DrawnFrameRate } from "@/components/FrameRateTag";
 import MaterialIcon from "@/components/MaterialIcon";
 import RendererTag, { RENDERERS } from "@/components/RendererTag";
 import { useNativeEngineChoice } from "@/features/settings/settingsStore";
@@ -733,6 +734,12 @@ export default function ExamPreview({
           />
         )}
         {drawn3d && <EdgeLetters edges={edges} />}
+        {drawn3d && (
+          <DrawnFrameRate
+            elementRef={hostRef}
+            className="exam-preview__frame-rate"
+          />
+        )}
         {hasExam && volume && (
           <span className="exam-preview__badge">
             {view === "3d"

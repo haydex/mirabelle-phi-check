@@ -7,8 +7,12 @@ import React, {
 } from "react";
 import plumPoster from "@/assets/mirabelle-plum-poster.png";
 import { describeError } from "@/lib/describeError";
+import { createDrawnCounter } from "@/lib/frameCounter";
 
 import "./MirabellePlum.css";
+
+/** The frames the plum drew lately, for its label (AssistantLauncher). */
+export const plumFrames = createDrawnCounter();
 
 /** True under the app's Reduced motion setting (motion.css sets the scale). */
 function motionIsReduced() {
@@ -76,6 +80,7 @@ export default function MirabellePlum({
         createPlumScene(canvasHostRef.current, {
           signal: loading.signal,
           onUnavailable: showStillPicture,
+          onDrawn: plumFrames.drawn,
         }),
       )
       .then((scene) => {

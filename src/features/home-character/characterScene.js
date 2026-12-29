@@ -205,9 +205,16 @@ export async function loadAnatomyModel({ signal, url = skeletonUrl } = {}) {
   }
 }
 
+/**
+ * @param {HTMLElement} container
+ * @param {object} [options]
+ * @param {(error: Error) => void} [options.onUnavailable]
+ * @param {AbortSignal} [options.signal]
+ * @param {() => void} [options.onDrawn] - Told of each frame drawn.
+ */
 export async function createCharacterScene(
   container,
-  { onUnavailable, signal } = {},
+  { onUnavailable, signal, onDrawn } = {},
 ) {
   const model = await loadAnatomyModel({ signal });
   let renderer;
@@ -257,6 +264,7 @@ export async function createCharacterScene(
     try {
       composer.render();
       hasRendered = true;
+      onDrawn?.();
     } catch (error) {
       onUnavailable?.(error);
       dispose();

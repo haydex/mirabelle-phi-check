@@ -630,6 +630,17 @@ export const SETTINGS = Object.freeze([
     builtIn: 1,
   },
   {
+    id: "frameRate3d",
+    section: "3d",
+    label: "Frame rate on 3D pictures",
+    hint: "A small label on every 3D picture saying how many frames a second it draws: the 3D pane, the Explorer's 3D preview and turning cards, the home page's figure, the floating assistant and its Studio's stage. A picture that isn't moving draws nothing, and says Still.",
+    type: "choice",
+    live: true,
+    options: SHOWN_HIDDEN,
+    // User asked for it on every 3D picture, shown by default (2026-12-28).
+    builtIn: true,
+  },
+  {
     id: "presetCT",
     section: "3d",
     label: "3D preset for CT",

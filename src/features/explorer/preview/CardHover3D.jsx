@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 
+import { DrawnFrameRate } from "@/components/FrameRateTag";
 import MaterialIcon from "@/components/MaterialIcon";
 import RendererTag from "@/components/RendererTag";
 import { useNativeEngineChoice } from "@/features/settings/settingsStore";
@@ -160,6 +161,9 @@ function TurningCopy({ kind, id }) {
         <span className="card-3d__renderer">
           <RendererTag renderer={engine} />
         </span>
+      )}
+      {state.shown && (
+        <DrawnFrameRate elementRef={hostRef} className="card-3d__frame-rate" />
       )}
       {state.share !== null && (
         <span className="card-3d__bar">

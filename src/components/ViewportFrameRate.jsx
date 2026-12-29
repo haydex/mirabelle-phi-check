@@ -12,10 +12,14 @@
  * pane really drew, so it says the same for both viewers. A pane draws at
  * most once each time the screen refreshes: 60 times a second on most
  * screens, 120 on a MacBook's.
+ *
+ * Settings > 3D > Frame rate on 3D pictures hides it, with the label of
+ * every other 3D picture (FrameRateTag); hidden, nothing is followed.
  */
 import React, { useEffect, useRef, useState } from "react";
 
 import { Enums } from "@/engine/enums";
+import { useFrameRateShown } from "@/features/settings/settingsStore";
 
 import "./ViewportFrameRate.css";
 
@@ -183,12 +187,7 @@ function hintOf(speeds = {}) {
   return known.length > 0 ? `${known.join(" · ")}\n${HINT}` : HINT;
 }
 
-/**
- * @param {object} props
- * @param {{ current: HTMLElement | null }} props.elementRef The pane.
- * @param {boolean} props.turning Whether the pane is turning by itself.
- */
-function ViewportFrameRate({ elementRef, turning }) {
+function FrameRateLabel({ elementRef, turning }) {
   const [shown, setShown] = useState(null);
   const turningRef = useRef(turning);
   useEffect(() => {
@@ -212,6 +211,17 @@ function ViewportFrameRate({ elementRef, turning }) {
       {hasSpeed ? `${shown.motion} ${shown.fps} fps` : "Still"}
     </div>
   );
+}
+
+/**
+ * @param {object} props
+ * @param {{ current: HTMLElement | null }} props.elementRef The pane.
+ * @param {boolean} props.turning Whether the pane is turning by itself.
+ */
+function ViewportFrameRate({ elementRef, turning }) {
+  const isShown = useFrameRateShown();
+  if (!isShown) return null;
+  return <FrameRateLabel elementRef={elementRef} turning={turning} />;
 }
 
 export default ViewportFrameRate;

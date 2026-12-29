@@ -7,8 +7,10 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import skeletonPoster from "@/assets/home-skeleton-poster.png";
+import FrameRateTag from "@/components/FrameRateTag";
 import { getAppearance, subscribeAppearance } from "@/lib/appearance";
 import { describeError } from "@/lib/describeError";
+import { createDrawnCounter } from "@/lib/frameCounter";
 import { getGraphicsProfile } from "@/lib/graphicsQuality";
 import {
   defaultChoice,
@@ -55,6 +57,9 @@ const modelCreditsUrl = new URL(
   "../../assets/home-skeleton.LICENSE.md",
   import.meta.url,
 ).href;
+
+// The frames the figure drew lately, for its label (FrameRateTag).
+const frames = createDrawnCounter();
 
 export default function HomeCharacter() {
   const appearance = useSyncExternalStore(
@@ -163,6 +168,7 @@ export default function HomeCharacter() {
         const loadedScene = await createCharacterScene(canvasRef.current, {
           onUnavailable: unavailable,
           signal: controller.signal,
+          onDrawn: frames.drawn,
         });
         if (cancelled) {
           loadedScene.dispose();
@@ -319,6 +325,12 @@ export default function HomeCharacter() {
           <span />
           {ready ? "Live anatomy" : "Anatomy in focus"}
         </span>
+        {ready && (
+          <FrameRateTag
+            counter={frames}
+            className="home-character-frame-rate"
+          />
+        )}
       </div>
       <div
         className="home-character-toolbar"

@@ -7,11 +7,12 @@
  * this way it can't end up in the Redux DevTools or a state dump. It's held in
  * memory only, for the life of the tab; see phiDecisions for what's saved.
  *
- * React reads it through usePhiSnapshot; the viewport marks, which are plain DOM,
+ * React reads it through usePhiSnapshot, or through usePhiReading where only a
+ * count or a percentage of it shows; the viewport marks, which are plain DOM,
  * call subscribe and getPhiSnapshot directly.
  */
 
-import { useSyncExternalStore } from "react";
+import { useRef, useSyncExternalStore } from "react";
 
 import { messages } from "@/lib/messages";
 
@@ -477,6 +478,32 @@ export function getPhiSnapshot() {
 /** The scan's current state, re-rendering the caller as it changes. */
 export function usePhiSnapshot() {
   return useSyncExternalStore(subscribe, getPhiSnapshot);
+}
+
+/**
+ * One reading of the scan's state, re-rendering the caller only when the
+ * reading changes. The snapshot is new with every slice scanned, several
+ * times a second while an exam loads: what shows a count or a percentage of
+ * it (a rail's icon, a button's number) was drawn again each time, and
+ * everything under it, for a number that hadn't moved.
+ *
+ * @template Reading
+ * @param {(snapshot: object) => Reading} read what the caller shows of it
+ * @param {(a: Reading, b: Reading) => boolean} isSame whether two readings
+ *   show the same
+ * @returns {Reading}
+ */
+export function usePhiReading(read, isSame) {
+  const kept = useRef(null);
+  const getReading = () => {
+    const reading = read(snapshot);
+    if (kept.current && isSame(kept.current.reading, reading)) {
+      return kept.current.reading;
+    }
+    kept.current = { reading };
+    return reading;
+  };
+  return useSyncExternalStore(subscribe, getReading);
 }
 
 /** Make sure `key` has a record, for a scan that starts before the exam opens. */

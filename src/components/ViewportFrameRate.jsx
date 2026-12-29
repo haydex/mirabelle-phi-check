@@ -13,6 +13,10 @@
  * most once each time the screen refreshes: 60 times a second on most
  * screens, 120 on a MacBook's.
  *
+ * Where the Native pane draws its moving view with fewer pixels to keep up
+ * (the engine's movingSize.js), the size follows the speed: "33% size" is a
+ * third of the pane along each side. A view drawn in full says nothing more.
+ *
  * Settings > 3D > Frame rate on 3D pictures hides it, with the label of
  * every other 3D picture (FrameRateTag); hidden, nothing is followed.
  */
@@ -51,6 +55,8 @@ const SAME_PLACE_MM = 1e-3;
 
 const HINT =
   "Frames drawn a second while the view moves. Your screen's refresh rate is the most it can show.";
+const SIZE_HINT =
+  "The size is how much of the pane's pixels, along each side, the view is drawn with while it moves, to keep up. It is in full again when it stops. Settings > 3D > 3D view while it moves.";
 
 const isSame = (one, other, within) =>
   one.every((value, axis) => Math.abs(value - other[axis]) < within);
@@ -88,7 +94,8 @@ const thisScreenFrame = () => document.timeline.currentTime;
  * @param {HTMLElement} element The pane, which its events fire on.
  * @param {() => boolean} isTurning Whether the pane is turning by itself.
  * @param {(shown: object) => void} onShown Given { motion, fps, isMoving,
- *   speeds }: `speeds` holds the last speed of each motion.
+ *   speeds, size }: `speeds` holds the last speed of each motion, and `size`
+ *   is the share of each side the last moving frame was drawn with.
  * @returns {() => void} Stops following.
  */
 function watchSpeed(element, isTurning, onShown) {
@@ -103,6 +110,8 @@ function watchSpeed(element, isTurning, onShown) {
   let motion = null;
   let handMotion = null;
   let handMotionAt = 0;
+  // The share of each side the last moving frame was drawn with.
+  let size = 1;
   const speeds = {};
   let ticker = 0;
   let timer = null;
@@ -141,7 +150,13 @@ function watchSpeed(element, isTurning, onShown) {
     const isHandHeld = handMotion && now - handMotionAt < HAND_HOLD_MS;
     const shown = isHandHeld ? handMotion : motion;
     speeds[shown] = fps;
-    onShown({ motion: shown, fps, isMoving: true, speeds: { ...speeds } });
+    onShown({
+      motion: shown,
+      fps,
+      isMoving: true,
+      speeds: { ...speeds },
+      size,
+    });
   }
 
   const onCamera = ({ detail }) => {
@@ -153,8 +168,10 @@ function watchSpeed(element, isTurning, onShown) {
     moved = stronger(moved, motionNow);
   };
 
-  const onDrawn = () => {
+  const onDrawn = ({ detail }) => {
     if (!moved) return;
+    // Only the Native pane says: Cornerstone's always draws in full.
+    size = detail?.sideShare ?? 1;
     const now = thisScreenFrame();
     const isNext =
       lastDrawn !== null && now > lastDrawn && !pausedBetween(lastDrawn, now);
@@ -179,13 +196,20 @@ function watchSpeed(element, isTurning, onShown) {
   };
 }
 
-// The hint: the last speed of each motion, then what the number means.
-function hintOf(speeds = {}) {
+// The hint: the last speed of each motion, then what the numbers mean.
+function hintOf(speeds = {}, isSmaller = false) {
   const known = MOTIONS.filter((motion) => speeds[motion] !== undefined).map(
     (motion) => `${motion} ${speeds[motion]} fps`,
   );
-  return known.length > 0 ? `${known.join(" · ")}\n${HINT}` : HINT;
+  const meaning = isSmaller ? `${HINT}\n${SIZE_HINT}` : HINT;
+  return known.length > 0 ? `${known.join(" · ")}\n${meaning}` : meaning;
 }
+
+// " · 33% size" while the view moves with fewer pixels, and nothing in full.
+const sizeNoteOf = (shown) =>
+  shown.isMoving && shown.size < 1
+    ? ` · ${Math.round(shown.size * 100)}% size`
+    : "";
 
 function FrameRateLabel({ elementRef, turning }) {
   const [shown, setShown] = useState(null);
@@ -206,9 +230,10 @@ function FrameRateLabel({ elementRef, turning }) {
   ]
     .filter(Boolean)
     .join(" ");
+  const sizeNote = hasSpeed ? sizeNoteOf(shown) : "";
   return (
-    <div className={className} title={hintOf(shown?.speeds)}>
-      {hasSpeed ? `${shown.motion} ${shown.fps} fps` : "Still"}
+    <div className={className} title={hintOf(shown?.speeds, sizeNote !== "")}>
+      {hasSpeed ? `${shown.motion} ${shown.fps} fps${sizeNote}` : "Still"}
     </div>
   );
 }

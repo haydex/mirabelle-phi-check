@@ -13,15 +13,54 @@ import { examIdOf } from "@/components/IecExplorerContext";
  * context: the explorer sits under the Navigation panel, not above it.
  */
 let shown = null;
+// What the explorer said last. Subscribers hear of it once it has had its say
+// (setExplorerShown).
+let said = null;
+let tellingSoon = false;
 const listeners = new Set();
 
-/** @param {{ kind: string, ids: string[], reordered: boolean,
+const sameIds = (a = [], b = []) =>
+  a.length === b.length && a.every((id, index) => id === b[index]);
+
+// The same exams in the same order under the same choices: nothing for a
+// subscriber to draw again.
+function sameShown(a, b) {
+  if (a === b) return true;
+  if (a === null || b === null) return false;
+  return (
+    a.kind === b.kind &&
+    a.reordered === b.reordered &&
+    a.favoritesOnly === b.favoritesOnly &&
+    a.setFavoritesOnly === b.setFavoritesOnly &&
+    sameIds(a.ids, b.ids) &&
+    sameIds(a.favoritesHere, b.favoritesHere)
+  );
+}
+
+function tellIfChanged() {
+  tellingSoon = false;
+  if (sameShown(said, shown)) return;
+  shown = said;
+  listeners.forEach((listener) => listener());
+}
+
+/**
+ * The explorer says its list again whenever anything it reads changes, and
+ * that includes the PHI check's results: several times a second while an
+ * exam loads. Each time it says "none" first (its effect's cleanup) and then
+ * the list, as a new object. So subscribers are told once it has had its say,
+ * and only of a list that differs. Told of each one, the whole exam page drew
+ * again for every scanned slice (the route reads this, and everything under
+ * it reads the route).
+ *
+ * @param {{ kind: string, ids: string[], reordered: boolean,
  *   favoritesOnly?: boolean, favoritesHere?: string[],
  *   setFavoritesOnly?: (on: boolean) => void } | null} next */
 export function setExplorerShown(next) {
-  if (next === shown) return;
-  shown = next;
-  listeners.forEach((listener) => listener());
+  said = next;
+  if (tellingSoon) return;
+  tellingSoon = true;
+  queueMicrotask(tellIfChanged);
 }
 
 function subscribe(listener) {

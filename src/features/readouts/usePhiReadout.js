@@ -1,4 +1,4 @@
-import { usePhiSnapshot } from "@/features/phi/phiStore";
+import { usePhiReading } from "@/features/phi/phiStore";
 import {
   checkStage,
   isCheckRunning,
@@ -48,16 +48,19 @@ function settledReadout(snapshot, tone) {
   return { value: "0", unit: "PHI", share: 1, tone: "network" };
 }
 
-/**
- * The PHI Check icon's readout: while the check runs, how far it has got;
- * then the flags still to look at, the PHI confirmed, or 0 when it found
- * nothing or every flag was ruled out. A dash between exams, so the icon
- * keeps its ring.
- *
- * @returns {import("./readoutShape").Readout}
- */
-export default function usePhiReadout() {
-  const snapshot = usePhiSnapshot();
+// A running scan as the icon shows it: at the last whole percent it reached.
+// The icon's number is a percentage, so its ring and its tooltip move with
+// that number and not with every slice.
+function atWholePercent(snapshot) {
+  const { scanned, total } = snapshot;
+  if (!(total > 0) || scanned >= total) return snapshot;
+  const percent = Math.floor((scanned / total) * 100);
+  const reached = Math.min(scanned, Math.ceil((percent / 100) * total));
+  return { ...snapshot, scanned: reached };
+}
+
+function readoutOf(scan) {
+  const snapshot = atWholePercent(scan);
   if (!snapshot.active) {
     return { value: "–", share: null, tone: "none", tip: "No exam checked" };
   }
@@ -71,4 +74,25 @@ export default function usePhiReadout() {
     busy: readout.busy || isCheckRunning(snapshot),
     tip: running ? checkStage(snapshot) : status.title,
   };
+}
+
+const sameReadout = (a, b) =>
+  a.value === b.value &&
+  a.unit === b.unit &&
+  a.share === b.share &&
+  a.tone === b.tone &&
+  Boolean(a.busy) === Boolean(b.busy) &&
+  a.tip === b.tip;
+
+/**
+ * The PHI Check icon's readout: while the check runs, how far it has got;
+ * then the flags still to look at, the PHI confirmed, or 0 when it found
+ * nothing or every flag was ruled out. A dash between exams, so the icon
+ * keeps its ring. It changes when what it shows does, not with every slice
+ * scanned: a rail reads it, and draws all its icons again when it changes.
+ *
+ * @returns {import("./readoutShape").Readout}
+ */
+export default function usePhiReadout() {
+  return usePhiReading(readoutOf, sameReadout);
 }

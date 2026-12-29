@@ -22,6 +22,8 @@
   font-size: calc(12px * var(--ui-scale, 1));
   font-variant-numeric: tabular-nums;
   line-height: 1;
+  /* With the size after the speed it is longer: one line in a narrow pane. */
+  white-space: nowrap;
 }
 
 /* The view has stopped: the last speed by hand, until it moves again. */

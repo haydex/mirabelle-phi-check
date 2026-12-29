@@ -45,9 +45,23 @@ const HEADER_SETTINGS = [
     id: "memory",
     label: "Memory",
     icon: "memory",
+    words: "cache limit ram exam files kept ready free",
+    trigger: '#cache-status [data-measure="memory"]',
+  },
+  {
+    id: "graphics",
+    label: "Graphics",
+    icon: "speed",
+    words: "gpu card speed performance 3d frame rate fps renderer",
+    trigger: '#cache-status [data-measure="graphics"]',
+  },
+  {
+    id: "network",
+    label: "Network",
+    icon: "network_check",
     words:
-      "cache limit ram exam files graphics gpu card speed performance 3d frame network internet connection download bandwidth latency vpn health",
-    trigger: "#cache-status",
+      "internet connection download speed bandwidth latency vpn health posda",
+    trigger: '#cache-status [data-measure="network"]',
   },
   {
     id: "viewports",

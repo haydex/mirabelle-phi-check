@@ -1,9 +1,12 @@
 /**
- * The Memory panel, opened from the header's memory readout (CacheStatus), in
- * three tabs. Memory: how much the cached exams hold, the limit on it, and
- * the cached exams themselves, each of which can be freed. Graphics: how fast
- * the graphics card draws the 3D view (CacheSpeed). Network: how fast exams
- * come down from Posda and how healthy the connection is (CacheNetwork).
+ * The Memory, Graphics and Network panel. Memory: how much the cached exams
+ * hold, the limit on it, and the cached exams themselves, each of which can
+ * be freed. Graphics: how fast the graphics card draws the 3D view
+ * (CacheSpeed). Network: how fast exams come down from Posda and how healthy
+ * the connection is (CacheNetwork).
+ *
+ * Each of the header's three buttons (CacheStatus) opens it with its own
+ * measure alone, under that button. Settings lays it in whole, as three tabs.
  *
  * An exam stays cached after the curator leaves it so that going back is
  * instant (the exam cache in utilities.js). Memory here starts at what is
@@ -93,6 +96,22 @@ const TAB_KEYS = Object.freeze({
   ArrowLeft: -1,
   ArrowRight: 1,
 });
+const ALL_TABS_TITLE = "Memory, graphics and network";
+// Lets go of the place the stylesheet gives the panel, for the button's.
+const NO_PLACE = Object.freeze({
+  top: "auto",
+  right: "auto",
+  bottom: "auto",
+  left: "auto",
+});
+
+// The panel's place as its style: under its button (useHeaderPanel). With
+// none, or an empty one (a layout has hidden the button, and search opened
+// the panel), it stays where the stylesheet puts it.
+function styleOfPlacement(placement) {
+  const isPlaced = placement && Object.keys(placement).length > 0;
+  return isPlaced ? { ...NO_PLACE, ...placement } : undefined;
+}
 
 const LEVEL_NOTES = Object.freeze({
   low: "The default, and the least memory: for low-spec computers, such as a laptop with 8 GB or less. A few exams stay ready.",
@@ -468,7 +487,7 @@ function CachedExams({ exams, now, onFree, onFreeAll, onOpen }) {
   );
 }
 
-// The panel's two tabs. The arrow keys move between them, as in Appearance.
+// The panel's tabs. The arrow keys move between them, as in Appearance.
 function PanelTabs({ panelId, tabId, onChoose }) {
   const onKeyDown = (event) => {
     const step = TAB_KEYS[event.key];
@@ -481,11 +500,7 @@ function PanelTabs({ panelId, tabId, onChoose }) {
   };
 
   return (
-    <div
-      className="cache-tabs"
-      role="tablist"
-      aria-label="Memory, graphics and network"
-    >
+    <div className="cache-tabs" role="tablist" aria-label={ALL_TABS_TITLE}>
       {TABS.map((tab) => (
         <button
           key={tab.id}
@@ -510,8 +525,12 @@ function PanelTabs({ panelId, tabId, onChoose }) {
  * @param {object} props
  * @param {string} props.id the panel's element id, which its button controls
  * @param {{ current: HTMLElement | null }} props.panelRef
- * @param {string | null} [props.tabId] the tab to open on (the card under
- *   the button chooses one); otherwise the one it was on last
+ * @param {string | null} [props.tabId] the tab to open on (a search in
+ *   Settings chooses one); otherwise the one it was on last
+ * @param {string | null} [props.only] this measure alone, named in the
+ *   heading and without the tabs (a header button's panel)
+ * @param {object | null} [props.placement] where it goes, from
+ *   useHeaderPanel; none when laid into Settings
  * @param {string | null} [props.scrollName] keeps each tab's scroll place
  *   under this name; none when laid into Settings, which scrolls for it
  * @param {() => void} props.onClose
@@ -520,6 +539,8 @@ export default function CachePanel({
   id,
   panelRef,
   tabId: openOn,
+  only = null,
+  placement = null,
   scrollName = null,
   onClose,
 }) {
@@ -529,14 +550,17 @@ export default function CachePanel({
     getSavingOptions,
   );
   const [{ usage, exams, now }, refresh] = useCache();
-  const [tabId, setTabId] = useState(() => {
+  const [chosenTabId, setTabId] = useState(() => {
     if (openOn) {
       lastTabId = openOn;
       saveChoice(LAST_TAB_KEY, lastTabId);
     }
     return lastTabId;
   });
+  // A button's panel leaves the tab remembered for Settings as it was.
+  const tabId = only ?? chosenTabId;
   const tab = TABS.find((each) => each.id === tabId);
+  const title = only ? tab.label : ALL_TABS_TITLE;
   useDialogScroll(panelRef, scrollName, tabId);
   const chooseTab = (chosen) => {
     lastTabId = chosen;
@@ -574,27 +598,28 @@ export default function CachePanel({
       role="dialog"
       aria-labelledby={titleId}
       ref={panelRef}
+      style={styleOfPlacement(placement)}
     >
       <div className="cache-panel-heading">
         <div>
-          <h2 id={titleId}>Memory, graphics and network</h2>
+          <h2 id={titleId}>{title}</h2>
           <p>{tab.note}</p>
         </div>
         <button
           type="button"
           className="cache-panel-close"
-          aria-label="Close memory, graphics and network"
+          aria-label={`Close ${title.toLowerCase()}`}
           onClick={onClose}
         >
           <MaterialIcon icon="close" />
         </button>
       </div>
-      <PanelTabs panelId={id} tabId={tabId} onChoose={chooseTab} />
+      {!only && <PanelTabs panelId={id} tabId={tabId} onChoose={chooseTab} />}
 
       <div
-        role="tabpanel"
+        role={only ? undefined : "tabpanel"}
         id={`${id}-body`}
-        aria-labelledby={`${id}-tab-${tabId}`}
+        aria-labelledby={only ? undefined : `${id}-tab-${tabId}`}
       >
         {tabId === "network" && <CacheNetwork now={now} />}
         {tabId === "graphics" && (

@@ -1,24 +1,31 @@
-/* The header's memory readout (CacheStatus.jsx), the card under it while the
-   pointer rests there (CachePeek.jsx), and the Memory panel it opens
-   (CachePanel.jsx, with its Graphics tab in CacheSpeed.jsx and its Network
-   tab in CacheNetwork.jsx). The panel follows the Appearance popover's look.
-   The rings and lines themselves are in PerfCharts.css. */
+/* The header's Memory, Graphics and Network buttons (CacheStatus.jsx), the
+   card under each while the pointer rests there (CachePeek.jsx), and the
+   panel each opens (CachePanel.jsx, with Graphics in CacheSpeed.jsx and
+   Network in CacheNetwork.jsx). The panel follows the Appearance popover's
+   look. The rings and lines themselves are in PerfCharts.css. */
 
 /* Keep the floating assistant beneath the open panel, as for Appearance. */
 #header:has(.cache-panel) {
   z-index: 300;
 }
 
-/* ---------- The readout in the header ---------- */
+/* ---------- The readouts in the header ---------- */
 
+/* Memory, graphics and network side by side, each a button of its own: a
+   small ring (its icon inside) with its number over its name beside it. */
 #cache-status {
   display: flex;
   flex: none;
   align-items: center;
-  gap: calc(4px * var(--ui-scale, 1));
+  gap: calc(2px * var(--ui-scale, 1));
+}
+
+#cache-status > button {
+  display: flex;
+  flex: none;
+  align-items: center;
   width: auto;
-  padding: calc(6px * var(--ui-scale, 1)) calc(6px * var(--ui-scale, 1))
-    calc(6px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
+  padding: calc(6px * var(--ui-scale, 1)) calc(8px * var(--ui-scale, 1));
   border: 1px solid transparent;
   border-radius: var(--ui-radius-control);
   background: transparent;
@@ -29,21 +36,11 @@
   text-align: left;
 }
 
-#cache-status:hover,
-#cache-status[aria-expanded="true"] {
+#cache-status > button:hover,
+#cache-status > button[aria-expanded="true"] {
   border-color: var(--ui-border);
   background: var(--ui-selected);
   color: var(--ui-text);
-}
-
-/* Memory, graphics and network side by side, each a small ring (its icon
-   inside) with its number over its name beside it; the chevron sits after. */
-.cache-usage-readout {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: calc(12px * var(--ui-scale, 1));
-  min-width: 0;
 }
 
 .cache-usage-measure {
@@ -83,18 +80,12 @@
 }
 
 /* Memory reads up to "999 MB"; graphics two digits and "ms". */
-#cache-status .cache-usage-measure:nth-child(1) .cache-usage-short {
+#cache-status [data-measure="memory"] .cache-usage-short {
   min-width: 3.1em;
 }
 
-#cache-status .cache-usage-measure:nth-child(2) .cache-usage-short {
+#cache-status [data-measure="graphics"] .cache-usage-short {
   min-width: 2em;
-}
-
-.cache-usage-chevron {
-  flex: none;
-  color: var(--ui-muted);
-  font-size: calc(18px * var(--ui-scale, 1));
 }
 
 /* The card's ring (PerfCharts.css), small: the fill shows how far along the
@@ -132,14 +123,10 @@
   font-size: calc(9px * var(--ui-scale, 1));
 }
 
-/* Narrower windows keep the button, as its three rings. */
+/* Narrower windows keep the buttons, each as its ring and a short number. */
 @media (max-width: 1260px) {
-  #cache-status {
-    width: auto;
-    min-width: calc(34px * var(--ui-scale, 1));
-  }
-  .cache-usage-readout {
-    gap: calc(6px * var(--ui-scale, 1));
+  #cache-status > button {
+    padding-inline: calc(6px * var(--ui-scale, 1));
   }
   .cache-usage-label {
     display: none;
@@ -157,6 +144,8 @@
 
 /* ---------- The panel ---------- */
 
+/* A header button's panel goes under that button (its place is set on the
+   element); the place here is for a button a layout has hidden. */
 .cache-panel {
   position: fixed;
   top: calc(72px * var(--ui-scale, 1));
@@ -1060,10 +1049,11 @@ a.cache-exam-name:hover {
   white-space: nowrap;
 }
 
-/* ---------- The card under the button (CachePeek.jsx) ---------- */
+/* ---------- The card under a button (CachePeek.jsx) ---------- */
 
-/* On the page itself, over everything, placed by CachePeek: three rings, and
-   under them the details of the one pointed at. */
+/* On the page itself, over everything, placed by CachePeek: the button's
+   measure as a ring, and its details beside it. The server status card
+   (features/server-status) shares the frame, the rings and the details. */
 .cache-peek {
   --cache-surface: var(--ui-panel);
 
@@ -1090,10 +1080,28 @@ html[data-safe-shot] .cache-peek {
   display: none;
 }
 
-.cache-peek-rings {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
+/* One measure: its ring at the start, its details taking the rest. The whole
+   card opens the measure's panel. */
+.cache-peek-one {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  width: calc(340px * var(--ui-scale, 1));
+  cursor: pointer;
+}
+
+.cache-peek-one .cache-peek-ring {
+  padding-inline: calc(6px * var(--ui-scale, 1));
+}
+
+.cache-peek-one:hover .cache-peek-open {
+  color: var(--ui-text);
+}
+
+/* A long name gives way to "Details" rather than push it off the card. */
+.cache-peek-one .cache-peek-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* One ring with its name and word under it. The one whose details show sits

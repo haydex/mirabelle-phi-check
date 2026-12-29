@@ -168,12 +168,13 @@ html[data-docks~="bottom"] #main #middle-panel > #operations-panel {
      them, so the bar is no taller than the other three. */
   html[data-docks~="top"]
     #header
-    :is(#cache-status, .notifications-button.server-status-button) {
+    :is(#cache-status > button, .notifications-button.server-status-button) {
     padding-block: 0;
   }
 
-  html[data-docks~="top"] #header #cache-status {
+  html[data-docks~="top"] #header #cache-status > button {
     height: var(--dock-icon);
+    padding-inline: calc(5px * var(--ui-scale, 1));
   }
 
   html[data-docks~="top"] #header .cache-usage-gauge.perf-ring {
@@ -191,10 +192,6 @@ html[data-docks~="bottom"] #main #middle-panel > #operations-panel {
     .perf-ring-centre
     .material-symbols-rounded {
     font-size: calc(12px * var(--ui-scale, 1));
-  }
-
-  html[data-docks~="top"] #header .cache-usage-readout {
-    gap: calc(8px * var(--ui-scale, 1));
   }
 
   /* A coloured Navigation is as clear as the bar it sits in, up to a point:

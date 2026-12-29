@@ -78,11 +78,11 @@ components/
 ├── AppearanceControl.test.jsx       # Appearance controls and focus behavior
 ├── AppearanceCustomization.jsx      # Color picker, hex entry, contrast guidance, and style editor
 ├── CachePanel.css
-├── CachePanel.jsx                   # Memory panel, in two tabs: usage, the limit, cached exams with Free
+├── CachePanel.jsx                   # Memory, Graphics or Network panel under its header button; three tabs in Settings
 ├── ButtonMeasure.jsx                # One ring with its number in a title bar button (Memory, Server status)
-├── CachePeek.jsx                    # Card under the header memory readout on hover: memory and graphics
+├── CachePeek.jsx                    # Card under a header Memory, Graphics or Network button on hover: that measure
 ├── CacheSpeed.jsx                   # Memory panel's Graphics tab: frame time, 3D textures, 3D pictures (Native renderer)
-├── CacheStatus.jsx                  # Header memory readout; opens the Memory panel
+├── CacheStatus.jsx                  # Header Memory, Graphics and Network buttons, each with its card and panel
 ├── Context.js                       # React context definitions
 ├── Counter.css
 ├── Counter.jsx                      # Counter component

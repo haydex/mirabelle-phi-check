@@ -42,13 +42,8 @@
   display: none;
 }
 
-#header[data-fit~="2"] #cache-status {
-  width: auto;
-  min-width: calc(34px * var(--ui-scale, 1));
-}
-
-#header[data-fit~="2"] .cache-usage-readout {
-  gap: calc(6px * var(--ui-scale, 1));
+#header[data-fit~="2"] #cache-status > button {
+  padding-inline: calc(6px * var(--ui-scale, 1));
 }
 
 #header[data-fit~="2"] .cache-usage-label {

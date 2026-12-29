@@ -1,12 +1,12 @@
 /**
- * The header's memory, graphics and network readout, and the button that
- * opens the Memory panel.
+ * The header's memory, graphics and network readouts: three buttons side by
+ * side, each with a card and a panel of its own.
  *
- * Shows the three measures side by side, each a small ring like the card's
- * (same fill, same colours) with its number and name beside it: memory
- * against the curator's limit, the 3D view's time over a frame, and the
- * download speed (the card's own graphicsMeasure and networkMeasure, so the
- * two agree). On narrow headers only the rings show.
+ * Each button is a small ring like its card's (same fill, same colours) with
+ * its number and name beside it: memory against the curator's limit, the 3D
+ * view's time over a frame, and the download speed (the card's own
+ * graphicsMeasure and networkMeasure, so the two agree). On narrow headers
+ * the ring and a short number show.
  *
  * The memory is what is counted against the curator's limit (see makeRoom
  * in utilities.js, the limit in lib/cacheSizing, and what is counted in lib/examMemory). With the
@@ -19,10 +19,12 @@
  * counters is trivial, and per-image cache events fire thousands of times
  * while a volume streams in.
  *
- * With the pointer resting on the button, a card under it gives the three
- * measures at a glance, memory, graphics and network (CachePeek). It stands
- * in for the button's tooltip, so the button carries no `title`. The pointer
- * can move onto the card, whose rings open the panel on their own tab.
+ * With the pointer resting on a button, a card under it gives that measure
+ * at a glance (CachePeek). It stands in for the button's tooltip, so the
+ * button carries no `title`. The pointer can move onto the card, and a press
+ * there opens the measure's panel, as a press on the button does
+ * (CachePanel, with that measure alone). One panel is open at a time, under
+ * the button that opened it.
  */
 import React, {
   useEffect,
@@ -32,8 +34,8 @@ import React, {
   useSyncExternalStore,
 } from "react";
 
-import MaterialIcon from "@/components/MaterialIcon";
 import { frameSpeed } from "@/engine/volume3d/paneSpeed";
+import useHeaderPanel from "@/hooks/useHeaderPanel";
 import useHoverCard from "@/hooks/useHoverCard";
 import { appBytesCounted, isWholeAppCounted } from "@/lib/appMemory";
 import { getMemoryLimit, subscribeMemoryLimit } from "@/lib/cacheSizing";
@@ -120,29 +122,79 @@ function shortOf({ centre }) {
   };
 }
 
-// Closes on a press outside the button and the panel, and on Escape, which
-// also hands the focus back to the button.
-function useDismiss({ open, setOpen, buttonRef, panelRef }) {
-  useEffect(() => {
-    if (!open) return undefined;
-    const isInside = (target) =>
-      buttonRef.current?.contains(target) || panelRef.current?.contains(target);
-    const onPointerDown = (event) => {
-      if (!isInside(event.target)) setOpen(false);
-    };
-    const onKeyDown = (event) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      setOpen(false);
-      buttonRef.current?.focus();
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open, setOpen, buttonRef, panelRef]);
+// A card measure as its button shows it (ButtonMeasure's props).
+function buttonMeasureOf(measure) {
+  return {
+    icon: measure.icon,
+    name: measure.name,
+    value: valueOf(measure),
+    short: shortOf(measure),
+    share: measure.share,
+    tone: measure.tone,
+    busy: measure.busy,
+  };
+}
+
+/**
+ * One measure's button, and its card while the pointer rests on it.
+ *
+ * @param {object} props
+ * @param {"memory" | "graphics" | "network"} props.id
+ * @param {string} props.label the button's name for a screen reader
+ * @param {object} props.measure ButtonMeasure's props
+ * @param {object} props.memory what the Memory card shows (CachePeek)
+ * @param {boolean} props.isOpen whether this measure's panel is open
+ * @param {boolean} props.quiet no card: one of the three panels is open
+ * @param {string} props.panelId the open panel's element id
+ * @param {(id: string, button: HTMLElement) => void} props.onToggle
+ */
+function MeasureButton({
+  id,
+  label,
+  measure,
+  memory,
+  isOpen,
+  quiet,
+  panelId,
+  onToggle,
+}) {
+  const buttonRef = useRef(null);
+  const peekId = useId();
+  const [peekAsked, peekHandlers, cardHandlers] = useHoverCard();
+  // Never beside an open panel, which says it all.
+  const peekShown = peekAsked && !quiet;
+  const toggle = () => onToggle(id, buttonRef.current);
+
+  return (
+    <>
+      <button
+        type="button"
+        ref={buttonRef}
+        data-measure={id}
+        // The card stands in for the tooltip.
+        data-tip=""
+        aria-label={label}
+        aria-describedby={peekShown ? peekId : undefined}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+        aria-controls={isOpen ? panelId : undefined}
+        onClick={toggle}
+        {...peekHandlers}
+      >
+        <ButtonMeasure {...measure} />
+      </button>
+      {peekShown && (
+        <CachePeek
+          id={peekId}
+          buttonRef={buttonRef}
+          measureId={id}
+          memory={memory}
+          onOpen={toggle}
+          hoverHandlers={cardHandlers}
+        />
+      )}
+    </>
+  );
 }
 
 function CacheStatus() {
@@ -154,18 +206,19 @@ function CacheStatus() {
   const frameMs = useFrameMs();
   const network = useNetwork();
   const notice = useConnectionNotice();
-  // The panel's tab when the card opened it; null for the one it had last.
-  const [open, setOpen] = useState(false);
-  const [openedTab, setOpenedTab] = useState(null);
-  const buttonRef = useRef(null);
-  const panelRef = useRef(null);
+  // The measure whose panel is open, or null. One panel serves the three
+  // buttons: it goes under the one pressed, and a press on another closes it
+  // first (useHeaderPanel).
+  const [openId, setOpenId] = useState(null);
+  const panel = useHeaderPanel({ onClose: () => setOpenId(null) });
   const panelId = useId();
-  const peekId = useId();
-  useDismiss({ open, setOpen, buttonRef, panelRef });
-  const [peekAsked, peekHandlers, cardHandlers] = useHoverCard();
   useEffect(watchNetwork, []);
-  // Never over the open panel, which says it all.
-  const peekShown = peekAsked && !open;
+
+  const toggle = (id, button) => {
+    panel.buttonRef.current = button;
+    if (!panel.open) setOpenId(id);
+    panel.toggle();
+  };
 
   const fraction = Math.min(usedBytes / limitBytes, 1);
   const isOver = usedBytes > limitBytes;
@@ -178,79 +231,62 @@ function CacheStatus() {
     now,
   });
   const net = networkMeasure({ network, notice, now });
+  const buttons = [
+    {
+      id: "memory",
+      label: `Memory: ${summary} used ${counted}`,
+      measure: {
+        icon: "memory",
+        name: "Memory",
+        value: `${(usedBytes / ONE_GB).toFixed(1)} / ${limitGb} GB`,
+        short: memoryShort(usedBytes),
+        share: fraction,
+        tone: isOver ? "slow" : "memory",
+      },
+    },
+    {
+      id: "graphics",
+      label: graphics.label,
+      measure: buttonMeasureOf(graphics),
+    },
+    { id: "network", label: net.label, measure: buttonMeasureOf(net) },
+  ];
 
   return (
     <>
-      <button
-        type="button"
+      {/* The id stays on the group: layouts hide the three as one (Simple,
+          Full screen, narrow headers), and a safe screenshot covers them. */}
+      <div
         id="cache-status"
         className={isOver ? "is-over" : undefined}
-        ref={buttonRef}
-        aria-label={`Memory: ${summary} used ${counted}. ${graphics.label}. ${net.label}`}
-        aria-describedby={peekShown ? peekId : undefined}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
-        onClick={() => {
-          setOpenedTab(null);
-          setOpen((wasOpen) => !wasOpen);
-        }}
-        {...peekHandlers}
+        role="group"
+        aria-label="Memory, graphics and network"
       >
-        <span className="cache-usage-readout">
-          <ButtonMeasure
-            icon="memory"
-            name="Memory"
-            value={`${(usedBytes / ONE_GB).toFixed(1)} / ${limitGb} GB`}
-            short={memoryShort(usedBytes)}
-            share={fraction}
-            tone={isOver ? "slow" : "memory"}
+        {buttons.map((button) => (
+          <MeasureButton
+            key={button.id}
+            {...button}
+            memory={{
+              usedBytes,
+              limit: { limitBytes, limitGb },
+              history: memoryHistory,
+            }}
+            isOpen={openId === button.id}
+            quiet={openId !== null}
+            panelId={panelId}
+            onToggle={toggle}
           />
-          <ButtonMeasure
-            icon={graphics.icon}
-            name={graphics.name}
-            value={valueOf(graphics)}
-            short={shortOf(graphics)}
-            share={graphics.share}
-            tone={graphics.tone}
-          />
-          <ButtonMeasure
-            icon={net.icon}
-            name={net.name}
-            value={valueOf(net)}
-            short={shortOf(net)}
-            share={net.share}
-            tone={net.tone}
-            busy={net.busy}
-          />
-        </span>
-        {/* Marks it as a menu, like the Viewports and Appearance buttons. */}
-        <MaterialIcon
-          icon={open ? "expand_less" : "expand_more"}
-          className="cache-usage-chevron"
-        />
-      </button>
-      {peekShown && (
-        <CachePeek
-          id={peekId}
-          buttonRef={buttonRef}
-          usedBytes={usedBytes}
-          limit={{ limitBytes, limitGb }}
-          memoryHistory={memoryHistory}
-          onOpenTab={(tabId) => {
-            setOpenedTab(tabId);
-            setOpen(true);
-          }}
-          hoverHandlers={cardHandlers}
-        />
-      )}
-      {open && (
+        ))}
+      </div>
+      {openId !== null && (
         <CachePanel
+          key={openId}
           id={panelId}
-          panelRef={panelRef}
-          tabId={openedTab}
+          panelRef={panel.panelRef}
+          only={openId}
+          placement={panel.placement}
           scrollName="memoryPanel"
-          onClose={() => setOpen(false)}
+          onClose={panel.toggle}
         />
       )}
     </>

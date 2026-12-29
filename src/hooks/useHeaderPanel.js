@@ -33,9 +33,12 @@ export default function useHeaderPanel({ onClose } = {}) {
 /**
  * Where the panel goes: under the button, its right edge on the button's, or
  * above it and from its left edge when Full screen's Dock has put the bar at
- * the bottom or on the left of the window.
+ * the bottom or on the left of the window. A button a layout has hidden has
+ * no place to give (search can still press it): the placement is then empty,
+ * and the panel's stylesheet places it.
  */
 function placeUnder(button) {
+  if (button.getClientRects().length === 0) return {};
   const rect = button.getBoundingClientRect();
   const placement = {};
   if (rect.top > window.innerHeight / 2) {

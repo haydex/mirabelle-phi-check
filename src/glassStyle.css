@@ -373,7 +373,7 @@
     .shortcuts-button,
     .settings-button,
     .appearance-trigger,
-    #cache-status,
+    #cache-status > button,
     .notifications-button,
     #username
   ) {
@@ -397,7 +397,7 @@
     .shortcuts-button,
     .settings-button,
     .appearance-trigger,
-    #cache-status,
+    #cache-status > button,
     .notifications-button,
     #username
   ):hover {
@@ -419,7 +419,7 @@
     .shortcuts-button,
     .settings-button,
     .appearance-trigger,
-    #cache-status,
+    #cache-status > button,
     .notifications-button,
     #username
   )[aria-expanded="true"] {

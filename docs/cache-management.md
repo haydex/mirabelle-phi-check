@@ -20,9 +20,9 @@ and §6), and curators choosing a limit (§4). Ported to this branch from
 | [src/lib/savingOptions.js](../src/lib/savingOptions.js) | The panel's four switches (free downloaded files, rest the assistant button, limit the 3D turn to 30 fps, count the whole app), all on by default but the 3D limit |
 | [src/lib/appMemory.js](../src/lib/appMemory.js) | What the whole app holds in its tab, measured by the browser, for the readout and the limit |
 | [src/lib/cacheSizing.js](../src/lib/cacheSizing.js) | The memory limit: its levels, the Auto choice from device memory, and the curator's saved choice |
-| [src/components/CacheStatus.jsx](../src/components/CacheStatus.jsx) | The header's used / limit readout, a button that opens the panel |
-| [src/components/CachePeek.jsx](../src/components/CachePeek.jsx) | The card under that button while the pointer rests on it: memory and graphics at a glance |
-| [src/components/CachePanel.jsx](../src/components/CachePanel.jsx) | The Memory panel and its two tabs. Memory: usage, the limit, and the cached exams with a Free button each |
+| [src/components/CacheStatus.jsx](../src/components/CacheStatus.jsx) | The header's Memory, Graphics and Network buttons, each with its own card and panel |
+| [src/components/CachePeek.jsx](../src/components/CachePeek.jsx) | The card under one of those buttons while the pointer rests on it: that button's measure at a glance |
+| [src/components/CachePanel.jsx](../src/components/CachePanel.jsx) | The panel a button opens, with that button's measure alone (Settings lays it in as three tabs). Memory: usage, the limit, and the cached exams with a Free button each |
 | [src/components/CacheSpeed.jsx](../src/components/CacheSpeed.jsx) | The panel's Graphics tab: one frame's time on the graphics card, its 3D textures, how long the Native renderer's 3D pictures took, the graphics card |
 | [src/engine/volume3d/paneSpeed.js](../src/engine/volume3d/paneSpeed.js), [frameTimes.js](../src/engine/volume3d/frameTimes.js) | The numbers behind the Graphics tab: the frames the 3D pane times as it draws, and what each exam's 3D picture took |
 | [src/engine/volume3d/paneRenderers.js](../src/engine/volume3d/paneRenderers.js) | The Native renderer's 3D textures, kept for the exams in memory |
@@ -365,30 +365,33 @@ the limit, and the exam cache never fills it while it stays within the limit.
 
 ## 4. The Memory panel
 
-[CacheStatus.jsx](../src/components/CacheStatus.jsx) is the header's readout,
-`Memory X.X / Y GB` over a thin bar, and the button that opens the panel. Below
-1260 px it becomes an icon over the bar, and below 760 px it is hidden. It
-polls once a second rather than subscribing: per-image cache events fire
-thousands of times while a volume streams, and reading the counters is far
-cheaper than filtering that.
+[CacheStatus.jsx](../src/components/CacheStatus.jsx) is the header's three
+readouts, each a button of its own: **Memory** (`X.X / Y GB`, used of the
+limit), **Graphics** (one frame's time on the graphics card) and **Network**
+(download speed from Posda, §4.1), each a small ring with its number beside
+it. Below 1260 px each is its ring and a short number, and below 760 px the
+three are hidden. The three sit in one group, `#cache-status`, which is what
+layouts hide. It polls once a second rather than subscribing: per-image cache
+events fire thousands of times while a volume streams, and reading the
+counters is far cheaper than filtering that.
 
-A full bar is normal: the oldest exams make way for new ones. The bar only
+A full Memory ring is normal: the oldest exams make way for new ones. It only
 changes color when the exam on screen is larger than the limit by itself.
 
-With the pointer resting on the button for a quarter of a second, or the Tab
-key's focus on it, [CachePeek.jsx](../src/components/CachePeek.jsx) shows a
-card under it with three measures as rings: **Memory** (used of the limit),
-**Graphics** (one frame's time on the graphics card, with its rating) and
-**Network** (download speed from Posda, with the connection's health, §4.1).
-Pointing at a ring shows its details under the rings: a line of its last two
-minutes (pointing along it reads out a moment) and a line or two of what it
-means. Until a ring is pointed at, the details are the first measure that is
-slow or over, else Memory. Pressing a ring or its details opens the panel on
-that measure's tab. The pointer can cross from the button onto the card; the
-card goes 220 ms after the pointer leaves both. The card stands in for the
-button's tooltip, so the button has no `title`. It only repeats what the panel
-shows, so a touch screen, which has no hover, loses nothing. A safe screenshot
-hides it.
+With the pointer resting on a button for a quarter of a second, or the Tab
+key's focus on it, [CachePeek.jsx](../src/components/CachePeek.jsx) shows that
+button's card under it: the measure's ring with how it is doing under it
+(used of the limit, the frame's rating, the connection's health), and beside
+it a line of its last two minutes (pointing along it reads out a moment) and a
+line or two of what it means. A press anywhere on the card opens the measure's
+panel. The pointer can cross from the button onto the card; the card goes
+220 ms after the pointer leaves both. One card is up at a time, and moving
+from a button to its neighbour (the server status button too) brings the next
+card at once, without the rest ([useHoverCard.js](../src/hooks/useHoverCard.js)).
+No card shows while one of the three panels is open. The card stands in for
+the button's tooltip, so the button has no `title`. It only repeats what the
+panel shows, so a touch screen, which has no hover, loses nothing. A safe
+screenshot hides it.
 
 The rings and lines are [PerfCharts.jsx](../src/components/PerfCharts.jsx):
 each measure has its own pair of colours (memory blue, graphics violet,
@@ -397,10 +400,14 @@ a glow in the light theme ([PerfCharts.css](../src/components/PerfCharts.css)).
 They sweep into place by the motion layer's scale, so with motion off they
 stand still.
 
-[CachePanel.jsx](../src/components/CachePanel.jsx) is the panel, in three
-tabs, **Memory**, **Graphics** and **Network**. It opens on the tab a ring
-on the card chose, or else the one it was last on, for as long as the page
-stays open. The Memory tab:
+[CachePanel.jsx](../src/components/CachePanel.jsx) is the panel. Each button
+opens it with its own measure alone (`only`), named in the heading, under
+that button ([useHeaderPanel.js](../src/hooks/useHeaderPanel.js)); one is open
+at a time, and a press on another button swaps it. A button a layout has
+hidden can still be pressed by search, which lists the three separately: its
+panel then opens under the bar's right end. Settings lays the panel in whole,
+as three tabs, **Memory**, **Graphics** and **Network**, opening on the one
+it was last on. The Memory panel:
 
 - **Usage.** The total against the limit as a ring cut into the exam on
   screen, the exams kept ready, Mirabelle itself and the browser's estimated

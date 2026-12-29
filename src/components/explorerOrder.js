@@ -64,7 +64,7 @@ export function ordersFor(kind) {
 
 // An exam's size isn't known until its thumbnail has been drawn. Until then
 // its place comes from its image count and a usual image of its modality.
-// Never shown as a size.
+// Shown only as an estimate, by the library's Largest list.
 const USUAL_IMAGE_BYTES = { MR: 256 * 256 * 2, PT: 200 * 200 * 2 };
 const LARGE_XRAY_BYTES = 3000 * 2500 * 2;
 ["CR", "DX", "MG"].forEach((modality) => {
@@ -72,7 +72,12 @@ const LARGE_XRAY_BYTES = 3000 * 2500 * 2;
 });
 const DEFAULT_IMAGE_BYTES = 512 * 512 * 2;
 
-function sizeToOrderBy({ id, info }) {
+/**
+ * An exam's size in memory: measured if it has been, else worked out from
+ * `info.count` images of `info.modality`. Undefined without `info`, null
+ * for an exam with no images.
+ */
+export function sizeToOrderBy({ id, info }) {
   const known = getLoadedExamSizeBytes(id) || getCachedSizeEstimate(id);
   if (known) return known;
   if (!info) return undefined;

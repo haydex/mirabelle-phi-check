@@ -93,6 +93,33 @@ allowed". So the library is put together from what can be asked:
    apart, so one number can name several. An IEC's answer says which review
    it belongs to, so its review is offered too, opening with that exam
    chosen (`?exam=`).
+5. **Largest.** DICOM reviews ordered by the biggest exam known in each
+   ([largestExams.js](../src/features/explorer/largestExams.js)). Posda has
+   no call that ranks reviews or exams by size, and tells one exam's image
+   count per request (`/iecs/:n/info`), so the list is put together from:
+   - what this browser already remembers of the exams it has shown (the IEC
+     Explorer's remembered rows and measured sizes), read each time the
+     library opens, with no request;
+   - a search the curator starts from the list ("Look through N reviews in
+     progress"). For each review in progress it asks
+     `GET /visualreviews/:vr/iecs`, then `/iecs/:n/info` for up to 8 exams
+     spread evenly across the review, and `/iecs/:n/frames` for those of 16
+     files or fewer (a tomosynthesis exam is a few files of many frames).
+     That is 9 to 17 requests a review, one review at a time, behind
+     everything else the Explorer asks for, left out of the window's
+     progress line, and paused while an exam loads. It carries on across the
+     Explorer's pages until it is through or stopped, and never asks about a
+     review twice: what it found is kept in the browser.
+
+   So a review's biggest exam is the biggest one **seen**: the search looks
+   at a sample, and a single huge exam among small ones can be missed until
+   that review is opened. A size is the exam's size in memory once loaded:
+   measured where its picture has been drawn or the exam opened, otherwise
+   its number of images times a usual image of its modality
+   (`sizeToOrderBy` in
+   [explorerOrder.js](../src/components/explorerOrder.js)), and shown with a
+   "~" until the exam has been loaded. One endpoint on Posda that ranks
+   reviews by their exams' file sizes would replace the search.
 
 **What can't be listed today:**
 
@@ -123,8 +150,8 @@ icon and a colour of its own (section 5).
 **The library (`/explore`).**
 
 - One row: a search box (`/` goes to it), which list to show (All, Recent,
-  In progress, Examples; keys 1 to 4) and the format (All formats, DICOM,
-  NIfTI; F goes to the next). Each choice has its icon. Words match a
+  In progress, Examples; keys 1 to 4; Favorites and Largest have no key) and
+  the format (All formats, DICOM, NIfTI; F goes to the next). Each choice has its icon. Words match a
   place's number, its kind and, for DICOM reviews, the name of the Posda
   activity it was scheduled from. Every word has to match.
 - **The head** ([ExplorerIntro.jsx](../src/features/explorer/ExplorerIntro.jsx)),
@@ -138,6 +165,17 @@ icon and a colour of its own (section 5).
   to the first and last; Enter opens the card
   ([useCardKeys.js](../src/features/explorer/useCardKeys.js)).
 - When nothing matches: a message with **Clear the search**.
+- **VRs with the largest exams**, after "In progress on Posda": a card per
+  review, biggest exam first. Its line says that exam's size, image count
+  and number ("~920 MB · 1,840 images · IEC 4411"), and the card opens the
+  review with that exam chosen. Above the cards, one sentence offers the
+  search for more, or says how far it is ("Looking through Posda's reviews:
+  312 of 1,224") with **Stop**. The home page's Explorer box shows the
+  same list as "Largest exams", first of its lists: one row of cards, or
+  the offer to search while none are known.
+  The box's lists can be put in any order by dragging a list's heading
+  onto another list (`mirabelle.homeExplorer.listOrder`, part of a saved
+  setup); what a typed number finds stays first.
 - A card per review: four of its exams spread over its list, as large as
   the card allows (a 4:3 cover, two by two, each picture filling its cell),
   then "VR 59", how many are reviewed out of how many ("12 / 60"), and one
@@ -502,6 +540,8 @@ already make on opening a review. A NIfTI preview downloads the whole file.
   grid's own remembered details are the IEC Explorer's; they now also hold
   each row's modality and series apart.
 - **The preview can show a face**, as the viewer's 3D pane can, and has no
+  `mirabelle.explorer.largestExams` (review number → its biggest exam's
+  number, image count and size),
   layer of PHI marks to black anything out. So its canvas is hidden in every
   Safe Screenshot setting, "Everything" included (a rule in `Explorer.css`
   that outranks the one that would only blur it). Its slices are `<img>`
@@ -569,6 +609,15 @@ To check by hand:
 2. Type part of a collection's name, then an IEC number.
 3. Open a review. Click a CT or MR volume: it appears in the Preview panel.
    Drag it, scroll to zoom, try Skin and Bone, Projection, the colours, the
+The Largest list was checked the same way (2026-12-29), on a private build
+with six invented reviews and every request answered locally: the search
+asked for 6 exam lists, 13 exams' details and 2 frame counts, as designed
+(8 exams of a 20-exam review; frames only for exams of few files); the cards
+came out biggest first with the expected sizes; a review whose list failed
+stayed to be asked again; a reload kept the list and asked nothing; Stop
+ended the asking. The search has not been run against Posda, so how long it
+takes there is not known.
+
    larger preview. Check the letters at its edges against the anatomy.
 4. Click a radiograph: the preview offers slices only.
 5. Move with the arrow keys; press Enter. The viewer opens with **Close** at

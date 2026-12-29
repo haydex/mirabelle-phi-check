@@ -45,6 +45,16 @@ export function reviewedShare(counts) {
   return Math.min(1, counts.reviewed / counts.exams);
 }
 
+/** `count` ids spread evenly over a list, the first always among them. */
+export function spreadOver(ids, count) {
+  if (ids.length <= count) return ids;
+  const step = (ids.length - 1) / (count - 1);
+  return Array.from(
+    { length: count },
+    (_, index) => ids[Math.round(index * step)],
+  );
+}
+
 /**
  * What `ask()` resolves to: undefined while it's on its way, and null if it
  * fails or there's nothing to tell. These are extras a page shows only when

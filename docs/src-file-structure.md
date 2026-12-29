@@ -363,6 +363,7 @@ features/
 │   │   ├── nativePreview.js         # The 3D drawn by the Native renderer: a pane of engine/volume3d
 │   │   ├── previewRenderer.js       # Picks the renderer Settings > Viewing > Viewer names
 │   │   └── previewScene.js          # Shared by both: looks, starting view, turning, lines over the picture
+│   ├── largestExams.js              # The biggest exam known in each review, and the search for more
 │   ├── recentPlaces.js              # Reviews and exams opened in this browser
 │   ├── requestTurns.js              # Lets the Explorer's requests through a few at a time
 │   ├── reviewDirectory.js           # Open reviews, exam lists, counts, activity names, number lookup

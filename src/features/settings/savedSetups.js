@@ -86,6 +86,7 @@ export const SETUP_PARTS = Object.freeze([
       "mirabelle.assistant.size",
       "mirabelle.assistant.window",
       "mirabelle.explorerLibrary",
+      "mirabelle.homeExplorer.listOrder",
       "mirabelle.moreTools",
       "mirabelle.memoryPanel.tab",
       "mirabelle.networkChart",

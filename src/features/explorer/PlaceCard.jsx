@@ -31,20 +31,15 @@ import {
   getReviewCounts,
   getReviewCreated,
 } from "./reviewDirectory";
-import { reviewedShare, usePromised, useSeenOnScreen } from "./reviewSummary";
+import {
+  reviewedShare,
+  spreadOver,
+  usePromised,
+  useSeenOnScreen,
+} from "./reviewSummary";
 
 // A review's card shows this many of its exams, spread across the list.
 const COVER_EXAMS = 4;
-
-/** `count` ids spread evenly over a list, the first always among them. */
-function spreadOver(ids, count) {
-  if (ids.length <= count) return ids;
-  const step = (ids.length - 1) / (count - 1);
-  return Array.from(
-    { length: count },
-    (_, index) => ids[Math.round(index * step)],
-  );
-}
 
 // The exams a card pictures: undefined until it has been seen and they are
 // known, null if a review's list couldn't be asked for.

@@ -296,6 +296,17 @@ export function peekRowInfo(kind, id) {
 }
 
 /**
+ * Every exam of `kind` whose details this browser remembers, oldest first:
+ * `[[id, info]]`.
+ */
+export function rememberedRows(kind) {
+  const prefix = `${kind}:`;
+  return [...rememberedData().rows]
+    .filter(([key]) => key.startsWith(prefix))
+    .map(([key, info]) => [key.slice(prefix.length), info]);
+}
+
+/**
  * Cached, queued row details. `urgent` moves a queued request ahead of the
  * background fill (a tile on screen). `fresh` bypasses the cache: the row the
  * curator just left, whose status may have changed. A failed fetch is

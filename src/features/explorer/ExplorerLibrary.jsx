@@ -24,6 +24,7 @@ import {
 import { rememberExplorerReturn } from "./explorerReturn";
 import { FORMAT_LOOKS, SOURCE_LOOKS } from "./explorerTones";
 import { useWidePreview } from "./ExplorerReview";
+import { largestNote, useLargestReviews } from "./largestExams";
 import { useLibraryChoice } from "./libraryChoice";
 import LibraryPreview from "./LibraryPreview";
 import { Cards3dButton } from "./preview/CardHover3D";
@@ -51,6 +52,7 @@ const SOURCES = [
   { key: "favorites", label: "Favorites" },
   { key: "recent", label: "Recent", shortcut: "explorer.listRecent" },
   { key: "open", label: "In progress", shortcut: "explorer.listOpen" },
+  { key: "largest", label: "Largest" },
   { key: "examples", label: "Examples", shortcut: "explorer.listExamples" },
 ].map((source) => ({ ...source, ...SOURCE_LOOKS[source.key] }));
 
@@ -89,6 +91,7 @@ const SECTION_IDS = [
   "recent",
   "recent-images",
   "recent-vrs",
+  "largest",
   "examples",
 ];
 
@@ -180,7 +183,9 @@ function Section({
   );
 }
 
-function Cards({ places }) {
+// `detailOf(place)` gives a card more to say or do: PlaceCard's `findExam`
+// and `note`.
+function Cards({ places, detailOf }) {
   const [limit, setLimit] = useState(SHOWN_AT_FIRST);
   const shown = places.slice(0, limit);
   const left = places.length - shown.length;
@@ -188,7 +193,12 @@ function Cards({ places }) {
     <>
       <div className="explorer-cards">
         {shown.map((place) => (
-          <PlaceCard key={placeKey(place)} place={place} from={HERE} />
+          <PlaceCard
+            key={placeKey(place)}
+            place={place}
+            from={HERE}
+            {...detailOf?.(place)}
+          />
         ))}
       </div>
       {left > 0 && (
@@ -277,6 +287,67 @@ function OpenReviewsSection({ open, places, searching, namesKnown }) {
   );
 }
 
+// The search for more: what starts it, or how far it is and what stops it.
+function LargestSearch({ search, unsearched, start, stop }) {
+  if (search.running) {
+    return (
+      <p className="explorer-quiet">
+        Looking through Posda&apos;s reviews: {search.looked.toLocaleString()}{" "}
+        of {search.total.toLocaleString()}.{" "}
+        <button type="button" className="explorer-link" onClick={stop}>
+          Stop
+        </button>
+      </p>
+    );
+  }
+  if (unsearched === 0) return null;
+  return (
+    <p className="explorer-quiet">
+      Posda can&apos;t rank exams by size, so this lists the biggest exam seen
+      in each VR so far.{" "}
+      <button type="button" className="explorer-link" onClick={start}>
+        Look through {unsearched.toLocaleString()}{" "}
+        {unsearched === 1 ? "review" : "reviews"} in progress
+      </button>{" "}
+      to find more: it asks Posda about a few exams of each, and can be stopped.
+    </p>
+  );
+}
+
+/**
+ * DICOM reviews by their biggest exam known, biggest first. Each card says
+ * which exam that is and opens the review with it chosen.
+ */
+function LargestSection({ largest, reviews, searching }) {
+  // While searching, a list with nothing that matches just isn't shown.
+  if (searching && reviews.length === 0) return null;
+  const byId = new Map(reviews.map((review) => [review.id, review]));
+  const detailOf = ({ id }) => ({
+    findExam: byId.get(id).examId,
+    note: largestNote(byId.get(id)),
+  });
+  return (
+    <Section
+      id="largest"
+      title="VRs with the largest exams"
+      count={reviews.length.toLocaleString()}
+      hint={
+        reviews.length > 0
+          ? "Sizes are in memory once loaded, estimated from an exam's number of images until its picture has been drawn."
+          : null
+      }
+    >
+      {!searching && <LargestSearch {...largest} />}
+      {reviews.length > 0 && (
+        <Cards
+          places={reviews.map(({ id }) => dicomReview(id))}
+          detailOf={detailOf}
+        />
+      )}
+    </Section>
+  );
+}
+
 /**
  * The Explorer's front page: every review and exam it can list, to search,
  * filter and open. Posda can't list all of its reviews, so the page shows
@@ -334,6 +405,7 @@ export default function ExplorerLibrary() {
     [open.ids, names.version],
   );
   const found = useNumberLookup(query);
+  const largest = useLargestReviews(open.ids);
 
   const searchRef = useRef(null);
   useShortcut("explorer.search", () => {
@@ -390,6 +462,7 @@ export default function ExplorerLibrary() {
     favorites: favorites.filter(matches),
     recent: recent.filter(matches),
     open: openPlaces.filter(matches),
+    largest: largest.reviews.filter(({ id }) => matches(dicomReview(id))),
     examples: EXAMPLE_PLACES.filter(matches),
   };
   const recentShown = splitRecent(shown.recent);
@@ -398,10 +471,13 @@ export default function ExplorerLibrary() {
       ? shown.favorites.length +
         shown.recent.length +
         shown.open.length +
+        shown.largest.length +
         shown.examples.length
       : shown[key].length;
   const shows = (key) => source === "all" || source === key;
   const nothingListed = countOf(source) === 0;
+  // These two lists say for themselves why they are empty.
+  const explainsItself = source === "open" || source === "largest";
 
   return (
     <main id="explorer" className="explorer explorer--library">
@@ -496,13 +572,21 @@ export default function ExplorerLibrary() {
           />
         )}
 
+        {shows("largest") && (
+          <LargestSection
+            largest={largest}
+            reviews={shown.largest}
+            searching={searching}
+          />
+        )}
+
         {shows("examples") && shown.examples.length > 0 && (
           <Section id="examples" title="Examples" count={shown.examples.length}>
             <Cards places={shown.examples} />
           </Section>
         )}
 
-        {nothingListed && !found.id && (searching || source !== "open") && (
+        {nothingListed && !found.id && (searching || !explainsItself) && (
           <div className="explorer-message" role="status">
             <ExplorerGlyph icon="search_off" tone="amber" size="large" />
             <p>

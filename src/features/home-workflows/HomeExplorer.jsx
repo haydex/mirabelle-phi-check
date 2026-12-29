@@ -1,4 +1,10 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import MaterialIcon from "@/components/MaterialIcon";
@@ -17,6 +23,10 @@ import {
 import { SCOPE_ICONS, SOURCE_LOOKS } from "@/features/explorer/explorerTones";
 import { useFavoritePlaces } from "@/features/explorer/favoritePlaces";
 import { useWidePreview } from "@/features/explorer/ExplorerReview";
+import {
+  largestNote,
+  useLargestReviews,
+} from "@/features/explorer/largestExams";
 import { usePageChoice } from "@/features/explorer/libraryChoice";
 import LibraryPreview from "@/features/explorer/LibraryPreview";
 import PlaceCard from "@/features/explorer/PlaceCard";
@@ -25,6 +35,7 @@ import { splitRecent, useRecentPlaces } from "@/features/explorer/recentPlaces";
 import { peekReviewCreated } from "@/features/explorer/reviewDirectory";
 import useOpenReviews from "@/features/explorer/useOpenReviews";
 import { useAccount } from "@/lib/posdaSession";
+import { useSavedChoice } from "@/lib/savedChoice";
 
 import {
   FILTER_CHOICES,
@@ -41,9 +52,10 @@ import "@/features/explorer/Explorer.css";
 import "./HomeWorkflows.css";
 
 /*
- * Inside the tile, under its words and picture, four of the Explorer's
- * lists cut to one line each: the curator's favorites,
- * recent images, recent VRs, and the reviews in progress on Posda. The
+ * Inside the tile, under its words and picture, five of the Explorer's
+ * lists cut to one line each: the reviews with the largest exams first,
+ * then the curator's favorites, recent images, recent VRs, and the reviews
+ * in progress on Posda. The
  * cards are the Explorer's own (pictures and Posda's line, as on /explore);
  * Safe Screenshot hides their pictures as it does there.
  *
@@ -62,6 +74,102 @@ const NO_REVIEWS = Object.freeze([]);
 
 // As the curator left them, for coming back to the home page this visit.
 const remembered = { query: "", filters: NO_FILTERS };
+
+// The lists the curator can put in their own order, by dragging a list's
+// heading onto another list. What a typed number finds always stays first.
+const LIST_IDS = [
+  "largest",
+  "favorites",
+  "recent-images",
+  "recent-vrs",
+  "in-progress",
+];
+const LIST_ORDER_KEY = "mirabelle.homeExplorer.listOrder";
+
+const isListOrder = (value) =>
+  Array.isArray(value) &&
+  value.length === LIST_IDS.length &&
+  LIST_IDS.every((id) => value.includes(id));
+
+/** `order` with `moved` taking `target`'s place. */
+function movedTo(order, moved, target) {
+  const without = order.filter((id) => id !== moved);
+  const index = order.indexOf(target);
+  return [...without.slice(0, index), moved, ...without.slice(index)];
+}
+
+// What a list needs to be dragged and dropped on: `{ order, draggedId,
+// overId, setDraggedId, setOverId, dropOn }`. Null outside the tile.
+const ListDrag = createContext(null);
+
+/** The lists' order, kept in this browser, and the drag under way. */
+function useListDrag() {
+  const [order, setOrder] = useSavedChoice(
+    LIST_ORDER_KEY,
+    LIST_IDS,
+    isListOrder,
+  );
+  const [draggedId, setDraggedId] = useState(null);
+  const [overId, setOverId] = useState(null);
+  const dropOn = (target) => {
+    if (draggedId && draggedId !== target) {
+      setOrder((now) => movedTo(now, draggedId, target));
+    }
+    setDraggedId(null);
+    setOverId(null);
+  };
+  return { order, draggedId, overId, setDraggedId, setOverId, dropOn };
+}
+
+/**
+ * What makes the list named `id` movable: `heading` goes on its heading
+ * (the handle), `section` on the whole list (where another is dropped), and
+ * `className` says how it looks meanwhile. Empty for a list that stays put.
+ */
+function useMovableList(id) {
+  const drag = useContext(ListDrag);
+  if (!drag || !LIST_IDS.includes(id)) {
+    return { heading: {}, section: {}, className: "" };
+  }
+  const { order, draggedId, overId } = drag;
+  // Only a list's own drag counts: a card's picture can be dragged too.
+  const isTarget = Boolean(draggedId) && draggedId !== id;
+  const dropsBefore = order.indexOf(draggedId) > order.indexOf(id);
+  const classes = [" is-movable"];
+  if (draggedId === id) classes.push(" is-dragged");
+  if (isTarget && overId === id) {
+    classes.push(dropsBefore ? " is-drop-before" : " is-drop-after");
+  }
+  return {
+    className: classes.join(""),
+    heading: {
+      draggable: true,
+      title: "Drag onto another list to move this one",
+      onDragStart: (event) => {
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", id);
+        drag.setDraggedId(id);
+      },
+      onDragEnd: () => {
+        drag.setDraggedId(null);
+        drag.setOverId(null);
+      },
+    },
+    section: {
+      onDragOver: (event) => {
+        if (!isTarget) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        if (overId !== id) drag.setOverId(id);
+      },
+      onDrop: (event) => {
+        if (!isTarget) return;
+        event.preventDefault();
+        drag.dropOn(id);
+      },
+    },
+  };
+}
 
 /**
  * The other way in: start from the images, not from a workflow. Its top is
@@ -126,10 +234,15 @@ function PlaceList({
   const cardsShown = CARDS_SHOWN[cardSize];
   const count = places?.length ?? 0;
   const headingId = `home-places-${id}`;
+  const movable = useMovableList(id);
   return (
-    <section className="home-places" aria-labelledby={headingId}>
+    <section
+      className={`home-places${movable.className}`}
+      aria-labelledby={headingId}
+      {...movable.section}
+    >
       <div className="home-places__head">
-        <h3 id={headingId}>
+        <h3 id={headingId} {...movable.heading}>
           <ExplorerGlyph icon={icon} tone={tone} />
           {title}
           {count > 0 && (
@@ -183,41 +296,27 @@ function FavoritesList({ favorites, matches, searching, onSeeAll }) {
 }
 
 /**
- * Recent images, then recent VRs: each left out while this browser has
- * opened none, and saying so when the search or filters let none through.
+ * Recent images, or recent VRs when `ofReviews`: left out while this
+ * browser has opened none, and saying so when the search or filters let
+ * none through.
  */
-function RecentLists({ matches, searching, onSeeAll }) {
+function RecentList({ ofReviews = false, matches, searching, onSeeAll }) {
   const recent = useRecentPlaces();
   const { images, reviews } = useMemo(() => splitRecent(recent), [recent]);
-  const tone = SOURCE_LOOKS.recent.tone;
+  const places = ofReviews ? reviews : images;
+  if (places.length === 0) return null;
   return (
-    <>
-      {images.length > 0 && (
-        <PlaceList
-          id="recent-images"
-          icon={SCOPE_ICONS.exam}
-          tone={tone}
-          title="Recent images"
-          places={images.filter(matches.recent)}
-          tools={<Cards3dButton list="home" />}
-          onSeeAll={onSeeAll}
-        >
-          {searching && "None of them match."}
-        </PlaceList>
-      )}
-      {reviews.length > 0 && (
-        <PlaceList
-          id="recent-vrs"
-          icon={SCOPE_ICONS.vr}
-          tone={tone}
-          title="Recent VRs"
-          places={reviews.filter(matches.recent)}
-          onSeeAll={onSeeAll}
-        >
-          {searching && "None of them match."}
-        </PlaceList>
-      )}
-    </>
+    <PlaceList
+      id={ofReviews ? "recent-vrs" : "recent-images"}
+      icon={ofReviews ? SCOPE_ICONS.vr : SCOPE_ICONS.exam}
+      tone={SOURCE_LOOKS.recent.tone}
+      title={ofReviews ? "Recent VRs" : "Recent images"}
+      places={places.filter(matches.recent)}
+      tools={ofReviews ? null : <Cards3dButton list="home" />}
+      onSeeAll={onSeeAll}
+    >
+      {searching && "None of them match."}
+    </PlaceList>
   );
 }
 
@@ -258,6 +357,64 @@ function InProgressList({ open, matches, searching, whoWhenOn, onSeeAll }) {
       {places?.length === 0 && "Posda lists none right now."}
       {places?.length > 0 && searching && "None of them match."}
       {places?.length > 0 && searching && whoWhenOn && schedulersHint(open.ids)}
+    </PlaceList>
+  );
+}
+
+/**
+ * The reviews with the biggest exams known, biggest first, as on the
+ * Explorer's page: each card says which exam that is and opens the review
+ * with it chosen. With none known yet, it offers the search for them.
+ */
+function LargestList({ open, matches, searching, onSeeAll }) {
+  const { reviews, search, unsearched, start, stop } = useLargestReviews(
+    open.ids,
+  );
+  const inProgress = useMemo(() => new Set(open.ids ?? []), [open.ids]);
+  const places = reviews
+    .map((review) => ({
+      ...dicomReview(review.id),
+      findExam: review.examId,
+      note: largestNote(review),
+    }))
+    .filter((place) =>
+      inProgress.has(place.id)
+        ? matches.inProgress(place)
+        : matches.recent(place),
+    );
+  const look = SOURCE_LOOKS.largest;
+  return (
+    <PlaceList
+      id="largest"
+      icon={look.icon}
+      tone={look.tone}
+      title="Largest exams"
+      places={places}
+      onSeeAll={onSeeAll}
+    >
+      {reviews.length > 0 && searching && "None of them match."}
+      {reviews.length === 0 && search.running && (
+        <>
+          Looking through Posda&apos;s reviews: {search.looked.toLocaleString()}{" "}
+          of {search.total.toLocaleString()}.{" "}
+          <button type="button" onClick={stop}>
+            Stop
+          </button>
+        </>
+      )}
+      {reviews.length === 0 && !search.running && unsearched > 0 && (
+        <>
+          None found yet.{" "}
+          <button type="button" onClick={start}>
+            Look through {unsearched.toLocaleString()}{" "}
+            {unsearched === 1 ? "review" : "reviews"} in progress
+          </button>
+        </>
+      )}
+      {reviews.length === 0 &&
+        !search.running &&
+        unsearched === 0 &&
+        "None found yet."}
     </PlaceList>
   );
 }
@@ -456,6 +613,22 @@ export default function HomeExplorer() {
     navigate(LIBRARY);
   };
 
+  const listDrag = useListDrag();
+  const shared = { matches, searching, onSeeAll: carrySearch };
+  const lists = {
+    largest: <LargestList open={open} {...shared} />,
+    favorites: <FavoritesList favorites={favorites} {...shared} />,
+    "recent-images": <RecentList {...shared} />,
+    "recent-vrs": <RecentList ofReviews {...shared} />,
+    "in-progress": (
+      <InProgressList
+        open={open}
+        whoWhenOn={needsWhoWhen(filters)}
+        {...shared}
+      />
+    ),
+  };
+
   return (
     <section className="home-explorer" aria-labelledby="home-explorer-heading">
       <ExplorerTile>
@@ -470,24 +643,11 @@ export default function HomeExplorer() {
         <div className="home-explorer-body">
           <div className="home-explorer-lists">
             <LookupList found={found} onSeeAll={carrySearch} />
-            <FavoritesList
-              favorites={favorites}
-              matches={matches}
-              searching={searching}
-              onSeeAll={carrySearch}
-            />
-            <RecentLists
-              matches={matches}
-              searching={searching}
-              onSeeAll={carrySearch}
-            />
-            <InProgressList
-              open={open}
-              matches={matches}
-              searching={searching}
-              whoWhenOn={needsWhoWhen(filters)}
-              onSeeAll={carrySearch}
-            />
+            <ListDrag.Provider value={listDrag}>
+              {listDrag.order.map((id) => (
+                <React.Fragment key={id}>{lists[id]}</React.Fragment>
+              ))}
+            </ListDrag.Provider>
           </div>
           {chosen && (
             // Under the Explorer page's id, so the preview's controls take

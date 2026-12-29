@@ -27,6 +27,7 @@ export const SOURCE_LOOKS = Object.freeze({
   favorites: { icon: "star", tone: "amber" },
   recent: { icon: "history", tone: "violet" },
   open: { icon: "pending_actions", tone: "amber" },
+  largest: { icon: "weight", tone: "pink" },
   examples: { icon: "auto_awesome", tone: "teal" },
   lookup: { icon: "tag", tone: "blue" },
 });

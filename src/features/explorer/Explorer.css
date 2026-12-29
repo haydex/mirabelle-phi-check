@@ -275,6 +275,9 @@
 .explorer-seg {
   display: inline-flex;
   flex: none;
+  /* Wider than its row (a narrow window), its choices go onto more lines. */
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--ui-separator);
